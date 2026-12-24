@@ -35,6 +35,9 @@ func _init() -> void:
 			test.current_test = "%s.%s" % [file.get_basename(), method_name]
 			var started := Time.get_ticks_msec()
 			test.call(method_name)
+			# A script error ends a test early without failing a check.
+			if test.checks == 0:
+				test.failures.append("%s: made no checks" % test.current_test)
 			total_tests += 1
 			total_checks += test.checks
 			failures.append_array(test.failures)

@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Runs the headless tests of the Godot project and starts the game once.
+name: Tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: 4.8-stable
+  # SHA-512 of Godot_v4.8-stable_linux.x86_64.zip, from the SHA512-SUMS.txt
+  # of the release. Update it together with GODOT_VERSION.
+  GODOT_SHA512: 3b56f9fe8f0ea24c9af9ed820d6f7897664aef4aa0fba5fa8cfc2ed6022782bba1a7a1ca69b940e680b0e942b3e154c651db1609c9eb9c96f31f2fad8352193b
+
+jobs:
+  godot:
+    name: Godot tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download Godot
+        run: |
+          file="Godot_v${GODOT_VERSION}_linux.x86_64"
+          curl --fail --location --silent --show-error --output godot.zip \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/${file}.zip"
+          echo "${GODOT_SHA512}  godot.zip" | sha512sum --check
+          unzip -q godot.zip -d "${RUNNER_TEMP}/godot"
+          rm godot.zip
+          echo "GODOT=${RUNNER_TEMP}/godot/${file}" >> "${GITHUB_ENV}"
+
+      - name: Import the project
+        run: '"${GODOT}" --headless --path godot --import'
+
+      # The runner exits with 1 if a check fails. An error inside a test
+      # function only shows in the log, so the log is checked as well.
+      - name: Run the tests
+        run: |
+          "${GODOT}" --headless --path godot --script res://tests/run_tests.gd 2>&1 | tee tests.log
+          if grep -n "ERROR:" tests.log; then
+            echo "::error::The tests logged errors."
+            exit 1
+          fi
+
+      # Ten seconds of a match between two AI teams, without a window.
+      - name: Start the game
+        run: |
+          "${GODOT}" --headless --path godot --fixed-fps 60 --quit-after 600 -- --demo --seed=1 2>&1 | tee game.log
+          if grep -n "ERROR:" game.log; then
+            echo "::error::The game logged errors."
+            exit 1
+          fi
