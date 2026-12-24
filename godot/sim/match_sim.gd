@@ -1,0 +1,881 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+class_name MatchSim
+extends RefCounted
+## A complete match, advanced in fixed ticks of 1/60 second and independent
+## of rendering, input devices and the frame rate.
+##
+## Each tick: the team AI and the human controllers have filled in the
+## players' commands; players move; the nearest player who can reach the ball
+## touches or kicks it; the ball moves; the rules are checked.
+
+enum Phase { RESTART, IN_PLAY, OUT, GOAL, HALF_TIME, FULL_TIME }
+enum Restart { KICK_OFF, KICK_IN, CORNER, GOAL_KICK }
+
+const TICK_RATE := 60
+const DT := 1.0 / TICK_RATE
+const TEAM_SIZE := 5
+## Opponents keep this far away from a dead ball.
+const RESTART_DISTANCE := 3.0
+const RESTART_MIN_SECONDS := 1.0
+const RESTART_TIMEOUT := 8.0
+const OUT_SECONDS := 0.9
+const GOAL_SECONDS := 2.5
+const HALF_TIME_SECONDS := 3.0
+const PREDICTION_STEP := 0.05
+const PREDICTION_SAMPLES := 30
+## Share of rolling spin a ground pass starts with.
+const PASS_SPIN := 0.5
+const KEEPER_REACH := 0.9
+const KEEPER_DIVE_REACH := 1.0
+const KEEPER_MAX_HEIGHT := 2.3
+const KEEPER_MAX_HOLD_SECONDS := 6.0
+const CONTROL_LOST_DISTANCE := 2.2
+
+## Kick-off positions by role as (towards the opponent's goal, to the right),
+## for the team that kicks off and for the other team. The taker's own
+## position is set from the ball.
+const KICK_OFF_OWN: Array[Vector2] = [
+	Vector2(-19.0, 0.0), Vector2(-9.0, -4.5), Vector2(-9.0, 4.5),
+	Vector2(-0.5, 0.0), Vector2(-1.5, 2.5)]
+const KICK_OFF_OTHER: Array[Vector2] = [
+	Vector2(-19.0, 0.0), Vector2(-10.0, -4.5), Vector2(-10.0, 4.5),
+	Vector2(-5.0, -3.5), Vector2(-5.0, 3.5)]
+
+var pitch := Pitch.new()
+var ball := Ball.new()
+var players: Array[PlayerSim] = []
+var brains: Array[TeamBrain] = []
+var rng := RandomNumberGenerator.new()
+
+var score: Array[int] = [0, 0]
+## 1.0 if the team attacks towards positive x, else -1.0.
+var attack_dir: Array[float] = [1.0, -1.0]
+var human_team: Array[bool] = [false, false]
+## Id of the player the human of that team controls, or -1.
+var human_player: Array[int] = [-1, -1]
+
+var phase := Phase.RESTART
+## Seconds since the phase started.
+var phase_time := 0.0
+var restart_type := Restart.KICK_OFF
+var restart_team := 0
+var restart_spot := Vector3.ZERO
+var restart_taker := -1
+var restart_ready := false
+var restart_ready_time := 0.0
+var half := 1
+## Real seconds of play per half.
+var half_seconds := 150.0
+## Seconds played in the current half. Only runs while the ball is in play.
+var clock := 0.0
+var tick_count := 0
+
+## Player who last brought the ball under control, or -1.
+var controller := -1
+## Seconds the controller has had the ball.
+var control_time := 0.0
+var last_touch_player := -1
+var last_touch_team := -1
+var last_touch_tick := 0
+## Goalkeeper holding the ball in his hands, or -1.
+var held_by := -1
+var hold_time := 0.0
+## Player the last pass was meant for, or -1.
+var pass_receiver := -1
+
+## Where the ball will be: sample i is (i + 1) * PREDICTION_STEP seconds ahead.
+var prediction := PackedVector3Array()
+## Per player id: when and where he can first reach the ball.
+var intercept_times := PackedFloat32Array()
+var intercept_points := PackedVector3Array()
+
+## What happened in the last tick, for the view, sound and commentary.
+var events: Array[Dictionary] = []
+var shots: Array[int] = [0, 0]
+var passes: Array[int] = [0, 0]
+var saves: Array[int] = [0, 0]
+## Challenges for the ball, and how many of them won it.
+var challenges: Array[int] = [0, 0]
+var tackles: Array[int] = [0, 0]
+var possession_ticks: Array[int] = [0, 0]
+
+var _kick_off_team_first_half := 0
+var _next_restart_type := Restart.KICK_OFF
+var _next_restart_team := 0
+var _next_restart_spot := Vector3.ZERO
+var _prediction_dirty := true
+var _prediction_ball := Ball.new()
+var _body_colliders: Array[SimCollider] = []
+var _foot_distances := PackedFloat32Array()
+## False if the last touch was a deflection rather than a played ball.
+var _last_touch_deliberate := true
+
+
+func _init(seed_value := 1) -> void:
+	rng.seed = seed_value
+	for team in 2:
+		for role in TEAM_SIZE:
+			var p := PlayerSim.new()
+			p.id = team * TEAM_SIZE + role
+			p.team = team
+			p.role = role as PlayerSim.Role
+			_roll_attributes(p)
+			players.append(p)
+			_body_colliders.append(SimCollider.capsule(
+					Vector3.ZERO, Vector3.ZERO, 0.25, 0.25, 0.5, &"body"))
+	for team in 2:
+		brains.append(TeamBrain.new(team))
+	prediction.resize(PREDICTION_SAMPLES)
+	intercept_times.resize(players.size())
+	intercept_points.resize(players.size())
+	_start_restart(Restart.KICK_OFF, _kick_off_team_first_half, Vector3.ZERO)
+	_snap_to_auto_targets()
+
+
+static func flat(v: Vector3) -> Vector3:
+	return Vector3(v.x, 0.0, v.z)
+
+
+static func flat_distance(a: Vector3, b: Vector3) -> float:
+	var dx := a.x - b.x
+	var dz := a.z - b.z
+	return sqrt(dx * dx + dz * dz)
+
+
+func keeper_of(team: int) -> PlayerSim:
+	return players[team * TEAM_SIZE]
+
+
+func own_goal_x(team: int) -> float:
+	return -attack_dir[team] * pitch.half_length
+
+
+## Converts "towards the opponent's goal, to the right" into pitch coordinates.
+func to_pitch(team: int, forward: float, right: float) -> Vector3:
+	return Vector3(forward * attack_dir[team], 0.0, right * attack_dir[team])
+
+
+## Match time as shown on a scoreboard, in minutes of a 90-minute game.
+func display_minutes() -> float:
+	return (half - 1) * 45.0 + clampf(clock / half_seconds, 0.0, 1.0) * 45.0
+
+
+func set_human(team: int, enabled: bool) -> void:
+	human_team[team] = enabled
+	human_player[team] = team * TEAM_SIZE + PlayerSim.Role.FORWARD_LEFT if enabled else -1
+	if enabled and phase == Phase.RESTART and restart_team == team \
+			and not players[restart_taker].is_keeper():
+		human_player[team] = restart_taker
+
+
+## Gives the human of `team` the outfield player who can reach the ball first.
+func switch_player(team: int) -> void:
+	if not human_team[team]:
+		return
+	var best := -1
+	for i in range(team * TEAM_SIZE + 1, (team + 1) * TEAM_SIZE):
+		if i == human_player[team]:
+			continue
+		if best < 0 or intercept_times[i] < intercept_times[best]:
+			best = i
+	if best >= 0:
+		human_player[team] = best
+
+
+func tick() -> void:
+	events.clear()
+	tick_count += 1
+	phase_time += DT
+	if phase == Phase.FULL_TIME:
+		return
+	_update_prediction()
+	for brain in brains:
+		brain.think(self)
+	_accept_commands()
+	_run_restart()
+	for p in players:
+		p.step(DT)
+	_separate_players()
+	for p in players:
+		p.position = pitch.clamp_inside_fence(p.position, 0.4)
+	if phase == Phase.RESTART:
+		_enforce_restart_distance()
+	_ball_contacts()
+	_step_ball()
+	_update_control()
+	_check_rules()
+
+
+# --- prediction -----------------------------------------------------------
+
+## Where the ball will be `seconds` from now.
+func predict_ball(seconds: float) -> Vector3:
+	if seconds <= 0.0:
+		return ball.position
+	var index := clampi(roundi(seconds / PREDICTION_STEP) - 1, 0, PREDICTION_SAMPLES - 1)
+	return prediction[index]
+
+
+## When and where the ball will cross the goal line on the given side (-1 or
+## 1) within the prediction horizon. Returns x = seconds (negative if it will
+## not), y = height, z = position across the pitch.
+func goal_line_crossing(side: float) -> Vector3:
+	var previous := ball.position
+	for i in PREDICTION_SAMPLES:
+		var point := prediction[i]
+		if point.x * side >= pitch.half_length and previous.x * side < pitch.half_length:
+			var t := inverse_lerp(previous.x * side, point.x * side, pitch.half_length)
+			var crossing := previous.lerp(point, t)
+			return Vector3((i + t) * PREDICTION_STEP, crossing.y, crossing.z)
+		previous = point
+	return Vector3(-1.0, 0.0, 0.0)
+
+
+func _update_prediction() -> void:
+	if not _prediction_dirty and tick_count % 2 != 0:
+		return
+	_prediction_dirty = false
+	if held_by >= 0 or phase == Phase.RESTART:
+		prediction.fill(ball.position)
+	else:
+		_prediction_ball.copy_from(ball)
+		for i in PREDICTION_SAMPLES:
+			_prediction_ball.step(PREDICTION_STEP, pitch, [], 0.3)
+			prediction[i] = _prediction_ball.position
+	for p in players:
+		var speed := p.attributes.top_speed() * 0.9
+		var found := false
+		for i in PREDICTION_SAMPLES:
+			var point := prediction[i]
+			if point.y > 1.2:
+				continue
+			var t := (i + 1) * PREDICTION_STEP
+			var distance := maxf(0.0, flat_distance(p.position, point) - 0.6)
+			if distance / speed + 0.1 <= t:
+				intercept_times[p.id] = t
+				intercept_points[p.id] = flat(point)
+				found = true
+				break
+		if not found:
+			var last := prediction[PREDICTION_SAMPLES - 1]
+			intercept_times[p.id] = PREDICTION_SAMPLES * PREDICTION_STEP \
+					+ flat_distance(p.position, last) / speed
+			intercept_points[p.id] = flat(last)
+
+
+# --- commands and restarts --------------------------------------------------
+
+func _accept_commands() -> void:
+	for p in players:
+		var action := p.command.action
+		if action == PlayerCommand.Action.NONE:
+			continue
+		p.command.action = PlayerCommand.Action.NONE
+		var allowed := phase == Phase.IN_PLAY
+		if phase == Phase.RESTART:
+			allowed = restart_ready and p.id == restart_taker
+		if allowed and not p.is_busy():
+			p.request_action(action, p.command.power, p.command.aim, p.command.pass_target)
+
+
+func _start_restart(type: Restart, team: int, spot: Vector3) -> void:
+	phase = Phase.RESTART
+	phase_time = 0.0
+	restart_type = type
+	restart_team = team
+	restart_spot = flat(spot)
+	restart_ready = false
+	restart_ready_time = 0.0
+	held_by = -1
+	controller = -1
+	pass_receiver = -1
+	ball.place(restart_spot)
+	_prediction_dirty = true
+	for p in players:
+		p.cancel_action()
+		p.auto_move = false
+		p.frozen = false
+		p.touch_lock = 0.0
+		p.touch_cooldown = 0.0
+
+	var inward := -restart_spot.normalized()
+	var taker: PlayerSim = null
+	match type:
+		Restart.KICK_OFF:
+			taker = players[team * TEAM_SIZE + PlayerSim.Role.FORWARD_LEFT]
+			inward = Vector3(attack_dir[team], 0.0, 0.0)
+			for p in players:
+				var table := KICK_OFF_OWN if p.team == team else KICK_OFF_OTHER
+				var spot_2d := table[p.role]
+				p.auto_move = true
+				p.auto_target = to_pitch(p.team, spot_2d.x, spot_2d.y)
+		Restart.GOAL_KICK:
+			taker = keeper_of(team)
+			inward = Vector3(attack_dir[team], 0.0, 0.0)
+		_:
+			for i in range(team * TEAM_SIZE + 1, (team + 1) * TEAM_SIZE):
+				var candidate := players[i]
+				if taker == null or flat_distance(candidate.position, restart_spot) \
+						< flat_distance(taker.position, restart_spot):
+					taker = candidate
+	restart_taker = taker.id
+	taker.auto_move = true
+	taker.auto_target = restart_spot - inward * 0.5
+	if human_team[team] and not taker.is_keeper():
+		human_player[team] = taker.id
+	events.append({"type": &"restart", "restart": type, "team": team})
+
+
+func _snap_to_auto_targets() -> void:
+	for p in players:
+		if p.auto_move:
+			p.position = p.auto_target
+			p.velocity = Vector3.ZERO
+			var to_ball := flat(ball.position - p.position)
+			if to_ball.length() > 0.01:
+				p.heading = to_ball.normalized()
+
+
+func _run_restart() -> void:
+	if phase != Phase.RESTART:
+		return
+	var taker := players[restart_taker]
+	if restart_ready:
+		var to_ball := flat(ball.position - taker.position)
+		if taker.command.aim.length() < 0.1 and to_ball.length() > 0.01:
+			taker.turn_towards(to_ball.normalized(), PlayerSim.TURN_RATE * DT)
+		return
+	var settled := true
+	for p in players:
+		if p.auto_move and flat_distance(p.position, p.auto_target) > 0.4:
+			settled = false
+	if phase_time > RESTART_TIMEOUT:
+		_snap_to_auto_targets()
+		settled = true
+	if settled and phase_time >= RESTART_MIN_SECONDS:
+		restart_ready = true
+		restart_ready_time = phase_time
+		for p in players:
+			p.auto_move = false
+		taker.frozen = true
+		taker.velocity = Vector3.ZERO
+		taker.position = restart_spot + flat(taker.position - restart_spot).normalized() * 0.5
+
+
+func _enforce_restart_distance() -> void:
+	for p in players:
+		if p.id == restart_taker:
+			continue
+		if restart_type == Restart.KICK_OFF:
+			# Everybody stays in his own half until the ball is kicked.
+			var forward := p.position.x * attack_dir[p.team]
+			if forward > -0.1:
+				p.position.x = -0.1 * attack_dir[p.team]
+		if p.team == restart_team:
+			continue
+		var offset := flat(p.position - restart_spot)
+		var distance := offset.length()
+		if distance < RESTART_DISTANCE:
+			var direction := Vector3(-attack_dir[p.team], 0.0, 0.0)
+			if distance > 0.01:
+				direction = offset / distance
+			p.position = restart_spot + direction * RESTART_DISTANCE
+
+
+func _separate_players() -> void:
+	var minimum := PlayerSim.BODY_RADIUS * 2.0
+	for i in players.size():
+		var a := players[i]
+		for j in range(i + 1, players.size()):
+			var b := players[j]
+			var offset := flat(b.position - a.position)
+			var distance := offset.length()
+			if distance >= minimum or distance < 1e-4:
+				continue
+			var push := offset / distance * (minimum - distance)
+			if a.frozen and not b.frozen:
+				b.position += push
+			elif b.frozen and not a.frozen:
+				a.position -= push
+			else:
+				a.position -= push * 0.5
+				b.position += push * 0.5
+
+
+# --- ball contacts ------------------------------------------------------------
+
+func _ball_contacts() -> void:
+	if held_by >= 0:
+		_update_held_ball()
+		return
+	if phase == Phase.RESTART:
+		var taker := players[restart_taker]
+		if restart_ready and taker.pending_action != PlayerCommand.Action.NONE:
+			_execute_kick(taker)
+			taker.frozen = false
+			phase = Phase.IN_PLAY
+			phase_time = 0.0
+		return
+	if phase != Phase.IN_PLAY:
+		return
+
+	var order: Array[int] = []
+	_foot_distances.resize(players.size())
+	for p in players:
+		order.append(p.id)
+		_foot_distances[p.id] = flat_distance(p.foot_point(), ball.position)
+	order.sort_custom(_closer_to_ball)
+
+	for id in order:
+		var p := players[id]
+		if p.down_time > 0.0 or p.touch_lock > 0.0:
+			continue
+		if p.is_keeper() and _keeper_may_handle(p):
+			var reach := KEEPER_DIVE_REACH if p.dive_time > 0.0 else KEEPER_REACH
+			if ball.position.y <= KEEPER_MAX_HEIGHT \
+					and flat_distance(p.position, ball.position) <= reach:
+				_keeper_save(p)
+				return
+		if p.dive_time > 0.0 or not p.can_reach(ball.position):
+			continue
+		if p.pending_action != PlayerCommand.Action.NONE:
+			_execute_kick(p)
+			return
+		if p.touch_cooldown > 0.0:
+			continue
+		if controller >= 0 and players[controller].team != p.team \
+				and flat_distance(players[controller].position, ball.position) < 1.3:
+			_challenge(p, players[controller])
+		else:
+			_control_touch(p)
+		return
+
+
+func _closer_to_ball(a: int, b: int) -> bool:
+	if _foot_distances[a] != _foot_distances[b]:
+		return _foot_distances[a] < _foot_distances[b]
+	return a < b
+
+
+func _register_touch(p: PlayerSim, controlled: bool, deliberate := true) -> void:
+	last_touch_player = p.id
+	last_touch_team = p.team
+	last_touch_tick = tick_count
+	_last_touch_deliberate = deliberate
+	_prediction_dirty = true
+	if controlled:
+		if controller != p.id:
+			control_time = 0.0
+		controller = p.id
+		pass_receiver = -1
+	else:
+		controller = -1
+
+
+## A challenge for a ball an opponent has under control. It works best from
+## the front, where the ball is, and against a player running fast. If it
+## works, the ball is knocked loose; if not, the challenger is beaten and
+## needs a moment before he can try again.
+func _challenge(p: PlayerSim, carrier: PlayerSim) -> void:
+	challenges[p.team] += 1
+	var to_challenger := flat(p.position - carrier.position).normalized()
+	var exposed := carrier.heading.dot(to_challenger)
+	var pace := carrier.velocity.length() / carrier.attributes.top_speed()
+	var chance := clampf(0.4 + 0.3 * exposed + 0.15 * pace
+			- (carrier.attributes.control - 0.6) * 0.5, 0.1, 0.9)
+	if rng.randf() > chance:
+		p.touch_lock = 0.5
+		events.append({"type": &"beaten", "player": p.id, "by": carrier.id})
+		return
+	var direction := flat(ball.position - p.position)
+	if direction.length() < 0.05:
+		direction = p.heading
+	direction = direction.normalized().rotated(Vector3.UP, rng.randf_range(-0.6, 0.6))
+	var speed := 2.5 + p.velocity.length() * 0.6 + rng.randf_range(0.0, 1.5)
+	ball.velocity = Vector3(direction.x * speed, rng.randf_range(0.0, 1.2), direction.z * speed)
+	ball.spin = Vector3.ZERO
+	p.touch_lock = 0.2
+	carrier.touch_lock = 0.3
+	tackles[p.team] += 1
+	_register_touch(p, false, false)
+	events.append({"type": &"tackle", "player": p.id, "from": carrier.id})
+
+
+## A dribbling touch or a first touch: the player pushes the ball to where he
+## wants it for his next touch. The ball is free in between.
+func _control_touch(p: PlayerSim) -> void:
+	var relative := flat(ball.velocity) - p.velocity
+	var relative_speed := relative.length()
+	var limit := p.attributes.max_control_speed()
+	if relative_speed > limit:
+		# Too fast to control: the ball bounces off him.
+		ball.velocity = p.velocity + relative * -0.35 + Vector3(
+				rng.randf_range(-1.5, 1.5), rng.randf_range(0.5, 2.0), rng.randf_range(-1.5, 1.5))
+		ball.spin = Vector3.ZERO
+		p.touch_lock = 0.35
+		_register_touch(p, false, false)
+		events.append({"type": &"deflection", "player": p.id})
+		return
+
+	var move := flat(p.command.move)
+	var touch := Vector3.ZERO
+	var interval := 0.2
+	if p.desired_velocity.length() < 0.3 and p.velocity.length() < 0.8:
+		# Standing: stop the ball at his feet.
+		var offset := flat(p.position + p.heading * 0.45 - ball.position)
+		if offset.length() > 0.15 or relative_speed > 1.5:
+			touch = (offset / 0.25).limit_length(3.0)
+	else:
+		# Where will he be at his next touch, and how fast?
+		var top := p.attributes.top_speed()
+		var acceleration := p.attributes.start_acceleration()
+		interval = lerpf(0.2, 0.34, clampf(p.velocity.length() / top, 0.0, 1.0))
+		var change := (p.desired_velocity - p.velocity).limit_length(acceleration * interval)
+		var average := p.velocity + change * 0.5
+		var final_speed := (p.velocity + change).length()
+		var direction := move.normalized() if move.length() > 0.1 else p.heading
+		var ahead := lerpf(0.5, 0.85, clampf(final_speed / top, 0.0, 1.0))
+		var target := p.position + average * interval + direction * ahead
+		touch = (flat(target - ball.position) / interval).limit_length(final_speed + 2.5)
+
+	# A fast ball is harder to bring down cleanly.
+	var difficulty := clampf(relative_speed / limit, 0.0, 1.0)
+	var error := difficulty * difficulty * (1.3 - p.attributes.control)
+	if error > 0.02:
+		touch = touch.rotated(Vector3.UP, rng.randfn(0.0, 0.5) * error) + relative * (error * 0.25)
+
+	ball.velocity = Vector3(touch.x, 0.0, touch.z)
+	ball.spin = Ball.rolling_spin(ball.velocity)
+	p.touch_cooldown = interval
+	_register_touch(p, true)
+
+
+func _execute_kick(p: PlayerSim) -> void:
+	var action := p.pending_action
+	var aimed := p.pending_aim.length() > 0.1
+	var aim := p.pending_aim if aimed else p.heading
+	var power := p.pending_power
+	var target := p.pending_target
+	p.cancel_action()
+	if action == PlayerCommand.Action.PASS:
+		_kick_pass(p, aim, power, target, aimed)
+	else:
+		_kick_shot(p, aim, power)
+	p.touch_lock = 0.4
+	_register_touch(p, false)
+
+
+## Team-mate best placed to receive a pass played along `aim`, or null. A
+## pass without a chosen direction (`aimed` false) goes to a team-mate who is
+## near, wherever he stands.
+func find_pass_target(p: PlayerSim, aim: Vector3, aimed := true) -> PlayerSim:
+	var best: PlayerSim = null
+	var best_score := INF
+	for i in range(p.team * TEAM_SIZE, (p.team + 1) * TEAM_SIZE):
+		var mate := players[i]
+		if mate == p:
+			continue
+		var to_mate := flat(mate.position - p.position)
+		var distance := to_mate.length()
+		if distance < 2.0 or distance > 32.0:
+			continue
+		var angle := aim.angle_to(to_mate)
+		if aimed and angle > deg_to_rad(40.0):
+			continue
+		var score := angle + distance * 0.004 if aimed else angle * 0.4 + distance * 0.04
+		if score < best_score:
+			best_score = score
+			best = mate
+	return best
+
+
+func _kick_pass(p: PlayerSim, aim: Vector3, power: float, target_id: int,
+		aimed: bool) -> void:
+	var receiver: PlayerSim = null
+	if target_id >= 0 and target_id < players.size() and players[target_id].team == p.team:
+		receiver = players[target_id]
+	else:
+		receiver = find_pass_target(p, aim, aimed)
+	var direction := aim
+	var speed := lerpf(7.0, 20.0, power)
+	pass_receiver = -1
+	if receiver != null:
+		var travel := flat_distance(ball.position, receiver.position) / 11.0
+		var point := pitch.clamp_inside_lines(
+				receiver.position + receiver.velocity * (travel * 0.8), 0.5)
+		var to_point := flat(point - ball.position)
+		var distance := maxf(to_point.length(), 0.5)
+		direction = to_point / distance
+		speed = clampf(Kicks.ground_pass_speed(distance, lerpf(4.0, 8.0, power),
+				pitch.surface, PASS_SPIN), 5.0, 24.0)
+		pass_receiver = receiver.id
+		if human_team[p.team] and not receiver.is_keeper():
+			human_player[p.team] = receiver.id
+	var sigma := deg_to_rad(lerpf(1.0, 4.0, 1.0 - p.attributes.passing)) \
+			* (1.0 + p.velocity.length() / 8.0)
+	direction = direction.rotated(Vector3.UP, rng.randfn(0.0, sigma))
+	speed *= 1.0 + rng.randfn(0.0, 0.03)
+	var ground := direction * speed
+	ball.velocity = Vector3(ground.x, 0.5 + 0.03 * speed, ground.z)
+	ball.spin = Ball.rolling_spin(ground) * PASS_SPIN
+	passes[p.team] += 1
+	events.append({"type": &"pass", "player": p.id, "receiver": pass_receiver})
+
+
+func _kick_shot(p: PlayerSim, aim: Vector3, power: float) -> void:
+	var goal_x := attack_dir[p.team] * pitch.half_length
+	var speed := lerpf(16.0, 28.0, power) * lerpf(0.9, 1.1, p.attributes.shooting)
+	var towards_goal := aim.x * attack_dir[p.team]
+	var cross_z := INF
+	if towards_goal > 0.2:
+		cross_z = ball.position.z + aim.z * (goal_x - ball.position.x) / aim.x
+	if absf(cross_z) > pitch.goal_half_width + 4.0:
+		# Not aimed at the goal: a hard, rising kick where he points.
+		ball.velocity = aim * speed + Vector3(0.0, 2.0 + 6.0 * power, 0.0)
+		ball.spin = Vector3.ZERO
+		events.append({"type": &"clearance", "player": p.id})
+		return
+	var inside := pitch.goal_half_width - 0.35
+	var target := Vector3(goal_x, 0.2 + 1.5 * power * power, clampf(cross_z, -inside, inside))
+	var distance := flat_distance(ball.position, target)
+	var sigma := deg_to_rad(lerpf(1.2, 4.5, power) * lerpf(1.6, 0.7, p.attributes.shooting)) \
+			* (1.0 + p.velocity.length() / 10.0)
+	target.z += distance * tan(rng.randfn(0.0, sigma))
+	target.y = maxf(Ball.RADIUS, target.y + distance * tan(rng.randfn(0.0, sigma * 0.6)))
+	ball.velocity = Kicks.velocity_through(ball.position, target, speed)
+	ball.spin = Vector3(0.0, rng.randfn(0.0, 6.0), 0.0)
+	shots[p.team] += 1
+	events.append({"type": &"shot", "player": p.id})
+
+
+# --- goalkeeper -----------------------------------------------------------------
+
+func _keeper_may_handle(p: PlayerSim) -> bool:
+	# No hands after a ball played to him by a team-mate.
+	if last_touch_team == p.team and _last_touch_deliberate:
+		return false
+	if controller >= 0 and players[controller].team == p.team:
+		return false
+	return pitch.in_penalty_area(p.position, -attack_dir[p.team])
+
+
+func _keeper_save(p: PlayerSim) -> void:
+	var relative_speed := (ball.velocity - p.velocity).length()
+	var limit := p.attributes.max_catch_speed() * (0.8 if p.dive_time > 0.0 else 1.0)
+	# The further he has to stretch and the harder the shot, the more likely
+	# it is that he does not get a hand on it.
+	var reach := KEEPER_DIVE_REACH if p.dive_time > 0.0 else KEEPER_REACH
+	var stretch := flat_distance(p.position, ball.position) / reach
+	var miss := (stretch - 0.5) * clampf((relative_speed - 8.0) / 15.0, 0.0, 1.5) \
+			* (1.6 - p.attributes.handling)
+	if rng.randf() < miss:
+		p.touch_lock = 0.3
+		events.append({"type": &"keeper_beaten", "player": p.id})
+		return
+	saves[p.team] += 1
+	if relative_speed <= limit:
+		held_by = p.id
+		hold_time = 0.0
+		ball.velocity = Vector3.ZERO
+		ball.spin = Vector3.ZERO
+		_register_touch(p, true)
+		events.append({"type": &"catch", "player": p.id})
+		return
+	# Too hard to hold: push it away from the goal and to the side.
+	var away := flat(ball.position - p.position)
+	if away.length() < 0.01:
+		away = Vector3(attack_dir[p.team], 0.0, 0.0)
+	var normal := (away.normalized() + Vector3(attack_dir[p.team] * 0.6, 0.0, 0.0)).normalized()
+	var normal_speed := ball.velocity.dot(normal)
+	if normal_speed < 0.0:
+		ball.velocity -= normal * (1.35 * normal_speed)
+	ball.velocity = ball.velocity * 0.6 + Vector3(
+			0.0, rng.randf_range(1.0, 3.0), rng.randf_range(-2.0, 2.0))
+	ball.spin = Vector3.ZERO
+	p.touch_lock = 0.5
+	_register_touch(p, false, false)
+	events.append({"type": &"parry", "player": p.id})
+
+
+func _update_held_ball() -> void:
+	var keeper := players[held_by]
+	ball.position = keeper.position + keeper.heading * 0.35 + Vector3(0.0, 1.1, 0.0)
+	ball.velocity = keeper.velocity
+	ball.spin = Vector3.ZERO
+	hold_time += DT
+	if phase != Phase.IN_PLAY:
+		return
+	if keeper.pending_action == PlayerCommand.Action.NONE and hold_time < KEEPER_MAX_HOLD_SECONDS:
+		return
+	var action := keeper.pending_action
+	var aimed := action != PlayerCommand.Action.NONE and keeper.pending_aim.length() > 0.1
+	var aim := keeper.pending_aim if aimed else keeper.heading
+	var target_id := keeper.pending_target
+	keeper.cancel_action()
+	var receiver: PlayerSim = null
+	if action == PlayerCommand.Action.PASS:
+		if target_id >= 0 and players[target_id].team == keeper.team:
+			receiver = players[target_id]
+		else:
+			receiver = find_pass_target(keeper, aim, aimed)
+	if receiver != null:
+		# Throw it to his feet.
+		var point := receiver.position + receiver.velocity * 0.6
+		var distance := flat_distance(ball.position, point)
+		ball.velocity = Kicks.velocity_through(ball.position,
+				Vector3(point.x, 0.3, point.z), clampf(6.0 + distance * 0.55, 8.0, 20.0))
+		pass_receiver = receiver.id
+		if human_team[keeper.team] and not receiver.is_keeper():
+			human_player[keeper.team] = receiver.id
+	else:
+		# Kick it long.
+		var direction := Vector3(attack_dir[keeper.team], 0.0, rng.randf_range(-0.4, 0.4))
+		ball.velocity = direction.normalized() * 17.0 + Vector3(0.0, 9.0, 0.0)
+		pass_receiver = -1
+	held_by = -1
+	keeper.touch_lock = 0.6
+	_register_touch(keeper, false)
+	events.append({"type": &"release", "player": keeper.id})
+
+
+# --- ball and rules ---------------------------------------------------------------
+
+func _step_ball() -> void:
+	if held_by >= 0 or phase == Phase.RESTART:
+		return
+	for p in players:
+		var c := _body_colliders[p.id]
+		# The lower body is handled by touches, so only the upper body blocks.
+		var low := 0.75 if p.touch_lock <= 0.0 else -100.0
+		c.a = Vector3(p.position.x, low, p.position.z)
+		c.b = Vector3(p.position.x, low + 0.8, p.position.z)
+	var hits_before := ball.hit_count
+	ball.step(DT, pitch, _body_colliders)
+	if ball.hit_count != hits_before:
+		_prediction_dirty = true
+		if ball.last_hit_tag == &"body" and phase == Phase.IN_PLAY:
+			var nearest := players[0]
+			for p in players:
+				if flat_distance(p.position, ball.position) \
+						< flat_distance(nearest.position, ball.position):
+					nearest = p
+			_register_touch(nearest, false, false)
+			events.append({"type": &"block", "player": nearest.id})
+		elif ball.last_hit_tag != &"net" and ball.velocity.length() > 2.0:
+			events.append({"type": &"hit", "tag": ball.last_hit_tag})
+
+
+func _update_control() -> void:
+	if controller < 0:
+		return
+	var p := players[controller]
+	if held_by < 0 and flat_distance(p.position, ball.position) > CONTROL_LOST_DISTANCE:
+		controller = -1
+		return
+	control_time += DT
+	if phase == Phase.IN_PLAY:
+		possession_ticks[p.team] += 1
+	if human_team[p.team] and not p.is_keeper():
+		human_player[p.team] = p.id
+
+
+func _check_rules() -> void:
+	match phase:
+		Phase.IN_PLAY:
+			clock += DT
+			if held_by < 0:
+				var side := pitch.goal_side(ball.position, Ball.RADIUS)
+				if side != 0:
+					_goal(side)
+					return
+				if pitch.is_over_touchline(ball.position, Ball.RADIUS):
+					_ball_out_side()
+					return
+				if pitch.is_over_goal_line(ball.position, Ball.RADIUS):
+					_ball_out_end()
+					return
+			if clock >= half_seconds:
+				_end_half()
+		Phase.OUT:
+			if phase_time >= OUT_SECONDS:
+				_start_restart(_next_restart_type, _next_restart_team, _next_restart_spot)
+		Phase.GOAL:
+			if phase_time >= GOAL_SECONDS:
+				_start_restart(Restart.KICK_OFF, _next_restart_team, Vector3.ZERO)
+		Phase.HALF_TIME:
+			if phase_time >= HALF_TIME_SECONDS:
+				half = 2
+				clock = 0.0
+				attack_dir[0] = -attack_dir[0]
+				attack_dir[1] = -attack_dir[1]
+				_start_restart(Restart.KICK_OFF, 1 - _kick_off_team_first_half, Vector3.ZERO)
+
+
+func _team_attacking(side: int) -> int:
+	return 0 if attack_dir[0] == float(side) else 1
+
+
+func _goal(side: int) -> void:
+	var team := _team_attacking(side)
+	score[team] += 1
+	phase = Phase.GOAL
+	phase_time = 0.0
+	controller = -1
+	_next_restart_team = 1 - team
+	events.append({"type": &"goal", "team": team, "player": last_touch_player,
+			"own_goal": last_touch_team != team})
+
+
+func _leave_play(type: Restart, team: int, spot: Vector3) -> void:
+	phase = Phase.OUT
+	phase_time = 0.0
+	controller = -1
+	pass_receiver = -1
+	_next_restart_type = type
+	_next_restart_team = team
+	_next_restart_spot = spot
+	events.append({"type": &"out", "restart": type, "team": team})
+
+
+func _ball_out_side() -> void:
+	var team := 1 - last_touch_team if last_touch_team >= 0 else 0
+	var limit := pitch.half_length - 0.5
+	_leave_play(Restart.KICK_IN, team, Vector3(clampf(ball.position.x, -limit, limit), 0.0,
+			signf(ball.position.z) * pitch.half_width))
+
+
+func _ball_out_end() -> void:
+	var side := signf(ball.position.x)
+	var defending := 1 - _team_attacking(int(side))
+	if last_touch_team == defending:
+		var z_sign := 1.0 if ball.position.z >= 0.0 else -1.0
+		_leave_play(Restart.CORNER, 1 - defending, Vector3(
+				side * (pitch.half_length - 0.15), 0.0, z_sign * (pitch.half_width - 0.15)))
+	else:
+		_leave_play(Restart.GOAL_KICK, defending,
+				Vector3(side * (pitch.half_length - 3.0), 0.0, 0.0))
+
+
+func _end_half() -> void:
+	controller = -1
+	phase_time = 0.0
+	if half == 1:
+		phase = Phase.HALF_TIME
+		events.append({"type": &"half_time"})
+	else:
+		phase = Phase.FULL_TIME
+		events.append({"type": &"full_time"})
+
+
+func _roll_attributes(p: PlayerSim) -> void:
+	var a := p.attributes
+	a.pace = 0.6 + rng.randf_range(-0.12, 0.12)
+	a.acceleration = 0.6 + rng.randf_range(-0.12, 0.12)
+	a.control = 0.6 + rng.randf_range(-0.12, 0.12)
+	a.passing = 0.6 + rng.randf_range(-0.12, 0.12)
+	a.shooting = 0.6 + rng.randf_range(-0.12, 0.12)
+	a.stamina = 0.6 + rng.randf_range(-0.12, 0.12)
+	a.handling = 0.6 + rng.randf_range(-0.12, 0.12)
+	if p.role == PlayerSim.Role.FORWARD_LEFT or p.role == PlayerSim.Role.FORWARD_RIGHT:
+		a.shooting += 0.1
+		a.pace += 0.05
