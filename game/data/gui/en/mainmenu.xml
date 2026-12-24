@@ -144,7 +144,7 @@
           <next_control dir="up">mainmenu.settings</next_control>
           <next_control dir="down">mainmenu.button0</next_control>
         </next>
-        <action event="click" type="activategroup" param1="goldedition" guisound="select"/>
+        <action event="click" type="exitprogram" guisound="select"/>
         <action event="focus" guisound="focus"/>
       </button>
 
@@ -1017,80 +1017,6 @@
       </button>
 
     </group>
-
-
-
-		<!--
-    ****************
-    * GOLD EDITION *
-    ****************
-    -->
-
-    <group id="goldedition" flyinduration="1" flyoutduration="1" nextgroupwaitduration="1">
-			<action event="groupopen" type="cameraflight" param1="high1" guisound="move"/>
-      <action event="keypress" eventparam="cancel" type="exitprogram"/>
-
-
-			<image src="images/ads/teameditor1.png" srcwidth="512" srcheight="512">
-        <pos x="100" y="30" width="400" height="300"/>
-        <flyin x="100" y="-400" starttime="0.2" duration="0.5"/>
-        <flyout x="100" y="-400" starttime="0" duration="0.5"/>
-      </image>
-
-
-			<image src="images/ads/stadiumeditor1.png" srcwidth="512" srcheight="512" rotation="5">
-        <pos x="470" y="60" width="400" height="300"/>
-        <flyin x="1024" y="60" starttime="0.5" duration="0.5"/>
-        <flyout x="1024" y="60" starttime="0" duration="0.5"/>
-      </image>
-
-
-      <label caption="Slam Soccer 2006 is free and open source software - and we, the developers, earn no money with it. So we rely on your support: For a donation of only 10 Euro you get as a thankyou the Gold-Edition of Slam Soccer 2006 containing a team- and stadium-editor, which allow you to create your own teams and stadiums!" color="FFEA80" multiline="true" lineheight="40">
-        <pos x="50" y="360" width="924" height="60"/>
-        <flyin x="-1024" y="380" starttime="0.0" duration="0.5"/>
-        <flyout x="1024" y="380" starttime="0.2" duration="0.5"/>
-      </label>
-
-
-			<!-- <label caption="www.xenoage.com/slamsoccer2006/gold/" color="FFB400" multiline="true" lineheight="30">
-        <pos x="50" y="680" width="924" height="60"/>
-        <flyin x="-1024" y="680" starttime="0.2" duration="0.5"/>
-        <flyout x="1024" y="680" starttime="0.0" duration="0.5"/>
-      </label> -->
-
-			<button id="goldedition.website" caption="Visit website">
-        <focus/>
-        <pos x="50" y="680" width="437" height="60"/>
-        <flyin x="-1024" y="680" starttime="0.2" duration="0.5"/>
-        <flyout x="-1024" y="680" starttime="0.2" duration="0.5"/>
-        <enabled>true</enabled>
-        <next>
-          <next_control dir="up">goldedition.ok</next_control>
-          <next_control dir="down">goldedition.ok</next_control>
-        </next>
-        <action event="click" type="openwebsite" param1="http://www.xenoage.com/bp2k6/en/goldedition.php" guisound="select"/>
-				<action event="click" type="exitprogram"/>
-        <action event="focus" guisound="focus"/>
-      </button>
-
-			<button id="goldedition.ok" caption="Exit">
-        <focus/>
-        <pos x="537" y="680" width="437" height="60"/>
-        <flyin x="1024" y="680" starttime="0.2" duration="0.5"/>
-        <flyout x="1024" y="680" starttime="0.2" duration="0.5"/>
-        <enabled>true</enabled>
-        <next>
-          <next_control dir="up">goldedition.website</next_control>
-          <next_control dir="down">goldedition.website</next_control>
-        </next>
-				<action event="click" type="exitprogram" guisound="select"/>
-        <action event="focus" guisound="focus"/>
-      </button>
-
-
-
-    </group>
-
 
 
 
