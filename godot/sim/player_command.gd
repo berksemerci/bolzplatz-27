@@ -4,7 +4,8 @@ extends RefCounted
 ## What a player is asked to do during one tick. Written by a human
 ## controller or by the team AI, read by the simulation.
 
-enum Action { NONE, PASS, SHOOT }
+## TACKLE is a slide tackle along `aim`, or along `move` if `aim` is zero.
+enum Action { NONE, PASS, SHOOT, TACKLE }
 
 ## Direction on the ground (x, z) with a length from 0 to 1.
 var move := Vector3.ZERO

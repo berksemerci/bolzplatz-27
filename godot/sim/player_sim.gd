@@ -25,6 +25,13 @@ const MAX_CONTROL_HEIGHT := 0.7
 const ACTION_WINDOW := 0.45
 const DIVE_SECONDS := 0.45
 const DOWN_SECONDS := 0.6
+const SLIDE_SECONDS := 0.6
+## A slide starts this much faster than the player was running.
+const SLIDE_SPEED_FACTOR := 1.15
+const SLIDE_MIN_SPEED := 4.5
+## Time to get up after a slide, and after being brought down.
+const SLIDE_DOWN_SECONDS := 0.55
+const KNOCKED_DOWN_SECONDS := 0.9
 
 var id := 0
 var team := 0
@@ -56,9 +63,19 @@ var pending_power := 0.0
 var pending_aim := Vector3.ZERO
 var pending_target := -1
 var pending_time := 0.0
-## Goalkeepers: time left in a dive, and time left on the ground after it.
+## Goalkeepers: time left in a dive. Everybody: time left on the ground.
 var dive_time := 0.0
 var down_time := 0.0
+## Time left in a slide tackle, and the speed it started with.
+var slide_time := 0.0
+var slide_speed := 0.0
+## True once he has played the ball during the current slide.
+var slide_touched_ball := false
+## True once he has run into an opponent during the current slide.
+var slide_hit := false
+var yellow_cards := 0
+## A player who was sent off takes no further part in the match.
+var sent_off := false
 
 
 func is_keeper() -> bool:
@@ -80,7 +97,7 @@ func can_reach(ball_position: Vector3) -> bool:
 
 
 func is_busy() -> bool:
-	return dive_time > 0.0 or down_time > 0.0
+	return dive_time > 0.0 or down_time > 0.0 or slide_time > 0.0
 
 
 ## Current speed limit: sprint or jog, lowered by tiredness.
@@ -108,8 +125,49 @@ func start_dive(dive_velocity: Vector3) -> void:
 	velocity = Vector3(dive_velocity.x, 0.0, dive_velocity.z)
 
 
+## Starts a slide tackle. He cannot steer or stop until it is over.
+func start_slide(direction: Vector3) -> void:
+	var along := Vector3(direction.x, 0.0, direction.z)
+	along = along.normalized() if along.length() > 0.1 else heading
+	slide_speed = maxf(velocity.dot(along), SLIDE_MIN_SPEED) * SLIDE_SPEED_FACTOR
+	heading = along
+	velocity = along * slide_speed
+	slide_time = SLIDE_SECONDS
+	slide_touched_ball = false
+	slide_hit = false
+	cancel_action()
+
+
+## Ends a slide early and leaves him on the ground.
+func stop_slide() -> void:
+	slide_time = 0.0
+	down_time = maxf(down_time, SLIDE_DOWN_SECONDS)
+	velocity = Vector3.ZERO
+
+
+## Puts him on the ground, whatever he was doing.
+func knock_down(seconds := KNOCKED_DOWN_SECONDS) -> void:
+	dive_time = 0.0
+	slide_time = 0.0
+	down_time = maxf(down_time, seconds)
+	velocity = Vector3.ZERO
+	cancel_action()
+
+
 func step(dt: float) -> void:
+	if sent_off:
+		return
 	_tick_timers(dt)
+	if slide_time > 0.0:
+		slide_time -= dt
+		position += velocity * dt
+		# A quick lunge that then runs out.
+		var done := 1.0 - clampf(slide_time / SLIDE_SECONDS, 0.0, 1.0)
+		velocity = heading * (slide_speed * (1.0 - done * done))
+		if slide_time <= 0.0:
+			down_time = SLIDE_DOWN_SECONDS
+			velocity = Vector3.ZERO
+		return
 	if dive_time > 0.0:
 		dive_time -= dt
 		position += velocity * dt

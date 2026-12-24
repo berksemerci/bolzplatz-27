@@ -17,6 +17,8 @@ var goal_depth := 1.2
 var post_radius := 0.05
 var penalty_area_depth := 7.0
 var penalty_area_half_width := 5.65
+## Distance of the penalty spot from the goal line.
+var penalty_spot_distance := 6.0
 var centre_circle_radius := 3.0
 ## Distance from the lines to the surrounding fence.
 var run_off := 3.0
@@ -66,6 +68,11 @@ func in_penalty_area(p: Vector3, side: float) -> bool:
 	var depth := half_length - p.x * side
 	return depth >= 0.0 and depth <= penalty_area_depth \
 			and absf(p.z) <= penalty_area_half_width
+
+
+## The penalty spot in front of the goal on the given side (-1 or 1).
+func penalty_spot(side: float) -> Vector3:
+	return Vector3(side * (half_length - penalty_spot_distance), 0.0, 0.0)
 
 
 ## Keeps a point inside the fence, `margin` metres away from it.
