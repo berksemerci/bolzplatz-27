@@ -8,8 +8,9 @@ with which numbers, where it is broken, and what follows for the new game.
 ## How to read this document
 
 - **Sources.** The Java sources are in this repository. The game data (teams,
-  stadiums, menus, configuration) was removed from this fork and was read from
-  the upstream history at commit `66f7043`, for example
+  stadiums, menus, configuration) is not part of it and was read from the
+  [upstream repository](https://github.com/Xenoage/Bolzplatz2006) at commit
+  `66f7043`. In a clone of upstream, for example:
   `git show 66f7043:game/data/config/player.xml`.
 - **File references** are relative to `game/src/com/xenoage/bp2k6/` and look
   like `match/Match.java:641`. Paths starting with `data/` refer to the
