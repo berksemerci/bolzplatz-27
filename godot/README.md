@@ -7,7 +7,7 @@ from the 2006 game.
 > **Status:** a first playable prototype. One five-a-side match on a fenced
 > pitch, against the computer or with two players on one machine. Figures,
 > pitch and ball are placeholders drawn from primitive shapes. There is no
-> sound, no menu and no referee yet.
+> sound and no menu yet.
 
 ## Running it
 
@@ -40,7 +40,10 @@ Arguments after `--` are read by the match:
 - Hold pass or shoot longer for more power; the kick happens on release.
 - A pass goes to the team-mate in the direction you hold. Without a direction
   it goes to a team-mate nearby.
-- Without the ball, the pass button switches to the player nearest to the ball.
+- Without the ball, the pass button switches to the player nearest to the ball
+  and the shoot button is a slide tackle in the direction you run.
+- At a penalty, hold a direction to pick that corner and hold the button for
+  power. No direction shoots down the middle.
 - F2 lets a second player join or leave (blue team), R starts a new match,
   F1 shows or hides the list of controls.
 
@@ -55,21 +58,52 @@ position on the keyboard, so other layouts work the same way.
 - Dribbling by touches: the ball is free between two touches and can be lost.
 - Passes that are weighted for the distance, shots with an error that grows
   with power and speed.
-- Challenges for the ball that work best from the front.
+- Challenges for the ball that work best from the front, and slide tackles
+  that reach further but leave the player on the ground.
+- Fouls, judged by a referee with a character of his own, the advantage rule,
+  yellow and red cards, free kicks with a wall, and penalties.
 - Goalkeepers who position themselves, catch, parry, dive and distribute.
 - Kick-off, goals, kick-ins, corners, goal kicks, two halves.
 - A simple team AI for both teams and for the team-mates of a human player.
 
-Not in yet: fouls, cards and the referee, free kicks and penalties, headers,
-slide tackles, substitutions, sound, menus, career and tournaments.
+Not in yet: headers, handball, a referee you can see on the pitch,
+substitutions, extra time and shoot-outs, sound, menus, career and
+tournaments. There is no offside, as in the original.
 
 The balance between attack and defence is a first pass and will change.
+
+## Fouls and cards
+
+The slide tackle is the only way to commit a foul.
+
+- A slide that reaches the ball first is fair, even if the opponent then
+  stumbles over it. A slide that reaches the man first, or goes through him
+  from behind, brings him down and is a possible foul.
+- Whether it is given depends on the referee. He has three values: how much
+  he sees (`competence`), how quickly he shows a card (`strictness`) and
+  whether he leans towards a team (`bias`). An average referee misses about
+  one foul in six.
+- If the fouled player had already played the ball and his team still has it,
+  the referee plays **advantage**. If the other team wins the ball within two
+  seconds, he gives the free kick after all.
+- Cards are shown when play next stops. A tackle from behind is usually a
+  yellow card; one from the side, or a late one after the ball has gone,
+  sometimes is; late and from behind can be a red card at once. A second
+  yellow card is a red one.
+- A player who is sent off watches from behind the fence, and his team plays
+  on with one player less. A team cannot lose more than two players; after
+  that a red card becomes a last warning.
+- A foul gives a **free kick** where it happened, with the opponents four
+  metres away; close to goal two of them form a wall. A foul in the
+  offender's own penalty area gives a **penalty** from six metres. The
+  goalkeeper cannot react to a penalty in time: he picks a side as it is
+  struck.
 
 ## Layout
 
 | Path | Contents |
 |---|---|
-| `sim/` | The match simulation: ball, pitch, players, rules, team AI. Plain classes without nodes |
+| `sim/` | The match simulation: ball, pitch, players, rules, referee, team AI. Plain classes without nodes |
 | `match/` | The match scene: drawing, camera, heads-up display, reading the controls |
 | `input/` | Default key and gamepad bindings, registered in code at start |
 | `tests/` | Headless tests and their runner |
