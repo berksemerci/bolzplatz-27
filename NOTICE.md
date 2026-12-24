@@ -7,8 +7,7 @@ Bolzplatz 27 is a fork of **Bolzplatz 2006** (also released as *Slam Soccer
 
 - Original work: Copyright © 2006 by Xenoage Software, www.xenoage.com
 - Upstream repository: https://github.com/Xenoage/Bolzplatz2006
-- Original credits: [game/doc/en/credits.html](game/doc/en/credits.html)
-  (also available in German and French)
+- Original credits: [game/doc/de/credits.html](game/doc/de/credits.html)
 - Original licence notice: [game/license.txt](game/license.txt)
 
 Bolzplatz 27 is an independent community project. It is not affiliated with
