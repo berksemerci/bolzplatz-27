@@ -82,7 +82,7 @@ The original licence text shipped with the game is kept unchanged in
 
 Bolzplatz 2006 is Copyright © 2006 by Xenoage Software
 ([www.xenoage.com](http://www.xenoage.com)). The full list of the people who
-made it is in [game/doc/en/credits.html](game/doc/en/credits.html).
+made it is in [game/doc/de/credits.html](game/doc/de/credits.html).
 
 Bolzplatz 27 exists thanks to their decision to release the game as free
 software.
