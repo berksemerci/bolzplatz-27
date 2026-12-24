@@ -41,8 +41,7 @@ The project is currently in Phase 0.
 
 | Path | Contents |
 |---|---|
-| `game/` | Original Java sources (`src/`), third-party jars and build files, kept as a reference for game rules and AI |
-| `libs/` | Sources of the patched Irrlicht 1.2 engine, the Jirr Java binding and LWJGL |
+| `game/` | Original Java sources (`src/`) and build files, kept as a reference for game rules and AI |
 | `tools/` | Original installer scripts and launcher notes |
 
 ### Differences from the upstream repository
@@ -55,7 +54,8 @@ full list and reasons):
 - the Gold Edition (team editor, stadium editor, language and font tools,
   installers)
 - the archived website and user mods
-- `irrklang.jar`
+- the bundled third-party libraries: the prebuilt jars and the sources of the
+  patched Irrlicht engine, the Jirr binding and LWJGL
 
 As a result the original game cannot be built or run from this fork. To play
 the 2006 game, use the installers linked from the

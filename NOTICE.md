@@ -94,4 +94,22 @@ and several images contain lettering in the Java Jive typeface.
 **Consequences:** the original game can no longer be built or run from this
 fork. The Java sources stay as a reference for game rules and AI.
 
+### 2026-12-24 — Bundled third-party libraries
+
+Bolzplatz 27 is being rebuilt on Godot 4 and needs none of the libraries the
+original game was built on.
+
+**Removed:**
+
+- `game/lib/` — prebuilt jars: Jirr (`irrlicht.jar`), LWJGL, SDLJava,
+  Vorbis SPI (with JOrbis, JOgg and Tritonus) and `vecmath.jar`
+- `libs/` — sources of Irrlicht 1.2 with the Bolzplatz patches, the Jirr
+  binding, LWJGL, and the archived Irrlicht 0.14 and Jirr sources
+
+`vecmath.jar` is Sun's Java 3D vecmath 1.3.0. It came without a licence file
+and is not listed among the third-party libraries in `game/license.txt`.
+
+The remaining build files under `game/` still refer to these libraries and
+are kept only as documentation of how the original was built.
+
 All removed material remains available in the upstream repository.
