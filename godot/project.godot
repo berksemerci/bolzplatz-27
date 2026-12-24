@@ -1,0 +1,32 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
+config_version=5
+
+[application]
+
+config/name="Bolzplatz 27"
+config/description="Community Edition - a modern revival of the 2006 classic"
+config/version="0.1.0"
+run/main_scene="res://match/match.tscn"
+config/features=PackedStringArray("4.8", "Forward Plus")
+
+[autoload]
+
+InputActions="*res://input/input_actions.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[physics]
+
+common/physics_ticks_per_second=60

@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+class_name PlayerCommand
+extends RefCounted
+## What a player is asked to do during one tick. Written by a human
+## controller or by the team AI, read by the simulation.
+
+enum Action { NONE, PASS, SHOOT }
+
+## Direction on the ground (x, z) with a length from 0 to 1.
+var move := Vector3.ZERO
+var sprint := false
+var action := Action.NONE
+## Strength of the pass or shot from 0 to 1.
+var power := 0.0
+## Direction of the pass or shot on the ground. Zero means "where I face".
+var aim := Vector3.ZERO
+## Id of the player to pass to, or -1 to pick the best one along `aim`.
+var pass_target := -1
+
+
+func clear() -> void:
+	move = Vector3.ZERO
+	sprint = false
+	action = Action.NONE
+	power = 0.0
+	aim = Vector3.ZERO
+	pass_target = -1
