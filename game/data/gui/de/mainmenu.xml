@@ -140,7 +140,7 @@
           <next_control dir="up">mainmenu.settings</next_control>
           <next_control dir="down">mainmenu.button0</next_control>
         </next>
-        <action event="click" type="activategroup" param1="goldedition" guisound="select"/>
+        <action event="click" type="exitprogram" guisound="select"/>
         <action event="focus" guisound="focus"/>
       </button>
 
@@ -1013,79 +1013,6 @@
         <action event="click" type="activategroup" param1="newgame" guisound="select"/>
         <action event="focus" guisound="focus"/>
       </button>
-
-    </group>
-
-
-
-		<!--
-    ****************
-    * GOLD EDITION *
-    ****************
-    -->
-
-    <group id="goldedition" flyinduration="1" flyoutduration="1" nextgroupwaitduration="1">
-			<action event="groupopen" type="cameraflight" param1="high1" guisound="move"/>
-      <action event="keypress" eventparam="cancel" type="exitprogram"/>
-
-
-			<image src="images/ads/teameditor1.png" srcwidth="512" srcheight="512">
-        <pos x="100" y="30" width="400" height="300"/>
-        <flyin x="100" y="-400" starttime="0.2" duration="0.5"/>
-        <flyout x="100" y="-400" starttime="0" duration="0.5"/>
-      </image>
-
-
-			<image src="images/ads/stadiumeditor1.png" srcwidth="512" srcheight="512" rotation="5">
-        <pos x="470" y="60" width="400" height="300"/>
-        <flyin x="1024" y="60" starttime="0.5" duration="0.5"/>
-        <flyout x="1024" y="60" starttime="0" duration="0.5"/>
-      </image>
-
-
-      <label caption="Bolzplatz 2006 ist freie Software: Kostenlos und Open Source - auch für uns Entwickler ohne Bezahlung. Deshalb sind wir auf Eure Unterstützung angewiesen: Für eine Spende von 10 Euro bedanken wir uns mit der Gold-Edition von Bolzplatz 2006, die einen Team- und Stadioneditor enthält, mit dem Ihr Eure Mannschaften und Stadien frei gestalten könnt." color="FFEA80" multiline="true" lineheight="40">
-        <pos x="50" y="360" width="924" height="60"/>
-        <flyin x="-1024" y="380" starttime="0.0" duration="0.5"/>
-        <flyout x="1024" y="380" starttime="0.2" duration="0.5"/>
-      </label>
-
-
-			<!-- <label caption="www.bolzplatz2006.de/gold/" color="FFB400" multiline="true" lineheight="30">
-        <pos x="50" y="680" width="924" height="60"/>
-        <flyin x="-1024" y="680" starttime="0.2" duration="0.5"/>
-        <flyout x="1024" y="680" starttime="0.0" duration="0.5"/>
-      </label> -->
-
-      <button id="goldedition.website" caption="Zur Website">
-        <focus/>
-        <pos x="50" y="680" width="437" height="60"/>
-        <flyin x="-1024" y="680" starttime="0.2" duration="0.5"/>
-        <flyout x="-1024" y="680" starttime="0.2" duration="0.5"/>
-        <enabled>true</enabled>
-        <next>
-          <next_control dir="up">goldedition.ok</next_control>
-          <next_control dir="down">goldedition.ok</next_control>
-        </next>
-        <action event="click" type="openwebsite" param1="http://www.xenoage.com/bp2k6/de/goldedition.php" guisound="select"/>
-				<action event="click" type="exitprogram"/>
-        <action event="focus" guisound="focus"/>
-      </button>
-
-			<button id="goldedition.ok" caption="Beenden">
-        <focus/>
-        <pos x="537" y="680" width="437" height="60"/>
-        <flyin x="1024" y="680" starttime="0.2" duration="0.5"/>
-        <flyout x="1024" y="680" starttime="0.2" duration="0.5"/>
-        <enabled>true</enabled>
-        <next>
-          <next_control dir="up">goldedition.website</next_control>
-          <next_control dir="down">goldedition.website</next_control>
-        </next>
-				<action event="click" type="exitprogram" guisound="select"/>
-        <action event="focus" guisound="focus"/>
-      </button>
-
-
 
     </group>
 
