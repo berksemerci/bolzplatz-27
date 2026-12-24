@@ -1,5 +1,7 @@
 # Bolzplatz 27
 
+[![Tests](https://github.com/berksemerci/bolzplatz-27/actions/workflows/tests.yml/badge.svg?branch=master)](https://github.com/berksemerci/bolzplatz-27/actions/workflows/tests.yml)
+
 **Community Edition** — a modern revival of the 2006 classic.
 
 Bolzplatz 27 is an unofficial, open-source continuation of

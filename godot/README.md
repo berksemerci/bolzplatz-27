@@ -105,6 +105,10 @@ a filter: `-- ball` runs only the test files whose name contains "ball".
 Each file `tests/test_*.gd` extends `TestCase`; every method that starts with
 `test_` is one test.
 
+GitHub runs the same commands for every pull request and every push to
+`master`, and then starts the game for ten seconds without a window. See
+[`.github/workflows/tests.yml`](../.github/workflows/tests.yml).
+
 ## Licence
 
 GNU General Public License, version 2 or (at your option) any later version —
