@@ -7,8 +7,10 @@ Bolzplatz 27 is an unofficial, open-source continuation of
 *Slam Soccer 2006* and *Coup de Foot 2006*), the comic-style 3D football game
 by Xenoage Software.
 
-> **Status:** early days. The repository currently holds the original Java
-> sources as a reference. There is no playable Bolzplatz 27 build yet.
+> **Status:** early days. A first playable prototype of the new game lives in
+> [`godot/`](godot/README.md): one five-a-side match with placeholder
+> graphics, against the computer or with two players on one machine. There
+> are no downloads yet; it runs from the Godot editor.
 
 This project is an independent community fork. It is not affiliated with or
 endorsed by Xenoage Software.
@@ -35,15 +37,19 @@ endorsed by Xenoage Software.
 | 4 — Gameplay modernization | AI, career mode, tournaments, team editor, stadium editor, multiplayer |
 | 5 — Bolzplatz 27 release | Platform packages, licence compliance checks, first stable release |
 
-The project is currently in Phase 1. Its main result so far is the
+The project is currently in Phase 2. Phase 1 produced the
 [legacy analysis](docs/legacy-analysis.md): how the original game works, with
-which numbers, where it is broken, and what follows for the rebuild.
+which numbers, where it is broken, and what follows for the rebuild. Phase 2
+started with the [Godot project](godot/README.md): a match simulation written
+from scratch, with its own ball physics, that runs in fixed steps and is
+covered by tests.
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
 | `docs/` | Project documentation, starting with the [legacy analysis](docs/legacy-analysis.md) |
+| `godot/` | The new game: a Godot 4 project — see its [README](godot/README.md) for how to run it |
 | `game/` | Original Java sources (`src/`) and build files, kept as a reference for game rules and AI |
 | `tools/` | Original installer scripts and launcher notes |
 
@@ -69,7 +75,8 @@ was built.
 ## Licence
 
 - **Source code:** GNU General Public License, version 2 or (at your option)
-  any later version — see [LICENSE](LICENSE).
+  any later version — see [LICENSE](LICENSE). This covers the original Java
+  sources and the new code under `godot/`.
 - **Third-party libraries:** see [game/license.txt](game/license.txt).
 - **Original game data:** not included. It is licensed under Creative Commons
   Attribution-NonCommercial-ShareAlike 2.5 and remains available upstream.

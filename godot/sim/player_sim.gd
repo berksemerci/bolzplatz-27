@@ -1,0 +1,185 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+class_name PlayerSim
+extends RefCounted
+## One player: movement with limited acceleration, facing, stamina, and the
+## timers that decide when he may touch the ball.
+
+enum Role { KEEPER, DEFENDER_LEFT, DEFENDER_RIGHT, FORWARD_LEFT, FORWARD_RIGHT }
+
+const BODY_RADIUS := 0.3
+const HEIGHT := 1.8
+## Jogging speed as a share of sprint speed.
+const JOG_FACTOR := 0.6
+const DECELERATION := 9.0
+## Acceleration left when already at sprint speed.
+const TOP_SPEED_ACCELERATION := 1.5
+## Radians per second.
+const TURN_RATE := 12.0
+const STAMINA_RECOVERY_SECONDS := 45.0
+## How far in front of the body centre the feet meet the ball.
+const FOOT_OFFSET := 0.3
+const FOOT_REACH := 0.65
+## Highest ball centre the feet can control.
+const MAX_CONTROL_HEIGHT := 0.7
+## How long a pass or shot waits for the ball to come into reach.
+const ACTION_WINDOW := 0.45
+const DIVE_SECONDS := 0.45
+const DOWN_SECONDS := 0.6
+
+var id := 0
+var team := 0
+var role := Role.KEEPER
+var attributes := PlayerAttributes.new()
+var position := Vector3.ZERO
+var velocity := Vector3.ZERO
+## Unit vector on the ground the player faces.
+var heading := Vector3.RIGHT
+## From 0 (exhausted) to 1 (fresh).
+var stamina := 1.0
+var command := PlayerCommand.new()
+## Velocity the player was steering towards in the last step.
+var desired_velocity := Vector3.ZERO
+
+## Set by the match during restarts: walk to `auto_target` on your own.
+var auto_move := false
+var auto_target := Vector3.ZERO
+## Set by the match while the player stands over a dead ball.
+var frozen := false
+
+## Seconds until the next dribbling touch.
+var touch_cooldown := 0.0
+## Seconds during which the player cannot touch the ball at all.
+var touch_lock := 0.0
+## A pass or shot waiting for the ball to come into reach.
+var pending_action := PlayerCommand.Action.NONE
+var pending_power := 0.0
+var pending_aim := Vector3.ZERO
+var pending_target := -1
+var pending_time := 0.0
+## Goalkeepers: time left in a dive, and time left on the ground after it.
+var dive_time := 0.0
+var down_time := 0.0
+
+
+func is_keeper() -> bool:
+	return role == Role.KEEPER
+
+
+func foot_point() -> Vector3:
+	return position + heading * FOOT_OFFSET
+
+
+## True if the player's feet can play a ball at `ball_position`.
+func can_reach(ball_position: Vector3) -> bool:
+	if ball_position.y > MAX_CONTROL_HEIGHT:
+		return false
+	var foot := foot_point()
+	var dx := ball_position.x - foot.x
+	var dz := ball_position.z - foot.z
+	return dx * dx + dz * dz <= FOOT_REACH * FOOT_REACH
+
+
+func is_busy() -> bool:
+	return dive_time > 0.0 or down_time > 0.0
+
+
+## Current speed limit: sprint or jog, lowered by tiredness.
+func speed_limit(sprinting: bool) -> float:
+	var top := attributes.top_speed() * (0.8 + 0.2 * stamina)
+	return top if sprinting else top * JOG_FACTOR
+
+
+func request_action(action: PlayerCommand.Action, power: float, aim: Vector3,
+		target: int) -> void:
+	pending_action = action
+	pending_power = clampf(power, 0.0, 1.0)
+	pending_aim = Vector3(aim.x, 0.0, aim.z).normalized()
+	pending_target = target
+	pending_time = ACTION_WINDOW
+
+
+func cancel_action() -> void:
+	pending_action = PlayerCommand.Action.NONE
+	pending_time = 0.0
+
+
+func start_dive(dive_velocity: Vector3) -> void:
+	dive_time = DIVE_SECONDS
+	velocity = Vector3(dive_velocity.x, 0.0, dive_velocity.z)
+
+
+func step(dt: float) -> void:
+	_tick_timers(dt)
+	if dive_time > 0.0:
+		dive_time -= dt
+		position += velocity * dt
+		velocity *= maxf(0.0, 1.0 - 2.5 * dt)
+		if dive_time <= 0.0:
+			down_time = DOWN_SECONDS
+			velocity = Vector3.ZERO
+		return
+	if down_time > 0.0:
+		down_time -= dt
+		velocity = Vector3.ZERO
+		return
+
+	var move := Vector3(command.move.x, 0.0, command.move.z).limit_length(1.0)
+	var sprinting := command.sprint
+	if auto_move:
+		var to_target := auto_target - position
+		to_target.y = 0.0
+		var distance := to_target.length()
+		move = Vector3.ZERO
+		if distance > 0.05:
+			move = to_target / distance * clampf(distance / 1.2, 0.15, 1.0)
+		sprinting = distance > 8.0
+	if frozen:
+		move = Vector3.ZERO
+		sprinting = false
+	if stamina <= 0.02:
+		sprinting = false
+
+	var limit := speed_limit(sprinting)
+	desired_velocity = move * limit
+	var speed := velocity.length()
+	var change := desired_velocity - velocity
+	var speeding_up := desired_velocity.length() > speed and change.dot(velocity) >= 0.0
+	var acceleration := DECELERATION
+	if speeding_up:
+		acceleration = lerpf(attributes.start_acceleration(), TOP_SPEED_ACCELERATION,
+				clampf(speed / attributes.top_speed(), 0.0, 1.0))
+	velocity += change.limit_length(acceleration * dt)
+	position += velocity * dt
+	speed = velocity.length()
+
+	# Slow players look where they aim, others where they go.
+	var face := Vector3.ZERO
+	if command.aim.length() > 0.1 and speed < 2.5:
+		face = Vector3(command.aim.x, 0.0, command.aim.z).normalized()
+	elif move.length() > 0.1:
+		face = move.normalized()
+	elif speed > 0.6:
+		face = velocity / speed
+	if face != Vector3.ZERO:
+		turn_towards(face, TURN_RATE * dt)
+
+	if sprinting and speed > speed_limit(false) * 1.05:
+		stamina -= dt / attributes.sprint_seconds()
+	else:
+		var rest := 1.0 if speed < 1.0 else 0.4
+		stamina += rest * dt / STAMINA_RECOVERY_SECONDS
+	stamina = clampf(stamina, 0.0, 1.0)
+
+
+func turn_towards(direction: Vector3, max_angle: float) -> void:
+	var angle := heading.signed_angle_to(direction, Vector3.UP)
+	heading = heading.rotated(Vector3.UP, clampf(angle, -max_angle, max_angle)).normalized()
+
+
+func _tick_timers(dt: float) -> void:
+	touch_cooldown = maxf(0.0, touch_cooldown - dt)
+	touch_lock = maxf(0.0, touch_lock - dt)
+	if pending_action != PlayerCommand.Action.NONE:
+		pending_time -= dt
+		if pending_time <= 0.0:
+			cancel_action()

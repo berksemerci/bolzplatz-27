@@ -1,0 +1,120 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+class_name Pitch
+extends RefCounted
+## Dimensions of the playing area and the fixed obstacles on it.
+##
+## x runs along the pitch (goal lines at +-half_length), z across it
+## (touchlines at +-half_width), y is up. All units are metres.
+
+const NET_THICKNESS := 0.08
+const FENCE_THICKNESS := 0.2
+
+var half_length := 20.0
+var half_width := 10.0
+var goal_half_width := 2.0
+var goal_height := 2.0
+var goal_depth := 1.2
+var post_radius := 0.05
+var penalty_area_depth := 7.0
+var penalty_area_half_width := 5.65
+var centre_circle_radius := 3.0
+## Distance from the lines to the surrounding fence.
+var run_off := 3.0
+var fence_height := 4.0
+var surface := Surface.grass()
+var colliders: Array[SimCollider] = []
+
+
+func _init() -> void:
+	rebuild_colliders()
+
+
+## Call after changing any dimension.
+func rebuild_colliders() -> void:
+	colliders.clear()
+	_add_goal(-1.0)
+	_add_goal(1.0)
+	_add_fence()
+
+
+## True if `p` is close enough to a goal or the fence to hit one of them.
+func near_obstacles(p: Vector3) -> bool:
+	return absf(p.x) > half_length - 0.5 or absf(p.z) > half_width + run_off - 0.5
+
+
+## Returns -1 or 1 if a ball at `p` is completely inside that goal, else 0.
+func goal_side(p: Vector3, ball_radius: float) -> int:
+	if absf(p.x) <= half_length + ball_radius:
+		return 0
+	if absf(p.z) >= goal_half_width or p.y >= goal_height:
+		return 0
+	if absf(p.x) > half_length + goal_depth + ball_radius:
+		return 0
+	return 1 if p.x > 0.0 else -1
+
+
+func is_over_touchline(p: Vector3, ball_radius: float) -> bool:
+	return absf(p.z) > half_width + ball_radius
+
+
+func is_over_goal_line(p: Vector3, ball_radius: float) -> bool:
+	return absf(p.x) > half_length + ball_radius
+
+
+## `side` is -1 or 1 for the goal the area belongs to.
+func in_penalty_area(p: Vector3, side: float) -> bool:
+	var depth := half_length - p.x * side
+	return depth >= 0.0 and depth <= penalty_area_depth \
+			and absf(p.z) <= penalty_area_half_width
+
+
+## Keeps a point inside the fence, `margin` metres away from it.
+func clamp_inside_fence(p: Vector3, margin: float) -> Vector3:
+	var limit_x := half_length + run_off - margin
+	var limit_z := half_width + run_off - margin
+	return Vector3(clampf(p.x, -limit_x, limit_x), p.y, clampf(p.z, -limit_z, limit_z))
+
+
+func clamp_inside_lines(p: Vector3, margin: float) -> Vector3:
+	var limit_x := half_length - margin
+	var limit_z := half_width - margin
+	return Vector3(clampf(p.x, -limit_x, limit_x), p.y, clampf(p.z, -limit_z, limit_z))
+
+
+func _add_goal(side: float) -> void:
+	var line := side * half_length
+	var back := side * (half_length + goal_depth)
+	var post_z := goal_half_width + post_radius
+	var bar_y := goal_height + post_radius
+	for z_sign: float in [-1.0, 1.0]:
+		colliders.append(SimCollider.capsule(
+				Vector3(line, 0.0, z_sign * post_z), Vector3(line, bar_y, z_sign * post_z),
+				post_radius, 0.6, 0.3, &"post"))
+		colliders.append(SimCollider.box(
+				Vector3(line + side * post_radius, 0.0, z_sign * post_z),
+				Vector3(back, bar_y, z_sign * (post_z + NET_THICKNESS)),
+				0.02, 0.8, &"net"))
+	colliders.append(SimCollider.capsule(
+			Vector3(line, bar_y, -post_z), Vector3(line, bar_y, post_z),
+			post_radius, 0.6, 0.3, &"crossbar"))
+	colliders.append(SimCollider.box(
+			Vector3(back, 0.0, -post_z - NET_THICKNESS),
+			Vector3(back + side * NET_THICKNESS, bar_y + NET_THICKNESS, post_z + NET_THICKNESS),
+			0.02, 0.8, &"net"))
+	colliders.append(SimCollider.box(
+			Vector3(line + side * post_radius, bar_y, -post_z),
+			Vector3(back, bar_y + NET_THICKNESS, post_z),
+			0.02, 0.8, &"net"))
+
+
+func _add_fence() -> void:
+	var x := half_length + run_off
+	var z := half_width + run_off
+	var t := FENCE_THICKNESS
+	for s: float in [-1.0, 1.0]:
+		colliders.append(SimCollider.box(
+				Vector3(s * x, 0.0, -z - t), Vector3(s * (x + t), fence_height, z + t),
+				0.45, 0.4, &"fence"))
+		colliders.append(SimCollider.box(
+				Vector3(-x - t, 0.0, s * z), Vector3(x + t, fence_height, s * (z + t)),
+				0.45, 0.4, &"fence"))
