@@ -3,7 +3,8 @@ class_name PlayerView
 extends Node3D
 ## Placeholder figure for one player, built from primitive meshes. It shows
 ## where he is, which way he faces, how fast he runs and whether he is on the
-## ground after a dive. The figure looks along its negative z axis.
+## ground: after a dive, in a slide tackle or brought down. The figure looks
+## along its negative z axis.
 
 const SKIN_TONES: Array[Color] = [
 	Color(0.93, 0.76, 0.62), Color(0.82, 0.62, 0.46), Color(0.62, 0.44, 0.31),
@@ -22,6 +23,9 @@ var _stride := 0.0
 var _swing := 0.0
 var _tilt_angle := 0.0
 var _dive_side := 1.0
+## How far he leans back with his feet in front, as in a slide tackle.
+var _slide_angle := 0.0
+var _sliding := false
 
 
 ## `variant` picks skin and hair, so that players can be told apart.
@@ -81,11 +85,19 @@ func show_player(at: Vector3, heading: Vector3, p: PlayerSim, delta: float) -> v
 	rotation.y = atan2(-heading.x, -heading.z)
 	var speed := p.velocity.length()
 	var on_ground := p.is_busy()
+	if p.slide_time > 0.0:
+		_sliding = true
+	elif not on_ground:
+		_sliding = false
 	if p.dive_time > 0.0 and speed > 0.3:
 		var right := Vector3(-heading.z, 0.0, heading.x)
 		_dive_side = 1.0 if p.velocity.dot(right) >= 0.0 else -1.0
-	_tilt_angle = move_toward(_tilt_angle, 1.35 if on_ground else 0.0, delta * 6.0)
+	_tilt_angle = move_toward(_tilt_angle,
+			1.35 if on_ground and not _sliding else 0.0, delta * 6.0)
+	_slide_angle = move_toward(_slide_angle, 1.2 if _sliding else 0.0, delta * 9.0)
 	_tilt.rotation.z = -_dive_side * _tilt_angle
+	_tilt.rotation.x = _slide_angle
+	_tilt.position.z = -0.45 * _slide_angle
 
 	var wanted := 0.0
 	if not on_ground and speed > 0.2:

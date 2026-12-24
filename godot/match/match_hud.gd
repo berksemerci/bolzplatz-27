@@ -7,9 +7,12 @@ extends CanvasLayer
 const HELP_TEXT := """Player 1:  move W A S D  ·  pass J  ·  shoot K  ·  sprint L or Shift  ·  switch player Space
 Player 2:  move arrow keys  ·  number pad: pass 1, shoot 2, sprint 3, switch 0  ·  F2 joins or leaves
 Gamepad:  left stick  ·  A pass  ·  B or X shoot  ·  RB or RT sprint  ·  LB or Y switch
-Hold pass or shoot longer for more power  ·  R starts a new match  ·  F1 shows or hides this"""
+Hold pass or shoot longer for more power  ·  without the ball, shoot is a slide tackle
+R starts a new match  ·  F1 shows or hides this"""
 
 var _team_labels: Array[Label] = []
+## Per team: a row with one small red card for each player sent off.
+var _red_cards: Array[HBoxContainer] = []
 var _score: Label
 var _clock: Label
 var _title: Label
@@ -61,6 +64,21 @@ func show_match(score: Array[int], minutes: float, half: int) -> void:
 	_clock.text = "%d'  ·  %s half" % [floori(minutes), "1st" if half == 1 else "2nd"]
 
 
+## Shows one small red card next to the team's name for each player sent off.
+func show_red_cards(team: int, count: int) -> void:
+	var row := _red_cards[team]
+	while row.get_child_count() > count:
+		var last := row.get_child(row.get_child_count() - 1)
+		row.remove_child(last)
+		last.queue_free()
+	while row.get_child_count() < count:
+		var card := ColorRect.new()
+		card.color = Color(0.9, 0.1, 0.1)
+		card.custom_minimum_size = Vector2(9.0, 13.0)
+		card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(card)
+
+
 ## Shows a big message for `seconds`, or until the next one if `seconds` is 0.
 func show_message(title: String, detail := "", seconds := 2.0) -> void:
 	_title.text = title
@@ -104,9 +122,15 @@ func _build_scoreboard(root: Control) -> void:
 	_team_labels.append(_label("", 24))
 	_score = _label("0 : 0", 34)
 	_team_labels.append(_label("", 24))
+	for team in 2:
+		var cards := HBoxContainer.new()
+		cards.add_theme_constant_override("separation", 3)
+		_red_cards.append(cards)
+	row.add_child(_red_cards[0])
 	row.add_child(_team_labels[0])
 	row.add_child(_score)
 	row.add_child(_team_labels[1])
+	row.add_child(_red_cards[1])
 	_clock = _label("", 16, Color(0.82, 0.84, 0.86))
 	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(_clock)

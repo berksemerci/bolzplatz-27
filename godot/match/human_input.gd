@@ -6,7 +6,8 @@ extends RefCounted
 ##
 ## Pass and shoot are charged: the kick happens when the button is released,
 ## and the time it was held sets the power. Without the ball, the pass button
-## switches to the team-mate nearest to the ball.
+## switches to the team-mate nearest to the ball and the shoot button is a
+## slide tackle in the direction he runs.
 
 ## Holding a button for this long gives full power.
 const FULL_CHARGE_SECONDS := 0.7
@@ -53,8 +54,12 @@ func apply(sim: MatchSim) -> void:
 			_start_charge(PlayerCommand.Action.PASS)
 		else:
 			sim.switch_player(team)
-	if shoot_down and not _shoot_was_down and _may_kick(sim, p):
-		_start_charge(PlayerCommand.Action.SHOOT)
+	if shoot_down and not _shoot_was_down:
+		if _may_kick(sim, p) and not _opponent_has_ball(sim):
+			_start_charge(PlayerCommand.Action.SHOOT)
+		elif sim.phase == MatchSim.Phase.IN_PLAY and _charging == PlayerCommand.Action.NONE:
+			cmd.action = PlayerCommand.Action.TACKLE
+			cmd.aim = cmd.move
 
 	if _charging != PlayerCommand.Action.NONE:
 		_held_ticks += 1
@@ -79,6 +84,12 @@ func _start_charge(action: PlayerCommand.Action) -> void:
 		_charging = action
 		_held_ticks = 0
 		charge = 0.0
+
+
+func _opponent_has_ball(sim: MatchSim) -> bool:
+	if sim.held_by >= 0:
+		return sim.players[sim.held_by].team != team
+	return sim.controller >= 0 and sim.players[sim.controller].team != team
 
 
 ## True if a pass or shot makes sense: his team has the ball, the ball is at

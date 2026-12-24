@@ -13,7 +13,8 @@ const SHORTS: Array[Color] = [Color(0.94, 0.94, 0.94), Color(0.08, 0.1, 0.25)]
 const KEEPER_SHIRTS: Array[Color] = [Color(0.95, 0.75, 0.1), Color(0.2, 0.75, 0.4)]
 const KEEPER_SHORTS := Color(0.1, 0.1, 0.1)
 const MARKERS: Array[Color] = [Color(1.0, 0.9, 0.2), Color(0.3, 1.0, 1.0)]
-const RESTART_NAMES: Array[String] = ["Kick-off", "Kick-in", "Corner", "Goal kick"]
+const RESTART_NAMES: Array[String] = [
+	"Kick-off", "Kick-in", "Corner", "Goal kick", "Free kick", "Penalty"]
 
 var sim: MatchSim
 
@@ -28,6 +29,8 @@ var _hud := MatchHud.new()
 var _last_ball := Vector3.ZERO
 var _last_positions := PackedVector3Array()
 var _last_headings := PackedVector3Array()
+## What a foul in the current tick leads to, for the message about its card.
+var _foul_detail := ""
 
 
 func _ready() -> void:
@@ -56,6 +59,7 @@ func _physics_process(_delta: float) -> void:
 			_inputs[team].apply(sim)
 	_remember()
 	sim.tick()
+	_foul_detail = ""
 	for event in sim.events:
 		_on_event(event)
 
@@ -148,6 +152,29 @@ func _on_event(event: Dictionary) -> void:
 			_inputs[team].charge = -1.0
 		&"out":
 			_hud.show_message(RESTART_NAMES[event["restart"]], TEAM_NAMES[event["team"]], 2.0)
+		&"foul":
+			var fouled: int = 1 - event["team"]
+			var penalty: bool = event["restart"] == MatchSim.Restart.PENALTY
+			_foul_detail = "%s for %s" % ["Penalty" if penalty else "Free kick", TEAM_NAMES[fouled]]
+			_hud.show_message("Penalty!" if penalty else "Foul", _foul_detail, 2.5)
+			_inputs[0].charge = -1.0
+			_inputs[1].charge = -1.0
+		&"card":
+			var team: int = event["team"]
+			var title := "Yellow card"
+			var detail := TEAM_NAMES[team]
+			if event["red"]:
+				title = "Second yellow: red card" if event["second_yellow"] else "Red card"
+				detail = "%s are down to %d players" % [TEAM_NAMES[team],
+						MatchSim.TEAM_SIZE - sim.sent_off_count(team)]
+			if _foul_detail != "":
+				detail += "  ·  " + _foul_detail
+			_hud.show_message(title, detail, 3.0)
+		&"advantage":
+			_hud.show_message("", "Foul on %s  ·  advantage, play on" % TEAM_NAMES[event["team"]], 1.6)
+		&"no_foul":
+			if event["play_on"]:
+				_hud.show_message("", "No foul  ·  play on", 1.4)
 		&"half_time":
 			_hud.show_message("Half-time", "%d : %d" % [sim.score[0], sim.score[1]],
 					MatchSim.HALF_TIME_SECONDS)
@@ -161,10 +188,14 @@ func _update_hud() -> void:
 	var hint := ""
 	for team in 2:
 		var id := sim.human_player[team]
+		_hud.show_red_cards(team, sim.sent_off_count(team))
 		_hud.show_player(team, id >= 0, sim.players[id].stamina if id >= 0 else 1.0,
 				_inputs[team].charge)
 		if id >= 0 and sim.phase == MatchSim.Phase.RESTART and sim.restart_ready \
 				and sim.restart_taker == id:
-			hint = "%s: pass or shoot to play the %s" % [
-					TEAM_NAMES[team], RESTART_NAMES[sim.restart_type].to_lower()]
+			if sim.restart_type == MatchSim.Restart.PENALTY:
+				hint = "%s: pick a corner and hold pass or shoot for power" % TEAM_NAMES[team]
+			else:
+				hint = "%s: pass or shoot to play the %s" % [
+						TEAM_NAMES[team], RESTART_NAMES[sim.restart_type].to_lower()]
 	_hud.show_hint(hint)
