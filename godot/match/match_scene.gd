@@ -36,6 +36,7 @@ var _ball_view := BallView.new()
 var _player_views: Array[PlayerView] = []
 var _camera := CameraRig.new()
 var _hud := MatchHud.new()
+var _audio := MatchAudio.new()
 var _last_ball := Vector3.ZERO
 var _last_positions := PackedVector3Array()
 var _last_headings := PackedVector3Array()
@@ -102,6 +103,7 @@ func _physics_process(_delta: float) -> void:
 	_foul_detail = ""
 	for event in sim.events:
 		_on_event(event)
+		_audio.handle_event(event, sim)
 
 
 func _process(delta: float) -> void:
@@ -118,6 +120,7 @@ func _process(delta: float) -> void:
 		view.set_marker(sim.human_player[p.team] == p.id, MARKERS[p.team])
 	_camera.follow(ball_position, sim.pitch, delta)
 	_update_hud()
+	_audio.update(sim, delta)
 
 
 func _build_world() -> void:
@@ -166,6 +169,7 @@ func _build_world() -> void:
 	var short_names: Array[String] = [setup.teams[0].short_name, setup.teams[1].short_name]
 	var shirts: Array[Color] = [kits[0]["shirt"], kits[1]["shirt"]]
 	_hud.set_teams(short_names, shirts)
+	add_child(_audio)
 
 
 func _start_match() -> void:
