@@ -7,13 +7,6 @@ extends TestCase
 const SETTINGS_PATH := "user://test_interface_settings.cfg"
 
 
-## A result with fields that MatchResult does not have yet.
-class LaterResult:
-	extends MatchResult
-	var shootout := true
-	var shootout_score: Array[int] = [0, 0]
-
-
 func _settings() -> GameSettings:
 	var settings := GameSettings.new()
 	settings.path = SETTINGS_PATH
@@ -437,16 +430,17 @@ func test_the_result_screen_says_how_it_was_decided() -> void:
 	var texts: Array[String] = []
 	var cases: Array[Array] = [
 		[MatchResult.new(), [2, 1], false, 80], [MatchResult.new(), [1, 1], false, 80],
-		[MatchResult.new(), [1, 2], false, 104], [MatchResult.new(), [1, 1], true, 80],
-		[LaterResult.new(), [1, 1], true, 80]]
+		[MatchResult.new(), [1, 2], false, 104], [MatchResult.new(), [2, 1], true, 80],
+		[MatchResult.new(), [1, 1], true, 80]]
 	for case in cases:
 		var result: MatchResult = case[0]
 		result.team_names = names
 		result.team_ids = ids
 		result.score.assign(case[1])
 		result.goals = [{"minute": case[3], "team": 1, "scorer": "Somebody", "own_goal": false}]
-		if result is LaterResult:
-			(result as LaterResult).shootout_score = [3, 4]
+		result.extra_time = case[2]
+		if result.score[0] == result.score[1] and result.extra_time:
+			result.shootout = [3, 4]
 		setup.needs_winner = case[2]
 		var screen := ResultScreen.new()
 		screen.result = result
@@ -456,10 +450,12 @@ func test_the_result_screen_says_how_it_was_decided() -> void:
 		screen.free()
 	check(texts[0] == "%s win" % names[0], "a win in ninety minutes: \"%s\"" % texts[0])
 	check(texts[1] == "A draw", "a draw that may stand: \"%s\"" % texts[1])
-	check(texts[2] == "After extra time", "a goal after ninety minutes: \"%s\"" % texts[2])
-	check(texts[3].contains("penalties"), "level where somebody had to win: \"%s\"" % texts[3])
+	check(texts[2] == "%s win after extra time" % names[1],
+			"a goal after ninety minutes: \"%s\"" % texts[2])
+	check(texts[3] == "%s win after extra time" % names[0],
+			"a result that says it went to extra time: \"%s\"" % texts[3])
 	check(texts[4] == "%s win 4 : 3 on penalties" % names[1],
-			"and the shoot-out, once the result carries it: \"%s\"" % texts[4])
+			"and a shoot-out with its score: \"%s\"" % texts[4])
 
 
 func test_the_settings_screen_changes_the_settings() -> void:

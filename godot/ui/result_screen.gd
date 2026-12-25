@@ -5,7 +5,7 @@ extends UiScreen
 ## both teams, and how it was decided if ninety minutes were not enough.
 ##
 ## It reads the result field by field and takes nothing for granted, so a
-## result with less in it, or with more than it knows of, does no harm.
+## result with less in it does no harm.
 
 ## The result to show. Set it before the screen is built, or leave it to the
 ## screen to ask the game for the last one.
@@ -194,30 +194,19 @@ func _scorers(team: int) -> String:
 
 ## How the match was decided, in a line, or "" if the score says it all.
 func _decided(names: Array, score: Array) -> String:
-	var penalties: Array = []
-	for field: StringName in [&"shootout_score", &"penalties", &"penalty_score"]:
-		var values: Variant = result.get(field) if result != null else null
-		if values is Array and (values as Array).size() == 2:
-			penalties = values
-			break
-	var shootout := not penalties.is_empty() and int(penalties[0]) + int(penalties[1]) > 0
-	var flag: Variant = result.get(&"shootout") if result != null else null
-	if flag is bool and not flag:
-		shootout = false
-	var level: bool = int(score[0]) == int(score[1])
-	if shootout and int(penalties[0]) != int(penalties[1]):
-		var winner := 0 if int(penalties[0]) > int(penalties[1]) else 1
-		return "%s win %d : %d on penalties" % [names[winner], int(penalties[winner]),
-				int(penalties[1 - winner])]
-	if level and ((flag is bool and flag) or (setup != null and setup.needs_winner)):
-		return "Level after extra time  ·  decided on penalties"
-	var extra: Variant = result.get(&"extra_time") if result != null else null
-	if (extra is bool and extra) or _latest_goal() > 90.0:
-		return "After extra time"
-	if level:
-		return "A draw"
-	return "%s win" % names[0 if int(score[0]) > int(score[1]) else 1] \
-			if str(names[0]) != "" and str(names[1]) != "" else ""
+	var named: bool = str(names[0]) != "" and str(names[1]) != ""
+	if result != null and result.has_shootout() and result.shootout[0] != result.shootout[1]:
+		var better := 0 if result.shootout[0] > result.shootout[1] else 1
+		var penalties := "%d : %d on penalties" % [result.shootout[better],
+				result.shootout[1 - better]]
+		return "%s win %s" % [names[better], penalties] if named else "Decided %s" % penalties
+	var extra := (result != null and result.extra_time) or _latest_goal() > 90.0
+	if int(score[0]) == int(score[1]):
+		return "A draw after extra time" if extra else "A draw"
+	if not named:
+		return "After extra time" if extra else ""
+	var winner: String = str(names[0 if int(score[0]) > int(score[1]) else 1])
+	return "%s win after extra time" % winner if extra else "%s win" % winner
 
 
 func _latest_goal() -> float:

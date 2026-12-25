@@ -73,6 +73,38 @@ func test_the_better_team_has_the_better_of_the_play() -> void:
 	check(goals[0] >= goals[1], "and does not score less (%d against %d)" % goals)
 
 
+## A match that somebody has to win, with halves too short for a goal.
+func test_the_result_carries_extra_time_and_the_shootout() -> void:
+	var database := TeamDatabase.new()
+	var setup := MatchSetup.new(database.teams[2], database.teams[9])
+	setup.half_seconds = 3.0
+	setup.needs_winner = true
+	setup.seed_value = 11
+	var sim := setup.create_sim()
+	_play(sim)
+	check(sim.phase == MatchSim.Phase.FULL_TIME and sim.shootout,
+			"the match went to penalties (pick another seed if not)")
+	var result := MatchResult.from_sim(sim, setup)
+	check(result.extra_time, "the result says that extra time was played")
+	check(result.has_shootout() and result.shootout == sim.shootout_score,
+			"and has the score of the shoot-out (%s)" % [result.shootout])
+	check(result.score == sim.score and result.score[0] == result.score[1],
+			"which is no part of the score")
+	check(result.winner() == sim.winner() and result.winner() >= 0, "it has a winner")
+	check(result.score_text().ends_with("on penalties)"), "and says so: %s" % result.score_text())
+	var back := MatchResult.from_dict(JSON.parse_string(JSON.stringify(result.to_dict())))
+	check(back.extra_time and back.shootout == result.shootout and back.winner() == result.winner(),
+			"saved and read again it is the same")
+	var plain := MatchSetup.new(database.teams[2], database.teams[9])
+	plain.half_seconds = 3.0
+	plain.seed_value = 11
+	var friendly := plain.create_sim()
+	_play(friendly)
+	var drawn := MatchResult.from_sim(friendly, plain)
+	check(not drawn.extra_time and not drawn.has_shootout(),
+			"a match that may end level has neither")
+
+
 func test_the_result_is_read_off_the_match() -> void:
 	var database := TeamDatabase.new()
 	var setup := MatchSetup.new(database.teams[0], database.teams[15])

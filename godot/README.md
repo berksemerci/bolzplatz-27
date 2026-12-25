@@ -117,8 +117,8 @@ saves and reads everything described here.
   and three times of day. See [How it looks](#how-it-looks).
 
 Not in yet: headers, handball, a referee you can see on the pitch,
-substitutions, music, career and tournaments. There is no offside, as in the
-original.
+substitutions, music, and screens for a season or a career. There is no
+offside, as in the original.
 
 ## Balance
 
@@ -258,8 +258,9 @@ yet.
   teams that are still level, and at last by name.
 - **Cup.** A knockout for 4, 8 or 16 teams with one match per tie. The whole
   tree is drawn at random before the first round. A tie cannot end level:
-  a quick result that does goes straight to a shoot-out, without extra
-  time, of five penalties each and then one each until one team is ahead.
+  on the pitch it goes to extra time and then to penalties, and a quick
+  result that is level goes straight to a shoot-out of five penalties each
+  and then one each until one team is ahead.
 - **Season.** The sixteen teams play in two divisions of eight, the better
   half in the first. Each division is a league of fourteen rounds, and the
   four rounds of the Town Cup, in which all sixteen play, lie between them.
@@ -388,6 +389,7 @@ goes with it.
 | `audio/` | The sounds, each made in code, and the volume of the audio buses |
 | `data/` | Teams, players, what is decided before a match and what is left of it afterwards |
 | `game/` | What outlives a scene: the teams and the match to play next |
+| `competition/` | Leagues, cups, a season of both, and quick results for matches nobody plays |
 | `ui/` | The interface around the match: theme, menus, quick match, pause, result, settings, credits |
 | `art/` | The logo and the icon, as SVG |
 | `match/` | The match scene: drawing, camera, heads-up display, reading the controls |

@@ -399,6 +399,33 @@ func test_what_is_not_a_season_is_not_read_as_one() -> void:
 			"a team that plays nowhere is nobody's own")
 
 
+func test_a_cup_tie_on_the_pitch_has_a_winner() -> void:
+	var season := _season(5)
+	var day := 0
+	while not season.is_cup_day(day):
+		day += 1
+	check(not season.next_setup("").needs_winner, "a league match may end level")
+	_play_on(season, _rng(3), day)
+	check(season.awaits_result() and season.next_kind() == Season.Next.CUP_TIE,
+			"the person's team is in the first round of the cup")
+	var setup := season.next_setup("")
+	check(setup.needs_winner, "a cup tie may not")
+	setup.half_seconds = 3.0
+	var sim := setup.create_sim()
+	var ticks := 0
+	while sim.phase != MatchSim.Phase.FULL_TIME and ticks < 60000:
+		sim.tick()
+		ticks += 1
+	check(sim.phase == MatchSim.Phase.FULL_TIME, "the tie is played to its end")
+	var result := MatchResult.from_sim(sim, setup)
+	var penalties := result.shootout.duplicate()
+	check(result.winner() >= 0, "and has a winner: %s" % result.score_text())
+	var fixture := season.next_fixture()
+	check(season.record_result(result), "its result is taken")
+	check(result.shootout == penalties, "as it came from the pitch")
+	check(fixture.winner_id() == result.team_ids[result.winner()], "the winner goes through")
+
+
 func test_a_match_on_the_pitch_counts_for_the_season() -> void:
 	var season := _season(5)
 	var setup := season.next_setup("")

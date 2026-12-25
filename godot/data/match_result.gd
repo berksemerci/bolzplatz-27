@@ -61,6 +61,9 @@ static func from_sim(sim: MatchSim, setup: MatchSetup) -> MatchResult:
 	result.fouls = sim.fouls.duplicate()
 	result.yellow_cards = sim.yellow_cards.duplicate()
 	result.red_cards = sim.red_cards.duplicate()
+	result.extra_time = sim.half >= 3 and sim.extra_half_seconds > 0.0
+	if sim.shootout:
+		result.shootout = sim.shootout_score.duplicate()
 	var ticks := sim.possession_ticks[0] + sim.possession_ticks[1]
 	if ticks > 0:
 		result.possession[0] = float(sim.possession_ticks[0]) / ticks
