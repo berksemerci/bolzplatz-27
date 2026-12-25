@@ -77,9 +77,11 @@ All of it is saved in `controls.json` in the game's user data and read when
 the game starts. If the file is missing, damaged or from another version of
 the game, the controls above apply.
 
-There is no screen to change the controls on yet, and the match does not make
-a gamepad rumble yet; the game already keeps, saves and reads everything
-described here.
+A gamepad rumbles briefly at a goal, at a foul, and when the player you
+control is brought down.
+
+There is no screen to change the controls on yet; the game already keeps,
+saves and reads everything described here.
 
 ## What is in the prototype
 
@@ -245,7 +247,7 @@ second kit, and each goalkeeper gets a shirt nobody else on the pitch wears.
 | `data/` | Teams, players, what is decided before a match and what is left of it afterwards |
 | `game/` | What outlives a scene: the teams and the match to play next |
 | `match/` | The match scene: drawing, camera, heads-up display, reading the controls |
-| `input/` | Default key and gamepad bindings, registered in code at start |
+| `input/` | The controls: devices, keys and buttons of each player, their defaults, and saving them |
 | `tests/` | Headless tests and their runner |
 | `tools/` | Scripts for development, such as the balance report |
 

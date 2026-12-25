@@ -196,6 +196,14 @@ func _remember() -> void:
 		_last_headings[p.id] = p.heading
 
 
+## Lets the gamepad of the person who plays `team` rumble for a moment, if
+## somebody plays it with a gamepad and has not switched rumbling off.
+func _rumble(team: int, occasion: ControlScheme.Rumble) -> void:
+	var input_actions := get_node_or_null(^"/root/InputActions")
+	if input_actions != null and sim.human_team[team]:
+		input_actions.scheme.rumble(_inputs[team].prefix, occasion)
+
+
 func _on_event(event: Dictionary) -> void:
 	match event["type"]:
 		&"goal":
@@ -204,6 +212,8 @@ func _on_event(event: Dictionary) -> void:
 			_hud.show_message(title, "%s %d : %d %s" % [
 					_names[0], sim.score[0], sim.score[1], _names[1]], MatchSim.GOAL_SECONDS)
 			_inputs[team].charge = -1.0
+			_rumble(0, ControlScheme.Rumble.GOAL)
+			_rumble(1, ControlScheme.Rumble.GOAL)
 		&"out":
 			_hud.show_message(RESTART_NAMES[event["restart"]], _names[event["team"]], 2.0)
 		&"foul":
@@ -213,6 +223,13 @@ func _on_event(event: Dictionary) -> void:
 			_hud.show_message("Penalty!" if penalty else "Foul", _foul_detail, 2.5)
 			_inputs[0].charge = -1.0
 			_inputs[1].charge = -1.0
+			_rumble(0, ControlScheme.Rumble.FOUL)
+			_rumble(1, ControlScheme.Rumble.FOUL)
+		&"knock_down":
+			# Felt by the person whose player went down.
+			var victim: int = event["player"]
+			if sim.human_player[sim.players[victim].team] == victim:
+				_rumble(sim.players[victim].team, ControlScheme.Rumble.TACKLE)
 		&"card":
 			var team: int = event["team"]
 			var title := "Yellow card"
