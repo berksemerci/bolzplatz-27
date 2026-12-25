@@ -175,6 +175,8 @@ func set_time_of_day(time: MatchLighting.TimeOfDay) -> void:
 	_time_of_day = time
 	_lighting.set_time_of_day(time)
 	_stadium.set_lights(_lighting.lamps(), _lighting.floodlights())
+	# The birds are heard while there is daylight.
+	_audio.daytime = time != MatchLighting.TimeOfDay.NIGHT
 
 
 func _start_match() -> void:
