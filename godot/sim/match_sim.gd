@@ -205,6 +205,13 @@ func to_pitch(team: int, forward: float, right: float) -> Vector3:
 	return Vector3(forward * attack_dir[team], 0.0, right * attack_dir[team])
 
 
+## Turns a chance offset the way the team plays and leaves its height alone.
+## Whatever is random on the pitch is rolled as the team sees it, so that a
+## match played the other way round is the same match turned by half a circle.
+func _mirror(team: int) -> Vector3:
+	return Vector3(attack_dir[team], 1.0, attack_dir[team])
+
+
 ## Match time as shown on a scoreboard, in minutes of a 90-minute game.
 func display_minutes() -> float:
 	return (half - 1) * 45.0 + clampf(clock / half_seconds, 0.0, 1.0) * 45.0
@@ -854,8 +861,8 @@ func _control_touch(p: PlayerSim) -> void:
 	var limit := p.attributes.max_control_speed()
 	if relative_speed > limit:
 		# Too fast to control: the ball bounces off him.
-		ball.velocity = p.velocity + relative * -0.35 + Vector3(
-				rng.randf_range(-1.5, 1.5), rng.randf_range(0.5, 2.0), rng.randf_range(-1.5, 1.5))
+		ball.velocity = p.velocity + relative * -0.35 + Vector3(rng.randf_range(-1.5, 1.5),
+				rng.randf_range(0.5, 2.0), rng.randf_range(-1.5, 1.5)) * _mirror(p.team)
 		ball.spin = Vector3.ZERO
 		p.touch_lock = 0.35
 		_register_touch(p, false, false)
@@ -1007,7 +1014,7 @@ func _kick_shot(p: PlayerSim, aim: Vector3, power: float) -> void:
 	var sigma := deg_to_rad(lerpf(SHOT_ERROR_SOFT, SHOT_ERROR_HARD, power)
 			* lerpf(1.5, 0.75, p.attributes.shooting)) \
 			* (1.0 + p.velocity.length() / 10.0) * (1.0 + 0.5 * pressure_on(p))
-	target.z += distance * tan(rng.randfn(0.0, sigma))
+	target.z += attack_dir[p.team] * distance * tan(rng.randfn(0.0, sigma))
 	target.y = maxf(Ball.RADIUS, target.y + distance * tan(rng.randfn(0.0, sigma * 0.6)))
 	ball.velocity = Kicks.velocity_through(ball.position, target, speed)
 	ball.spin = Vector3(0.0, rng.randfn(0.0, 6.0), 0.0)
@@ -1033,7 +1040,7 @@ func _kick_penalty(p: PlayerSim, aim: Vector3, power: float) -> void:
 	var distance := flat_distance(ball.position, target)
 	var speed := lerpf(15.0, 27.0, power) * lerpf(0.9, 1.1, p.attributes.shooting)
 	var sigma := deg_to_rad(lerpf(1.0, 4.0, power) * lerpf(1.6, 0.7, p.attributes.shooting))
-	target.z += distance * tan(rng.randfn(0.0, sigma))
+	target.z += attack_dir[p.team] * distance * tan(rng.randfn(0.0, sigma))
 	target.y = maxf(Ball.RADIUS, target.y + distance * tan(rng.randfn(0.0, sigma * 0.6)))
 	ball.velocity = Kicks.velocity_through(ball.position, target, speed)
 	ball.spin = Vector3.ZERO
@@ -1092,7 +1099,7 @@ func _keeper_save(p: PlayerSim) -> void:
 	if normal_speed < 0.0:
 		ball.velocity -= normal * (1.35 * normal_speed)
 	ball.velocity = ball.velocity * 0.6 + Vector3(
-			0.0, rng.randf_range(1.0, 3.0), rng.randf_range(-2.0, 2.0))
+			0.0, rng.randf_range(1.0, 3.0), rng.randf_range(-2.0, 2.0)) * _mirror(p.team)
 	ball.spin = Vector3.ZERO
 	p.touch_lock = 0.5
 	_register_touch(p, false, false)
@@ -1132,7 +1139,7 @@ func _update_held_ball() -> void:
 			_give_to_human(keeper.team, receiver.id)
 	else:
 		# Kick it long.
-		var direction := Vector3(attack_dir[keeper.team], 0.0, rng.randf_range(-0.4, 0.4))
+		var direction := Vector3(1.0, 0.0, rng.randf_range(-0.4, 0.4)) * attack_dir[keeper.team]
 		ball.velocity = direction.normalized() * 17.0 + Vector3(0.0, 9.0, 0.0)
 		pass_receiver = -1
 	held_by = -1

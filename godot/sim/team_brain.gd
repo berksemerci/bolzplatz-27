@@ -391,7 +391,7 @@ func _take_restart(sim: MatchSim, p: PlayerSim) -> void:
 	var goal := Vector3(sim.attack_dir[team] * pitch.half_length, 0.0, 0.0)
 	if sim.restart_type == MatchSim.Restart.PENALTY:
 		# One corner or the other, and not so hard that it flies wide.
-		var corner := -1.0 if sim.rng.randf() < 0.5 else 1.0
+		var corner := (-1.0 if sim.rng.randf() < 0.5 else 1.0) * sim.attack_dir[team]
 		var target := goal + Vector3(0.0, 0.0, corner * (pitch.goal_half_width - 0.5))
 		cmd.action = PlayerCommand.Action.SHOOT
 		cmd.aim = (target - ball).normalized()
@@ -568,7 +568,7 @@ func _face_penalty(sim: MatchSim, p: PlayerSim) -> void:
 	if sim.rng.randf() > 0.05 + 0.15 * p.attributes.handling:
 		# He did not read it: a guess.
 		var roll := sim.rng.randf()
-		choice = -1.0 if roll < 0.4 else (1.0 if roll < 0.8 else 0.0)
+		choice = (-1.0 if roll < 0.4 else (1.0 if roll < 0.8 else 0.0)) * sim.attack_dir[team]
 	_dive_wait = 1.5
 	if choice != 0.0:
 		p.start_dive(Vector3(0.0, 0.0, choice * PENALTY_DIVE_SPEED))
