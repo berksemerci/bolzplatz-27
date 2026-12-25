@@ -376,6 +376,12 @@ func test_every_event_makes_its_sound() -> void:
 				SoundBank.WHISTLE_SHORT],
 		[{"type": &"restart", "restart": MatchSim.Restart.KICK_OFF, "team": 0}, 0.0, &""],
 		[{"type": &"half_time"}, 0.0, SoundBank.WHISTLE_DOUBLE],
+		[{"type": &"extra_time"}, 0.0, SoundBank.WHISTLE_DOUBLE],
+		[{"type": &"shootout"}, 0.0, SoundBank.WHISTLE_DOUBLE],
+		[{"type": &"shootout_kick", "team": 0, "player": 3, "scored": true}, 0.0,
+				SoundBank.CROWD_CHEER],
+		[{"type": &"shootout_kick", "team": 1, "player": 8, "scored": false}, 0.0,
+				SoundBank.CROWD_OOH],
 		[{"type": &"full_time"}, 0.0, SoundBank.WHISTLE_TRIPLE],
 		[{"type": &"an_event_of_the_future", "player": 1}, 5.0, &""],
 	]
@@ -398,8 +404,8 @@ func test_every_event_makes_its_sound() -> void:
 	check(handled == cases.size(), "all %d events were handled" % cases.size())
 	check(audio.started_count(SoundBank.WHISTLE_LONG) == 3,
 			"the whistle for a penalty and for each of the two goals")
-	check(audio.started_count(SoundBank.CROWD_APPLAUSE) == 2,
-			"applause at half-time and at full time")
+	check(audio.started_count(SoundBank.CROWD_APPLAUSE) == 4,
+			"applause at every break and at full time")
 	audio.free()
 
 

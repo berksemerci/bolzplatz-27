@@ -214,9 +214,16 @@ func handle_event(event: Dictionary, sim: MatchSim) -> void:
 					and _is_near_goal_frame(sim):
 				_play_flat(SoundBank.CROWD_OOH, AudioSettings.CROWD, OOH_GAIN)
 			_since_shot = INF
-		&"half_time":
+		&"half_time", &"extra_time", &"shootout":
 			_play_whistle(SoundBank.WHISTLE_DOUBLE, 1.0)
 			_play_flat(SoundBank.CROWD_APPLAUSE, AudioSettings.CROWD, APPLAUSE_GAIN, 1.0, 1.0)
+		&"shootout_kick":
+			# A penalty of a shoot-out is no goal of the match, but it is cheered.
+			var scored: bool = event["scored"]
+			excitement = 1.0 if scored else SHOT_EXCITEMENT
+			_since_shot = INF
+			_play_flat(SoundBank.CROWD_CHEER if scored else SoundBank.CROWD_OOH,
+					AudioSettings.CROWD, CHEER_GAIN if scored else OOH_GAIN)
 		&"full_time":
 			_play_whistle(SoundBank.WHISTLE_TRIPLE, 1.0)
 			_play_flat(SoundBank.CROWD_APPLAUSE, AudioSettings.CROWD, APPLAUSE_GAIN, 1.0, 1.6)

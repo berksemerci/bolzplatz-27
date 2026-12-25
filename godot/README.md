@@ -7,7 +7,7 @@ from the 2006 game.
 > **Status:** a first playable prototype. One five-a-side match on a fenced
 > pitch, against the computer or with two players on one machine. Figures,
 > pitch and ball are placeholders drawn from primitive shapes. There is no
-> sound and no menu yet.
+> menu yet.
 
 ## Running it
 
@@ -67,6 +67,8 @@ position on the keyboard, so other layouts work the same way.
   yellow and red cards, free kicks with a wall, and penalties.
 - Goalkeepers who position themselves, catch, parry, dive and distribute.
 - Kick-off, goals, kick-ins, corners, goal kicks, two halves.
+- Sound made in code: the ball, the players, the referee's whistle, the
+  people around the cage and the town behind it.
 - For a match that somebody has to win: extra time of two short halves, and
   if that is level too, a penalty shoot-out. Five penalties each, taken in
   turn at the same goal by the outfield players from the best shot down and
@@ -78,7 +80,7 @@ position on the keyboard, so other layouts work the same way.
   goal.
 
 Not in yet: headers, handball, a referee you can see on the pitch,
-substitutions, sound, menus, career and tournaments. There is no offside, as
+substitutions, music, menus, career and tournaments. There is no offside, as
 in the original.
 
 ## Balance
@@ -210,6 +212,7 @@ second kit, and each goalkeeper gets a shirt nobody else on the pitch wears.
 | Path | Contents |
 |---|---|
 | `sim/` | The match simulation: ball, pitch, players, rules, referee, team AI. Plain classes without nodes |
+| `audio/` | The sounds, each made in code, and the volume of the audio buses |
 | `data/` | Teams, players, what is decided before a match and what is left of it afterwards |
 | `game/` | What outlives a scene: the teams and the match to play next |
 | `match/` | The match scene: drawing, camera, heads-up display, reading the controls |
