@@ -19,15 +19,16 @@ You need **Godot 4.8** (the standard build, not the .NET one).
   godot --path godot
   ```
 
-Arguments after `--` are read by the match:
+The game opens in its main menu. Arguments after `--` change that:
 
 | Argument | Effect |
 |---|---|
-| `--demo` | No human player: the computer plays both teams |
+| `--match` | Skip the menu: straight into a match against the computer |
+| `--demo` | Skip the menu: straight into a match with no human player, the computer plays both teams |
 | `--seed=N` | Start the match from random seed `N` |
-| `--cup` | The match may not end level: extra time and penalties follow |
-| `--half=N` | A half lasts `N` seconds instead of 150 |
-| `--time=T` | Time of day: `day` (the default), `evening`, or `night` under floodlights |
+| `--cup` | With `--match` or `--demo`: the match may not end level, extra time and penalties follow |
+| `--half=N` | With `--match` or `--demo`: a half lasts `N` seconds instead of 150 |
+| `--time=T` | With `--match` or `--demo`: the time of day, `day` (the default), `evening`, or `night` under floodlights |
 
 ## Controls
 
@@ -242,6 +243,46 @@ starts; one that has the id of a team of the game takes its place.
 If two teams wear shirts that look alike, the away team changes into its
 second kit, and each goalkeeper gets a shirt nobody else on the pitch wears.
 
+## Interface
+
+Around the match there is a main menu, a screen to set up a quick match (the
+two teams, who plays, how good the computer is, how long a half lasts and
+whether somebody has to win), a pause menu in the match (Escape, or Start on
+a gamepad), the result with its figures, the settings, and the credits with
+the licences. Every screen can be used with the keyboard alone, with a
+gamepad alone or with the mouse.
+
+The screens are built in code and live in `ui/`. They all look the way
+`ui/ui_theme.gd` says: it holds the few colours of the game by name and
+builds the theme (buttons, labels, panels, sliders, tabs and so on) from
+them. The `UiHost` singleton lays that theme over the engine's own at the
+start, so a control made anywhere in the game has it without asking. The
+font is the one built into the engine. The logo and the icon are SVG files in
+`art/`.
+
+To add an entry to the main menu, add one line to `entries` in
+`ui/main_menu.gd`: the text of the button and either the path of the scene
+it leads to or a method to call.
+
+```gdscript
+var entries: Array[Array] = [
+	["Quick match", Ui.QUICK_MATCH],
+	["Season", "res://ui/season.tscn"],
+	...
+```
+
+A new screen extends `UiScreen`, which gives it the background, the heading,
+the row of buttons at the bottom, the way back with Escape or B, and the
+focus. `Ui.go(scene)` changes to another screen and `Ui.play_match(setup)`
+starts a match and comes back with its result.
+
+The settings are kept in `settings.cfg` in the game's user data by
+`Ui.settings` (`ui/game_settings.gd`). Whoever needs a new setting declares
+it there, and `SettingsScreen.set_tab("Sound", fill)` fills a tab of the
+settings screen with lines for it. The interface has no sounds yet, but it
+asks for them: `Ui.play(&"move")` is called wherever one belongs, and
+whatever is put into `Ui.sound_player` gets to hear of it.
+
 ## Layout
 
 | Path | Contents |
@@ -250,6 +291,8 @@ second kit, and each goalkeeper gets a shirt nobody else on the pitch wears.
 | `audio/` | The sounds, each made in code, and the volume of the audio buses |
 | `data/` | Teams, players, what is decided before a match and what is left of it afterwards |
 | `game/` | What outlives a scene: the teams and the match to play next |
+| `ui/` | The interface around the match: theme, menus, quick match, pause, result, settings, credits |
+| `art/` | The logo and the icon, as SVG |
 | `match/` | The match scene: drawing, camera, heads-up display, reading the controls |
 | `match/shaders/` | Shaders for the turf, wire, ground, scenery and soft shadows |
 | `input/` | The controls: devices, keys and buttons of each player, their defaults, and saving them |
