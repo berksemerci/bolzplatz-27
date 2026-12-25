@@ -17,13 +17,36 @@ var yellow_cards: Array[int] = [0, 0]
 var red_cards: Array[int] = [0, 0]
 ## Share of the time each team had the ball, the two adding up to 1.
 var possession: Array[float] = [0.5, 0.5]
+## True if extra time was played. The score then includes its goals.
+var extra_time := false
+## The penalties each team scored in a shoot-out, or empty if there was
+## none. They are not part of the score.
+var shootout: Array[int] = []
 
 
-## The team that won (0 or 1), or -1 for a draw.
+## The team that won (0 or 1), or -1 for a draw. A match that ended level is
+## won by the team that won the shoot-out, if there was one.
 func winner() -> int:
-	if score[0] == score[1]:
-		return -1
-	return 0 if score[0] > score[1] else 1
+	if score[0] != score[1]:
+		return 0 if score[0] > score[1] else 1
+	if has_shootout() and shootout[0] != shootout[1]:
+		return 0 if shootout[0] > shootout[1] else 1
+	return -1
+
+
+## True if the match went to penalties.
+func has_shootout() -> bool:
+	return shootout.size() == 2
+
+
+## The score as it is written: "2:1", or "1:1 (4:3 on penalties)".
+func score_text() -> String:
+	var text := "%d:%d" % [score[0], score[1]]
+	if has_shootout():
+		text += " (%d:%d on penalties)" % [shootout[0], shootout[1]]
+	elif extra_time:
+		text += " after extra time"
+	return text
 
 
 ## Reads the result off a match that has been played.
@@ -57,7 +80,8 @@ static func from_sim(sim: MatchSim, setup: MatchSetup) -> MatchResult:
 func to_dict() -> Dictionary:
 	return {"team_ids": team_ids, "team_names": team_names, "score": score, "goals": goals,
 			"shots": shots, "passes": passes, "fouls": fouls, "yellow_cards": yellow_cards,
-			"red_cards": red_cards, "possession": possession}
+			"red_cards": red_cards, "possession": possession, "extra_time": extra_time,
+			"shootout": shootout}
 
 
 static func from_dict(values: Dictionary) -> MatchResult:
@@ -71,6 +95,10 @@ static func from_dict(values: Dictionary) -> MatchResult:
 	result.yellow_cards = _ints(values.get("yellow_cards", [0, 0]))
 	result.red_cards = _ints(values.get("red_cards", [0, 0]))
 	result.possession.assign(values.get("possession", [0.5, 0.5]))
+	result.extra_time = bool(values.get("extra_time", false))
+	var penalties := _ints(values.get("shootout", []))
+	if penalties.size() == 2:
+		result.shootout = penalties
 	for goal: Dictionary in values.get("goals", []):
 		result.goals.append({"minute": int(goal.get("minute", 0)), "team": int(goal.get("team", 0)),
 				"scorer": str(goal.get("scorer", "")), "own_goal": bool(goal.get("own_goal", false))})
