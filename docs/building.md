@@ -13,6 +13,9 @@ The game is exported from the Godot project in `godot/` with Godot 4.8.
 All four leave out the tests and tools (`tests/*`, `tools/*`). The `.pck`
 file holds the game and has to stay next to the program.
 
+An export is the game alone. What has to go along with every copy that is
+passed on is added afterwards, see [What goes into a package](#what-goes-into-a-package).
+
 ## On your own machine
 
 You need:
@@ -68,6 +71,33 @@ python3 -m http.server --directory build/web
 
 and then `http://localhost:8000`.
 
+## What goes into a package
+
+Whoever passes the game on has to pass on its licences with it: the GNU GPL
+of the program, the licence of the artwork, and the notices of the Godot
+Engine and of the libraries inside it. Two commands put them into a folder,
+here next to the Linux build:
+
+```
+godot --headless --path godot --script res://tools/write_notices.gd -- /tmp/THIRD-PARTY-NOTICES.txt
+bash packaging/add-notices.sh build/linux 0.1.0 "$(git rev-parse HEAD)" /tmp/THIRD-PARTY-NOTICES.txt
+```
+
+The first asks the engine for its own notices, so they fit the version the
+game was exported with. The second writes:
+
+| File | Contents |
+|---|---|
+| `README.txt` | What the game is, how to start it, where its source code is and which commit this copy was built from; made from `packaging/README.txt` |
+| `licences/LICENSE.txt` | The GNU General Public License, version 2: the program |
+| `licences/LICENSE-ASSETS.md` | Creative Commons Attribution-ShareAlike 4.0: the artwork |
+| `licences/NOTICE.md`, `licences/CREDITS.md` | Where the game comes from and who made the 2006 original |
+| `licences/THIRD-PARTY-NOTICES.txt` | The licence of the Godot Engine and the notices and licence texts of the libraries inside it |
+
+The game shows the same licences on its credits screen. The source code is
+not in the package: `README.txt` names the repository and the commit, and a
+release on GitHub has the source code of its version next to the packages.
+
 ## What the workflow builds
 
 [`.github/workflows/build.yml`](../.github/workflows/build.yml) exports all
@@ -76,7 +106,9 @@ is started by hand (*Actions > Build > Run workflow*). Each platform is a job
 on a Linux runner. It downloads Godot and the export templates, checks both
 against the SHA-512 sums of the Godot release, exports with the commands
 above and checks that the files are there. The Linux build is also started
-without a window for ten seconds of a match and must not log an error.
+without a window for ten seconds of a match and must not log an error. Then
+the job adds the licences and the notes, packs everything into one file and
+checks that the file holds them.
 
 Each job uploads one file. They are listed under *Artifacts* at the bottom of
 the summary page of a run, for 14 days, and can be downloaded by anyone who
@@ -89,16 +121,46 @@ is signed in to GitHub:
 | `bolzplatz-27-<version>-macos.zip` | `Bolzplatz 27.app` |
 | `bolzplatz-27-<version>-web.zip` | `index.html` and the files it loads, ready to unpack on a web server |
 
+Each of them also holds `README.txt` and the folder `licences`.
+
 `<version>` is `config/version` in `godot/project.godot`. The same number is
 written into the Windows program and the macOS application.
 
 A new version of Godot needs `GODOT_VERSION` and the checksums changed in
 `build.yml` and in `tests.yml`.
 
+## Making a release
+
+[`.github/workflows/release.yml`](../.github/workflows/release.yml) turns a
+version into the draft of a release on GitHub. The steps for a person:
+
+1. Set `config/version` in `godot/project.godot` and give the version its
+   section in [`CHANGELOG.md`](../CHANGELOG.md), with a heading that starts
+   with `## ` and the version, for example `## 0.1.0 — 2027-01-15`. Merge
+   that into `master`.
+2. Tag that commit `v` + the version and push the tag:
+
+   ```
+   git tag -a v0.1.0 -m "Bolzplatz 27 0.1.0"
+   git push origin v0.1.0
+   ```
+
+3. The workflow checks that the tag fits the version and lies on `master`,
+   builds the four packages as above, writes `SHA256SUMS.txt` and drafts a
+   release with the section of the changelog as its notes. A version with a
+   hyphen in it, such as `0.2.0-beta.1`, is marked as a pre-release.
+4. Read the draft under *Releases*, try the packages, and publish it by
+   hand. The workflow never publishes anything itself. GitHub attaches the
+   source code of the tag to the release.
+
+Started by hand (*Actions > Release > Run workflow*) the workflow is a
+rehearsal: it builds and collects the same files, prints the notes, and
+drafts nothing.
+
 ## Known limits
 
-- **These are test builds, not releases.** Nothing is signed with a
-  certificate, and the workflow publishes nothing.
+- **Nothing is signed with a certificate**, neither the test builds of a run
+  nor the packages of a release.
 - **Windows.** The program is not signed. Windows SmartScreen stops a
   downloaded copy with "Windows protected your PC"; *More info > Run anyway*
   starts it.

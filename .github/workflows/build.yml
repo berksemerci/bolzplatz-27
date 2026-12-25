@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Exports the game for Windows, Linux, macOS and the Web and keeps every build
 # as an artifact of the run. docs/building.md describes the builds.
+# release.yml calls this workflow to build the packages of a release.
 name: Build
 
 on:
@@ -8,6 +9,7 @@ on:
     branches: [master]
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -79,6 +81,7 @@ jobs:
             echo "::error::godot/project.godot has no usable config/version."
             exit 1
           fi
+          echo "VERSION=${version}" >> "${GITHUB_ENV}"
           echo "PACKAGE=bolzplatz-27-${version}-${PLATFORM}" >> "${GITHUB_ENV}"
 
       - name: Download Godot
@@ -191,6 +194,25 @@ jobs:
             exit 1
           fi
 
+      # Every package carries a README.txt and, under licences/, the licences
+      # of the program and of the artwork, where the game comes from, and the
+      # notices of the engine, written by the engine that exported the game.
+      # In the macOS zip they lie next to the application.
+      - name: Add the licences and the notes
+        env:
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          "${GODOT}" --headless --path godot --script res://tools/write_notices.gd \
+            -- "${RUNNER_TEMP}/THIRD-PARTY-NOTICES.txt"
+          bash packaging/add-notices.sh "${RUNNER_TEMP}/extras" "${VERSION}" "${COMMIT}" \
+            "${RUNNER_TEMP}/THIRD-PARTY-NOTICES.txt"
+          if [[ "${PLATFORM}" == macos ]]; then
+            (cd "${RUNNER_TEMP}/extras" && zip -q -r "${GITHUB_WORKSPACE}/build/macos/Bolzplatz27.zip" .)
+          else
+            cp -r "${RUNNER_TEMP}/extras/." "build/${PLATFORM}/"
+          fi
+
       # One file per platform. The tar archive keeps the Linux game executable,
       # the macOS zip is the one Godot wrote, the Web zip has index.html at its
       # top.
@@ -214,6 +236,22 @@ jobs:
               ;;
           esac
           ls -l dist
+
+      - name: Check what the package holds
+        run: |
+          set -euo pipefail
+          case "${ARTIFACT}" in
+            *.tar.gz) tar -tzf "${ARTIFACT}" | sed "s|^${PACKAGE}/||" > contents.txt ;;
+            *) unzip -Z1 "${ARTIFACT}" > contents.txt ;;
+          esac
+          cat contents.txt
+          for file in README.txt licences/LICENSE.txt licences/LICENSE-ASSETS.md \
+              licences/NOTICE.md licences/CREDITS.md licences/THIRD-PARTY-NOTICES.txt; do
+            if ! grep -q -x -F "${file}" contents.txt; then
+              echo "::error::${ARTIFACT} has no ${file}."
+              exit 1
+            fi
+          done
 
       # Uploaded as it is, so the artifact is the file and takes its name.
       - name: Upload the build

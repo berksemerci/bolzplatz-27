@@ -1,0 +1,163 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Builds the packages of a version and puts them into the draft of a release.
+#
+# Pushing a tag "v" + the version in godot/project.godot, for example v0.1.0,
+# starts it. It builds the four packages as build.yml does, adds their
+# checksums and drafts a release with the notes of that version from
+# CHANGELOG.md. A person reads the draft and publishes it by hand: this
+# workflow never publishes anything.
+#
+# Started by hand (Actions > Release > Run workflow) it is a rehearsal: it
+# builds and collects the same files and drafts nothing.
+# docs/building.md describes all of it.
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  version:
+    name: Check the version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Read the version of the game
+        id: read
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^config\/version="\(.*\)"$/\1/p' godot/project.godot)"
+          if [[ ! "${version}" =~ ^[0-9A-Za-z][0-9A-Za-z._+-]*$ ]]; then
+            echo "::error::godot/project.godot has no usable config/version."
+            exit 1
+          fi
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+          echo "VERSION=${version}" >> "${GITHUB_ENV}"
+
+      # A release is made of what is on master, under the name the game
+      # gives itself.
+      - name: Check the tag
+        if: github.ref_type == 'tag'
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF_NAME}" != "v${VERSION}" ]]; then
+            echo "::error::The tag is ${GITHUB_REF_NAME}, but godot/project.godot says version ${VERSION}: the tag has to be v${VERSION}."
+            exit 1
+          fi
+          git fetch --quiet origin master
+          if ! git merge-base --is-ancestor "${GITHUB_SHA}" origin/master; then
+            echo "::error::The tagged commit is not on master."
+            exit 1
+          fi
+
+      - name: Read the notes of the version
+        run: |
+          set -euo pipefail
+          bash packaging/release-notes.sh "${VERSION}" > notes.md
+          cat notes.md
+
+  build:
+    name: Build
+    needs: version
+    uses: ./.github/workflows/build.yml
+
+  collect:
+    name: Collect the packages
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      # The packages are archives already: they are taken as they are.
+      - name: Download the packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bolzplatz-27-*
+          path: release
+          merge-multiple: true
+          skip-decompress: true
+
+      - name: Check the packages and write their checksums
+        run: |
+          set -euo pipefail
+          cd release
+          ls -l
+          for file in "bolzplatz-27-${VERSION}-windows.zip" "bolzplatz-27-${VERSION}-linux.tar.gz" \
+              "bolzplatz-27-${VERSION}-macos.zip" "bolzplatz-27-${VERSION}-web.zip"; do
+            if [[ ! -s "${file}" ]]; then
+              echo "::error::${file} is missing or empty."
+              exit 1
+            fi
+          done
+          if [[ "$(ls | wc -l)" -ne 4 ]]; then
+            echo "::error::There are other files than the four packages."
+            exit 1
+          fi
+          sha256sum bolzplatz-27-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload the checksums
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: release/SHA256SUMS.txt
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
+  draft:
+    name: Draft the release
+    if: github.ref_type == 'tag'
+    needs: [version, collect]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download the packages and the checksums
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: release
+          merge-multiple: true
+          skip-decompress: true
+
+      - name: Check the packages against the checksums
+        run: |
+          set -euo pipefail
+          cd release
+          ls -l
+          sha256sum --check --strict SHA256SUMS.txt
+
+      # A version such as 0.2.0-beta.1 is marked as a pre-release.
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bash packaging/release-notes.sh "${VERSION}" > notes.md
+          flags=(--draft --verify-tag)
+          if [[ "${VERSION}" == *-* ]]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" "${flags[@]}" \
+            --title "Bolzplatz 27 ${VERSION}" --notes-file notes.md release/*

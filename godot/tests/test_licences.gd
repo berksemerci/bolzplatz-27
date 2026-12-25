@@ -79,3 +79,40 @@ func test_nothing_from_elsewhere_is_in_the_project() -> void:
 				"%s is not a font, an archive or a built library" % path)
 	check(not DirAccess.dir_exists_absolute("res://addons"), "there are no add-ons")
 	check(files.size() > 40, "the project's files were found (%d)" % files.size())
+
+
+## The text that goes into every package as THIRD-PARTY-NOTICES.txt.
+func test_the_notices_of_the_engine_are_complete() -> void:
+	var text := EngineNotices.text()
+	check(text.contains(Engine.get_license_text().strip_edges()),
+			"the licence of the engine is in the notices, word for word")
+	var components := Engine.get_copyright_info()
+	check(components.size() > 10, "the engine names the libraries inside it (%d)" % components.size())
+	var named := {}
+	var missing := PackedStringArray()
+	for component: Dictionary in components:
+		if not text.contains("\n%s\n" % component["name"]):
+			missing.append(str(component["name"]))
+		for part: Dictionary in component["parts"]:
+			for holder: String in part["copyright"]:
+				if not text.contains(holder):
+					missing.append(holder)
+			named[part["license"]] = true
+	check(missing.is_empty(), "every library and everybody who holds rights in one is named: %s"
+			% [missing])
+	var licences := Engine.get_license_info()
+	var without_text := PackedStringArray()
+	for licence: String in EngineNotices.licence_names():
+		if not text.contains(str(licences[licence]).strip_edges()):
+			without_text.append(licence)
+	check(EngineNotices.licence_names().size() == licences.size() and without_text.is_empty(),
+			"the text of every licence the engine carries is there: %s" % [without_text])
+	# A library may name several licences at once ("BSD-3-clause and Zlib").
+	var unknown := PackedStringArray()
+	for expression: String in named:
+		var found := false
+		for licence: String in licences:
+			found = found or expression.contains(licence)
+		if not found:
+			unknown.append(expression)
+	check(unknown.is_empty(), "every licence a library names is one of them: %s" % [unknown])

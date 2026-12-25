@@ -1,0 +1,2 @@
+# Shell scripts run on Linux in the workflows, whatever system checked them out.
+packaging/*.sh text eol=lf
