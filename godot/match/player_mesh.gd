@@ -158,8 +158,8 @@ static func _head(builder: MeshBuilder, look: Dictionary) -> void:
 	var tilt := 0.62
 	match style:
 		Hair.CROPPED:
-			grow = 1.035
-			reach = 1.6
+			grow = 1.05
+			reach = 1.62
 		Hair.CURLS:
 			grow = 1.24
 			reach = 1.7

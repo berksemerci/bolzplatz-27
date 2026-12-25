@@ -1,0 +1,541 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+extends TestCase
+## The views of the match, built and driven without a window: what they draw
+## has to stand where the simulation has it, and the figures have to move as
+## the players they show.
+
+const DT := 1.0 / 60.0
+const B = PlayerMesh.Bone
+const LEFT := 0
+const RIGHT := 1
+
+
+# --- pitch and cage ---------------------------------------------------------------
+
+func test_goal_frames_stand_on_their_colliders() -> void:
+	var pitch := Pitch.new()
+	var view := PitchView.new()
+	view.build(pitch)
+	var vertices := _vertices(view.goals)
+	var radius := pitch.post_radius
+	for collider in pitch.colliders:
+		if collider.tag != &"post" and collider.tag != &"crossbar":
+			continue
+		# A bar as thick as the collider runs along all of it.
+		var axis := collider.b - collider.a
+		var from := 1.0
+		var to := 0.0
+		var thickest := 0.0
+		for vertex in vertices:
+			var share := (vertex - collider.a).dot(axis) / axis.length_squared()
+			var off_axis := vertex.distance_to(collider.a + axis * clampf(share, 0.0, 1.0))
+			if off_axis <= radius * 1.2:
+				from = minf(from, share)
+				to = maxf(to, share)
+				thickest = maxf(thickest, off_axis)
+		var where := "%s from %s" % [collider.tag, collider.a]
+		check(from <= 0.01 and to >= 0.99, "metal along all of the %s" % where)
+		check_near(thickest, radius, radius * 0.2, "thickness of the %s" % where)
+	var mouth_blocked := 0
+	for vertex in vertices:
+		if absf(vertex.z) < pitch.goal_half_width - 0.001 \
+				and vertex.y < pitch.goal_height - 0.001 \
+				and absf(vertex.x) < pitch.half_length + radius + 0.01:
+			mouth_blocked += 1
+	check(mouth_blocked == 0, "the mouth of the goal is open (%d vertices in it)" % mouth_blocked)
+	var box := view.goals.mesh.get_aabb()
+	check_near(box.end.y, pitch.goal_height + 2.0 * radius, 0.005, "top of the crossbar")
+	check_near(box.end.z, pitch.goal_half_width + 2.0 * radius, 0.005, "outside of a post")
+	check_near(box.end.x, pitch.half_length + pitch.goal_depth, 0.04, "back of the goal")
+	check_near(box.position.x, -box.end.x, 0.001, "both goals are the same")
+	view.free()
+
+
+func test_nets_hang_where_the_ball_is_stopped() -> void:
+	var pitch := Pitch.new()
+	var view := PitchView.new()
+	view.build(pitch)
+	var nets: Array[SimCollider] = []
+	for collider in pitch.colliders:
+		if collider.tag == &"net":
+			nets.append(collider)
+	check(nets.size() == 8, "four panels of netting for each goal")
+	var outside := 0
+	for vertex in _vertices(view.nets):
+		if not _inside_one(nets, vertex, 0.06):
+			outside += 1
+	check(outside == 0, "every corner of the netting is on a net collider (%d are not)" % outside)
+	var box := view.nets.mesh.get_aabb()
+	check_near(box.end.x, pitch.half_length + pitch.goal_depth, 0.001, "depth of the net")
+	check_near(box.end.y, pitch.goal_height + pitch.post_radius, 0.001, "height of the net")
+	view.free()
+
+
+func test_fence_stands_on_its_colliders() -> void:
+	var pitch := Pitch.new()
+	var view := PitchView.new()
+	view.build(pitch)
+	var x := pitch.half_length + pitch.run_off
+	var z := pitch.half_width + pitch.run_off
+	var walls: Array[SimCollider] = []
+	for collider in pitch.colliders:
+		if collider.tag == &"fence":
+			walls.append(collider)
+	check(walls.size() == 4, "four walls")
+
+	var wire := _vertices(view.fence_wire)
+	var outside := 0
+	for vertex in wire:
+		if not _inside_one(walls, vertex, 0.001):
+			outside += 1
+	check(outside == 0, "the wire is inside the walls the ball bounces off (%d not)" % outside)
+	var wire_box := view.fence_wire.mesh.get_aabb()
+	check_near(wire_box.end.y, pitch.fence_height, 0.001, "height of the wire")
+	check_near(wire_box.position.y, PitchView.BOARD_HEIGHT, 0.001, "the wire starts on the board")
+	check_between(wire_box.end.x, x, x + Pitch.FENCE_THICKNESS, "wire behind the goal")
+	check_between(-wire_box.position.z, z, z + Pitch.FENCE_THICKNESS, "wire on the far side")
+	check(wire_box.end.z <= z + 0.001, "no wire between the camera and the pitch")
+
+	var inside := 0
+	var near_side_top := 0.0
+	var top := 0.0
+	for vertex in _vertices(view.fence):
+		if absf(vertex.x) < x - 0.001 and absf(vertex.z) < z - 0.001:
+			inside += 1
+		if vertex.z > z + 0.06:
+			near_side_top = maxf(near_side_top, vertex.y)
+		top = maxf(top, vertex.y)
+	check(inside == 0, "nothing of the fence stands inside the cage (%d vertices)" % inside)
+	check_near(near_side_top, PitchView.KERB_HEIGHT, 0.001, "only a kerb on the camera's side")
+	check_between(top, pitch.fence_height, pitch.fence_height + 0.1, "height of the posts")
+	view.free()
+
+
+func test_turf_covers_the_cage_and_takes_its_lines_from_the_pitch() -> void:
+	var pitch := Pitch.new()
+	pitch.half_length = 18.0
+	pitch.centre_circle_radius = 2.5
+	pitch.rebuild_colliders()
+	var view := PitchView.new()
+	view.build(pitch)
+	var plane := view.turf.mesh as PlaneMesh
+	check_near(plane.size.x, 2.0 * (pitch.half_length + pitch.run_off), 0.001, "length of the turf")
+	check_near(plane.size.y, 2.0 * (pitch.half_width + pitch.run_off), 0.001, "width of the turf")
+	var material := view.turf.material_override as ShaderMaterial
+	var half_size: Vector2 = material.get_shader_parameter("half_size")
+	check_near(half_size.x, pitch.half_length, 0.001, "goal lines")
+	check_near(half_size.y, pitch.half_width, 0.001, "touchlines")
+	check_near(material.get_shader_parameter("centre_radius"), 2.5, 0.001, "centre circle")
+	check_near(view.goals.mesh.get_aabb().end.x, 18.0 + pitch.goal_depth, 0.04,
+			"the goals move with the goal line")
+	view.free()
+
+
+# --- surroundings, light and camera -----------------------------------------------
+
+func test_neighbourhood_keeps_out_of_the_cage_and_out_of_the_camera() -> void:
+	var pitch := Pitch.new()
+	var view := StadiumView.new()
+	view.build(pitch)
+	var x := pitch.half_length + pitch.run_off
+	var z := pitch.half_width + pitch.run_off
+	var inside := 0
+	var near_side_top := 0.0
+	var count := 0
+	for part: MeshInstance3D in [view.houses, view.props, view.leaves]:
+		for vertex in _vertices(part):
+			count += 1
+			if absf(vertex.x) < x and absf(vertex.z) < z:
+				inside += 1
+			# Where the camera stands and moves, and what it looks across.
+			if vertex.z > z and vertex.z < z + 14.0 and absf(vertex.x) < x:
+				near_side_top = maxf(near_side_top, vertex.y)
+	check(count > 2000, "there is a neighbourhood (%d vertices)" % count)
+	check(inside == 0, "nothing of it stands inside the cage (%d vertices)" % inside)
+	check(near_side_top < 1.5,
+			"nothing tall between the camera and the pitch (%.2f m)" % near_side_top)
+	check_near(view.ground.mesh.get_aabb().end.y, 0.0, 0.02, "the ground is not above the turf")
+	check(view.ground.position.y < 0.0, "the ground lies under the turf")
+
+	# Where the players who were sent off stand to watch.
+	for sent_off_x: float in [-4.4, -3.2, 3.2, 4.4]:
+		check(view.is_clear(Vector3(sent_off_x, 0.0, -(z + 1.2)), 0.45),
+				"room behind the far fence at x %.1f" % sent_off_x)
+	check(not view.pools.visible, "no pools of lamp light by day")
+	view.set_lights(1.0, 1.0)
+	check(view.pools.visible, "pools of lamp light at night")
+	view.free()
+
+
+func test_only_one_light_casts_shadows_at_any_time_of_day() -> void:
+	var lighting := MatchLighting.new()
+	for time: MatchLighting.TimeOfDay in [MatchLighting.TimeOfDay.DAY,
+			MatchLighting.TimeOfDay.EVENING, MatchLighting.TimeOfDay.NIGHT]:
+		lighting.set_time_of_day(time)
+		var casting := 0
+		for child in lighting.get_children():
+			var light := child as Light3D
+			if light != null and light.visible and light.shadow_enabled:
+				casting += 1
+		check(casting == 1, "one light with shadows at time %d (%d)" % [time, casting])
+		check(lighting.key.light_energy > 0.5, "the pitch is lit at time %d" % time)
+	check(lighting.lamps() == 1.0 and lighting.floodlights() == 1.0, "lamps are on at night")
+	check(lighting.key.light_cull_mask == MatchLighting.PITCH_LAYER,
+			"floodlights light the cage only")
+	lighting.set_time_of_day(MatchLighting.TimeOfDay.DAY)
+	check(lighting.lamps() == 0.0 and lighting.floodlights() == 0.0, "lamps are off by day")
+	check(lighting.key.light_cull_mask & MatchLighting.SURROUNDINGS_LAYER != 0,
+			"the sun lights the neighbourhood too")
+	check(MatchLighting.time_from_name("Night") == MatchLighting.TimeOfDay.NIGHT, "night by name")
+	check(MatchLighting.time_from_name("evening") == MatchLighting.TimeOfDay.EVENING,
+			"evening by name")
+	check(MatchLighting.time_from_name("") == MatchLighting.TimeOfDay.DAY, "day by default")
+	lighting.free()
+
+
+func test_camera_follows_smoothly_and_keeps_the_ball_in_view() -> void:
+	var pitch := Pitch.new()
+	var camera := CameraRig.new()
+	var ball := Vector3(0.0, Ball.RADIUS, 0.0)
+	camera.snap_to(ball, pitch)
+	check_near(camera.focus.x, 0.0, 0.001, "starts on the ball")
+	var start := camera.position
+	check(_degrees_off_axis(camera, ball).length() < 3.0, "the ball is in the middle")
+
+	# A ball played hard down the wing, which then stops.
+	var widest := Vector2.ZERO
+	var largest_step := 0.0
+	var last_focus := camera.focus
+	for i in 240:
+		if i < 60:
+			ball += Vector3(18.0, 0.0, -6.0) * DT
+		camera.follow(ball, pitch, DT)
+		widest = widest.max(_degrees_off_axis(camera, ball).abs())
+		largest_step = maxf(largest_step, camera.focus.distance_to(last_focus))
+		last_focus = camera.focus
+	# The picture reaches about 32 degrees to either side and 19 up and down.
+	check(widest.x < 20.0 and widest.y < 12.0,
+			"the ball stays well inside the picture (%.1f and %.1f degrees off)"
+			% [widest.x, widest.y])
+	check(largest_step < 18.0 * DT, "the camera never moves faster than the ball")
+	check(largest_step > 2.0 * DT, "the camera does move")
+	check_near(camera.focus.x, minf(ball.x, pitch.half_length - CameraRig.END_MARGIN), 0.2,
+			"comes to rest on the ball")
+	check_near(camera.position.y, start.y, 0.15, "and at its usual height")
+
+	# It does not look far beyond the goal line.
+	for i in 240:
+		camera.follow(Vector3(pitch.half_length + 2.0, Ball.RADIUS, 0.0), pitch, DT)
+	check(camera.focus.x <= pitch.half_length - CameraRig.END_MARGIN + 0.001, "stops at the end")
+
+	# A high ball makes it draw back.
+	camera.snap_to(Vector3.ZERO, pitch)
+	for i in 90:
+		camera.follow(Vector3(0.0, 7.0, 0.0), pitch, DT)
+	check(camera.position.y > start.y + 0.5, "higher for a high ball")
+	check(camera.position.z > start.z + 0.5, "further back for a high ball")
+	check(_degrees_off_axis(camera, Vector3(0.0, 7.0, 0.0)).y < 17.0, "the high ball is in view")
+	camera.free()
+
+
+func test_ball_shadow_lies_on_the_ground_under_the_ball() -> void:
+	var view := BallView.new()
+	var shadow := view.get_child(0) as MeshInstance3D
+	view.position = Vector3(3.0, Ball.RADIUS, -2.0)
+	view.place_shadow()
+	var low_size := shadow.transform.basis.get_scale().x
+	check_near(shadow.transform.origin.x, 3.0, 0.001, "under the ball")
+	check_near(shadow.transform.origin.z, -2.0, 0.001, "under the ball")
+	check_between(shadow.transform.origin.y, 0.001, 0.03, "just above the turf")
+	view.position.y = 4.0
+	view.place_shadow()
+	check_between(shadow.transform.origin.y, 0.001, 0.03, "stays on the turf under a high ball")
+	check(shadow.transform.basis.get_scale().x > low_size * 1.5, "wider under a high ball")
+	var sphere := view.mesh as SphereMesh
+	check_between(sphere.radius, Ball.RADIUS, Ball.RADIUS * 1.25, "drawn about as large as it is")
+	view.free()
+
+
+# --- figures ----------------------------------------------------------------------
+
+func test_figure_has_the_size_of_a_player() -> void:
+	var view := _figure(false)
+	var box := view.figure_mesh().get_aabb()
+	check_between(box.end.y, 1.72, 1.95, "height")
+	check_between(box.position.y, -0.005, 0.02, "soles on the ground")
+	check_between(box.size.x, 0.45, 0.75, "width across the shoulders")
+	var plain := PlayerView.new()
+	plain.setup(Color(0.8, 0.1, 0.1), Color.WHITE, 3)
+	check(view.figure_mesh().get_faces().size() > plain.figure_mesh().get_faces().size(),
+			"the number on the back is part of the figure")
+	var keeper := _figure(true)
+	check(keeper.figure_mesh().get_faces().size() != plain.figure_mesh().get_faces().size(),
+			"a goalkeeper is built differently")
+	view.free()
+	plain.free()
+	keeper.free()
+
+
+func test_standing_player_has_both_feet_on_the_ground() -> void:
+	var view := _figure(false)
+	var p := PlayerSim.new()
+	for i in 60:
+		view.show_player(Vector3(2.0, 0.0, 1.0), p.heading, p, DT)
+	for side in 2:
+		check(view.is_foot_planted(side), "foot %d carries him" % side)
+		check_near(view.foot_position(side).y, PlayerMesh.ANKLE, 0.005, "ankle height %d" % side)
+	check_between(view.joint_position(B.HIPS).y, 0.85, 1.0, "hips at standing height")
+	check_between(view.foot_position(LEFT).distance_to(view.foot_position(RIGHT)), 0.12, 0.35,
+			"feet apart")
+	view.free()
+
+
+func test_feet_do_not_slide_while_running() -> void:
+	for speed: float in [1.2, 3.0, 5.0, 6.5, 8.0]:
+		var view := _figure(false)
+		var p := PlayerSim.new()
+		p.heading = Vector3(0.6, 0.0, 0.8)
+		p.velocity = p.heading * speed
+		var planted_at: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+		var was_planted: Array[bool] = [false, false]
+		var worst := 0.0
+		var highest := 0.0
+		for i in 300:
+			p.position += p.velocity * DT
+			view.show_player(p.position, p.heading, p, DT)
+			for side in 2:
+				var foot := view.foot_position(side)
+				var planted := view.is_foot_planted(side)
+				if planted and not was_planted[side]:
+					planted_at[side] = foot
+				elif planted and i > 60:
+					worst = maxf(worst, Vector2(foot.x - planted_at[side].x,
+							foot.z - planted_at[side].z).length())
+				elif not planted:
+					highest = maxf(highest, foot.y - PlayerMesh.ANKLE)
+				was_planted[side] = planted
+		check(worst < 0.012, "a foot on the ground stays where it is at %.1f m/s (moved %.3f m)"
+				% [speed, worst])
+		check(highest > 0.04, "feet are lifted at %.1f m/s (%.3f m)" % [speed, highest])
+		view.free()
+
+
+func test_stride_gets_longer_and_quicker_with_speed() -> void:
+	var last_length := 0.0
+	var last_rate := 0.0
+	for speed: float in [1.5, 3.5, 5.5, 7.5]:
+		var view := _figure(false)
+		var p := PlayerSim.new()
+		p.velocity = p.heading * speed
+		var steps := 0
+		var was_planted: Array[bool] = [true, true]
+		var seconds := 6.0
+		for i in int(seconds / DT):
+			p.position += p.velocity * DT
+			view.show_player(p.position, p.heading, p, DT)
+			for side in 2:
+				var planted := view.is_foot_planted(side)
+				if planted and not was_planted[side]:
+					steps += 1
+				was_planted[side] = planted
+		var length := speed * seconds / steps
+		var rate := steps / seconds
+		check_between(length, 0.5, 2.0, "length of a step at %.1f m/s" % speed)
+		check_between(rate, 1.8, 5.0, "steps a second at %.1f m/s" % speed)
+		check(length > last_length, "longer steps at %.1f m/s" % speed)
+		check(rate > last_rate, "quicker steps at %.1f m/s" % speed)
+		check_between(view.stride_duty, 0.1, 0.7, "share of a step on the ground")
+		last_length = length
+		last_rate = rate
+		view.free()
+
+
+func test_kick_swings_the_kicking_leg_through() -> void:
+	var view := _figure(false)
+	var p := PlayerSim.new()
+	p.heading = Vector3(1.0, 0.0, 0.0)
+	for i in 30:
+		view.show_player(Vector3.ZERO, p.heading, p, DT)
+	view.play_kick(1.0)
+	var furthest := 0.0
+	var highest := 0.0
+	for i in 30:
+		view.show_player(Vector3.ZERO, p.heading, p, DT)
+		_check_figure(view, "kick")
+		for side in 2:
+			var foot := view.foot_position(side)
+			if foot.x > furthest:
+				furthest = foot.x
+				highest = foot.y
+	check(furthest > 0.45, "the foot goes through in front of him (%.2f m)" % furthest)
+	check(highest > 0.3, "and comes up (%.2f m)" % highest)
+	for i in 40:
+		view.show_player(Vector3.ZERO, p.heading, p, DT)
+	for side in 2:
+		check_near(view.foot_position(side).y, PlayerMesh.ANKLE, 0.01, "back on both feet")
+		check(absf(view.foot_position(side).x) < 0.2, "under him again")
+	view.free()
+
+
+func test_slide_dive_and_fall_bring_him_down_and_up_again() -> void:
+	for state: String in ["slide", "dive", "fall"]:
+		var view := _figure(state == "dive")
+		var p := PlayerSim.new()
+		p.heading = Vector3(0.0, 0.0, 1.0)
+		for i in 20:
+			view.show_player(p.position, p.heading, p, DT)
+		match state:
+			"slide":
+				p.velocity = p.heading * 5.0
+				p.start_slide(p.heading)
+			"dive":
+				p.start_dive(Vector3(4.0, 0.0, 0.0))
+			"fall":
+				p.knock_down()
+		var lowest := 2.0
+		var frames := 0
+		while p.is_busy() and frames < 300:
+			p.step(DT)
+			view.show_player(p.position, p.heading, p, DT)
+			_check_figure(view, state)
+			lowest = minf(lowest, view.joint_position(B.HIPS).y)
+			frames += 1
+		check(frames > 20, "a %s takes time (%d frames)" % [state, frames])
+		check(lowest < 0.55, "his hips come down in a %s (%.2f m)" % [state, lowest])
+		for i in 40:
+			p.step(DT)
+			view.show_player(p.position, p.heading, p, DT)
+			_check_figure(view, "after " + state)
+		check_between(view.joint_position(B.HIPS).y, 0.8, 1.0, "on his feet after a %s" % state)
+		check_between(view.joint_position(B.HEAD).y, 1.3, 1.6, "head up after a %s" % state)
+		view.free()
+
+
+func test_goalkeeper_holds_the_ball_in_front_of_him_and_throws_it() -> void:
+	var view := _figure(true)
+	var p := PlayerSim.new()
+	p.role = PlayerSim.Role.KEEPER
+	p.heading = Vector3(1.0, 0.0, 0.0)
+	var at := Vector3(-17.0, 0.0, 1.0)
+	view.set_holding(true)
+	for i in 40:
+		view.show_player(at, p.heading, p, DT)
+		_check_figure(view, "holding")
+	var ball := view.held_ball_position() - at
+	check_between(ball.x, 0.2, 0.5, "the ball is in front of him")
+	check_between(ball.y, 0.9, 1.3, "at chest height")
+	check_near(ball.z, 0.0, 0.05, "in the middle")
+	view.set_holding(false)
+	view.play_throw()
+	var highest := 0.0
+	for i in 30:
+		view.show_player(at, p.heading, p, DT)
+		_check_figure(view, "throw")
+		highest = maxf(highest, view.held_ball_position().y)
+	check(highest > 1.25, "an arm comes up to throw (%.2f m)" % highest)
+	view.free()
+
+
+func test_every_other_state_keeps_the_figure_whole() -> void:
+	var view := _figure(false)
+	var p := PlayerSim.new()
+	for i in 30:
+		view.show_player(p.position, p.heading, p, DT)
+	var standing_head := view.joint_position(B.HEAD).y
+	p.command.move = Vector3(1.0, 0.0, 0.3).normalized()
+	p.command.sprint = true
+	for i in 240:
+		if i == 120:
+			p.command.move = Vector3(-1.0, 0.0, 0.0)
+		p.step(DT)
+		view.show_player(p.position, p.heading, p, DT)
+		_check_figure(view, "running and turning")
+
+	p.stamina = 0.02
+	p.command.move = Vector3.ZERO
+	p.command.sprint = false
+	for i in 240:
+		p.step(DT)
+		p.stamina = 0.02
+		view.show_player(p.position, p.heading, p, DT)
+		_check_figure(view, "exhausted")
+	check(view.joint_position(B.HEAD).y < standing_head - 0.1,
+			"a spent player bends over (%.2f m against %.2f m)"
+			% [view.joint_position(B.HEAD).y, standing_head])
+
+	p.stamina = 1.0
+	view.play_celebration(2.0, true)
+	var highest := 0.0
+	for i in 120:
+		view.show_player(p.position, p.heading, p, DT)
+		_check_figure(view, "celebration")
+		highest = maxf(highest, view.joint_position(B.FOREARM_L).y)
+	check(highest > 1.6, "arms up after a goal (elbow at %.2f m)" % highest)
+
+	p.sent_off = true
+	p.velocity = Vector3.ZERO
+	for i in 120:
+		view.show_player(Vector3(3.2, 0.0, -14.2), Vector3(0.0, 0.0, 1.0), p, DT)
+		_check_figure(view, "sent off")
+	check(view.is_foot_planted(LEFT) and view.is_foot_planted(RIGHT), "sent off, he stands")
+	check_between(view.joint_position(B.HIPS).y, 0.85, 1.0, "upright behind the fence")
+	view.set_marker(true, Color.YELLOW)
+	view.set_marker(false)
+	view.free()
+
+
+# --- helpers ----------------------------------------------------------------------
+
+func _figure(keeper: bool) -> PlayerView:
+	var view := PlayerView.new()
+	view.setup(Color(0.8, 0.1, 0.1), Color.WHITE, 3, 10, keeper)
+	return view
+
+
+## The joints are where a body can have them: above the ground, near the
+## player, and as far from each other as the bones are long.
+func _check_figure(view: PlayerView, state: String) -> void:
+	var worst_stretch := 0.0
+	var lowest := 10.0
+	var furthest := 0.0
+	var finite := true
+	for bone in B.COUNT:
+		var joint := view.joint_position(bone)
+		finite = finite and joint.is_finite()
+		lowest = minf(lowest, joint.y)
+		furthest = maxf(furthest, Vector2(joint.x - view.position.x,
+				joint.z - view.position.z).length())
+	for side in 2:
+		var hip := view.joint_position(B.THIGH_L + side * 3)
+		var knee := view.joint_position(B.SHIN_L + side * 3)
+		var ankle := view.joint_position(B.FOOT_L + side * 3)
+		var shoulder := view.joint_position(B.ARM_L + side * 2)
+		var elbow := view.joint_position(B.FOREARM_L + side * 2)
+		worst_stretch = maxf(worst_stretch, absf(hip.distance_to(knee) - PlayerMesh.THIGH))
+		worst_stretch = maxf(worst_stretch, absf(knee.distance_to(ankle) - PlayerMesh.SHIN))
+		worst_stretch = maxf(worst_stretch,
+				absf(shoulder.distance_to(elbow) - PlayerMesh.UPPER_ARM))
+	var whole := finite and worst_stretch < 0.002 and lowest > 0.02 and furthest < 1.5
+	if not whole or checks % 50 == 0:
+		check(whole, "%s: stretch %.4f, lowest joint %.3f, reach %.2f" % [
+				state, worst_stretch, lowest, furthest])
+
+
+func _vertices(part: MeshInstance3D) -> PackedVector3Array:
+	var mesh := part.mesh as ArrayMesh
+	var vertices: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	return vertices
+
+
+func _inside_one(boxes: Array[SimCollider], point: Vector3, margin: float) -> bool:
+	for box in boxes:
+		if AABB(box.a, box.b - box.a).grow(margin).has_point(point):
+			return true
+	return false
+
+
+## How far to the side (x) and up (y) of the middle of the picture a point
+## is, in degrees.
+func _degrees_off_axis(camera: Camera3D, point: Vector3) -> Vector2:
+	var local := camera.basis.inverse() * (point - camera.position)
+	return Vector2(rad_to_deg(atan2(local.x, -local.z)), rad_to_deg(atan2(local.y, -local.z)))

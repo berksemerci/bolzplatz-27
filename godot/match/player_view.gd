@@ -41,6 +41,17 @@ const PASS_SECONDS := 0.32
 const THROW_SECONDS := 0.4
 ## Seconds it takes to get back on his feet at the end of his time down.
 const GET_UP_SECONDS := 0.42
+## How far the middle of a hand, an elbow, a foot and a knee stay above the
+## ground when he is down.
+const HAND_CLEARANCE := 0.04
+const ELBOW_CLEARANCE := 0.05
+const FOOT_CLEARANCE := 0.055
+const KNEE_CLEARANCE := 0.065
+const SHOULDER_CLEARANCE := 0.08
+const TRUNK_CLEARANCE := 0.12
+## Turns the result of `_solve` into an arm: an elbow bends the other way
+## than a knee.
+const HALF_TURN := Basis(Vector3(-1.0, 0.0, 0.0), Vector3(0.0, 1.0, 0.0), Vector3(0.0, 0.0, -1.0))
 
 const KICK_TIMES: Array[float] = [0.0, 0.06, 0.15, 0.24, 0.42]
 const KICK_THIGH: Array[float] = [-0.45, 0.35, 1.2, 0.9, 0.0]
@@ -261,6 +272,7 @@ func show_player(at: Vector3, heading: Vector3, p: PlayerSim, delta: float) -> v
 	if down > 0.0:
 		_pose_ground(p)
 		_up.blend(_down, down)
+		_keep_above_ground(_up)
 	_apply(_up)
 	_shadow.position = Vector3(_up.hips.x, 0.012, _up.hips.z)
 	var spread := lerpf(1.0, 1.5, down)
@@ -527,8 +539,8 @@ func _reach_arm(side: int, target: Vector3, elbow_towards: Vector3, weight: floa
 	_solve(shoulder, target, elbow_towards, PlayerMesh.UPPER_ARM,
 			PlayerMesh.FOREARM + PlayerMesh.HAND)
 	_up.arm[side] = _up.arm[side].slerp(
-			(_chest_basis.inverse() * _ik_upper).get_rotation_quaternion(), weight)
-	_up.elbow[side] = lerpf(_up.elbow[side], _ik_bend, weight)
+			(_chest_basis.inverse() * _ik_upper * HALF_TURN).get_rotation_quaternion(), weight)
+	_up.elbow[side] = lerpf(_up.elbow[side], -_ik_bend, weight)
 
 
 # --- on the ground ----------------------------------------------------------------
@@ -571,11 +583,14 @@ func _pose_dive(p: PlayerSim) -> void:
 	if p.dive_time > 0.0:
 		t = 1.0 - clampf(p.dive_time / PlayerSim.DIVE_SECONDS, 0.0, 1.0)
 	var roll := lerpf(0.0, 1.47, 1.0 - (1.0 - t) * (1.0 - t))
-	var height := lerpf(STAND_HIP, 0.24, smoothstep(0.3, 1.0, t)) + 0.14 * sin(PI * minf(t / 0.7, 1.0))
+	var height := lerpf(STAND_HIP, 0.2, smoothstep(0.3, 1.0, t)) \
+			+ 0.14 * sin(PI * minf(t / 0.7, 1.0))
 	var stretch := smoothstep(0.0, 0.35, t)
 	_down.hips = Vector3(-m * 0.28 * stretch, height, 0.0)
 	_down.hips_turn = Quaternion.from_euler(Vector3(0.0, 0.0, -m * roll))
-	_down.chest = Quaternion.from_euler(Vector3(-0.1, 0.0, -m * 0.14 * stretch))
+	# In the air he is stretched out; on the ground his shoulder lies on it.
+	var side_bend := lerpf(-0.14, 0.2, smoothstep(0.6, 1.0, t)) * stretch
+	_down.chest = Quaternion.from_euler(Vector3(-0.1, 0.0, m * side_bend))
 	_down.head = Quaternion.from_euler(Vector3(-0.15, 0.0, m * 0.25 * stretch))
 	for side in 2:
 		var outward := -1.0 if side == 0 else 1.0
@@ -591,7 +606,7 @@ func _pose_dive(p: PlayerSim) -> void:
 	_down.foot[1] = _down.foot[0]
 
 
-## Brought down: he lands on his front, propped on his forearms.
+## Brought down: he lands on his front, propped on his hands.
 func _pose_fall() -> void:
 	_down.hips = Vector3(0.0, 0.2, -0.35)
 	_down.hips_turn = Quaternion.from_euler(Vector3(-1.38, 0.0, 0.0))
@@ -599,11 +614,62 @@ func _pose_fall() -> void:
 	_down.head = Quaternion.from_euler(Vector3(0.45, 0.0, 0.0))
 	for side in 2:
 		var outward := -1.0 if side == 0 else 1.0
-		_down.arm[side] = Quaternion.from_euler(Vector3(2.35, 0.0, outward * 0.35))
-		_down.elbow[side] = 1.15
+		_reach_down(side, Vector3(outward * 0.24, HAND_CLEARANCE, -1.04 + 0.08 * side),
+				Vector3(outward, -0.9, 0.3))
 		_down.leg[side] = Quaternion.from_euler(Vector3(0.02 + 0.1 * side, 0.0, outward * 0.12))
 		_down.knee[side] = -0.2 - 0.35 * side
 		_down.foot[side] = Quaternion.from_euler(Vector3(-0.7, 0.0, 0.0))
+
+
+## Puts a hand of the pose on the ground at `target`, given in the figure's
+## space.
+func _reach_down(side: int, target: Vector3, elbow_towards: Vector3) -> void:
+	var hips := Basis(_down.hips_turn)
+	var chest := hips * Basis(_down.chest)
+	var shoulder := _down.hips + hips * (PlayerMesh.CHEST_AT - PlayerMesh.HIPS_AT) \
+			+ chest * (PlayerMesh.joint(B.ARM_L + side * 2) - PlayerMesh.CHEST_AT)
+	_solve(shoulder, target, elbow_towards, PlayerMesh.UPPER_ARM,
+			PlayerMesh.FOREARM + PlayerMesh.HAND)
+	_down.arm[side] = (chest.inverse() * _ik_upper * HALF_TURN).get_rotation_quaternion()
+	_down.elbow[side] = -_ik_bend
+
+
+## Bends arms and legs and, where that is not enough, raises the whole
+## figure, so that nothing of a pose is under the ground.
+func _keep_above_ground(pose: Pose) -> void:
+	var hips := Basis(pose.hips_turn)
+	var chest := hips * Basis(pose.chest)
+	var chest_at := pose.hips + hips * (PlayerMesh.CHEST_AT - PlayerMesh.HIPS_AT)
+	var sunk := maxf(TRUNK_CLEARANCE - pose.hips.y, TRUNK_CLEARANCE - chest_at.y)
+	for side in 2:
+		var arm_bone: int = B.ARM_L + side * 2
+		var shoulder := chest_at + chest * (PlayerMesh.joint(arm_bone) - PlayerMesh.CHEST_AT)
+		var arm := chest * Basis(pose.arm[side])
+		var elbow := shoulder - arm.y * PlayerMesh.UPPER_ARM
+		var forearm := PlayerMesh.FOREARM + PlayerMesh.HAND
+		var hand := elbow - (arm * Basis(Vector3.RIGHT, pose.elbow[side])).y * forearm
+		if hand.y < HAND_CLEARANCE:
+			hand.y = HAND_CLEARANCE
+			_solve(shoulder, hand, (hand - shoulder).cross(arm.x), PlayerMesh.UPPER_ARM, forearm)
+			pose.arm[side] = (chest.inverse() * _ik_upper * HALF_TURN).get_rotation_quaternion()
+			pose.elbow[side] = -_ik_bend
+			elbow = _ik_mid
+		sunk = maxf(sunk, maxf(SHOULDER_CLEARANCE - shoulder.y, ELBOW_CLEARANCE - elbow.y))
+
+		var leg_bone: int = B.THIGH_L + side * 3
+		var hip := pose.hips + hips * (PlayerMesh.joint(leg_bone) - PlayerMesh.HIPS_AT)
+		var thigh := hips * Basis(pose.leg[side])
+		var knee := hip - thigh.y * PlayerMesh.THIGH
+		var ankle := knee - (thigh * Basis(Vector3.RIGHT, pose.knee[side])).y * PlayerMesh.SHIN
+		if ankle.y < FOOT_CLEARANCE:
+			ankle.y = FOOT_CLEARANCE
+			_solve(hip, ankle, thigh.x.cross(ankle - hip), PlayerMesh.THIGH, PlayerMesh.SHIN)
+			pose.leg[side] = (hips.inverse() * _ik_upper).get_rotation_quaternion()
+			pose.knee[side] = _ik_bend
+			knee = _ik_mid
+		sunk = maxf(sunk, KNEE_CLEARANCE - knee.y)
+	if sunk > 0.0:
+		pose.hips.y += sunk
 
 
 # --- from pose to bones -----------------------------------------------------------

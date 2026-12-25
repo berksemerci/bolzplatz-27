@@ -42,7 +42,7 @@ func build(pitch: Pitch) -> void:
 	_build_fence(pitch)
 
 
-## A square grey texture of soft random blotches that repeats without a seam.
+## A square grey texture of random values that repeats without a seam.
 static func noise_texture(size: int, seed_value: int) -> ImageTexture:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value

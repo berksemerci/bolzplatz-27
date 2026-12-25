@@ -55,8 +55,8 @@ func _init() -> void:
 	key.directional_shadow_max_distance = 75.0
 	key.directional_shadow_split_1 = 0.45
 	key.directional_shadow_blend_splits = true
-	key.shadow_bias = 0.04
-	key.shadow_normal_bias = 1.2
+	key.shadow_bias = 0.05
+	key.shadow_normal_bias = 2.0
 	key.shadow_blur = 1.6
 	add_child(key)
 	fill.shadow_enabled = false
@@ -122,7 +122,7 @@ func set_time_of_day(time: TimeOfDay) -> void:
 			key.shadow_caster_mask = PITCH_LAYER
 			fill.light_cull_mask = PITCH_LAYER
 			moon.visible = true
-			moon.light_energy = 0.35
+			moon.light_energy = 0.7
 			_air(Color(0.015, 0.025, 0.07), Color(0.06, 0.08, 0.16), Color(0.2, 0.25, 0.42), 0.5,
 					Color(0.05, 0.07, 0.13), 0.002)
 			environment.tonemap_exposure = 1.0

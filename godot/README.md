@@ -5,9 +5,8 @@ project written from scratch for Bolzplatz 27; it contains no code and no data
 from the 2006 game.
 
 > **Status:** a first playable prototype. One five-a-side match on a fenced
-> pitch, against the computer or with two players on one machine. Figures,
-> pitch and ball are placeholders drawn from primitive shapes. There is no
-> menu yet.
+> pitch, against the computer or with two players on one machine. The match
+> has a look of its own, made entirely in code. There is no menu yet.
 
 ## Running it
 
@@ -28,6 +27,7 @@ Arguments after `--` are read by the match:
 | `--seed=N` | Start the match from random seed `N` |
 | `--cup` | The match may not end level: extra time and penalties follow |
 | `--half=N` | A half lasts `N` seconds instead of 150 |
+| `--time=T` | Time of day: `day` (the default), `evening`, or `night` under floodlights |
 
 ## Controls
 
@@ -109,6 +109,10 @@ saves and reads everything described here.
   keeps the ball and passes it, shoots when a corner of the goal is open,
   and defends with one player on the ball and a second one between ball and
   goal.
+
+- A look of its own: figures that run, kick, slide, dive, fall and cheer, a
+  cage with turf, goals and a chain-link fence, a neighbourhood around it,
+  and three times of day. See [How it looks](#how-it-looks).
 
 Not in yet: headers, handball, a referee you can see on the pitch,
 substitutions, music, menus, career and tournaments. There is no offside, as
@@ -247,6 +251,7 @@ second kit, and each goalkeeper gets a shirt nobody else on the pitch wears.
 | `data/` | Teams, players, what is decided before a match and what is left of it afterwards |
 | `game/` | What outlives a scene: the teams and the match to play next |
 | `match/` | The match scene: drawing, camera, heads-up display, reading the controls |
+| `match/shaders/` | Shaders for the turf, wire, ground, scenery and soft shadows |
 | `input/` | The controls: devices, keys and buttons of each player, their defaults, and saving them |
 | `tests/` | Headless tests and their runner |
 | `tools/` | Scripts for development, such as the balance report |
@@ -263,8 +268,41 @@ second kit, and each goalkeeper gets a shirt nobody else on the pitch wears.
   the tests rely on and which replays and network play will need.
 - **Units and axes.** Metres, seconds, kilograms. `x` runs along the pitch
   (goal lines at ±20), `z` across it (touchlines at ±10), `y` is up.
-- **No art files.** Meshes and textures are made in code until the project
-  has its own artwork.
+- **No art files.** Meshes, textures and shaders are made in code; see the
+  next section.
+
+## How it looks
+
+The look is low-poly and plain: flat colours, few textures, soft light.
+Nothing is loaded from a file. `MeshBuilder` puts coloured shapes together
+into one mesh, and the views use it for everything they draw.
+
+- **Figures** (`player_mesh.gd`, `player_view.gd`). Each player is one mesh
+  on a skeleton of thirteen bones. Shirt, shorts, socks, skin, hair, boots
+  and the number on the back are vertex colours. There are no animation
+  clips: every frame the view works out a pose from what the player in the
+  simulation is doing. Legs are placed by where the feet have to be, so a
+  foot on the ground stays where it is while the body moves over it, and
+  steps get longer and quicker with speed. Kicks, throws and celebrations
+  are started by events of the match; slides, dives and falls follow the
+  timers of the simulation.
+- **Pitch and cage** (`pitch_view.gd`). The turf is one plane; its stripes,
+  wear and lines are drawn by a shader from the dimensions in `Pitch`, so
+  lines stay sharp at any distance. Goals and fence are built from the same
+  dimensions as their colliders. Nets and chain-link are flat panels with a
+  grid drawn by a shader. The fence on the camera's side is cut down to its
+  kerb.
+- **Neighbourhood** (`stadium_view.gd`). Paving, lawns, trees, benches, a
+  kiosk, street lamps, parked cars and blocks of flats, merged into five
+  meshes. Nothing tall stands between the camera and the pitch.
+- **Light** (`match_lighting.gd`). One sun, or at night the floodlights, is
+  the only light that casts shadows. Ball and players also have a soft spot
+  on the ground under them, which shows how high the ball is.
+- **Camera** (`camera_rig.gd`). From the side, as on television. It follows
+  the ball with a delay, looks a little ahead of it, and draws back when the
+  ball is fast or high.
+
+A frame of the match takes about 60 draw calls and 100 000 triangles.
 
 ## Tests
 

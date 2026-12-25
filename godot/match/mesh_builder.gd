@@ -148,13 +148,14 @@ func loft(rings: Array[Ring], sides: int, smooth := true) -> void:
 		var first := _vertices.size()
 		for j in sides + 1:
 			var angle := TAU * j / sides
-			_add_ring_vertex(rings, i, angle, low.colour, smooth, i, i + 1)
-			_add_ring_vertex(rings, i + 1, angle, low.colour, smooth, i, i + 1)
+			_add_ring_vertex(rings, i, angle, low.colour)
+			_add_ring_vertex(rings, i + 1, angle, low.colour)
 		for j in sides:
 			var a := first + j * 2
-			if high.radius_x > 0.0 or high.radius_z > 0.0:
-				_triangle(a, a + 2, a + 3)
+			# A ring without a radius is a point, and gives one triangle less.
 			if low.radius_x > 0.0 or low.radius_z > 0.0:
+				_triangle(a, a + 2, a + 3)
+			if high.radius_x > 0.0 or high.radius_z > 0.0:
 				_triangle(a, a + 3, a + 1)
 	_cap(rings[0], sides, -1.0)
 	_cap(rings[count - 1], sides, 1.0)
@@ -226,17 +227,12 @@ func _loft_faceted(rings: Array[Ring], sides: int) -> void:
 	_cap(rings[rings.size() - 1], sides, 1.0)
 
 
-func _add_ring_vertex(rings: Array[Ring], index: int, angle: float, colour: Color,
-		smooth: bool, band_low: int, band_high: int) -> void:
+func _add_ring_vertex(rings: Array[Ring], index: int, angle: float, colour: Color) -> void:
 	var ring := rings[index]
 	var point := _ring_point(ring, angle)
-	var normal: Vector3
-	if smooth:
-		var before := rings[maxi(index - 1, 0)]
-		var after := rings[mini(index + 1, rings.size() - 1)]
-		normal = _loft_normal(ring, before, after, angle)
-	else:
-		normal = _loft_normal(ring, rings[band_low], rings[band_high], angle)
+	var before := rings[maxi(index - 1, 0)]
+	var after := rings[mini(index + 1, rings.size() - 1)]
+	var normal := _loft_normal(ring, before, after, angle)
 	var saved_a := bone
 	var saved_b := bone_b
 	var saved_blend := blend
