@@ -51,6 +51,7 @@ covered by tests.
 | Path | Contents |
 |---|---|
 | `docs/` | Project documentation, starting with the [legacy analysis](docs/legacy-analysis.md) |
+| `docs/building.md` | [How the game is exported](docs/building.md) for Windows, Linux, macOS and the Web |
 | `godot/` | The new game: a Godot 4 project — see its [README](godot/README.md) for how to run it |
 | `game/` | Original Java sources (`src/`) and build files, kept as a reference for game rules and AI |
 | `tools/` | Original installer scripts and launcher notes |
