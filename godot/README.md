@@ -26,6 +26,8 @@ Arguments after `--` are read by the match:
 |---|---|
 | `--demo` | No human player: the computer plays both teams |
 | `--seed=N` | Start the match from random seed `N` |
+| `--cup` | The match may not end level: extra time and penalties follow |
+| `--half=N` | A half lasts `N` seconds instead of 150 |
 
 ## Controls
 
@@ -65,14 +67,19 @@ position on the keyboard, so other layouts work the same way.
   yellow and red cards, free kicks with a wall, and penalties.
 - Goalkeepers who position themselves, catch, parry, dive and distribute.
 - Kick-off, goals, kick-ins, corners, goal kicks, two halves.
+- For a match that somebody has to win: extra time of two short halves, and
+  if that is level too, a penalty shoot-out. Five penalties each, taken in
+  turn at the same goal by the outfield players from the best shot down and
+  then the goalkeeper, until one team cannot be caught; after five each, the
+  first pair of which only one goes in decides it.
 - A team AI for both teams and for the team-mates of a human player. It
   keeps the ball and passes it, shoots when a corner of the goal is open,
   and defends with one player on the ball and a second one between ball and
   goal.
 
 Not in yet: headers, handball, a referee you can see on the pitch,
-substitutions, extra time and shoot-outs, sound, menus, career and
-tournaments. There is no offside, as in the original.
+substitutions, sound, menus, career and tournaments. There is no offside, as
+in the original.
 
 ## Balance
 

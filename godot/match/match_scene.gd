@@ -10,6 +10,8 @@ extends Node3D
 ## Arguments after "--" on the command line, for a scene started on its own:
 ##   --demo      no human player: the AI plays both teams
 ##   --seed=N    start the match from this random seed
+##   --cup       the match may not end level: extra time and penalties follow
+##   --half=N    a half lasts N seconds
 
 const MARKERS: Array[Color] = [Color(1.0, 0.9, 0.2), Color(0.3, 1.0, 1.0)]
 const RESTART_NAMES: Array[String] = [
@@ -27,6 +29,8 @@ var _game: Node
 var _demo := false
 var _second_player := false
 var _fixed_seed := -1
+var _cup := false
+var _half_seconds := 0.0
 var _inputs: Array[HumanInput] = []
 var _ball_view := BallView.new()
 var _player_views: Array[PlayerView] = []
@@ -45,12 +49,19 @@ func _ready() -> void:
 			_demo = true
 		elif argument.begins_with("--seed="):
 			_fixed_seed = argument.trim_prefix("--seed=").to_int()
+		elif argument == "--cup":
+			_cup = true
+		elif argument.begins_with("--half="):
+			_half_seconds = argument.trim_prefix("--half=").to_float()
 	_game = get_node_or_null(^"/root/Game")
 	if setup == null and _game != null:
 		setup = _game.setup
 	if setup == null:
 		setup = MatchSetup.friendly(_game.teams if _game != null else TeamDatabase.new())
 		setup.controls[0] = "" if _demo else "p1"
+		setup.needs_winner = _cup
+		if _half_seconds > 0.0:
+			setup.half_seconds = _half_seconds
 	if _fixed_seed >= 0:
 		setup.seed_value = _fixed_seed
 	_second_player = setup.is_human(1)
@@ -216,14 +227,28 @@ func _on_event(event: Dictionary) -> void:
 		&"half_time":
 			_hud.show_message("Half-time", "%d : %d" % [sim.score[0], sim.score[1]],
 					MatchSim.HALF_TIME_SECONDS)
+		&"extra_time":
+			_hud.show_message("Extra time", "%d : %d after ninety minutes" % [
+					sim.score[0], sim.score[1]], MatchSim.HALF_TIME_SECONDS)
+		&"shootout":
+			_hud.show_message("Penalties", "Five each, then sudden death",
+					MatchSim.HALF_TIME_SECONDS)
+		&"shootout_kick":
+			_hud.show_message("Scored" if event["scored"] else "No goal",
+					"%s %d : %d %s on penalties" % [_names[0], sim.shootout_score[0],
+					sim.shootout_score[1], _names[1]], MatchSim.SHOOTOUT_PAUSE_SECONDS)
+			_inputs[event["team"]].charge = -1.0
 		&"full_time":
-			_hud.show_message("Full time", "%s %d : %d %s  ·  press %s" % [
-					_names[0], sim.score[0], sim.score[1], _names[1],
+			var result := "%s %d : %d %s" % [_names[0], sim.score[0], sim.score[1], _names[1]]
+			if sim.shootout:
+				result = "%s win %d : %d on penalties" % [_names[sim.winner()],
+						sim.shootout_score[sim.winner()], sim.shootout_score[1 - sim.winner()]]
+			_hud.show_message("Full time", "%s  ·  press %s" % [result,
 					"Enter to go on" if _hands_over() else "R for a new match"], 0.0)
 
 
 func _update_hud() -> void:
-	_hud.show_match(sim.score, sim.display_minutes(), sim.half)
+	_hud.show_match(sim.score, sim.display_minutes(), sim.half, sim.shootout_score)
 	var hint := ""
 	for team in 2:
 		var id := sim.human_player[team]

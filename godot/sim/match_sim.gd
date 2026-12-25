@@ -8,6 +8,8 @@ extends RefCounted
 ## players' commands; players move; the nearest player who can reach the ball
 ## touches or kicks it; the ball moves; the rules are checked.
 
+## HALF_TIME is every break between two periods: half-time, the breaks before
+## and in extra time, and the one before a penalty shoot-out.
 enum Phase { RESTART, IN_PLAY, OUT, GOAL, HALF_TIME, FULL_TIME }
 enum Restart { KICK_OFF, KICK_IN, CORNER, GOAL_KICK, FREE_KICK, PENALTY }
 
@@ -29,6 +31,13 @@ const FOUL_SECONDS := 1.6
 const ADVANTAGE_SECONDS := 2.0
 const GOAL_SECONDS := 2.5
 const HALF_TIME_SECONDS := 3.0
+## Penalties each team takes in a shoot-out before it goes to sudden death.
+const SHOOTOUT_KICKS := 5
+## A penalty of a shoot-out is over this long after it was struck, if the
+## ball has not gone in, gone out or been held before.
+const SHOOTOUT_KICK_SECONDS := 3.0
+## Pause after a penalty of a shoot-out.
+const SHOOTOUT_PAUSE_SECONDS := 1.5
 const PREDICTION_STEP := 0.05
 const PREDICTION_SAMPLES := 30
 ## Share of rolling spin a ground pass starts with.
@@ -97,9 +106,20 @@ var restart_spot := Vector3.ZERO
 var restart_taker := -1
 var restart_ready := false
 var restart_ready_time := 0.0
+## 1 and 2 are the two halves, 3 and 4 those of extra time, 5 is the shoot-out.
 var half := 1
 ## Real seconds of play per half.
 var half_seconds := 150.0
+## True if the match may not end level: two level halves are followed by
+## extra time, and level extra time by a penalty shoot-out.
+var needs_winner := false
+## Real seconds of play in each half of extra time. 0 leaves extra time out.
+var extra_half_seconds := 50.0
+## True from the first penalty of a shoot-out on.
+var shootout := false
+## Penalties each team has scored and taken in the shoot-out.
+var shootout_score: Array[int] = [0, 0]
+var shootout_taken: Array[int] = [0, 0]
 ## Seconds played in the current half. Only runs while the ball is in play.
 var clock := 0.0
 var tick_count := 0
@@ -145,6 +165,10 @@ var yellow_cards: Array[int] = [0, 0]
 var red_cards: Array[int] = [0, 0]
 
 var _kick_off_team_first_half := 0
+## The team that takes the first penalty of the shoot-out.
+var _shootout_first := 0
+## Tick in which the last restart was taken.
+var _restart_kick_tick := 0
 var _next_restart_type := Restart.KICK_OFF
 var _next_restart_team := 0
 var _next_restart_spot := Vector3.ZERO
@@ -215,9 +239,25 @@ func _mirror(team: int) -> Vector3:
 	return Vector3(attack_dir[team], 1.0, attack_dir[team])
 
 
-## Match time as shown on a scoreboard, in minutes of a 90-minute game.
+## Match time as shown on a scoreboard, in minutes of a 90-minute game with
+## two halves of extra time of 15 minutes.
 func display_minutes() -> float:
-	return (half - 1) * 45.0 + clampf(clock / half_seconds, 0.0, 1.0) * 45.0
+	if half <= 2:
+		return (half - 1) * 45.0 + clampf(clock / half_seconds, 0.0, 1.0) * 45.0
+	if half <= 4:
+		return 90.0 + (half - 3) * 15.0 \
+				+ clampf(clock / maxf(extra_half_seconds, 0.01), 0.0, 1.0) * 15.0
+	return 120.0
+
+
+## The team that has won (0 or 1), counting the shoot-out, or -1 while it is
+## level.
+func winner() -> int:
+	for team in 2:
+		if score[team] > score[1 - team] or (score[0] == score[1]
+				and shootout_score[team] > shootout_score[1 - team]):
+			return team
+	return -1
 
 
 func set_human(team: int, enabled: bool) -> void:
@@ -358,6 +398,9 @@ func _accept_commands() -> void:
 		p.command.action = PlayerCommand.Action.NONE
 		if p.sent_off or p.is_busy():
 			continue
+		if shootout and (phase != Phase.RESTART or p.id != restart_taker):
+			# In a shoot-out only the taker does anything, and only once.
+			continue
 		if action == PlayerCommand.Action.TACKLE:
 			if phase == Phase.IN_PLAY and not p.is_keeper() and controller != p.id:
 				_start_slide(p)
@@ -428,11 +471,15 @@ func _start_restart(type: Restart, team: int, spot: Vector3) -> void:
 			inward = Vector3(attack_dir[team], 0.0, 0.0)
 		Restart.PENALTY:
 			inward = Vector3(attack_dir[team], 0.0, 0.0)
-			for i in range(team * TEAM_SIZE + 1, (team + 1) * TEAM_SIZE):
-				var candidate := players[i]
-				if not candidate.sent_off and (taker == null
-						or candidate.attributes.shooting > taker.attributes.shooting):
-					taker = candidate
+			if shootout:
+				var order := _shootout_takers(team)
+				taker = order[shootout_taken[team] % order.size()]
+			else:
+				for i in range(team * TEAM_SIZE + 1, (team + 1) * TEAM_SIZE):
+					var candidate := players[i]
+					if not candidate.sent_off and (taker == null
+							or candidate.attributes.shooting > taker.attributes.shooting):
+						taker = candidate
 			_line_up_for_penalty(team, taker)
 		_:
 			if type == Restart.FREE_KICK:
@@ -468,6 +515,16 @@ func _line_up_for_penalty(team: int, taker: PlayerSim) -> void:
 	waiting.sort_custom(func(a: PlayerSim, b: PlayerSim) -> bool:
 		return a.position.z < b.position.z if a.position.z != b.position.z else a.id < b.id)
 	var edge := pitch.half_length - pitch.penalty_area_depth
+	if shootout:
+		# Everybody else watches from the halfway line, the two teams apart.
+		waiting.append(keeper_of(team))
+		var rows := [0, 0]
+		for p in waiting:
+			p.auto_move = true
+			p.auto_target = Vector3(-1.5 if p.team == team else -3.5, 0.0,
+					(rows[p.team] - (TEAM_SIZE - 1) * 0.5) * 1.6)
+			rows[p.team] += 1
+		return
 	for i in waiting.size():
 		var p := waiting[i]
 		var across := (i - (waiting.size() - 1) * 0.5) * 1.5
@@ -507,7 +564,9 @@ func _run_restart() -> void:
 		restart_ready = true
 		restart_ready_time = phase_time
 		for p in players:
-			p.auto_move = false
+			# In a shoot-out only the taker and the goalkeeper take part.
+			p.auto_move = shootout and not p.sent_off and p != taker \
+					and p != keeper_of(1 - restart_team)
 		taker.frozen = true
 		taker.velocity = Vector3.ZERO
 		taker.position = restart_spot + flat(taker.position - restart_spot).normalized() * 0.5
@@ -584,6 +643,11 @@ func _ball_contacts() -> void:
 			taker.frozen = false
 			phase = Phase.IN_PLAY
 			phase_time = 0.0
+			_restart_kick_tick = tick_count
+			if shootout:
+				# He has had his kick and stays where he is.
+				taker.auto_move = true
+				taker.auto_target = taker.position
 		return
 	if phase != Phase.IN_PLAY:
 		return
@@ -1048,7 +1112,8 @@ func _kick_penalty(p: PlayerSim, aim: Vector3, power: float) -> void:
 	ball.velocity = Kicks.velocity_through(ball.position, target, speed)
 	ball.spin = Vector3.ZERO
 	penalty_kick_tick = tick_count
-	shots[p.team] += 1
+	if not shootout:
+		shots[p.team] += 1
 	events.append({"type": &"shot", "player": p.id, "penalty": true})
 
 
@@ -1084,7 +1149,8 @@ func _keeper_save(p: PlayerSim) -> void:
 		p.touch_lock = 0.3
 		events.append({"type": &"keeper_beaten", "player": p.id})
 		return
-	saves[p.team] += 1
+	if not shootout:
+		saves[p.team] += 1
 	if relative_speed <= limit:
 		held_by = p.id
 		hold_time = 0.0
@@ -1198,6 +1264,9 @@ func _update_control() -> void:
 func _check_rules() -> void:
 	match phase:
 		Phase.IN_PLAY:
+			if shootout:
+				_check_shootout_kick()
+				return
 			clock += DT
 			_update_advantage()
 			if phase != Phase.IN_PLAY:
@@ -1213,21 +1282,29 @@ func _check_rules() -> void:
 				if pitch.is_over_goal_line(ball.position, Ball.RADIUS):
 					_ball_out_end()
 					return
-			if clock >= half_seconds:
+			if clock >= (half_seconds if half <= 2 else extra_half_seconds):
 				_end_half()
 		Phase.OUT:
 			if phase_time >= _stoppage_seconds:
-				_start_restart(_next_restart_type, _next_restart_team, _next_restart_spot)
+				if shootout:
+					_after_shootout_kick()
+				else:
+					_start_restart(_next_restart_type, _next_restart_team, _next_restart_spot)
 		Phase.GOAL:
 			if phase_time >= GOAL_SECONDS:
 				_start_restart(Restart.KICK_OFF, _next_restart_team, Vector3.ZERO)
 		Phase.HALF_TIME:
 			if phase_time >= HALF_TIME_SECONDS:
-				half = 2
+				if half >= 4 or (half == 2 and extra_half_seconds <= 0.0):
+					_start_shootout()
+					return
+				half += 1
 				clock = 0.0
 				attack_dir[0] = -attack_dir[0]
 				attack_dir[1] = -attack_dir[1]
-				_start_restart(Restart.KICK_OFF, 1 - _kick_off_team_first_half, Vector3.ZERO)
+				var first := _kick_off_team_first_half
+				_start_restart(Restart.KICK_OFF, first if half % 2 == 1 else 1 - first,
+						Vector3.ZERO)
 
 
 func _team_attacking(side: int) -> int:
@@ -1251,7 +1328,8 @@ func _goal(side: int) -> void:
 		scorer = _last_played_by
 		own_goal = false
 	events.append({"type": &"goal", "team": team, "player": scorer, "own_goal": own_goal})
-	goals.append({"minute": mini(floori(display_minutes()) + 1, half * 45), "team": team,
+	var last_minute := half * 45 if half <= 2 else 90 + (half - 2) * 15
+	goals.append({"minute": mini(floori(display_minutes()) + 1, last_minute), "team": team,
 			"player": scorer, "own_goal": own_goal})
 	_show_cards()
 
@@ -1298,12 +1376,90 @@ func _end_half() -> void:
 	advantage_team = -1
 	phase_time = 0.0
 	_show_cards()
-	if half == 1:
+	if half == 1 or half == 3:
 		phase = Phase.HALF_TIME
 		events.append({"type": &"half_time"})
+	elif needs_winner and score[0] == score[1]:
+		# Level, and somebody has to win: on to extra time, or to penalties.
+		phase = Phase.HALF_TIME
+		var extra_time := half == 2 and extra_half_seconds > 0.0
+		events.append({"type": &"extra_time" if extra_time else &"shootout"})
 	else:
 		phase = Phase.FULL_TIME
 		events.append({"type": &"full_time"})
+
+
+# --- penalty shoot-out ----------------------------------------------------------
+
+func _start_shootout() -> void:
+	shootout = true
+	half = 5
+	clock = 0.0
+	_shootout_first = rng.randi_range(0, 1)
+	_next_shootout_kick()
+
+
+## The teams take turns, and every penalty is taken at the same goal.
+func _next_shootout_kick() -> void:
+	var team := _shootout_first if shootout_taken[0] == shootout_taken[1] \
+			else 1 - _shootout_first
+	attack_dir[team] = 1.0
+	attack_dir[1 - team] = -1.0
+	_start_restart(Restart.PENALTY, team, pitch.penalty_spot(1.0))
+
+
+## Who takes the penalties of a team, in order: the outfield players from the
+## best shot down, then the goalkeeper, then the first again.
+func _shootout_takers(team: int) -> Array[PlayerSim]:
+	var order: Array[PlayerSim] = []
+	for i in range(team * TEAM_SIZE + 1, (team + 1) * TEAM_SIZE):
+		if not players[i].sent_off:
+			order.append(players[i])
+	order.sort_custom(func(a: PlayerSim, b: PlayerSim) -> bool:
+		return a.attributes.shooting > b.attributes.shooting \
+				if a.attributes.shooting != b.attributes.shooting else a.id < b.id)
+	order.append(keeper_of(team))
+	return order
+
+
+## A penalty of the shoot-out ends when the ball is in the goal, out of play
+## or in the goalkeeper's hands, when anybody but the goalkeeper plays it
+## again, or when its time is up.
+func _check_shootout_kick() -> void:
+	var team := restart_team
+	var scored := held_by < 0 and pitch.goal_side(ball.position, Ball.RADIUS) == 1
+	var over := scored or held_by >= 0 \
+			or pitch.is_over_touchline(ball.position, Ball.RADIUS) \
+			or pitch.is_over_goal_line(ball.position, Ball.RADIUS) \
+			or phase_time >= SHOOTOUT_KICK_SECONDS \
+			or (last_touch_tick > _restart_kick_tick
+			and last_touch_player != keeper_of(1 - team).id)
+	if not over:
+		return
+	shootout_taken[team] += 1
+	if scored:
+		shootout_score[team] += 1
+	events.append({"type": &"shootout_kick", "team": team, "player": restart_taker,
+			"scored": scored})
+	phase = Phase.OUT
+	phase_time = 0.0
+	controller = -1
+	_stoppage_seconds = SHOOTOUT_PAUSE_SECONDS
+
+
+func _after_shootout_kick() -> void:
+	# It is decided as soon as one team cannot be caught any more. After five
+	# penalties each that is the first pair of which only one goes in.
+	var kicks := maxi(SHOOTOUT_KICKS, maxi(shootout_taken[0], shootout_taken[1]))
+	for team in 2:
+		var other := 1 - team
+		if shootout_score[team] > shootout_score[other] + kicks - shootout_taken[other]:
+			held_by = -1
+			phase = Phase.FULL_TIME
+			phase_time = 0.0
+			events.append({"type": &"full_time"})
+			return
+	_next_shootout_kick()
 
 
 func _roll_attributes(p: PlayerSim) -> void:

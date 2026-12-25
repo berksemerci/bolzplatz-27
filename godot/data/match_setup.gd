@@ -24,6 +24,9 @@ var half_seconds := 150.0
 var seed_value := -1
 ## What kind of match it is, for the screen before kick-off.
 var title := "Friendly"
+## True for a match that may not end level, as in a cup: extra time and
+## penalties follow if it is level after two halves.
+var needs_winner := false
 
 
 func _init(home: TeamData = null, away: TeamData = null) -> void:
@@ -46,6 +49,8 @@ func is_human(team: int) -> bool:
 func create_sim() -> MatchSim:
 	var sim := MatchSim.new(seed_value if seed_value >= 0 else randi())
 	sim.half_seconds = half_seconds
+	sim.needs_winner = needs_winner
+	sim.extra_half_seconds = half_seconds / 3.0
 	for team in 2:
 		var five := teams[team].line_up()
 		for role in mini(five.size(), MatchSim.TEAM_SIZE):

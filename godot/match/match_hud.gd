@@ -59,9 +59,17 @@ func set_teams(names: Array[String], colours: Array[Color]) -> void:
 		_team_labels[team].add_theme_color_override("font_color", colours[team].lightened(0.35))
 
 
-func show_match(score: Array[int], minutes: float, half: int) -> void:
+## `half` counts the periods as the simulation does: 3 and 4 are extra time,
+## 5 is the shoot-out, of which `penalties` holds the score.
+func show_match(score: Array[int], minutes: float, half: int,
+		penalties: Array[int] = []) -> void:
 	_score.text = "%d : %d" % [score[0], score[1]]
-	_clock.text = "%d'  ·  %s half" % [floori(minutes), "1st" if half == 1 else "2nd"]
+	if half >= 5 and penalties.size() == 2:
+		_clock.text = "penalties  %d : %d" % [penalties[0], penalties[1]]
+	elif half >= 3:
+		_clock.text = "%d'  ·  extra time" % floori(minutes)
+	else:
+		_clock.text = "%d'  ·  %s half" % [floori(minutes), "1st" if half == 1 else "2nd"]
 
 
 ## Shows one small red card next to the team's name for each player sent off.
