@@ -201,8 +201,11 @@ func test_ai_teams_play_a_whole_match() -> void:
 		ticks += 1
 		for event in sim.events:
 			counts[event["type"]] = counts.get(event["type"], 0) + 1
+		# A ball that has gone out may fly over the fence. One in play is inside it.
 		var b := sim.ball.position
-		if is_nan(b.x) or is_nan(b.y) or is_nan(b.z) or absf(b.x) > limit_x or absf(b.z) > limit_z:
+		var outside := absf(b.x) > limit_x or absf(b.z) > limit_z
+		if is_nan(b.x) or is_nan(b.y) or is_nan(b.z) \
+				or (outside and sim.phase == MatchSim.Phase.IN_PLAY):
 			broken = true
 			break
 	var per_tick := (Time.get_ticks_usec() - started) / 1000.0 / maxi(ticks, 1)

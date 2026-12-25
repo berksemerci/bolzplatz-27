@@ -36,8 +36,18 @@ const PASS_SPIN := 0.5
 const KEEPER_REACH := 0.9
 const KEEPER_DIVE_REACH := 1.0
 const KEEPER_MAX_HEIGHT := 2.3
+## Up to this height he reaches a ball without stretching for it.
+const KEEPER_EASY_HEIGHT := 1.4
+## Share of his reach within which he never misses the ball.
+const KEEPER_SURE_STRETCH := 0.35
 const KEEPER_MAX_HOLD_SECONDS := 6.0
 const CONTROL_LOST_DISTANCE := 2.2
+## Standard deviation of a shot's direction in degrees, for the softest and
+## the hardest shot of an average player who stands still and is left alone.
+const SHOT_ERROR_SOFT := 2.0
+const SHOT_ERROR_HARD := 6.5
+## An opponent closer than this hurries a shot.
+const PRESSURE_DISTANCE := 2.5
 ## A sliding player's feet are this far in front of him, and play a ball
 ## within this distance of them.
 const SLIDE_FOOT_OFFSET := 0.6
@@ -147,6 +157,8 @@ var _body_colliders: Array[SimCollider] = []
 var _foot_distances := PackedFloat32Array()
 ## False if the last touch was a deflection rather than a played ball.
 var _last_touch_deliberate := true
+## Last player who played the ball on purpose rather than being hit by it.
+var _last_played_by := -1
 
 
 func _init(seed_value := 1) -> void:
@@ -217,7 +229,15 @@ func switch_player(team: int) -> void:
 		if best < 0 or intercept_times[i] < intercept_times[best]:
 			best = i
 	if best >= 0:
-		human_player[team] = best
+		_give_to_human(team, best)
+
+
+## Makes `id` the player the human of `team` controls. Whatever the AI had
+## asked of him is dropped.
+func _give_to_human(team: int, id: int) -> void:
+	if human_player[team] != id:
+		players[id].cancel_action()
+	human_player[team] = id
 
 
 ## Number of players of `team` who have been sent off.
@@ -571,19 +591,23 @@ func _ball_contacts() -> void:
 			continue
 		if p.is_keeper() and _keeper_may_handle(p):
 			var reach := KEEPER_DIVE_REACH if p.dive_time > 0.0 else KEEPER_REACH
+			# Where he may use his hands he does, also for a ball at his feet.
+			var at_feet := p.dive_time <= 0.0 and p.can_reach(ball.position)
 			if ball.position.y <= KEEPER_MAX_HEIGHT \
-					and flat_distance(p.position, ball.position) <= reach:
+					and (flat_distance(p.position, ball.position) <= reach or at_feet):
 				_keeper_save(p)
 				return
 		if p.dive_time > 0.0 or not p.can_reach(ball.position):
 			continue
-		if p.pending_action != PlayerCommand.Action.NONE:
+		# A ball at an opponent's feet has to be won before it can be played.
+		var contested := controller >= 0 and players[controller].team != p.team \
+				and flat_distance(players[controller].position, ball.position) < 1.3
+		if p.pending_action != PlayerCommand.Action.NONE and not contested:
 			_execute_kick(p)
 			return
 		if p.touch_cooldown > 0.0:
 			continue
-		if controller >= 0 and players[controller].team != p.team \
-				and flat_distance(players[controller].position, ball.position) < 1.3:
+		if contested:
 			_challenge(p, players[controller])
 		else:
 			_control_touch(p)
@@ -602,6 +626,8 @@ func _register_touch(p: PlayerSim, controlled: bool, deliberate := true) -> void
 	last_touch_tick = tick_count
 	_last_touch_deliberate = deliberate
 	_prediction_dirty = true
+	if deliberate:
+		_last_played_by = p.id
 	if controlled:
 		if controller != p.id:
 			control_time = 0.0
@@ -652,6 +678,7 @@ func _slide_plays_ball(p: PlayerSim) -> void:
 	ball.spin = Vector3.ZERO
 	p.slide_touched_ball = true
 	_register_touch(p, false, false)
+	_last_played_by = p.id
 	events.append({"type": &"slide_tackle", "player": p.id, "from": from})
 
 
@@ -815,6 +842,7 @@ func _challenge(p: PlayerSim, carrier: PlayerSim) -> void:
 	carrier.touch_lock = 0.3
 	tackles[p.team] += 1
 	_register_touch(p, false, false)
+	_last_played_by = p.id
 	events.append({"type": &"tackle", "player": p.id, "from": carrier.id})
 
 
@@ -835,6 +863,11 @@ func _control_touch(p: PlayerSim) -> void:
 		return
 
 	var move := flat(p.command.move)
+	var wanted := p.desired_velocity
+	if flat(p.command.touch).length() > 0.1:
+		# He takes the ball another way than he is running.
+		move = flat(p.command.touch).normalized()
+		wanted = move * wanted.length()
 	var touch := Vector3.ZERO
 	var interval := 0.2
 	if p.desired_velocity.length() < 0.3 and p.velocity.length() < 0.8:
@@ -847,7 +880,7 @@ func _control_touch(p: PlayerSim) -> void:
 		var top := p.attributes.top_speed()
 		var acceleration := p.attributes.start_acceleration()
 		interval = lerpf(0.2, 0.34, clampf(p.velocity.length() / top, 0.0, 1.0))
-		var change := (p.desired_velocity - p.velocity).limit_length(acceleration * interval)
+		var change := (wanted - p.velocity).limit_length(acceleration * interval)
 		var average := p.velocity + change * 0.5
 		var final_speed := (p.velocity + change).length()
 		var direction := move.normalized() if move.length() > 0.1 else p.heading
@@ -882,6 +915,17 @@ func _execute_kick(p: PlayerSim) -> void:
 		_kick_shot(p, aim, power)
 	p.touch_lock = 0.4
 	_register_touch(p, false)
+
+
+## How much the nearest opponent hurries `p`, from 0 (nobody near) to 1 (an
+## opponent within a metre).
+func pressure_on(p: PlayerSim) -> float:
+	var nearest := INF
+	for i in range((1 - p.team) * TEAM_SIZE, (2 - p.team) * TEAM_SIZE):
+		var other := players[i]
+		if not other.sent_off and other.down_time <= 0.0:
+			nearest = minf(nearest, flat_distance(other.position, p.position))
+	return clampf((PRESSURE_DISTANCE - nearest) / (PRESSURE_DISTANCE - 1.0), 0.0, 1.0)
 
 
 ## Team-mate best placed to receive a pass played along `aim`, or null. A
@@ -930,7 +974,7 @@ func _kick_pass(p: PlayerSim, aim: Vector3, power: float, target_id: int,
 				pitch.surface, PASS_SPIN), 5.0, 24.0)
 		pass_receiver = receiver.id
 		if human_team[p.team] and not receiver.is_keeper():
-			human_player[p.team] = receiver.id
+			_give_to_human(p.team, receiver.id)
 	var sigma := deg_to_rad(lerpf(1.0, 4.0, 1.0 - p.attributes.passing)) \
 			* (1.0 + p.velocity.length() / 8.0)
 	direction = direction.rotated(Vector3.UP, rng.randfn(0.0, sigma))
@@ -958,8 +1002,11 @@ func _kick_shot(p: PlayerSim, aim: Vector3, power: float) -> void:
 	var inside := pitch.goal_half_width - 0.35
 	var target := Vector3(goal_x, 0.2 + 1.5 * power * power, clampf(cross_z, -inside, inside))
 	var distance := flat_distance(ball.position, target)
-	var sigma := deg_to_rad(lerpf(1.2, 4.5, power) * lerpf(1.6, 0.7, p.attributes.shooting)) \
-			* (1.0 + p.velocity.length() / 10.0)
+	# The harder he hits it, the faster he runs and the closer an opponent is,
+	# the less he knows where it will go.
+	var sigma := deg_to_rad(lerpf(SHOT_ERROR_SOFT, SHOT_ERROR_HARD, power)
+			* lerpf(1.5, 0.75, p.attributes.shooting)) \
+			* (1.0 + p.velocity.length() / 10.0) * (1.0 + 0.5 * pressure_on(p))
 	target.z += distance * tan(rng.randfn(0.0, sigma))
 	target.y = maxf(Ball.RADIUS, target.y + distance * tan(rng.randfn(0.0, sigma * 0.6)))
 	ball.velocity = Kicks.velocity_through(ball.position, target, speed)
@@ -1010,10 +1057,18 @@ func _keeper_save(p: PlayerSim) -> void:
 	var relative_speed := (ball.velocity - p.velocity).length()
 	var limit := p.attributes.max_catch_speed() * (0.8 if p.dive_time > 0.0 else 1.0)
 	# The further he has to stretch and the harder the shot, the more likely
-	# it is that he does not get a hand on it.
+	# it is that he does not get a hand on it. How far he has to stretch is
+	# how close the ball will pass him, not how far away it is right now.
 	var reach := KEEPER_DIVE_REACH if p.dive_time > 0.0 else KEEPER_REACH
-	var stretch := flat_distance(p.position, ball.position) / reach
-	var miss := (stretch - 0.5) * clampf((relative_speed - 8.0) / 15.0, 0.0, 1.5) \
+	var to_keeper := flat(p.position - ball.position)
+	var passing := to_keeper.length()
+	var approach := flat(ball.velocity - p.velocity)
+	if approach.length() > 1.0:
+		var along := maxf(0.0, to_keeper.dot(approach.normalized()))
+		passing = sqrt(maxf(0.0, to_keeper.length_squared() - along * along))
+	var high := maxf(0.0, ball.position.y - KEEPER_EASY_HEIGHT)
+	var stretch := sqrt(passing * passing + high * high) / reach
+	var miss := (stretch - KEEPER_SURE_STRETCH) * clampf((relative_speed - 8.0) / 15.0, 0.0, 1.5) \
 			* (1.6 - p.attributes.handling)
 	if rng.randf() < miss:
 		p.touch_lock = 0.3
@@ -1074,7 +1129,7 @@ func _update_held_ball() -> void:
 				Vector3(point.x, 0.3, point.z), clampf(6.0 + distance * 0.55, 8.0, 20.0))
 		pass_receiver = receiver.id
 		if human_team[keeper.team] and not receiver.is_keeper():
-			human_player[keeper.team] = receiver.id
+			_give_to_human(keeper.team, receiver.id)
 	else:
 		# Kick it long.
 		var direction := Vector3(attack_dir[keeper.team], 0.0, rng.randf_range(-0.4, 0.4))
@@ -1127,7 +1182,7 @@ func _update_control() -> void:
 	if phase == Phase.IN_PLAY:
 		possession_ticks[p.team] += 1
 	if human_team[p.team] and not p.is_keeper():
-		human_player[p.team] = p.id
+		_give_to_human(p.team, p.id)
 
 
 func _check_rules() -> void:
@@ -1177,8 +1232,15 @@ func _goal(side: int) -> void:
 	controller = -1
 	advantage_team = -1
 	_next_restart_team = 1 - team
-	events.append({"type": &"goal", "team": team, "player": last_touch_player,
-			"own_goal": last_touch_team != team})
+	var scorer := last_touch_player
+	var own_goal := last_touch_team != team
+	if own_goal and not _last_touch_deliberate and _last_played_by >= 0 \
+			and players[_last_played_by].team == team:
+		# A defender or the goalkeeper only got a touch on it: the goal belongs
+		# to the attacker who played it.
+		scorer = _last_played_by
+		own_goal = false
+	events.append({"type": &"goal", "team": team, "player": scorer, "own_goal": own_goal})
 	_show_cards()
 
 
