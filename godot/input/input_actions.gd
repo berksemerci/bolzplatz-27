@@ -1,74 +1,56 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 extends Node
-## Registers the default controls for two local players when the game starts.
+## The controls the game plays with, loaded with the game under the name
+## "InputActions".
 ##
-## Keys are bound by their position on the keyboard, so the layout does not
-## matter. Player 1 uses W A S D with J K L and Space, and the first gamepad.
-## Player 2 uses the arrow keys with the number pad, and the second gamepad.
+## It owns the ControlScheme, reads it from the player's file when the game
+## starts, tells it which gamepads are plugged in, and shows it the input
+## events while it waits for a player to press a new key or button.
+## Everything a settings screen or a match wants to know or change is in the
+## scheme: `InputActions.scheme`.
 
-const DEADZONE := 0.25
+const SAVE_PATH := "user://controls.json"
+
+## Where the controls are saved. To use another file, set this before the
+## node enters the tree.
+var save_path := SAVE_PATH
+var scheme := ControlScheme.new()
+
+var _gamepads_changed := false
 
 
 func _ready() -> void:
-	_bind_player("p1", 0, {
-		"left": [KEY_A], "right": [KEY_D], "up": [KEY_W], "down": [KEY_S],
-		"pass": [KEY_J], "shoot": [KEY_K], "sprint": [KEY_L, KEY_SHIFT],
-		"switch": [KEY_SPACE],
-	})
-	_bind_player("p2", 1, {
-		"left": [KEY_LEFT], "right": [KEY_RIGHT], "up": [KEY_UP], "down": [KEY_DOWN],
-		"pass": [KEY_KP_1], "shoot": [KEY_KP_2], "sprint": [KEY_KP_3],
-		"switch": [KEY_KP_0],
-	})
-	_add_keys("match_restart", [KEY_R])
-	_add_keys("match_second_player", [KEY_F2])
-	_add_keys("match_help", [KEY_F1])
+	# A player can be asked for a new key while the game is paused.
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	scheme.load_from(save_path)
+	scheme.set_gamepads(_connected_gamepads())
+	Input.joy_connection_changed.connect(_on_joy_connection_changed)
 
 
-func _bind_player(prefix: String, device: int, keys: Dictionary) -> void:
-	for action: String in keys:
-		_add_keys("%s_%s" % [prefix, action], keys[action])
-	_add_axis(prefix + "_left", device, JOY_AXIS_LEFT_X, -1.0)
-	_add_axis(prefix + "_right", device, JOY_AXIS_LEFT_X, 1.0)
-	_add_axis(prefix + "_up", device, JOY_AXIS_LEFT_Y, -1.0)
-	_add_axis(prefix + "_down", device, JOY_AXIS_LEFT_Y, 1.0)
-	_add_buttons(prefix + "_left", device, [JOY_BUTTON_DPAD_LEFT])
-	_add_buttons(prefix + "_right", device, [JOY_BUTTON_DPAD_RIGHT])
-	_add_buttons(prefix + "_up", device, [JOY_BUTTON_DPAD_UP])
-	_add_buttons(prefix + "_down", device, [JOY_BUTTON_DPAD_DOWN])
-	_add_buttons(prefix + "_pass", device, [JOY_BUTTON_A])
-	_add_buttons(prefix + "_shoot", device, [JOY_BUTTON_B, JOY_BUTTON_X])
-	_add_buttons(prefix + "_sprint", device, [JOY_BUTTON_RIGHT_SHOULDER])
-	_add_axis(prefix + "_sprint", device, JOY_AXIS_TRIGGER_RIGHT, 1.0)
-	_add_buttons(prefix + "_switch", device, [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_Y])
+func _input(event: InputEvent) -> void:
+	if scheme.handle_event(event):
+		get_viewport().set_input_as_handled()
 
 
-func _ensure(action: String) -> void:
-	if not InputMap.has_action(action):
-		InputMap.add_action(action, DEADZONE)
+## Gamepads that appear or go in the same frame are handed out together, so
+## that each can go back to the slot that had it.
+func _on_joy_connection_changed(_device: int, _connected: bool) -> void:
+	if not _gamepads_changed:
+		_gamepads_changed = true
+		_update_gamepads.call_deferred()
 
 
-func _add_keys(action: String, keys: Array) -> void:
-	_ensure(action)
-	for key: Key in keys:
-		var event := InputEventKey.new()
-		event.physical_keycode = key
-		InputMap.action_add_event(action, event)
+func _update_gamepads() -> void:
+	_gamepads_changed = false
+	scheme.set_gamepads(_connected_gamepads())
 
 
-func _add_buttons(action: String, device: int, buttons: Array) -> void:
-	_ensure(action)
-	for button: JoyButton in buttons:
-		var event := InputEventJoypadButton.new()
-		event.device = device
-		event.button_index = button
-		InputMap.action_add_event(action, event)
-
-
-func _add_axis(action: String, device: int, axis: JoyAxis, direction: float) -> void:
-	_ensure(action)
-	var event := InputEventJoypadMotion.new()
-	event.device = device
-	event.axis = axis
-	event.axis_value = direction
-	InputMap.action_add_event(action, event)
+func _connected_gamepads() -> Array[Dictionary]:
+	var pads: Array[Dictionary] = []
+	for device in Input.get_connected_joypads():
+		pads.append({
+			"device": device,
+			"name": Input.get_joy_name(device),
+			"guid": Input.get_joy_guid(device),
+		})
+	return pads
