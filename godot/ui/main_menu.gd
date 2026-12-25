@@ -1,0 +1,98 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+class_name MainMenu
+extends UiScreen
+## The first screen: the logo and the list of what there is to do.
+##
+## The command line can skip it: with "--demo" or "--match" among the
+## arguments after "--", the game goes straight into a match.
+
+## The menu from top to bottom, one line per entry: what it is called and
+## where it leads, either the path of a scene or a method of this screen.
+var entries: Array[Array] = [
+	["Quick match", Ui.QUICK_MATCH],
+	["Settings", open_settings],
+	["Credits", open_credits],
+	["Quit", quit],
+]
+
+var _buttons: Array[Control] = []
+
+
+func _ready() -> void:
+	if Ui.wants_match_at_once():
+		Ui.went_straight_to_match = true
+		get_tree().change_scene_to_file.call_deferred(Ui.MATCH)
+		return
+	super()
+
+
+func build() -> void:
+	hint.text = "Bolzplatz 27  ·  version %s" % Ui.version()
+	var logo := TextureRect.new()
+	logo.texture = load("res://art/logo.svg") as Texture2D
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
+	logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	logo.custom_minimum_size = Vector2(500.0, 175.0)
+	logo.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	body.add_child(logo)
+	body.add_child(Ui.label(Ui.caps("Community Edition  ·  street football, five a side"),
+			UiTheme.CAPTION))
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 8.0
+	body.add_child(gap)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(scroll)
+	var list := Ui.column(4)
+	scroll.add_child(list)
+	for entry in entries:
+		if entry[1] is Callable and entry[1] == quit and OS.has_feature("web"):
+			continue
+		var button := Ui.button(entry[0], _choose.bind(entry[1]), UiTheme.MENU_ENTRY)
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.custom_minimum_size.x = 380.0
+		button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		list.add_child(button)
+		_buttons.append(button)
+	Ui.link_column(_buttons)
+	Ui.close_sides(_buttons)
+
+
+func first_focus() -> Control:
+	return _buttons[0] if not _buttons.is_empty() else null
+
+
+## Escape does nothing here: the way out is the last entry.
+func back() -> void:
+	pass
+
+
+## The button of the entry with this name, or null.
+func entry_button(text: String) -> Button:
+	for button: Button in _buttons:
+		if button.text == text:
+			return button
+	return null
+
+
+func open_settings() -> void:
+	open(SettingsScreen.new())
+
+
+func open_credits() -> void:
+	open(CreditsScreen.new())
+
+
+func quit() -> void:
+	if is_inside_tree():
+		get_tree().quit()
+
+
+func _choose(target: Variant) -> void:
+	if target is Callable:
+		(target as Callable).call()
+	else:
+		Ui.go(str(target))

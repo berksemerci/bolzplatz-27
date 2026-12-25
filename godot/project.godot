@@ -13,13 +13,15 @@ config_version=5
 config/name="Bolzplatz 27"
 config/description="Community Edition - a modern revival of the 2006 classic"
 config/version="0.1.0"
-run/main_scene="res://match/match.tscn"
+run/main_scene="res://ui/start.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
+config/icon="res://art/icon.svg"
 
 [autoload]
 
 InputActions="*res://input/input_actions.gd"
 Game="*res://game/game.gd"
+UiHost="*res://ui/ui_host.gd"
 
 [display]
 

@@ -1,0 +1,171 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+extends CanvasLayer
+## Lives for the whole run under the name "UiHost". It gives every screen the
+## theme, reads the settings and keeps the window as they say, fades from one
+## screen to the next, and makes every button answer to the mouse and to the
+## focus in the same way.
+
+const OUT_SECONDS := 0.12
+const IN_SECONDS := 0.2
+
+## While true, a control that gets the focus does so without sound or jump.
+var quiet := false
+
+var _cover := ColorRect.new()
+var _changing := false
+## When the mouse was moved last, in milliseconds since the start.
+var _mouse_moved_at := -10000
+
+
+func _enter_tree() -> void:
+	Ui.host = self
+	layer = 100
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_spread_theme()
+	if not get_tree().node_added.is_connected(_on_node_added):
+		get_tree().node_added.connect(_on_node_added)
+
+
+func _exit_tree() -> void:
+	if Ui.host == self:
+		Ui.host = null
+
+
+func _ready() -> void:
+	_cover.color = Color(UiTheme.TAR, 0.0)
+	_cover.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_cover)
+	_add_pause_action()
+	Ui.settings.load_file()
+	apply_display()
+	Ui.settings.changed.connect(_on_setting_changed)
+
+
+func _input(event: InputEvent) -> void:
+	var motion := event as InputEventMouseMotion
+	if motion != null and not motion.relative.is_zero_approx():
+		_mouse_moved_at = Time.get_ticks_msec()
+
+
+## Changes to the scene at this path behind a short fade.
+func go(scene: String) -> void:
+	change(func() -> void: get_tree().change_scene_to_file(scene))
+
+
+## Starts a match behind the same fade.
+func play_match(setup: MatchSetup, return_scene: String) -> void:
+	var game := Ui.game()
+	if game != null:
+		change(func() -> void: game.play(setup, return_scene))
+
+
+## Covers the screen, calls `swap`, and uncovers what is there then. A second
+## change that is asked for in the meantime is dropped.
+func change(swap: Callable) -> void:
+	if _changing:
+		return
+	_changing = true
+	_cover.mouse_filter = Control.MOUSE_FILTER_STOP
+	get_viewport().gui_release_focus()
+	var fade := create_tween()
+	fade.tween_property(_cover, ^"color:a", 1.0, OUT_SECONDS)
+	await fade.finished
+	get_tree().paused = false
+	swap.call()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	fade = create_tween()
+	fade.tween_property(_cover, ^"color:a", 0.0, IN_SECONDS)
+	_cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_changing = false
+
+
+## Lays the theme of the interface over the one the engine comes with, so
+## that every control gets it wherever it stands: a theme on the window
+## would not reach what hangs below a CanvasLayer, as the pause menu does.
+func _spread_theme() -> void:
+	var everywhere := ThemeDB.get_default_theme()
+	everywhere.merge_with(UiTheme.theme())
+	everywhere.default_font_size = UiTheme.SIZE_BODY
+
+
+## Makes the window what the settings say.
+func apply_display() -> void:
+	var settings := Ui.settings
+	Engine.max_fps = settings.value("display", "max_fps")
+	get_tree().root.content_scale_factor = settings.value("display", "ui_scale")
+	if DisplayServer.get_name() == "headless":
+		return
+	var fullscreen: bool = settings.value("display", "fullscreen")
+	var is_fullscreen := DisplayServer.window_get_mode() in [
+			DisplayServer.WINDOW_MODE_FULLSCREEN, DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
+	if fullscreen != is_fullscreen:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen
+				else DisplayServer.WINDOW_MODE_WINDOWED)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED
+			if settings.value("display", "vsync") else DisplayServer.VSYNC_DISABLED)
+
+
+func _on_setting_changed(section: String, _key: String) -> void:
+	if section == "display":
+		apply_display()
+	Ui.settings.save_file()
+
+
+## The pause button of a match: Escape, or Start on any gamepad.
+func _add_pause_action() -> void:
+	if InputMap.has_action(Ui.PAUSE_ACTION):
+		return
+	InputMap.add_action(Ui.PAUSE_ACTION)
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_ESCAPE
+	InputMap.action_add_event(Ui.PAUSE_ACTION, key)
+	var start := InputEventJoypadButton.new()
+	start.device = -1
+	start.button_index = JOY_BUTTON_START
+	InputMap.action_add_event(Ui.PAUSE_ACTION, start)
+
+
+func _on_node_added(node: Node) -> void:
+	if not (node is BaseButton or node is UiChooser) or node.has_meta(&"ui_hooked"):
+		return
+	node.set_meta(&"ui_hooked", true)
+	var control := node as Control
+	control.mouse_entered.connect(_on_mouse_entered.bind(control))
+	control.focus_entered.connect(_on_focus_entered.bind(control))
+	if node is BaseButton:
+		var pressable := node as BaseButton
+		pressable.button_down.connect(_squeeze.bind(control, true))
+		pressable.button_up.connect(_squeeze.bind(control, false))
+		pressable.pressed.connect(Ui.play.bind(&"accept"))
+
+
+## The mouse and the keys move the same focus: what the mouse goes over has
+## it. A mouse that lies still does not take the focus away when a new screen
+## comes up under it.
+func _on_mouse_entered(control: Control) -> void:
+	if Time.get_ticks_msec() - _mouse_moved_at > 300:
+		return
+	if control.focus_mode == Control.FOCUS_ALL and not control.has_focus():
+		control.grab_focus()
+
+
+func _on_focus_entered(control: Control) -> void:
+	if quiet:
+		return
+	Ui.play(&"move")
+	var size := control.size.max(Vector2.ONE)
+	control.pivot_offset = size * 0.5
+	var jump := control.create_tween()
+	jump.tween_property(control, ^"scale", Vector2.ONE, 0.14) \
+			.from(Vector2.ONE + Vector2(10.0, 6.0) / size) \
+			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+func _squeeze(control: Control, down: bool) -> void:
+	var size := control.size.max(Vector2.ONE)
+	control.pivot_offset = size * 0.5
+	var press := control.create_tween()
+	press.tween_property(control, ^"scale",
+			Vector2.ONE - Vector2(6.0, 4.0) / size if down else Vector2.ONE, 0.06)

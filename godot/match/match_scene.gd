@@ -84,6 +84,7 @@ func _ready() -> void:
 		_hud.set_control_slot(team, prefix)
 	_build_world()
 	_start_match()
+	add_child(PauseLayer.new(setup, _start_match))
 
 
 func _unhandled_input(event: InputEvent) -> void:
