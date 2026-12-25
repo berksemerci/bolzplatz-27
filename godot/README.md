@@ -57,20 +57,57 @@ position on the keyboard, so other layouts work the same way.
 - Players with limited acceleration and turning, sprint and stamina.
 - Dribbling by touches: the ball is free between two touches and can be lost.
 - Passes that are weighted for the distance, shots with an error that grows
-  with power and speed.
+  with power, with the shooter's speed and with an opponent close by.
 - Challenges for the ball that work best from the front, and slide tackles
-  that reach further but leave the player on the ground.
+  that reach further but leave the player on the ground. A ball at an
+  opponent's feet has to be won before it can be played.
 - Fouls, judged by a referee with a character of his own, the advantage rule,
   yellow and red cards, free kicks with a wall, and penalties.
 - Goalkeepers who position themselves, catch, parry, dive and distribute.
 - Kick-off, goals, kick-ins, corners, goal kicks, two halves.
-- A simple team AI for both teams and for the team-mates of a human player.
+- A team AI for both teams and for the team-mates of a human player. It
+  keeps the ball and passes it, shoots when a corner of the goal is open,
+  and defends with one player on the ball and a second one between ball and
+  goal.
 
 Not in yet: headers, handball, a referee you can see on the pitch,
 substitutions, extra time and shoot-outs, sound, menus, career and
 tournaments. There is no offside, as in the original.
 
-The balance between attack and defence is a first pass and will change.
+## Balance
+
+Attack and defence are tuned on matches the computer plays against itself.
+Over sixty matches of two halves of two and a half minutes each, a match
+has on average:
+
+| | Per match |
+|---|---|
+| Goals | 3.1 |
+| Shots | 21, of which 14 % are goals |
+| Passes | 189, of which 88 % arrive |
+| Time a team keeps the ball | 4.2 seconds at a time |
+| Fouls | 4.5 |
+| Yellow cards | 1.2 |
+
+Three out of four penalties are scored (74 % of 300).
+
+`tools/balance_report.gd` plays such matches and prints these figures and
+more:
+
+```
+godot --headless --path . --script res://tools/balance_report.gd -- 24
+```
+
+The arguments are the number of matches, the seconds per half and the number
+of penalties to try; all three can be left out.
+
+Neither end of the pitch is the better one to play towards. Whatever is left
+to chance on the pitch is rolled the way a team plays, so a match with the
+teams at the other ends is the same match turned by half a circle.
+`tests/test_symmetry.gd` plays both and compares them tick by tick.
+
+These figures describe the computer against itself. How hard it is to play
+against has not been tuned yet.
 
 ## Fouls and cards
 
@@ -107,6 +144,7 @@ The slide tackle is the only way to commit a foul.
 | `match/` | The match scene: drawing, camera, heads-up display, reading the controls |
 | `input/` | Default key and gamepad bindings, registered in code at start |
 | `tests/` | Headless tests and their runner |
+| `tools/` | Scripts for development, such as the balance report |
 
 ## How it is built
 
