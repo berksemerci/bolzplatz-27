@@ -129,6 +129,9 @@ var intercept_points := PackedVector3Array()
 
 ## What happened in the last tick, for the view, sound and commentary.
 var events: Array[Dictionary] = []
+## Every goal so far, in order: "minute" (of a 90-minute game), "team" (the
+## team it counted for), "player" (the scorer) and "own_goal".
+var goals: Array[Dictionary] = []
 var shots: Array[int] = [0, 0]
 var passes: Array[int] = [0, 0]
 var saves: Array[int] = [0, 0]
@@ -1248,6 +1251,8 @@ func _goal(side: int) -> void:
 		scorer = _last_played_by
 		own_goal = false
 	events.append({"type": &"goal", "team": team, "player": scorer, "own_goal": own_goal})
+	goals.append({"minute": mini(floori(display_minutes()) + 1, half * 45), "team": team,
+			"player": scorer, "own_goal": own_goal})
 	_show_cards()
 
 

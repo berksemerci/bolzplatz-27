@@ -1,0 +1,237 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+class_name TeamDatabase
+extends RefCounted
+## All teams there are to play with: the sixteen that come with the game and
+## the ones people have made themselves.
+##
+## The teams that come with the game are invented, and so are their players.
+## They are made here from a short table and a random generator with a fixed
+## seed, so they are the same on every machine and in every saved game.
+
+const SQUAD_SIZE := 8
+## Shirt numbers of a squad: the five who play, then the bench.
+const NUMBERS: Array[int] = [1, 4, 5, 9, 10, 12, 6, 7]
+## Roles of a squad: the five who play, then a goalkeeper, a defender and a
+## forward on the bench.
+const ROLES: Array[int] = [
+	PlayerSim.Role.KEEPER, PlayerSim.Role.DEFENDER_LEFT, PlayerSim.Role.DEFENDER_RIGHT,
+	PlayerSim.Role.FORWARD_LEFT, PlayerSim.Role.FORWARD_RIGHT,
+	PlayerSim.Role.KEEPER, PlayerSim.Role.DEFENDER_LEFT, PlayerSim.Role.FORWARD_RIGHT]
+## Players on the bench are this much weaker than those who play.
+const BENCH_GAP := 0.04
+
+## Name, three letters, home, shirt, shorts, socks, second shirt, second
+## shorts, and the average rating of the players.
+const BUILT_IN: Array[Array] = [
+	["Harbour Herons", "HAR", "Old Harbour",
+			"1f6fb2", "f2f2f2", "1f6fb2", "f2f2f2", "1f3a5c", 0.70],
+	["Gasworks Comets", "GAS", "Gasworks",
+			"f2b705", "2b2b33", "f2b705", "2b2b33", "f2b705", 0.68],
+	["Rooftop Pigeons", "ROO", "Highrise Quarter",
+			"6d5aa8", "f2f2f2", "6d5aa8", "f2f2f2", "3d2f6b", 0.66],
+	["Brickyard Badgers", "BRI", "Brickyard",
+			"b5402d", "24242b", "b5402d", "f0ece4", "24242b", 0.65],
+	["Canalside Otters", "CAN", "Canalside",
+			"12a39a", "0f3d3a", "12a39a", "f2f2f2", "12a39a", 0.63],
+	["Tramline Sparks", "TRA", "Tram Depot",
+			"e8632b", "f2f2f2", "e8632b", "1e1e24", "e8632b", 0.62],
+	["Parkside Hedgehogs", "PAR", "Parkside",
+			"2f9e4d", "f2f2f2", "2f9e4d", "f2f2f2", "1d5c2e", 0.61],
+	["Station Road Rockets", "STA", "Station Road",
+			"d42a3c", "f2f2f2", "24242b", "f2f2f2", "d42a3c", 0.60],
+	["Old Market Jugglers", "MAR", "Old Market",
+			"8c1f3f", "e9c46a", "8c1f3f", "e9c46a", "8c1f3f", 0.58],
+	["Northside Lynxes", "NOR", "Northside",
+			"2b2b33", "2b2b33", "c9c9d1", "c9c9d1", "2b2b33", 0.57],
+	["Mill Lane Windmills", "MIL", "Mill Lane",
+			"7fb7e6", "1f3a5c", "f2f2f2", "1f3a5c", "7fb7e6", 0.56],
+	["Corner Kiosk Crew", "KIO", "Kiosk Corner",
+			"e84a8a", "24242b", "e84a8a", "f2f2f2", "e84a8a", 0.55],
+	["Bakery Lane Pretzels", "BAK", "Bakery Lane",
+			"b07a3c", "f5e9d0", "b07a3c", "f5e9d0", "6b4420", 0.53],
+	["Allotment Moles", "ALL", "The Allotments",
+			"5c7a2a", "3a2a1a", "5c7a2a", "e8e2c8", "3a2a1a", 0.52],
+	["Schoolyard Scribblers", "SCH", "Schoolyard",
+			"f2f2f2", "1f6fb2", "f2f2f2", "f2d21f", "1f6fb2", 0.50],
+	["Underpass Echoes", "UND", "The Underpass",
+			"5a5a66", "c7f000", "5a5a66", "c7f000", "5a5a66", 0.48],
+]
+
+const FIRST_NAMES: Array[String] = [
+	"Adam", "Anton", "Ben", "Bruno", "Cem", "Dario", "Deniz", "Elias", "Emil", "Farid",
+	"Finn", "Goran", "Henrik", "Hugo", "Ivo", "Jamal", "Jonas", "Kai", "Kofi", "Leo",
+	"Luca", "Malik", "Milan", "Nico", "Noah", "Omar", "Oskar", "Pablo", "Paul", "Quentin",
+	"Rafael", "Rico", "Sami", "Stefan", "Tariq", "Timo", "Uwe", "Viktor", "Yusuf", "Zoran"]
+## Surnames are put together from a beginning and an end, so that no player
+## shares his name with a real one on purpose.
+const SURNAME_STARTS: Array[String] = [
+	"Bar", "Del", "Kor", "Mar", "Ost", "Vel", "Tam", "Rin", "Hal", "Dor",
+	"Fen", "Gal", "Jor", "Kel", "Lom", "Nor", "Pel", "Sar", "Tor", "Vik"]
+const SURNAME_ENDS: Array[String] = [
+	"ek", "an", "ov", "er", "ic", "sen", "mann", "li", "ano", "ez",
+	"ak", "ini", "berg", "sson", "dal", "ura", "oglu", "ou", "esco", "wski"]
+
+## Where the teams people make themselves are kept, one file per team.
+var user_folder := "user://teams"
+var teams: Array[TeamData] = []
+
+
+func _init() -> void:
+	teams = built_in_teams()
+
+
+## The team with this id, or null.
+func find(id: String) -> TeamData:
+	for team in teams:
+		if team.id == id:
+			return team
+	return null
+
+
+## Reads the teams people made themselves and adds them to the list. A team
+## with the id of one that comes with the game takes its place.
+func load_user_teams() -> void:
+	teams = built_in_teams()
+	var folder := DirAccess.open(user_folder)
+	if folder == null:
+		return
+	var files := folder.get_files()
+	files.sort()
+	for file in files:
+		if not file.ends_with(".json"):
+			continue
+		var parsed: Variant = JSON.parse_string(
+				FileAccess.get_file_as_string(user_folder.path_join(file)))
+		if not parsed is Dictionary:
+			continue
+		var team := TeamData.from_dict(parsed)
+		team.built_in = false
+		if team.problem() != "":
+			continue
+		_put(team)
+
+
+## Saves a team somebody made or changed. Returns what is wrong with it, or
+## "" if it was saved.
+func save_user_team(team: TeamData) -> String:
+	var problem := team.problem()
+	if problem != "":
+		return problem
+	if DirAccess.make_dir_recursive_absolute(user_folder) != OK:
+		return "The folder for teams could not be made."
+	var file := FileAccess.open(_path(team.id), FileAccess.WRITE)
+	if file == null:
+		return "The team could not be saved."
+	file.store_string(JSON.stringify(team.to_dict(), "\t"))
+	file.close()
+	team.built_in = false
+	_put(team)
+	return ""
+
+
+## Removes a team somebody made. One that replaced a team of the game gives
+## way to the original again.
+func delete_user_team(id: String) -> void:
+	if FileAccess.file_exists(_path(id)):
+		DirAccess.remove_absolute(_path(id))
+	load_user_teams()
+
+
+## An id for a new team with this name that no team has yet.
+func free_id(name: String) -> String:
+	var base := make_id(name)
+	if base == "":
+		base = "team"
+	var id := base
+	var count := 2
+	while find(id) != null:
+		id = "%s-%d" % [base, count]
+		count += 1
+	return id
+
+
+## Lower-case letters, digits and hyphens: safe as a file name.
+static func make_id(name: String) -> String:
+	var id := ""
+	for character in name.to_lower():
+		if (character >= "a" and character <= "z") or (character >= "0" and character <= "9"):
+			id += character
+		elif not id.ends_with("-") and id != "":
+			id += "-"
+	return id.trim_suffix("-")
+
+
+## The sixteen teams that come with the game, the same every time.
+static func built_in_teams() -> Array[TeamData]:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2027
+	var used_names := {}
+	var result: Array[TeamData] = []
+	for row in BUILT_IN:
+		var team := TeamData.new()
+		team.name = row[0]
+		team.id = make_id(team.name)
+		team.short_name = row[1]
+		team.home = row[2]
+		team.shirt = Color.html(row[3])
+		team.shorts = Color.html(row[4])
+		team.socks = Color.html(row[5])
+		team.second_shirt = Color.html(row[6])
+		team.second_shorts = Color.html(row[7])
+		team.second_socks = Color.html(row[6])
+		for i in SQUAD_SIZE:
+			var strength: float = row[8] - (BENCH_GAP if i >= MatchSim.TEAM_SIZE else 0.0)
+			var player := make_player(rng, ROLES[i] as PlayerSim.Role, strength)
+			player.number = NUMBERS[i]
+			while used_names.has(player.name):
+				player.name = make_name(rng)
+			used_names[player.name] = true
+			team.players.append(player)
+		result.append(team)
+	return result
+
+
+## A new player for this position whose ratings lie around `strength`.
+static func make_player(rng: RandomNumberGenerator, role: PlayerSim.Role,
+		strength: float) -> PlayerData:
+	var player := PlayerData.new()
+	player.name = make_name(rng)
+	player.role = role
+	player.look = rng.randi_range(0, 99)
+	var a := player.attributes
+	for rating in PlayerAttributes.NAMES:
+		a.set(rating, strength + rng.randf_range(-0.09, 0.09))
+	match role:
+		PlayerSim.Role.KEEPER:
+			a.handling += 0.08
+			a.shooting -= 0.1
+		PlayerSim.Role.DEFENDER_LEFT, PlayerSim.Role.DEFENDER_RIGHT:
+			a.passing += 0.04
+			a.control += 0.03
+			a.handling = 0.3
+		_:
+			a.shooting += 0.08
+			a.pace += 0.04
+			a.handling = 0.3
+	for rating in PlayerAttributes.NAMES:
+		a.set(rating, clampf(a.get(rating), 0.2, 0.95))
+	return player
+
+
+static func make_name(rng: RandomNumberGenerator) -> String:
+	return "%s %s%s" % [
+			FIRST_NAMES[rng.randi_range(0, FIRST_NAMES.size() - 1)],
+			SURNAME_STARTS[rng.randi_range(0, SURNAME_STARTS.size() - 1)],
+			SURNAME_ENDS[rng.randi_range(0, SURNAME_ENDS.size() - 1)]]
+
+
+func _path(id: String) -> String:
+	return user_folder.path_join(make_id(id) + ".json")
+
+
+func _put(team: TeamData) -> void:
+	for i in teams.size():
+		if teams[i].id == team.id:
+			teams[i] = team
+			return
+	teams.append(team)

@@ -3,25 +3,31 @@ extends Node3D
 ## The playable match. It owns the simulation, hands it the local players'
 ## input once per tick, and draws its state interpolated between ticks.
 ##
-## Arguments after "--" on the command line:
+## Which match is played is said by `setup`. Whoever starts the scene sets it
+## through Game.play(); started on its own, the scene plays a friendly with
+## one person against the computer.
+##
+## Arguments after "--" on the command line, for a scene started on its own:
 ##   --demo      no human player: the AI plays both teams
 ##   --seed=N    start the match from this random seed
 
-const TEAM_NAMES: Array[String] = ["Red", "Blue"]
-const SHIRTS: Array[Color] = [Color(0.8, 0.12, 0.12), Color(0.12, 0.3, 0.82)]
-const SHORTS: Array[Color] = [Color(0.94, 0.94, 0.94), Color(0.08, 0.1, 0.25)]
-const KEEPER_SHIRTS: Array[Color] = [Color(0.95, 0.75, 0.1), Color(0.2, 0.75, 0.4)]
-const KEEPER_SHORTS := Color(0.1, 0.1, 0.1)
 const MARKERS: Array[Color] = [Color(1.0, 0.9, 0.2), Color(0.3, 1.0, 1.0)]
 const RESTART_NAMES: Array[String] = [
 	"Kick-off", "Kick-in", "Corner", "Goal kick", "Free kick", "Penalty"]
 
 var sim: MatchSim
+## The match that is played. Set it before the scene enters the tree, or
+## leave it to the scene to ask Game.
+var setup: MatchSetup
 
+## The teams' names, for messages.
+var _names: Array[String] = ["", ""]
+## The "Game" singleton, or null in a scene that runs without it.
+var _game: Node
 var _demo := false
 var _second_player := false
 var _fixed_seed := -1
-var _inputs: Array[HumanInput] = [HumanInput.new("p1", 0), HumanInput.new("p2", 1)]
+var _inputs: Array[HumanInput] = []
 var _ball_view := BallView.new()
 var _player_views: Array[PlayerView] = []
 var _camera := CameraRig.new()
@@ -39,14 +45,37 @@ func _ready() -> void:
 			_demo = true
 		elif argument.begins_with("--seed="):
 			_fixed_seed = argument.trim_prefix("--seed=").to_int()
+	_game = get_node_or_null(^"/root/Game")
+	if setup == null and _game != null:
+		setup = _game.setup
+	if setup == null:
+		setup = MatchSetup.friendly(_game.teams if _game != null else TeamDatabase.new())
+		setup.controls[0] = "" if _demo else "p1"
+	if _fixed_seed >= 0:
+		setup.seed_value = _fixed_seed
+	_second_player = setup.is_human(1)
+	for team in 2:
+		_names[team] = setup.teams[team].name
+		var prefix := setup.controls[team]
+		if prefix == "":
+			# The controls nobody holds yet, should a second person join in.
+			prefix = "p1" if team == 0 else "p2"
+			if prefix == setup.controls[1 - team]:
+				prefix = "p2" if team == 0 else "p1"
+		_inputs.append(HumanInput.new(prefix, team))
 	_build_world()
 	_start_match()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("match_restart"):
+	if _hands_over():
+		if event.is_action_pressed("ui_accept") and sim.phase == MatchSim.Phase.FULL_TIME:
+			_game.finish(MatchResult.from_sim(sim, setup))
+			return
+	elif event.is_action_pressed("match_restart"):
 		_start_match()
-	elif event.is_action_pressed("match_second_player"):
+		return
+	if event.is_action_pressed("match_second_player"):
 		_second_player = not _second_player
 		sim.set_human(1, _second_player)
 	elif event.is_action_pressed("match_help"):
@@ -109,27 +138,36 @@ func _build_world() -> void:
 	add_child(pitch_view)
 	pitch_view.build(Pitch.new())
 	add_child(_ball_view)
+	var kits := setup.kits()
 	for team in 2:
+		var five := setup.teams[team].line_up()
 		for role in MatchSim.TEAM_SIZE:
 			var view := PlayerView.new()
 			var keeper := role == PlayerSim.Role.KEEPER
-			view.setup(KEEPER_SHIRTS[team] if keeper else SHIRTS[team],
-					KEEPER_SHORTS if keeper else SHORTS[team], team * 2 + role)
+			var look := five[role].look if role < five.size() else team * 2 + role
+			view.setup(kits[team]["keeper_shirt"] if keeper else kits[team]["shirt"],
+					kits[team]["keeper_shorts"] if keeper else kits[team]["shorts"], look)
 			add_child(view)
 			_player_views.append(view)
 	add_child(_camera)
 	_camera.make_current()
 	add_child(_hud)
-	_hud.set_teams(TEAM_NAMES, SHIRTS)
+	var short_names: Array[String] = [setup.teams[0].short_name, setup.teams[1].short_name]
+	var shirts: Array[Color] = [kits[0]["shirt"], kits[1]["shirt"]]
+	_hud.set_teams(short_names, shirts)
 
 
 func _start_match() -> void:
-	sim = MatchSim.new(_fixed_seed if _fixed_seed >= 0 else randi())
-	sim.set_human(0, not _demo)
+	sim = setup.create_sim()
 	sim.set_human(1, _second_player)
 	_remember()
 	_camera.snap_to(sim.ball.position, sim.pitch)
-	_hud.show_message("Kick-off", "%s against %s" % [TEAM_NAMES[0], TEAM_NAMES[1]], 2.5)
+	_hud.show_message(setup.title, "%s against %s" % [_names[0], _names[1]], 2.5)
+
+
+## True if the match was started from somewhere that waits for its result.
+func _hands_over() -> bool:
+	return _game != null and _game.returns_after_match()
 
 
 ## Keeps the state before a tick, to draw the frames between two ticks.
@@ -148,30 +186,30 @@ func _on_event(event: Dictionary) -> void:
 			var team: int = event["team"]
 			var title := "Own goal!" if event["own_goal"] else "Goal!"
 			_hud.show_message(title, "%s %d : %d %s" % [
-					TEAM_NAMES[0], sim.score[0], sim.score[1], TEAM_NAMES[1]], MatchSim.GOAL_SECONDS)
+					_names[0], sim.score[0], sim.score[1], _names[1]], MatchSim.GOAL_SECONDS)
 			_inputs[team].charge = -1.0
 		&"out":
-			_hud.show_message(RESTART_NAMES[event["restart"]], TEAM_NAMES[event["team"]], 2.0)
+			_hud.show_message(RESTART_NAMES[event["restart"]], _names[event["team"]], 2.0)
 		&"foul":
 			var fouled: int = 1 - event["team"]
 			var penalty: bool = event["restart"] == MatchSim.Restart.PENALTY
-			_foul_detail = "%s for %s" % ["Penalty" if penalty else "Free kick", TEAM_NAMES[fouled]]
+			_foul_detail = "%s for %s" % ["Penalty" if penalty else "Free kick", _names[fouled]]
 			_hud.show_message("Penalty!" if penalty else "Foul", _foul_detail, 2.5)
 			_inputs[0].charge = -1.0
 			_inputs[1].charge = -1.0
 		&"card":
 			var team: int = event["team"]
 			var title := "Yellow card"
-			var detail := TEAM_NAMES[team]
+			var detail := _names[team]
 			if event["red"]:
 				title = "Second yellow: red card" if event["second_yellow"] else "Red card"
-				detail = "%s are down to %d players" % [TEAM_NAMES[team],
+				detail = "%s are down to %d players" % [_names[team],
 						MatchSim.TEAM_SIZE - sim.sent_off_count(team)]
 			if _foul_detail != "":
 				detail += "  ·  " + _foul_detail
 			_hud.show_message(title, detail, 3.0)
 		&"advantage":
-			_hud.show_message("", "Foul on %s  ·  advantage, play on" % TEAM_NAMES[event["team"]], 1.6)
+			_hud.show_message("", "Foul on %s  ·  advantage, play on" % _names[event["team"]], 1.6)
 		&"no_foul":
 			if event["play_on"]:
 				_hud.show_message("", "No foul  ·  play on", 1.4)
@@ -179,8 +217,9 @@ func _on_event(event: Dictionary) -> void:
 			_hud.show_message("Half-time", "%d : %d" % [sim.score[0], sim.score[1]],
 					MatchSim.HALF_TIME_SECONDS)
 		&"full_time":
-			_hud.show_message("Full time", "%s %d : %d %s  ·  press R for a new match" % [
-					TEAM_NAMES[0], sim.score[0], sim.score[1], TEAM_NAMES[1]], 0.0)
+			_hud.show_message("Full time", "%s %d : %d %s  ·  press %s" % [
+					_names[0], sim.score[0], sim.score[1], _names[1],
+					"Enter to go on" if _hands_over() else "R for a new match"], 0.0)
 
 
 func _update_hud() -> void:
@@ -194,8 +233,8 @@ func _update_hud() -> void:
 		if id >= 0 and sim.phase == MatchSim.Phase.RESTART and sim.restart_ready \
 				and sim.restart_taker == id:
 			if sim.restart_type == MatchSim.Restart.PENALTY:
-				hint = "%s: pick a corner and hold pass or shoot for power" % TEAM_NAMES[team]
+				hint = "%s: pick a corner and hold pass or shoot for power" % _names[team]
 			else:
 				hint = "%s: pass or shoot to play the %s" % [
-						TEAM_NAMES[team], RESTART_NAMES[sim.restart_type].to_lower()]
+						_names[team], RESTART_NAMES[sim.restart_type].to_lower()]
 	_hud.show_hint(hint)

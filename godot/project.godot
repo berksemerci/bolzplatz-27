@@ -19,6 +19,7 @@ config/features=PackedStringArray("4.8", "Forward Plus")
 [autoload]
 
 InputActions="*res://input/input_actions.gd"
+Game="*res://game/game.gd"
 
 [display]
 

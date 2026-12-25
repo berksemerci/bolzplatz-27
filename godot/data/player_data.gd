@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+class_name PlayerData
+extends RefCounted
+## One player of a squad: who he is and how good he is. The simulation only
+## knows his attributes; his name, number and looks are for the people
+## watching.
+
+var name := ""
+var number := 1
+## The position he is at home in.
+var role := PlayerSim.Role.KEEPER
+var attributes := PlayerAttributes.new()
+## Picks his skin tone and hair in the match view.
+var look := 0
+
+
+## One figure for how good he is in his position, from 0 to 1.
+func rating() -> float:
+	var a := attributes
+	match role:
+		PlayerSim.Role.KEEPER:
+			return a.handling * 0.6 + a.acceleration * 0.15 + a.passing * 0.15 + a.control * 0.1
+		PlayerSim.Role.DEFENDER_LEFT, PlayerSim.Role.DEFENDER_RIGHT:
+			return a.pace * 0.2 + a.acceleration * 0.15 + a.control * 0.2 + a.passing * 0.25 \
+					+ a.stamina * 0.15 + a.shooting * 0.05
+		_:
+			return a.pace * 0.2 + a.acceleration * 0.15 + a.control * 0.2 + a.passing * 0.1 \
+					+ a.stamina * 0.1 + a.shooting * 0.25
+
+
+func is_keeper() -> bool:
+	return role == PlayerSim.Role.KEEPER
+
+
+func to_dict() -> Dictionary:
+	return {"name": name, "number": number, "role": int(role), "look": look,
+			"attributes": attributes.to_dict()}
+
+
+static func from_dict(values: Dictionary) -> PlayerData:
+	var player := PlayerData.new()
+	player.name = str(values.get("name", ""))
+	player.number = clampi(int(values.get("number", 1)), 1, 99)
+	player.role = clampi(int(values.get("role", 0)), 0, MatchSim.TEAM_SIZE - 1) as PlayerSim.Role
+	player.look = int(values.get("look", 0))
+	var ratings: Variant = values.get("attributes", {})
+	if ratings is Dictionary:
+		player.attributes = PlayerAttributes.from_dict(ratings)
+	return player

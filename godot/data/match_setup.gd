@@ -1,0 +1,90 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+class_name MatchSetup
+extends RefCounted
+## Everything that is decided before a match starts: who plays whom, who
+## holds the controls, how long it lasts.
+
+## Shirt colours a goalkeeper may wear. Each of the two gets the first one
+## that neither team's outfield players nor the other goalkeeper wears.
+const KEEPER_SHIRTS: Array[Color] = [
+	Color("e6e629"), Color("ff8a1f"), Color("39b8ff"), Color("d63fd6"), Color("2ad16b"),
+	Color("8a8a94")]
+const KEEPER_SHORTS := Color("1a1a1f")
+
+## The home team and the away team. The home team attacks to the right first.
+var teams: Array[TeamData] = []
+## For each team the prefix of the input actions of the person who plays it
+## ("p1" or "p2"), or "" if the computer does.
+var controls: Array[String] = ["", ""]
+## How well the computer plays each team: a TeamBrain level, 2 is normal.
+var levels: Array[int] = [2, 2]
+## Real seconds of play per half.
+var half_seconds := 150.0
+## The random seed of the match, or -1 for a different match every time.
+var seed_value := -1
+## What kind of match it is, for the screen before kick-off.
+var title := "Friendly"
+
+
+func _init(home: TeamData = null, away: TeamData = null) -> void:
+	if home != null and away != null:
+		teams = [home, away]
+
+
+## A match between the first two teams of the database, for when nothing
+## else was chosen.
+static func friendly(database: TeamDatabase) -> MatchSetup:
+	return MatchSetup.new(database.teams[0], database.teams[1])
+
+
+func is_human(team: int) -> bool:
+	return controls[team] != ""
+
+
+## The match, ready for its first tick: the players have the ratings of the
+## five who play for each team.
+func create_sim() -> MatchSim:
+	var sim := MatchSim.new(seed_value if seed_value >= 0 else randi())
+	sim.half_seconds = half_seconds
+	for team in 2:
+		var five := teams[team].line_up()
+		for role in mini(five.size(), MatchSim.TEAM_SIZE):
+			sim.players[team * MatchSim.TEAM_SIZE + role].attributes = five[role].attributes.copy()
+		sim.set_human(team, is_human(team))
+	return sim
+
+
+## What the teams wear: for each team a dictionary with "shirt", "shorts",
+## "socks", "keeper_shirt" and "keeper_shorts". If the shirts look too much
+## alike, the away team changes into its second kit; if that does not help,
+## the home team does.
+func kits() -> Array[Dictionary]:
+	var home := teams[0].kit()
+	var away := teams[1].kit()
+	var widest := -1.0
+	for choice: Array in [[false, false], [false, true], [true, false], [true, true]]:
+		var first := teams[0].kit(choice[0])
+		var second := teams[1].kit(choice[1])
+		var distance := TeamData.colour_distance(first[0], second[0])
+		if distance > widest:
+			widest = distance
+			home = first
+			away = second
+		if distance >= TeamData.KIT_CLASH:
+			break
+	var result: Array[Dictionary] = []
+	var taken: Array[Color] = [home[0], away[0]]
+	for colours: Array[Color] in [home, away]:
+		var keeper := KEEPER_SHIRTS[0]
+		for candidate in KEEPER_SHIRTS:
+			var free := true
+			for other in taken:
+				if TeamData.colour_distance(candidate, other) < TeamData.KIT_CLASH:
+					free = false
+			if free:
+				keeper = candidate
+				break
+		taken.append(keeper)
+		result.append({"shirt": colours[0], "shorts": colours[1], "socks": colours[2],
+				"keeper_shirt": keeper, "keeper_shorts": KEEPER_SHORTS})
+	return result

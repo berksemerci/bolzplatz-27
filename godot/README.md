@@ -136,11 +136,30 @@ The slide tackle is the only way to commit a foul.
   goalkeeper cannot react to a penalty in time: he picks a side as it is
   struck.
 
+## Teams
+
+The game comes with sixteen teams from the same invented town, from the
+Harbour Herons down to the Underpass Echoes. The teams, their colours and
+their players are made up for this game; none stands for a real club or a
+real person. Each has a squad of eight: five who play and three on the bench.
+A player has a position and seven ratings from 0 to 1 (pace, acceleration,
+control, passing, shooting, stamina and, for goalkeepers, handling), and the
+match is played with the ratings of the five who start.
+
+A team is a small JSON file. Teams that people make themselves are kept in
+the `teams` folder of the game's user data and are found when the game
+starts; one that has the id of a team of the game takes its place.
+
+If two teams wear shirts that look alike, the away team changes into its
+second kit, and each goalkeeper gets a shirt nobody else on the pitch wears.
+
 ## Layout
 
 | Path | Contents |
 |---|---|
 | `sim/` | The match simulation: ball, pitch, players, rules, referee, team AI. Plain classes without nodes |
+| `data/` | Teams, players, what is decided before a match and what is left of it afterwards |
+| `game/` | What outlives a scene: the teams and the match to play next |
 | `match/` | The match scene: drawing, camera, heads-up display, reading the controls |
 | `input/` | Default key and gamepad bindings, registered in code at start |
 | `tests/` | Headless tests and their runner |
