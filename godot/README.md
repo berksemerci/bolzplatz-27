@@ -31,11 +31,13 @@ Arguments after `--` are read by the match:
 
 ## Controls
 
+The game starts with these:
+
 | | Player 1 | Player 2 | Gamepad |
 |---|---|---|---|
 | Move | W A S D | Arrow keys | Left stick or D-pad |
 | Pass | J | Number pad 1 | A |
-| Shoot | K | Number pad 2 | B or X |
+| Shoot, slide tackle | K | Number pad 2 | B or X |
 | Sprint | L or Shift | Number pad 3 | RB or RT |
 | Switch player | Space | Number pad 0 | LB or Y |
 
@@ -47,10 +49,37 @@ Arguments after `--` are read by the match:
 - At a penalty, hold a direction to pick that corner and hold the button for
   power. No direction shoots down the middle.
 - F2 lets a second player join or leave (blue team), R starts a new match,
-  F1 shows or hides the list of controls.
+  F1 shows or hides the list of controls. The list shows the keys and buttons
+  of the people who play as they are bound at that moment.
 
-Player 1 uses the first gamepad, player 2 the second. Keys are bound by their
-position on the keyboard, so other layouts work the same way.
+Keys are bound by their position on the keyboard, so other layouts work the
+same way; the game names a key by what is printed on it on your keyboard.
+
+**Gamepads.** The first gamepad that is plugged in belongs to player 1, the
+second to player 2, the third and fourth to players 3 and 4, who have no keys
+(a match is played by one or two people so far). Players 1 and 2 can use
+their keys and their gamepad side by side. Gamepads can be plugged in and
+pulled out while the game runs: a gamepad that comes back goes to the player
+who had it. The table names the buttons as a gamepad in the Xbox style does.
+The game uses the names of the gamepad it finds (Cross and Circle, or the
+letters where a Nintendo gamepad has them), and where it cannot tell, it
+names a button by where it is: bottom button, right shoulder.
+
+**Changing them.** None of this is fixed. For each of the four players the
+game knows which of the two sets of keys and which gamepad he has, what
+every action is bound to, and how far a stick has to be pushed before it
+counts; it also knows whether gamepads may rumble. A key can only be used
+once on the keyboard and a button once per player: one that is taken is
+refused, or the two actions swap. F1, F2, R and Escape, and Start on a
+gamepad, are kept for the game itself.
+
+All of it is saved in `controls.json` in the game's user data and read when
+the game starts. If the file is missing, damaged or from another version of
+the game, the controls above apply.
+
+There is no screen to change the controls on yet, and the match does not make
+a gamepad rumble yet; the game already keeps, saves and reads everything
+described here.
 
 ## What is in the prototype
 
