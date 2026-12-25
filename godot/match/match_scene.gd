@@ -75,6 +75,7 @@ func _ready() -> void:
 			if prefix == setup.controls[1 - team]:
 				prefix = "p2" if team == 0 else "p1"
 		_inputs.append(HumanInput.new(prefix, team))
+		_hud.set_control_slot(team, prefix)
 	_build_world()
 	_start_match()
 

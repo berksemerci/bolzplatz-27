@@ -4,11 +4,16 @@ extends CanvasLayer
 ## Scoreboard, messages, each local player's stamina and power bars, and the
 ## list of controls.
 
-const HELP_TEXT := """Player 1:  move W A S D  ·  pass J  ·  shoot K  ·  sprint L or Shift  ·  switch player Space
-Player 2:  move arrow keys  ·  number pad: pass 1, shoot 2, sprint 3, switch 0  ·  F2 joins or leaves
-Gamepad:  left stick  ·  A pass  ·  B or X shoot  ·  RB or RT sprint  ·  LB or Y switch
-Hold pass or shoot longer for more power  ·  without the ball, shoot is a slide tackle
-R starts a new match  ·  F1 shows or hides this"""
+## What the list of controls says below the keys and buttons of the people
+## who play.
+const HELP_HINT := "Hold pass or shoot longer for more power  ·  " \
+		+ "without the ball, shoot is a slide tackle"
+## The keys of the match itself; the three gaps are for their names.
+const HELP_MATCH_KEYS := "%s lets a second player join or leave  ·  " \
+		+ "%s starts a new match  ·  %s shows or hides this"
+## The list of controls is this much narrower than the screen, so that it
+## fits between the two player panels.
+const HELP_MARGIN := 560.0
 
 var _team_labels: Array[Label] = []
 ## Per team: a row with one small red card for each player sent off.
@@ -19,6 +24,7 @@ var _title: Label
 var _detail: Label
 var _hint: Label
 var _help: Control
+var _help_text: Label
 var _panels: Array[Control] = []
 var _stamina: Array[ProgressBar] = []
 var _power: Array[ProgressBar] = []
@@ -26,6 +32,14 @@ var _message_seconds := 0.0
 var _message_stays := false
 ## Seconds until the list of controls hides itself.
 var _help_seconds := 20.0
+## For each team the slot of the controls ("p1" to "p4") a person plays it
+## with.
+var _control_slots: Array[String] = ["", ""]
+## The slots and the width the list of controls was written for, or "?" if
+## it has to be written again.
+var _help_written_for := "?"
+## The controls the game plays with, which the list of controls describes.
+var _controls: ControlScheme
 
 
 func _ready() -> void:
@@ -41,6 +55,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_update_help()
 	if _help_seconds > 0.0:
 		_help_seconds -= delta
 		if _help_seconds <= 0.0:
@@ -116,6 +131,14 @@ func toggle_help() -> void:
 	_help_seconds = 0.0
 
 
+## Says with which slot of the controls ("p1" to "p4") a person plays a team,
+## for the list of controls. The list shows the keys and buttons of the
+## teams whose player panel is shown.
+func set_control_slot(team: int, slot: String) -> void:
+	_control_slots[team] = slot
+	_help_written_for = "?"
+
+
 func _build_scoreboard(root: Control) -> void:
 	var panel := _panel(root, Vector2(0.5, 0.0))
 	panel.offset_top = 12.0
@@ -166,10 +189,71 @@ func _build_help(root: Control) -> void:
 	panel.offset_bottom = -12.0
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	var text := _label(HELP_TEXT, 14, Color(0.9, 0.92, 0.94))
-	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	panel.add_child(text)
+	_help_text = _label("", 14, Color(0.9, 0.92, 0.94))
+	_help_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	panel.add_child(_help_text)
 	_help = panel
+	# The singleton is looked up, not named, so that this file can be loaded
+	# before the singletons are there, as the tests do. A scene that runs
+	# without it describes the controls the game starts with.
+	var input_actions := get_node_or_null(^"/root/InputActions")
+	_controls = input_actions.scheme if input_actions != null else ControlScheme.new()
+	_controls.bindings_changed.connect(_on_controls_changed)
+	_controls.devices_changed.connect(_on_controls_changed)
+
+
+func _on_controls_changed() -> void:
+	_help_written_for = "?"
+
+
+## Writes the list of controls again if other people play than before, if
+## their keys, buttons or devices changed, or if the window got another width.
+func _update_help() -> void:
+	var slots := PackedStringArray()
+	for team in _panels.size():
+		if _panels[team].visible and _control_slots[team] != "":
+			slots.append(_control_slots[team])
+	var room := maxf(get_viewport().get_visible_rect().size.x - HELP_MARGIN, 400.0)
+	var written_for := "%s %d" % [",".join(slots), roundi(room)]
+	if written_for == _help_written_for:
+		return
+	_help_written_for = written_for
+	var lines := PackedStringArray()
+	for slot in slots:
+		lines.append_array(_controls.help_lines(slot))
+	if not slots.is_empty():
+		lines.append(HELP_HINT)
+	lines.append(HELP_MATCH_KEYS % [
+			ControlScheme.match_key_text("match_second_player"),
+			ControlScheme.match_key_text("match_restart"),
+			ControlScheme.match_key_text("match_help")])
+	var fitted := PackedStringArray()
+	for line in lines:
+		fitted.append_array(_fit(line, room))
+	_help_text.text = "\n".join(fitted)
+	# Back to nothing, so that the box becomes as small as the new text.
+	_help.offset_left = 0.0
+	_help.offset_right = 0.0
+	_help.offset_top = _help.offset_bottom
+
+
+## Breaks a line of the list of controls at its dots, so that no part of it
+## is wider than `room`.
+func _fit(line: String, room: float) -> PackedStringArray:
+	var font := _help_text.get_theme_font(&"font")
+	var font_size := _help_text.get_theme_font_size(&"font_size")
+	var lines := PackedStringArray()
+	var fitted := ""
+	for part in line.split(ControlScheme.HELP_DOT):
+		var longer := part if fitted == "" else fitted + ControlScheme.HELP_DOT + part
+		var width := font.get_string_size(longer, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size).x
+		if fitted != "" and width > room:
+			lines.append(fitted)
+			fitted = part
+		else:
+			fitted = longer
+	lines.append(fitted)
+	return lines
 
 
 func _build_player_panel(root: Control, slot: int) -> void:
