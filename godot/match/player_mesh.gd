@@ -37,7 +37,7 @@ const HEAD_RADII := Vector3(0.109, 0.136, 0.121)
 const TRUNK: Array[Vector3] = [
 	Vector3(0.845, 0.085, 0.07), Vector3(0.885, 0.157, 0.108), Vector3(0.96, 0.172, 0.118),
 	Vector3(1.03, 0.168, 0.114), Vector3(1.13, 0.156, 0.104), Vector3(1.3, 0.184, 0.122),
-	Vector3(1.42, 0.182, 0.114), Vector3(1.478, 0.136, 0.094), Vector3(1.512, 0.066, 0.064)]
+	Vector3(1.42, 0.192, 0.116), Vector3(1.478, 0.15, 0.096), Vector3(1.512, 0.066, 0.064)]
 ## The trunk is the shirt from this height up, and the shorts below it.
 const SHIRT_HEM := 1.03
 

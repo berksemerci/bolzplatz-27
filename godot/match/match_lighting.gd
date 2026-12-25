@@ -98,6 +98,8 @@ func floodlights() -> float:
 
 func set_time_of_day(time: TimeOfDay) -> void:
 	time_of_day = time
+	# By day nothing is bright enough to glow, and the pass is not free.
+	environment.glow_enabled = time != TimeOfDay.DAY
 	key.light_cull_mask = 0xFFFFF
 	key.shadow_caster_mask = 0xFFFFFFFF
 	fill.light_cull_mask = 0xFFFFF
