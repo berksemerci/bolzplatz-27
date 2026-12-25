@@ -143,6 +143,51 @@ The slide tackle is the only way to commit a foul.
   goalkeeper cannot react to a penalty in time: he picks a side as it is
   struck.
 
+## Sound
+
+There are no sound files in the project. Every sound is computed when the game
+starts, from sine waves, noise, envelopes and simple filters, into 16-bit
+samples; nothing was recorded and nothing comes from elsewhere.
+`audio/sound_bank.gd` holds one recipe per sound, with a comment above each
+that says how it is put together. Building all of them takes about a fifth of
+a second, and they come out the same on every run.
+
+- **Ball:** three kicks from a pass to a shot, chosen by how fast the ball
+  leaves the foot; a bounce on the turf; the ring of post and crossbar; the
+  rattle of the fence; the net; the goalkeeper's gloves catching and parrying.
+- **Players:** a challenge for the ball, the scrape of a slide tackle, a
+  player going down.
+- **Referee:** a pea whistle. One short blast for a foul, for a ball that is
+  out and before a kick-off, a free kick or a penalty; a long one for a goal
+  and for a penalty given; two for half-time and three for full time.
+- **Surroundings:** traffic far away and wind, each a loop without a seam,
+  and birds now and then. The few dozen people around the cage murmur,
+  louder as the ball comes near a goal; they cheer a goal, go "ooh" at a near
+  miss or a great save, and applaud.
+- **Interface:** move, confirm and back, for the menus to come.
+
+`match/match_audio.gd` plays them during a match, from the events of the
+simulation and from what the ball does. Ball and players are heard where they
+are on the pitch; the whistle, the crowd and the surroundings are not placed
+anywhere. Loudness and pitch follow what happened, such as the speed of the
+ball, and vary a little from one time to the next.
+
+The audio buses are Master, which has a limiter, and below it Effects, Crowd,
+Ambience, Interface and Music, which is empty so far.
+`audio/audio_settings.gd` sets the volume of a bus from 0 to 1 and mutes it.
+
+To listen to the sounds one by one, write them out as `.wav` files:
+
+```
+godot --headless --path . --script res://tools/export_sounds.gd -- <folder>
+```
+
+The folder is created if it is not there; a path that is not absolute counts
+from this folder. The tool also prints the length and the level of each sound.
+
+So far the sounds have been tuned by measuring them (length, level, where
+their energy lies) and not by ear.
+
 ## Teams
 
 The game comes with sixteen teams from the same invented town, from the
