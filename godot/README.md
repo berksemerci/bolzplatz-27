@@ -244,6 +244,99 @@ starts; one that has the id of a team of the game takes its place.
 If two teams wear shirts that look alike, the away team changes into its
 second kit, and each goalkeeper gets a shirt nobody else on the pitch wears.
 
+## Competitions
+
+`competition/` holds leagues, cups and a season made of both. They are plain
+classes that keep the fixtures and the results; there is no screen for them
+yet.
+
+- **League.** Any even number of teams from four up. Everybody plays
+  everybody twice, once at home and once away; the fixtures are made with
+  the circle method, and nobody is at home or away three times in a row. A
+  win is three points, a draw one. The table is ordered by points, then by
+  goal difference, then by goals scored, then by the matches between the
+  teams that are still level, and at last by name.
+- **Cup.** A knockout for 4, 8 or 16 teams with one match per tie. The whole
+  tree is drawn at random before the first round. A tie cannot end level:
+  a quick result that does goes straight to a shoot-out, without extra
+  time, of five penalties each and then one each until one team is ahead.
+- **Season.** The sixteen teams play in two divisions of eight, the better
+  half in the first. Each division is a league of fourteen rounds, and the
+  four rounds of the Town Cup, in which all sixteen play, lie between them.
+  At the end the last two of the first division change places with the
+  first two of the second, and the next season starts with a history of the
+  ones before: champions, cup winners and where your own team finished.
+
+One team of a season can be your own. Its matches are played on the pitch;
+all other matches of a matchday get a quick result. A league, a cup and a
+season can be written to JSON and read again at any point, also in the
+middle of a matchday. They name teams by their id, and a team that has been
+deleted in the meantime is replaced by a stand-in, so that the season can be
+played to its end.
+
+### Quick results
+
+A match of two halves of two and a half minutes takes the simulation several
+seconds, too long for the seven other matches of a matchday. `QuickMatch`
+makes a result from the ratings of the two teams instead, drawn so that it
+looks like one the simulation would have given them:
+
+- Each team gets fifteen chances, each a goal with the same probability. On
+  average a team scores `1.37 * exp(2.44 * lead - lead * lead)` goals, where
+  `lead` is its rating minus the rating of its opponent.
+- Every goal has a minute and a scorer from the five who play: nearly
+  always a forward, and of two forwards the better shot a little more often.
+- Shots, passes, fouls, cards and the share of the ball are drawn around what
+  the simulation gives two teams that far apart.
+- Being at home helps as little as it does in the simulation: not at all.
+- In a shoot-out every penalty is scored three times out of four, as a
+  penalty is in a match.
+
+The constants were fitted to 2100 real matches the computer played against
+itself: 300 for each of seven gaps in rating, between the teams of the game
+and, for the two widest gaps, copies of them with all ratings moved apart.
+The table has what the simulation gave, with the stronger team first, and
+what `QuickMatch` makes of the same pairs. "Spread" is the standard deviation
+of the goal difference.
+
+| Gap in rating | | Goals | Won | Drawn | Lost | Spread |
+|---|---|---|---|---|---|---|
+| 0.00 | real | 1.37 : 1.39 | 38 % | 24 % | 38 % | 1.70 |
+| | quick | 1.39 : 1.35 | 37 % | 27 % | 36 % | 1.57 |
+| 0.05 | real | 1.55 : 1.22 | 45 % | 25 % | 30 % | 1.52 |
+| | quick | 1.56 : 1.21 | 46 % | 25 % | 29 % | 1.58 |
+| 0.10 | real | 1.73 : 1.06 | 52 % | 28 % | 20 % | 1.60 |
+| | quick | 1.70 : 1.07 | 53 % | 24 % | 23 % | 1.57 |
+| 0.15 | real | 1.97 : 0.91 | 63 % | 25 % | 13 % | 1.58 |
+| | quick | 1.93 : 0.93 | 62 % | 22 % | 17 % | 1.59 |
+| 0.20 | real | 2.07 : 0.87 | 66 % | 19 % | 15 % | 1.64 |
+| | quick | 2.14 : 0.82 | 69 % | 19 % | 12 % | 1.62 |
+| 0.30 | real | 2.49 : 0.62 | 79 % | 14 % | 7 % | 1.73 |
+| | quick | 2.61 : 0.61 | 82 % | 12 % | 6 % | 1.65 |
+| 0.40 | real | 3.18 : 0.41 | 91 % | 8 % | 1 % | 1.70 |
+| | quick | 3.09 : 0.44 | 90 % | 7 % | 2 % | 1.70 |
+
+The teams of the game are rated from 0.52 to 0.73: in the first season two
+teams of one division are at most 0.11 apart, the best and the worst of the
+cup 0.22. The mean of 300 matches is only known to within about 0.2 goals,
+and a share of them to within about 6 points. The quick results differ from
+the real ones by at most 0.12 goals and 4 points in any row. A hundred more
+matches per gap, played after the constants were fitted, are matched as
+well as a hundred matches can tell: to within 0.23 goals and 6 points.
+
+`tools/quick_match_report.gd` plays such matches and prints this table and
+more: shots, passes, fouls, cards, who scores and when. It takes about an
+hour:
+
+```
+godot --headless --path . --script res://tools/quick_match_report.gd -- 300
+```
+
+What the quick results leave out: they only know one figure of a team, its
+rating, and not whether its strength lies in goal or up front. And they are
+fitted to halves of two and a half minutes and to the computer playing both
+teams at its normal level; a match of another length or against a person
+will not have the same number of goals.
 ## Interface
 
 Around the match there is a main menu, a screen to set up a quick match (the
