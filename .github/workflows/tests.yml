@@ -14,6 +14,13 @@ concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
 
+# With bash named, a step fails if any command of a pipe fails. Without it
+# `godot | tee` would report only what tee returns, and a failing test would
+# pass.
+defaults:
+  run:
+    shell: bash
+
 env:
   GODOT_VERSION: 4.8-stable
   # SHA-512 of Godot_v4.8-stable_linux.x86_64.zip, from the SHA512-SUMS.txt
@@ -43,12 +50,17 @@ jobs:
         run: '"${GODOT}" --headless --path godot --import'
 
       # The runner exits with 1 if a check fails. An error inside a test
-      # function only shows in the log, so the log is checked as well.
+      # function only shows in the log, so the log is checked as well, and so
+      # is the line that sums up the run.
       - name: Run the tests
         run: |
           "${GODOT}" --headless --path godot --script res://tests/run_tests.gd 2>&1 | tee tests.log
           if grep -n "ERROR:" tests.log; then
             echo "::error::The tests logged errors."
+            exit 1
+          fi
+          if ! grep -q -E "^[1-9][0-9]* tests, [0-9]+ checks, 0 failures$" tests.log; then
+            echo "::error::The tests did not all pass."
             exit 1
           fi
 
