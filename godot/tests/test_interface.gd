@@ -488,8 +488,14 @@ func test_the_settings_screen_changes_the_settings() -> void:
 	check(settings.value("display", "fullscreen") == false and settings.value("display",
 			"max_fps") == 0, "\"Defaults\" puts the page back")
 	check(not (display.controls[0] as CheckButton).button_pressed, "and the controls follow")
-	check(screen.pages[1].controls.is_empty() and screen.pages[2].controls.is_empty(),
-			"the tabs nobody has filled yet hold no controls")
+	var sound := screen.pages[1]
+	check(sound.controls.size() == GameSettings.VOLUMES.size(),
+			"the sound tab has a volume for everything and one for each kind of sound")
+	(sound.controls[0] as HSlider).value_changed.emit(0.4)
+	check_near(settings.value("sound", "master"), 0.4, 0.0001, "the first is for everything")
+	(sound.controls[4] as HSlider).value_changed.emit(0.0)
+	check_near(settings.value("sound", "interface"), 0.0, 0.0001, "the last for the menus")
+	check(screen.pages[2].controls.is_empty(), "the tab nobody has filled yet holds no controls")
 	check(not FileAccess.file_exists(SETTINGS_PATH), "nothing is written while it is tested")
 	screen.free()
 
@@ -525,7 +531,8 @@ func test_a_tab_of_the_settings_can_be_filled_from_outside() -> void:
 	var emptied := SettingsScreen.new()
 	emptied.settings = settings
 	emptied.ensure_built()
-	check(emptied.pages[1].controls.is_empty(), "taking the function away empties the tab again")
+	check(emptied.pages[1].controls.size() == GameSettings.VOLUMES.size(),
+			"taking the function away gives the tab back")
 	emptied.free()
 
 

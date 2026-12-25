@@ -7,6 +7,12 @@ extends CanvasLayer
 
 const OUT_SECONDS := 0.12
 const IN_SECONDS := 0.2
+## The sound of the bank that is heard for each sound the interface asks for.
+const SOUNDS := {
+	&"move": SoundBank.UI_MOVE, &"change": SoundBank.UI_MOVE,
+	&"accept": SoundBank.UI_CONFIRM, &"kick_off": SoundBank.UI_CONFIRM,
+	&"back": SoundBank.UI_BACK, &"pause": SoundBank.UI_BACK,
+}
 
 ## While true, a control that gets the focus does so without sound or jump.
 var quiet := false
@@ -15,6 +21,8 @@ var _cover := ColorRect.new()
 var _changing := false
 ## When the mouse was moved last, in milliseconds since the start.
 var _mouse_moved_at := -10000
+## One player for each sound of the interface, by the name of the sound.
+var _voices := {}
 
 
 func _enter_tree() -> void:
@@ -29,6 +37,7 @@ func _enter_tree() -> void:
 func _exit_tree() -> void:
 	if Ui.host == self:
 		Ui.host = null
+		Ui.sound_player = Callable()
 
 
 func _ready() -> void:
@@ -39,6 +48,8 @@ func _ready() -> void:
 	_add_pause_action()
 	Ui.settings.load_file()
 	apply_display()
+	apply_sound()
+	_add_voices()
 	Ui.settings.changed.connect(_on_setting_changed)
 
 
@@ -110,7 +121,34 @@ func apply_display() -> void:
 func _on_setting_changed(section: String, _key: String) -> void:
 	if section == "display":
 		apply_display()
+	elif section == "sound":
+		apply_sound()
 	Ui.settings.save_file()
+
+
+## Makes every audio bus as loud as the settings say.
+func apply_sound() -> void:
+	for volume in GameSettings.VOLUMES:
+		AudioSettings.set_volume(StringName(volume.capitalize()),
+				Ui.settings.value("sound", volume))
+
+
+## Gives the interface its sounds. They come from the bank the match uses.
+func _add_voices() -> void:
+	var bank := SoundBank.shared()
+	for sound: StringName in [SoundBank.UI_MOVE, SoundBank.UI_CONFIRM, SoundBank.UI_BACK]:
+		var voice := AudioStreamPlayer.new()
+		voice.stream = bank.stream(sound)
+		voice.bus = AudioSettings.INTERFACE
+		add_child(voice)
+		_voices[sound] = voice
+	Ui.sound_player = _play_sound
+
+
+func _play_sound(sound: StringName) -> void:
+	var voice: AudioStreamPlayer = _voices.get(SOUNDS.get(sound, &""))
+	if voice != null:
+		voice.play()
 
 
 ## The pause button of a match: Escape, or Start on any gamepad.

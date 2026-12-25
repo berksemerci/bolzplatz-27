@@ -69,6 +69,8 @@ func build() -> void:
 			(_builders[title] as Callable).call(page)
 		elif title == DISPLAY:
 			fill_display(page)
+		elif title == SOUND:
+			fill_sound(page)
 		else:
 			page.add_note("There is nothing to set here yet.")
 	leave = add_footer_button("Back", back)
@@ -94,6 +96,15 @@ func back() -> void:
 ## start.
 func reset_page() -> void:
 	pages[tabs.current_tab].reset()
+
+
+## The lines of the "Sound" tab: one volume for everything and one for each
+## kind of sound.
+static func fill_sound(page: SettingsPage) -> void:
+	var captions: PackedStringArray = ["Everything", "Ball, players and referee",
+			"People around the pitch", "Town and weather", "Menus"]
+	for i in GameSettings.VOLUMES.size():
+		page.add_slider(captions[i], "sound", GameSettings.VOLUMES[i], 0.0, 1.0)
 
 
 ## The lines of the "Display" tab.

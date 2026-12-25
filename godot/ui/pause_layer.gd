@@ -99,5 +99,5 @@ func _on_restart_chosen() -> void:
 func _on_leave_chosen() -> void:
 	var game := Ui.game()
 	if game != null:
-		game.setup = null
+		game.abandon()
 	Ui.go(Ui.START)

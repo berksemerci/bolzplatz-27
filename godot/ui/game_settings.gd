@@ -21,6 +21,9 @@ signal changed(section: String, key: String)
 
 const FPS_CAPS: Array[int] = [0, 30, 60, 120, 144, 240]
 const UI_SCALES: Array[float] = [0.8, 0.9, 1.0, 1.1, 1.25]
+## The keys of the section "sound": each is the volume of the audio bus of
+## that name, from 0 to 1.
+const VOLUMES: Array[String] = ["master", "effects", "crowd", "ambience", "interface"]
 
 ## Where the settings are kept.
 var path := "user://settings.cfg"
@@ -36,6 +39,8 @@ func _init() -> void:
 	declare_choice("display", "vsync", true, [false, true])
 	declare_choice("display", "max_fps", 0, FPS_CAPS)
 	declare_choice("display", "ui_scale", 1.0, UI_SCALES)
+	for volume in VOLUMES:
+		declare("sound", volume, 1.0, 0.0, 1.0)
 
 
 ## Makes a setting known. A number may be given the range it has to stay in.

@@ -8,9 +8,9 @@ extends CanvasLayer
 ## who play.
 const HELP_HINT := "Hold pass or shoot longer for more power  ·  " \
 		+ "without the ball, shoot is a slide tackle"
-## The keys of the match itself; the three gaps are for their names.
+## The keys of the match itself; the two gaps are for their names.
 const HELP_MATCH_KEYS := "%s lets a second player join or leave  ·  " \
-		+ "%s starts a new match  ·  %s shows or hides this"
+		+ "Escape or Start pauses  ·  %s shows or hides this"
 ## The list of controls is this much narrower than the screen, so that it
 ## fits between the two player panels.
 const HELP_MARGIN := 560.0
@@ -225,7 +225,6 @@ func _update_help() -> void:
 		lines.append(HELP_HINT)
 	lines.append(HELP_MATCH_KEYS % [
 			ControlScheme.match_key_text("match_second_player"),
-			ControlScheme.match_key_text("match_restart"),
 			ControlScheme.match_key_text("match_help")])
 	var fitted := PackedStringArray()
 	for line in lines:

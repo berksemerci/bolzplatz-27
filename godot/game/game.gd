@@ -35,6 +35,13 @@ func returns_after_match() -> bool:
 	return _return_scene != ""
 
 
+## Gives up the match that is being played: nobody waits for its result any
+## more, and there is none.
+func abandon() -> void:
+	setup = null
+	_return_scene = ""
+
+
 ## Called by the match scene at the end of a match.
 func finish(match_result: MatchResult) -> void:
 	result = match_result

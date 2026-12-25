@@ -6,7 +6,8 @@ from the 2006 game.
 
 > **Status:** a first playable prototype. One five-a-side match on a fenced
 > pitch, against the computer or with two players on one machine. The match
-> has a look of its own, made entirely in code. There is no menu yet.
+> has a look and a sound of its own, made entirely in code, and menus around
+> it.
 
 ## Running it
 
@@ -116,8 +117,8 @@ saves and reads everything described here.
   and three times of day. See [How it looks](#how-it-looks).
 
 Not in yet: headers, handball, a referee you can see on the pitch,
-substitutions, music, menus, career and tournaments. There is no offside, as
-in the original.
+substitutions, music, career and tournaments. There is no offside, as in the
+original.
 
 ## Balance
 
@@ -279,9 +280,12 @@ starts a match and comes back with its result.
 The settings are kept in `settings.cfg` in the game's user data by
 `Ui.settings` (`ui/game_settings.gd`). Whoever needs a new setting declares
 it there, and `SettingsScreen.set_tab("Sound", fill)` fills a tab of the
-settings screen with lines for it. The interface has no sounds yet, but it
-asks for them: `Ui.play(&"move")` is called wherever one belongs, and
-whatever is put into `Ui.sound_player` gets to hear of it.
+settings screen with lines for it. The "Sound" tab holds a volume for
+everything and one for each kind of sound.
+
+The interface asks for its sounds by name: `Ui.play(&"move")` is called
+wherever one belongs, and `ui/ui_host.gd` plays the sound of the bank that
+goes with it.
 
 ## Layout
 
