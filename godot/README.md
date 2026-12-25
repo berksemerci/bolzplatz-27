@@ -209,5 +209,13 @@ GitHub runs the same commands for every pull request and every push to
 
 ## Licence
 
-GNU General Public License, version 2 or (at your option) any later version —
-see [LICENSE](../LICENSE). Every source file states this in its first line.
+The code is licensed under the GNU General Public License, version 2 or (at
+your option) any later version — see [LICENSE](../LICENSE). Every source file
+states this in its first line.
+
+Everything else that was made for the game is licensed under CC BY-SA 4.0 —
+see [LICENSE-ASSETS.md](../LICENSE-ASSETS.md). Folders of assets list their
+files in a `README.md`.
+
+`tests/test_licences.gd` checks both, and that no fonts, archives, built
+libraries or add-ons have found their way into the project.

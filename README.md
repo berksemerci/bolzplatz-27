@@ -74,6 +74,10 @@ the 2006 game, use the installers linked from the
 [game/readme-compile.txt](game/readme-compile.txt) documents how the original
 was built.
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Licence
 
 - **Source code:** GNU General Public License, version 2 or (at your option)
@@ -82,8 +86,9 @@ was built.
 - **Third-party libraries:** see [game/license.txt](game/license.txt).
 - **Original game data:** not included. It is licensed under Creative Commons
   Attribution-NonCommercial-ShareAlike 2.5 and remains available upstream.
-- **Content created for Bolzplatz 27:** will state its own licence where it
-  is added.
+- **Content created for Bolzplatz 27** (pictures, models, sounds, the logo,
+  teams, texts): Creative Commons Attribution-ShareAlike 4.0 — see
+  [LICENSE-ASSETS.md](LICENSE-ASSETS.md).
 
 The original licence text shipped with the game is kept unchanged in
 [game/license.txt](game/license.txt).
