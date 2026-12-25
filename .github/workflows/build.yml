@@ -1,0 +1,225 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Exports the game for Windows, Linux, macOS and the Web and keeps every build
+# as an artifact of the run. docs/building.md describes the builds.
+name: Build
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  GODOT_VERSION: 4.8-stable
+  # SHA-512 of Godot_v4.8-stable_linux.x86_64.zip and of
+  # Godot_v4.8-stable_export_templates.tpz, from the SHA512-SUMS.txt of the
+  # release. Update them together with GODOT_VERSION, here and in tests.yml.
+  GODOT_SHA512: 3b56f9fe8f0ea24c9af9ed820d6f7897664aef4aa0fba5fa8cfc2ed6022782bba1a7a1ca69b940e680b0e942b3e154c651db1609c9eb9c96f31f2fad8352193b
+  TEMPLATES_SHA512: 1a9f118018565249d83751c9278940b08c1c00bf5c02951a55741a122cefed497fe7178832ec3818b3887f7adab03b0e4f07b0526080325292d2a08679f7e307
+
+jobs:
+  export:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # preset: the name of the preset in godot/export_presets.cfg, which
+        #   exports to build/<platform>/.
+        # template: the one file of the export templates the preset needs.
+        # files: what the export has to leave in build/<platform>/.
+        include:
+          - name: Windows
+            platform: windows
+            preset: Windows Desktop
+            template: windows_release_x86_64.exe
+            files: Bolzplatz27.exe Bolzplatz27.pck
+          - name: Linux
+            platform: linux
+            preset: Linux
+            template: linux_release.x86_64
+            files: Bolzplatz27.x86_64 Bolzplatz27.pck
+          - name: macOS
+            platform: macos
+            preset: macOS
+            template: macos.zip
+            files: Bolzplatz27.zip
+          - name: Web
+            platform: web
+            preset: Web
+            template: web_nothreads_release.zip
+            files: index.html index.js index.wasm index.pck
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      PRESET: ${{ matrix.preset }}
+      TEMPLATE: ${{ matrix.template }}
+      FILES: ${{ matrix.files }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The version in project.godot names the package: bolzplatz-27-0.1.0-linux.
+      - name: Read the version of the game
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^config\/version="\(.*\)"$/\1/p' godot/project.godot)"
+          if [[ ! "${version}" =~ ^[0-9A-Za-z][0-9A-Za-z._+-]*$ ]]; then
+            echo "::error::godot/project.godot has no usable config/version."
+            exit 1
+          fi
+          echo "PACKAGE=bolzplatz-27-${version}-${PLATFORM}" >> "${GITHUB_ENV}"
+
+      - name: Download Godot
+        run: |
+          set -euo pipefail
+          file="Godot_v${GODOT_VERSION}_linux.x86_64"
+          curl --fail --location --silent --show-error --retry 3 \
+            --output "${RUNNER_TEMP}/godot.zip" \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/${file}.zip"
+          echo "${GODOT_SHA512}  ${RUNNER_TEMP}/godot.zip" | sha512sum --check
+          unzip -q "${RUNNER_TEMP}/godot.zip" -d "${RUNNER_TEMP}/godot"
+          rm "${RUNNER_TEMP}/godot.zip"
+          echo "GODOT=${RUNNER_TEMP}/godot/${file}" >> "${GITHUB_ENV}"
+
+      # The export templates of all platforms are one download of 1.3 GB. Each
+      # job keeps only the file it needs, so that is all the cache has to hold.
+      - name: Restore the export template from the cache
+        id: template
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/export-templates
+          key: godot-export-template-${{ env.GODOT_VERSION }}-${{ matrix.template }}
+
+      - name: Download the export templates
+        if: steps.template.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          curl --fail --location --silent --show-error --retry 3 \
+            --output "${RUNNER_TEMP}/templates.tpz" \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          echo "${TEMPLATES_SHA512}  ${RUNNER_TEMP}/templates.tpz" | sha512sum --check
+          mkdir -p "${RUNNER_TEMP}/export-templates"
+          unzip -q -j "${RUNNER_TEMP}/templates.tpz" \
+            "templates/version.txt" "templates/${TEMPLATE}" \
+            -d "${RUNNER_TEMP}/export-templates"
+          rm "${RUNNER_TEMP}/templates.tpz"
+
+      # Godot looks for the templates in a folder named after its own version,
+      # which it writes with a dot: 4.8.stable.
+      - name: Install the export template
+        run: |
+          set -euo pipefail
+          version="${GODOT_VERSION/-/.}"
+          found="$(cat "${RUNNER_TEMP}/export-templates/version.txt")"
+          if [[ "${found}" != "${version}" ]]; then
+            echo "::error::The export templates are those of Godot ${found}, not ${version}."
+            exit 1
+          fi
+          target="${XDG_DATA_HOME:-${HOME}/.local/share}/godot/export_templates/${version}"
+          mkdir -p "${target}"
+          cp "${RUNNER_TEMP}/export-templates/${TEMPLATE}" "${target}/"
+
+      - name: Import the project
+        run: '"${GODOT}" --headless --path godot --import'
+
+      # Without a path Godot exports to the one the preset names. It does not
+      # create the folder.
+      - name: Export the game
+        run: |
+          set -euo pipefail
+          mkdir -p "build/${PLATFORM}"
+          "${GODOT}" --headless --path godot --export-release "${PRESET}"
+
+      - name: Check the exported files
+        run: |
+          set -euo pipefail
+          ls -l "build/${PLATFORM}"
+          read -r -a files <<< "${FILES}"
+          for file in "${files[@]}"; do
+            if [[ ! -s "build/${PLATFORM}/${file}" ]]; then
+              echo "::error::build/${PLATFORM}/${file} is missing or empty."
+              exit 1
+            fi
+          done
+
+      # The exported game runs here only on Linux. Ten seconds of a match
+      # between two AI teams, without a window, as tests.yml starts the project.
+      - name: Start the exported game
+        if: matrix.platform == 'linux'
+        run: |
+          set -euo pipefail
+          build/linux/Bolzplatz27.x86_64 --headless --fixed-fps 60 --quit-after 600 -- --demo --seed=1 2>&1 | tee game.log
+          if grep -n "ERROR:" game.log; then
+            echo "::error::The exported game logged errors."
+            exit 1
+          fi
+
+      # The zip holds the application. Without the signature, which Godot
+      # makes itself, the game would not start on a Mac with Apple silicon.
+      - name: Check the macOS application
+        if: matrix.platform == 'macos'
+        run: |
+          set -euo pipefail
+          unzip -Z1 build/macos/Bolzplatz27.zip > bundle.txt
+          for pattern in 'Info\.plist' 'MacOS/[^/]+' 'Resources/[^/]+\.pck' '_CodeSignature/CodeResources'; do
+            if ! grep -q -E "^[^/]+\.app/Contents/${pattern}\$" bundle.txt; then
+              echo "::error::Nothing in the zip matches <name>.app/Contents/${pattern}."
+              exit 1
+            fi
+          done
+
+      # A build with threads would need a host that sends cross-origin
+      # isolation headers.
+      - name: Check that the Web build runs without threads
+        if: matrix.platform == 'web'
+        run: |
+          set -euo pipefail
+          if ! grep -q -E 'GODOT_THREADS_ENABLED *= *false' build/web/index.html; then
+            echo "::error::build/web/index.html does not turn threads off."
+            exit 1
+          fi
+
+      # One file per platform. The tar archive keeps the Linux game executable,
+      # the macOS zip is the one Godot wrote, the Web zip has index.html at its
+      # top.
+      - name: Pack the build
+        run: |
+          set -euo pipefail
+          mkdir dist
+          case "${PLATFORM}" in
+            linux)
+              mv build/linux "build/${PACKAGE}"
+              tar -C build -czf "dist/${PACKAGE}.tar.gz" "${PACKAGE}"
+              echo "ARTIFACT=dist/${PACKAGE}.tar.gz" >> "${GITHUB_ENV}"
+              ;;
+            macos)
+              cp build/macos/Bolzplatz27.zip "dist/${PACKAGE}.zip"
+              echo "ARTIFACT=dist/${PACKAGE}.zip" >> "${GITHUB_ENV}"
+              ;;
+            *)
+              (cd "build/${PLATFORM}" && zip -q -r "../../dist/${PACKAGE}.zip" .)
+              echo "ARTIFACT=dist/${PACKAGE}.zip" >> "${GITHUB_ENV}"
+              ;;
+          esac
+          ls -l dist
+
+      # Uploaded as it is, so the artifact is the file and takes its name.
+      - name: Upload the build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ env.ARTIFACT }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
