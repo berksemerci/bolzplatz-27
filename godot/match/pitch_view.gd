@@ -1,97 +1,118 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 class_name PitchView
 extends Node3D
-## Draws the pitch, its lines, the goals and the fence from the dimensions in
-## a `Pitch`. Everything is built from primitive meshes and textures made in
-## code, so the project needs no art files yet.
+## Draws the floor of the cage with its lines, the goals and the fence from
+## the dimensions in a `Pitch`, so that what is seen is where the simulation
+## has its obstacles. Meshes, textures and shaders are all made in code.
+##
+## The side of the fence nearest to the camera is cut down to its kerb, so
+## that the camera can look in.
 
-const LINE_WIDTH := 0.1
-const LINE_HEIGHT := 0.012
-const STRIPES := 8
-const GRASS_LIGHT := Color(0.25, 0.5, 0.2)
-const GRASS_DARK := Color(0.21, 0.44, 0.17)
-const RUN_OFF := Color(0.18, 0.36, 0.16)
-const GROUND := Color(0.37, 0.35, 0.32)
-const LINE := Color(0.93, 0.93, 0.9)
-const GOAL_FRAME := Color(0.95, 0.95, 0.95)
-const FENCE_FRAME := Color(0.22, 0.25, 0.24)
+const TURF_SHADER := preload("res://match/shaders/turf.gdshader")
+const WIRE_SHADER := preload("res://match/shaders/wire.gdshader")
+
+const LINE_WIDTH := 0.12
+const STRIPE_WIDTH := 4.0
+const GOAL_FRAME := Color(0.96, 0.96, 0.95)
+const NET := Color(0.97, 0.97, 0.97)
+const FENCE_FRAME := Color(0.2, 0.25, 0.27)
+const FENCE_WIRE := Color(0.72, 0.77, 0.8)
+const BOARD := Color(0.83, 0.8, 0.74)
+const BOARD_TOP := Color(0.25, 0.47, 0.5)
+const KERB := Color(0.7, 0.69, 0.66)
+## Height of the board along the foot of the fence.
+const BOARD_HEIGHT := 0.5
+const BOARD_THICKNESS := 0.05
+const KERB_HEIGHT := 0.14
+const POST_SIZE := 0.09
+## Most metres between two fence posts.
+const POST_SPACING := 3.3
+
+## The parts, for whoever wants to look at them or hide one.
+var turf: MeshInstance3D
+var goals: MeshInstance3D
+var nets: MeshInstance3D
+var fence: MeshInstance3D
+var fence_wire: MeshInstance3D
 
 
 func build(pitch: Pitch) -> void:
-	_build_ground(pitch)
-	_build_lines(pitch)
-	_build_goal(pitch, -1.0)
-	_build_goal(pitch, 1.0)
+	_build_turf(pitch)
+	_build_goals(pitch)
 	_build_fence(pitch)
 
 
-func _build_ground(pitch: Pitch) -> void:
-	var cage_x := pitch.half_length + pitch.run_off
-	var cage_z := pitch.half_width + pitch.run_off
-	_box(Vector3(0.0, -0.14, 0.0), Vector3(600.0, 0.2, 600.0), _solid(GROUND, 1.0), false)
-	_box(Vector3(0.0, -0.07, 0.0), Vector3(cage_x * 2.0, 0.1, cage_z * 2.0),
-			_solid(RUN_OFF, 1.0), false)
-	var light := _solid(GRASS_LIGHT, 1.0)
-	var dark := _solid(GRASS_DARK, 1.0)
-	var stripe := pitch.half_length * 2.0 / STRIPES
-	for i in STRIPES:
-		_box(Vector3(-pitch.half_length + (i + 0.5) * stripe, -0.01, 0.0),
-				Vector3(stripe, 0.02, pitch.half_width * 2.0), light if i % 2 == 0 else dark, false)
+## A square grey texture of soft random blotches that repeats without a seam.
+static func noise_texture(size: int, seed_value: int) -> ImageTexture:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var image := Image.create_empty(size, size, false, Image.FORMAT_L8)
+	for y in size:
+		for x in size:
+			var value := rng.randf()
+			image.set_pixel(x, y, Color(value, value, value))
+	image.generate_mipmaps()
+	return ImageTexture.create_from_image(image)
 
 
-func _build_lines(pitch: Pitch) -> void:
-	var material := _solid(LINE, 0.9)
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var hl := pitch.half_length
-	var hw := pitch.half_width
-	var inset := LINE_WIDTH * 0.5
-	for s: float in [-1.0, 1.0]:
-		_line(Vector3(-hl, 0.0, s * (hw - inset)), Vector3(hl, 0.0, s * (hw - inset)), material)
-		_line(Vector3(s * (hl - inset), 0.0, -hw), Vector3(s * (hl - inset), 0.0, hw), material)
-		var front := s * (hl - pitch.penalty_area_depth)
-		var side := pitch.penalty_area_half_width
-		_line(Vector3(front, 0.0, -side), Vector3(front, 0.0, side), material)
-		for z: float in [-side, side]:
-			_line(Vector3(s * hl, 0.0, z), Vector3(front, 0.0, z), material)
-		for z_sign: float in [-1.0, 1.0]:
-			# Quarter circle in each corner, opening towards the pitch.
-			var start := atan2(-z_sign, 0.0)
-			var end := atan2(0.0, -s)
-			if absf(end - start) > PI:
-				end += TAU if end < start else -TAU
-			_arc(Vector3(s * hl, 0.0, z_sign * hw), 0.8, start, end, material)
-	_line(Vector3(0.0, 0.0, -hw), Vector3(0.0, 0.0, hw), material)
-	_arc(Vector3.ZERO, pitch.centre_circle_radius, 0.0, TAU, material)
-	var spot := CylinderMesh.new()
-	spot.top_radius = 0.14
-	spot.bottom_radius = 0.14
-	spot.height = LINE_HEIGHT
-	_add(spot, Vector3(0.0, LINE_HEIGHT * 0.5, 0.0), material, false)
+## Material for everything that carries its colour in its vertices.
+static func solid_material(roughness := 0.8) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	material.vertex_color_is_srgb = true
+	material.roughness = roughness
+	material.metallic_specular = 0.3
+	return material
 
 
-func _build_goal(pitch: Pitch, side: float) -> void:
-	var frame := _solid(GOAL_FRAME, 0.4)
-	var net := _mesh_material(Color(0.96, 0.96, 0.96), 0.12, 16, 2)
-	var line := side * pitch.half_length
-	var back := side * (pitch.half_length + pitch.goal_depth)
+func _build_turf(pitch: Pitch) -> void:
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(pitch.half_length + pitch.run_off, pitch.half_width + pitch.run_off) * 2.0
+	var material := ShaderMaterial.new()
+	material.shader = TURF_SHADER
+	material.set_shader_parameter("half_size", Vector2(pitch.half_length, pitch.half_width))
+	material.set_shader_parameter("penalty_area",
+			Vector2(pitch.penalty_area_depth, pitch.penalty_area_half_width))
+	material.set_shader_parameter("penalty_spot", pitch.penalty_spot_distance)
+	material.set_shader_parameter("centre_radius", pitch.centre_circle_radius)
+	material.set_shader_parameter("line_width", LINE_WIDTH)
+	material.set_shader_parameter("stripe_width", STRIPE_WIDTH)
+	material.set_shader_parameter("noise", noise_texture(64, 27))
+	turf = _show("Turf", plane, material, false)
+
+
+func _build_goals(pitch: Pitch) -> void:
+	var frame := MeshBuilder.new()
+	var net := MeshBuilder.new()
 	var radius := pitch.post_radius
+	var thin := radius * 0.6
 	var post_z := pitch.goal_half_width + radius
 	var bar_y := pitch.goal_height + radius
-	for z_sign: float in [-1.0, 1.0]:
-		var z := z_sign * post_z
-		_tube(Vector3(line, 0.0, z), Vector3(line, bar_y, z), radius, frame)
-		_tube(Vector3(back, 0.0, z), Vector3(back, bar_y, z), radius * 0.6, frame)
-		_tube(Vector3(line, bar_y, z), Vector3(back, bar_y, z), radius * 0.6, frame)
-		_panel(Vector3(line, 0.0, z), Vector3(back, bar_y, z), net)
-	_tube(Vector3(line, bar_y, -post_z), Vector3(line, bar_y, post_z), radius, frame)
-	_tube(Vector3(back, bar_y, -post_z), Vector3(back, bar_y, post_z), radius * 0.6, frame)
-	_panel(Vector3(back, 0.0, -post_z), Vector3(back, bar_y, post_z), net)
-	_panel(Vector3(line, bar_y, -post_z), Vector3(back, bar_y, post_z), net)
+	for side: float in [-1.0, 1.0]:
+		var line := side * pitch.half_length
+		var back := side * (pitch.half_length + pitch.goal_depth)
+		for z_sign: float in [-1.0, 1.0]:
+			var z := z_sign * post_z
+			frame.bar(Vector3(line, 0.0, z), Vector3(line, bar_y, z), radius, GOAL_FRAME, 10)
+			frame.bar(Vector3(back, 0.0, z), Vector3(back, bar_y, z), thin, GOAL_FRAME, 6)
+			frame.bar(Vector3(line, bar_y, z), Vector3(back, bar_y, z), thin, GOAL_FRAME, 6)
+			frame.bar(Vector3(line, thin, z), Vector3(back, thin, z), thin, GOAL_FRAME, 6)
+			frame.ellipsoid(Vector3(line, bar_y, z), Vector3.ONE * radius, 10, 4, GOAL_FRAME)
+			_net_panel(net, Vector3(line, 0.0, z), Vector3(back, 0.0, z), Vector3.UP * bar_y)
+		frame.bar(Vector3(line, bar_y, -post_z), Vector3(line, bar_y, post_z), radius,
+				GOAL_FRAME, 10)
+		frame.bar(Vector3(back, bar_y, -post_z), Vector3(back, bar_y, post_z), thin, GOAL_FRAME, 6)
+		frame.bar(Vector3(back, thin, -post_z), Vector3(back, thin, post_z), thin, GOAL_FRAME, 6)
+		_net_panel(net, Vector3(back, 0.0, -post_z), Vector3(back, 0.0, post_z), Vector3.UP * bar_y)
+		_net_panel(net, Vector3(line, bar_y, -post_z), Vector3(line, bar_y, post_z),
+				Vector3(back - line, 0.0, 0.0))
+	goals = _show("Goals", frame.commit(), solid_material(0.45), true)
+	nets = _show("Nets", net.commit(), _wire_material(NET, 0.13, 0.016, 0.95, false, 0), false)
 
 
 func _build_fence(pitch: Pitch) -> void:
-	var frame := _solid(FENCE_FRAME, 0.6)
-	var wire := _mesh_material(Color(0.62, 0.68, 0.66), 0.2, 16, 2)
+	var solid := MeshBuilder.new()
+	var wire := MeshBuilder.new()
 	var x := pitch.half_length + pitch.run_off
 	var z := pitch.half_width + pitch.run_off
 	var top := pitch.fence_height
@@ -100,105 +121,62 @@ func _build_fence(pitch: Pitch) -> void:
 	for i in 4:
 		var from := corners[i]
 		var to := corners[(i + 1) % 4]
-		var up := Vector3(0.0, top, 0.0)
+		var along := (to - from).normalized()
+		# Points away from the pitch.
+		var out := Vector3(along.z, 0.0, -along.x)
 		if from.z > 0.0 and to.z > 0.0:
-			# The camera looks over the near side: only its foot is drawn.
-			_tube(from + Vector3(0.0, 0.05, 0.0), to + Vector3(0.0, 0.05, 0.0), 0.05, frame)
+			solid.box_between(from, to + out * Pitch.FENCE_THICKNESS
+					+ Vector3.UP * KERB_HEIGHT, KERB)
 			continue
-		_panel(from, to + up, wire)
-		_tube(from + up, to + up, 0.04, frame)
-		var posts := maxi(1, roundi(from.distance_to(to) / 4.0))
-		for j in posts:
-			var foot := from.lerp(to, float(j) / posts)
-			_tube(foot, foot + up, 0.05, frame)
+		var board := out * BOARD_THICKNESS
+		solid.box_between(from, to + board + Vector3.UP * BOARD_HEIGHT, BOARD, BOARD_TOP)
+		var wire_from := from + board * 0.5 + Vector3.UP * BOARD_HEIGHT
+		var length := from.distance_to(to)
+		wire.quad(wire_from, wire_from + along * length,
+				wire_from + along * length + Vector3.UP * (top - BOARD_HEIGHT),
+				wire_from + Vector3.UP * (top - BOARD_HEIGHT), FENCE_WIRE,
+				Vector2(0.0, 0.0), Vector2(length, 0.0), Vector2(length, top - BOARD_HEIGHT),
+				Vector2(0.0, top - BOARD_HEIGHT))
+		var post_offset := out * (BOARD_THICKNESS + POST_SIZE * 0.5)
+		var posts := maxi(1, ceili(length / POST_SPACING))
+		for j in posts + 1:
+			var foot := from.lerp(to, float(j) / posts) + post_offset
+			solid.box(foot + Vector3.UP * (top * 0.5 + 0.03),
+					Vector3(POST_SIZE, top + 0.06, POST_SIZE), FENCE_FRAME)
+		for height: float in [top, top * 0.5]:
+			solid.box_between(from + post_offset + Vector3.UP * (height - 0.03) - out * 0.025,
+					to + post_offset + Vector3.UP * (height + 0.03) + out * 0.025, FENCE_FRAME)
+	fence = _show("Fence", solid.commit(), solid_material(0.7), true)
+	fence_wire = _show("FenceWire", wire.commit(),
+			_wire_material(FENCE_WIRE, 0.11, 0.011, 0.85, true, -1), false)
 
 
-# --- building blocks ---------------------------------------------------------
+## A see-through wall of netting from `from` to `to`, `rise` high or deep.
+func _net_panel(builder: MeshBuilder, from: Vector3, to: Vector3, rise: Vector3) -> void:
+	var size := Vector2(from.distance_to(to), rise.length())
+	builder.quad(from, to, to + rise, from + rise, NET,
+			Vector2.ZERO, Vector2(size.x, 0.0), size, Vector2(0.0, size.y))
 
-func _solid(colour: Color, roughness: float) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = colour
-	material.roughness = roughness
+
+func _wire_material(colour: Color, cell: float, thickness: float, opacity: float,
+		diagonal: bool, priority: int) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = WIRE_SHADER
+	material.set_shader_parameter("colour", colour)
+	material.set_shader_parameter("cell", cell)
+	material.set_shader_parameter("thickness", thickness)
+	material.set_shader_parameter("opacity", opacity)
+	material.set_shader_parameter("diagonal", diagonal)
+	material.render_priority = priority
 	return material
 
 
-## Material that looks like netting or wire mesh: a grid of thin lines with
-## `cell` metres between them.
-func _mesh_material(colour: Color, cell: float, pixels: int, line_pixels: int) -> StandardMaterial3D:
-	var image := Image.create_empty(pixels, pixels, false, Image.FORMAT_RGBA8)
-	image.fill(Color(colour.r, colour.g, colour.b, 0.0))
-	for i in pixels:
-		for l in line_pixels:
-			image.set_pixel(i, l, colour)
-			image.set_pixel(l, i, colour)
-	image.generate_mipmaps()
-	var material := StandardMaterial3D.new()
-	material.albedo_texture = ImageTexture.create_from_image(image)
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	material.uv1_triplanar = true
-	material.uv1_world_triplanar = true
-	material.uv1_scale = Vector3.ONE / cell
-	return material
-
-
-func _add(mesh: Mesh, at: Vector3, material: Material, shadows: bool) -> MeshInstance3D:
+func _show(part: String, mesh: Mesh, material: Material, shadows: bool) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
+	node.name = part
 	node.mesh = mesh
 	node.material_override = material
-	node.position = at
 	if not shadows:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
 	return node
-
-
-func _box(centre: Vector3, size: Vector3, material: Material, shadows: bool) -> void:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	_add(mesh, centre, material, shadows)
-
-
-## Flat line on the grass from `from` to `to`, along x or along z.
-func _line(from: Vector3, to: Vector3, material: Material) -> void:
-	var size := (to - from).abs() + Vector3(LINE_WIDTH, LINE_HEIGHT, LINE_WIDTH)
-	_box((from + to) * 0.5 + Vector3(0.0, LINE_HEIGHT * 0.5, 0.0), size, material, false)
-
-
-## Thin see-through wall between two opposite corners.
-func _panel(corner_1: Vector3, corner_2: Vector3, material: Material) -> void:
-	var size := (corner_2 - corner_1).abs().max(Vector3(0.01, 0.01, 0.01))
-	_box((corner_1 + corner_2) * 0.5, size, material, false)
-
-
-func _tube(from: Vector3, to: Vector3, radius: float, material: Material) -> void:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = radius
-	mesh.bottom_radius = radius
-	mesh.height = from.distance_to(to)
-	mesh.radial_segments = 10
-	var node := _add(mesh, (from + to) * 0.5, material, true)
-	var direction := (to - from).normalized()
-	if absf(direction.y) < 0.999:
-		node.basis = Basis(Quaternion(Vector3.UP, direction))
-
-
-## Part of a circle drawn as a line on the grass.
-func _arc(centre: Vector3, radius: float, from: float, to: float, material: Material) -> void:
-	# Always counted the same way round, so that the lit side faces up.
-	if to < from:
-		var swap := from
-		from = to
-		to = swap
-	var steps := maxi(6, ceili((to - from) / TAU * 72.0))
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-	for i in steps + 1:
-		var angle := lerpf(from, to, float(i) / steps)
-		var direction := Vector3(cos(angle), 0.0, sin(angle))
-		for r: float in [radius - LINE_WIDTH, radius]:
-			tool.set_normal(Vector3.UP)
-			tool.add_vertex(centre + direction * r + Vector3(0.0, LINE_HEIGHT, 0.0))
-	_add(tool.commit(), Vector3.ZERO, material, false)

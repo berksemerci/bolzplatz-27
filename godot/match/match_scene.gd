@@ -12,6 +12,7 @@ extends Node3D
 ##   --seed=N    start the match from this random seed
 ##   --cup       the match may not end level: extra time and penalties follow
 ##   --half=N    a half lasts N seconds
+##   --time=T    day (the default), evening or night
 
 const MARKERS: Array[Color] = [Color(1.0, 0.9, 0.2), Color(0.3, 1.0, 1.0)]
 const RESTART_NAMES: Array[String] = [
@@ -36,6 +37,9 @@ var _ball_view := BallView.new()
 var _player_views: Array[PlayerView] = []
 var _camera := CameraRig.new()
 var _hud := MatchHud.new()
+var _lighting := MatchLighting.new()
+var _stadium := StadiumView.new()
+var _time_of_day := MatchLighting.TimeOfDay.DAY
 var _audio := MatchAudio.new()
 var _last_ball := Vector3.ZERO
 var _last_positions := PackedVector3Array()
@@ -54,6 +58,8 @@ func _ready() -> void:
 			_cup = true
 		elif argument.begins_with("--half="):
 			_half_seconds = argument.trim_prefix("--half=").to_float()
+		elif argument.begins_with("--time="):
+			_time_of_day = MatchLighting.time_from_name(argument.trim_prefix("--time="))
 	_game = get_node_or_null(^"/root/Game")
 	if setup == null and _game != null:
 		setup = _game.setup
@@ -104,6 +110,7 @@ func _physics_process(_delta: float) -> void:
 	_foul_detail = ""
 	for event in sim.events:
 		_on_event(event)
+		_animate(event)
 		_audio.handle_event(event, sim)
 
 
@@ -119,39 +126,24 @@ func _process(delta: float) -> void:
 				if _last_headings[p.id].dot(p.heading) > -0.99 else p.heading
 		view.show_player(_last_positions[p.id].lerp(p.position, fraction), heading, p, delta)
 		view.set_marker(sim.human_player[p.team] == p.id, MARKERS[p.team])
+		view.set_holding(sim.held_by == p.id)
+	if sim.held_by >= 0:
+		_ball_view.position = _player_views[sim.held_by].held_ball_position()
 	_camera.follow(ball_position, sim.pitch, delta)
 	_update_hud()
 	_audio.update(sim, delta)
 
 
 func _build_world() -> void:
-	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color(0.25, 0.45, 0.75)
-	sky_material.sky_horizon_color = Color(0.68, 0.76, 0.84)
-	sky_material.ground_horizon_color = Color(0.68, 0.76, 0.84)
-	sky_material.ground_bottom_color = Color(0.3, 0.3, 0.3)
-	var sky := Sky.new()
-	sky.sky_material = sky_material
-	var environment := Environment.new()
-	environment.background_mode = Environment.BG_SKY
-	environment.sky = sky
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	environment.ambient_light_energy = 0.9
-	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	var world := WorldEnvironment.new()
-	world.environment = environment
-	add_child(world)
-
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-50.0, -40.0, 0.0)
-	sun.light_energy = 1.15
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 90.0
-	add_child(sun)
-
+	get_viewport().msaa_3d = Viewport.MSAA_2X
+	add_child(_lighting)
+	var pitch := Pitch.new()
+	add_child(_stadium)
+	_stadium.build(pitch)
 	var pitch_view := PitchView.new()
 	add_child(pitch_view)
-	pitch_view.build(Pitch.new())
+	pitch_view.build(pitch)
+	set_time_of_day(_time_of_day)
 	add_child(_ball_view)
 	var kits := setup.kits()
 	for team in 2:
@@ -159,9 +151,14 @@ func _build_world() -> void:
 		for role in MatchSim.TEAM_SIZE:
 			var view := PlayerView.new()
 			var keeper := role == PlayerSim.Role.KEEPER
-			var look := five[role].look if role < five.size() else team * 2 + role
-			view.setup(kits[team]["keeper_shirt"] if keeper else kits[team]["shirt"],
-					kits[team]["keeper_shorts"] if keeper else kits[team]["shorts"], look)
+			var look := five[role].look if role < five.size() else team * 7 + role
+			var number := five[role].number if role < five.size() else role + 1
+			if keeper:
+				view.setup(kits[team]["keeper_shirt"], kits[team]["keeper_shorts"], look, number,
+						true)
+			else:
+				view.setup(kits[team]["shirt"], kits[team]["shorts"], look, number, false,
+						kits[team]["socks"])
 			add_child(view)
 			_player_views.append(view)
 	add_child(_camera)
@@ -171,6 +168,13 @@ func _build_world() -> void:
 	var shirts: Array[Color] = [kits[0]["shirt"], kits[1]["shirt"]]
 	_hud.set_teams(short_names, shirts)
 	add_child(_audio)
+
+
+## Picks the light of the match: day, evening, or night under floodlights.
+func set_time_of_day(time: MatchLighting.TimeOfDay) -> void:
+	_time_of_day = time
+	_lighting.set_time_of_day(time)
+	_stadium.set_lights(_lighting.lamps(), _lighting.floodlights())
 
 
 func _start_match() -> void:
@@ -267,6 +271,37 @@ func _on_event(event: Dictionary) -> void:
 						sim.shootout_score[sim.winner()], sim.shootout_score[1 - sim.winner()]]
 			_hud.show_message("Full time", "%s  ·  press %s" % [result,
 					"Enter to go on" if _hands_over() else "R for a new match"], 0.0)
+
+
+## Starts the movements of the figures that go with an event of the match.
+func _animate(event: Dictionary) -> void:
+	var pace := sim.ball.velocity.length()
+	match event["type"]:
+		&"pass":
+			_player_views[event["player"]].play_kick(clampf(pace / 20.0, 0.3, 1.0), pace < 15.0)
+		&"shot", &"clearance":
+			_player_views[event["player"]].play_kick(clampf(pace / 24.0, 0.4, 1.0))
+		&"tackle":
+			_player_views[event["player"]].play_kick(0.3, true)
+		&"release":
+			if sim.pass_receiver >= 0:
+				_player_views[event["player"]].play_throw()
+			else:
+				_player_views[event["player"]].play_kick(1.0)
+		&"goal":
+			if not event["own_goal"]:
+				_celebrate(event["team"], event["player"], MatchSim.GOAL_SECONDS - 0.2)
+		&"shootout_kick":
+			if event["scored"]:
+				_celebrate(event["team"], event["player"],
+						MatchSim.SHOOTOUT_PAUSE_SECONDS - 0.2)
+
+
+## Lets a team celebrate for some seconds, the scorer most of all.
+func _celebrate(team: int, scorer: int, seconds: float) -> void:
+	for p in sim.players:
+		if p.team == team and not p.sent_off:
+			_player_views[p.id].play_celebration(seconds, p.id == scorer)
 
 
 func _update_hud() -> void:
