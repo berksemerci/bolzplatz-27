@@ -432,7 +432,7 @@ func can_ask() -> bool:
 
 ## Why another team would not give `theirs` for `mine`, a player of the
 ## person's team, or "" if it would: both play the same kind of position and
-## the team does not lose by it, see Development.value().
+## the team does not lose by it, see Development.worth().
 func swap_problem(mine: CareerPlayer, theirs: CareerPlayer) -> String:
 	if due() != Stage.OFFERS:
 		return "Swaps are made in the summer."
@@ -446,9 +446,9 @@ func swap_problem(mine: CareerPlayer, theirs: CareerPlayer) -> String:
 		return "He does not play for another team."
 	if mine.group() != theirs.group():
 		return "%s want a player for the same position." % other.name
-	if _named(own, theirs.data.name) != null or _named(other, mine.data.name) != null:
+	if _brings_namesakes(other, theirs, mine):
 		return "Two players of one name cannot play for the same team."
-	if mine.value() < theirs.value():
+	if Development.worth(mine) < Development.worth(theirs):
 		return "%s would lose by it." % other.name
 	return ""
 
@@ -1124,16 +1124,24 @@ func _is_fair(offer: SwapOffer) -> bool:
 	return offer.theirs.group() == offer.yours.group() \
 			and absi(offer.theirs.age - offer.yours.age) >= YEARS_APART \
 			and gain >= 0.0 and gain <= FAIR_GAIN \
-			and _named(own_team(), offer.theirs.data.name) == null \
-			and _named(team(offer.team_id), offer.yours.data.name) == null
+			and not _brings_namesakes(team(offer.team_id), offer.theirs, offer.yours)
+
+
+## True if a swap with another team would bring two players of one name
+## together in a squad.
+func _brings_namesakes(other: TeamData, theirs: CareerPlayer, mine: CareerPlayer) -> bool:
+	return _named(own_team(), theirs.data.name) != null \
+			or _named(other, mine.data.name) != null
 
 
 ## True as long as both players of an offer are where they were when it was
-## made.
+## made, and no other swap has brought a namesake of one of them to the team
+## he would go to.
 func _stands(offer: SwapOffer) -> bool:
 	var other := team(offer.team_id)
 	return other != null and other != own_team() and team_of(offer.theirs) == other \
-			and team_of(offer.yours) == own_team()
+			and team_of(offer.yours) == own_team() \
+			and not _brings_namesakes(other, offer.theirs, offer.yours)
 
 
 ## Two players change teams: each takes the place and the number of the
