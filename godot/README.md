@@ -358,11 +358,64 @@ control, passing, shooting, stamina and, for goalkeepers, handling), and the
 match is played with the ratings of the five who start.
 
 A team is a small JSON file. Teams that people make themselves are kept in
-the `teams` folder of the game's user data and are found when the game
-starts; one that has the id of a team of the game takes its place.
+the `teams` folder of the game's user data, one file for each team, named
+after its id, and are found when the game starts; one that has the id of a
+team of the game takes its place.
 
 If two teams wear shirts that look alike, the away team changes into its
 second kit, and each goalkeeper gets a shirt nobody else on the pitch wears.
+
+**Making a team.** "Teams" in the main menu lists all teams, one's own
+first, each with its kit and its rating. A team of the game can be looked at
+and copied, but not changed or deleted. A team of one's own can be changed
+and deleted, and the game asks before it deletes one. A new team starts with
+a name, two kits and a squad drawn at random, or as a copy of any other team.
+
+The editor has three tabs. "Team" has the name, the three letters for the
+scoreboard (suggested from the name until they are set by hand) and the name
+of the ground. "Kits" has shirt, shorts and socks of both kits, from a
+palette of thirty-two colours or mixed from hue, saturation and brightness.
+The kits are drawn as they are chosen, and a warning says when the two shirts
+look so much alike that there would be no kit to change into. "Squad" has the
+eight players. The first five start, in the order goalkeeper, two defenders,
+two forwards: a player has the position of his place, and two players change
+places with the arrows beside them, or with X on a gamepad. Each player has a
+screen of his own for his name, his number (no number twice), the position of
+a substitute, his look (five complexions and six hair styles, shown on the
+figure of the match) and his seven ratings. "Random" draws a name, a player
+or the whole squad; the names are put together from the same invented parts
+as those of the game's teams.
+
+Nothing is saved before "Save" is pressed, and leaving with changes asks
+first. A team with something wrong (no name, a name another team has, fewer
+than three letters, a player without a name, more points than the budget
+allows) cannot be saved, and what is wrong is written in red next to it. A
+saved team can be chosen for a quick match at once.
+
+Names are typed on the keyboard. On a gamepad, A on a line of text opens a
+keyboard on the screen, and X draws a name at random.
+
+**The budget.** Ratings are not free. A player costs his rating, in points
+from 0 to 100, in the position that suits him best: a forward with the hands
+of a goalkeeper costs what the goalkeeper costs. The five who start may cost
+370 points together and the three on the bench 215, and a single rating goes
+from 20 to 95. That is what the best team of the game costs, rounded up (its
+five cost 368 points and its bench 210), so a team that spends everything has
+a rating of 74, a point above the Harbour Herons; the teams of the game go
+from 52 to 73. A new team starts at about 64 and has points left to give. The
+rule is in `data/team_budget.gd`.
+
+"No limit on ratings" lifts the budget for a team, and its ratings then go
+from 1 to 99. Such a team is marked (`unlimited` in its file), and
+competitions are meant to leave it out: `TeamBudget.keeps_to(team)` says
+whether a team may take part. A file that breaks the budget without the mark
+is read as if it had it.
+
+A team of one's own that has the id of a team of the game takes its place.
+The editor never makes one (a copy gets an id of its own), but a file put
+into the folder by hand can be one. It is listed with one's own teams as a
+stand-in and can be changed like any of them; when it is deleted, the team of
+the game is there again.
 
 ## Competitions
 
@@ -558,6 +611,15 @@ whether somebody has to win), a pause menu in the match (Escape, or Start on
 a gamepad), the result with its figures, the settings, and the credits with
 the licences. Every screen can be used with the keyboard alone, with a
 gamepad alone or with the mouse.
+
+"Teams" in the main menu leads to the list of teams and the team editor (see
+"Teams" above). What they are built from is there for other screens too:
+`QuestionScreen` asks before something that cannot be undone, `TextField`
+is a line of text that a gamepad can write as well (it opens the
+`KeyboardScreen`), and `PadRepeat` makes a direction held on a gamepad
+count again and again. `PadRepeat.bind_buttons()`, called once at the start,
+lets A choose and B go back in every menu: the engine gives the D-pad and the
+left stick to the menus by itself, but not these two buttons.
 
 The screens are built in code and live in `ui/`. They all look the way
 `ui/ui_theme.gd` says: it holds the few colours of the game by name and
