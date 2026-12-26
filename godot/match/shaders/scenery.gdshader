@@ -36,7 +36,9 @@ void fragment() {
 	ROUGHNESS = mix(0.9, 0.25, glass);
 	SPECULAR = mix(0.3, 0.6, glass);
 	vec2 away = world.xz / flood_reach;
-	vec3 glow = colour * flood * 0.3 * exp(-dot(away, away) * 2.2) * (1.0 - glass);
+	// The light does not reach what lies far below a cage on a roof.
+	float reached = clamp(1.0 + world.y / 12.0, 0.0, 1.0);
+	vec3 glow = colour * flood * 0.3 * exp(-dot(away, away) * 2.2) * (1.0 - glass) * reached;
 	glow += window_light * lit_window * (0.9 + 0.9 * colour.b) * 1.5;
 	glow += lamp_light * lamp * step(0.3, lamps) * 5.0;
 	EMISSION = glow;

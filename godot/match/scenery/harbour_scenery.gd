@@ -140,8 +140,8 @@ func _build_island(view: StadiumView) -> void:
 	var store := -_side
 	var width := 7.5
 	var from := -11.5
-	YardScenery.shed(view, Vector3(store * (view.east - 5.6), 0.0, from if store < 0.0
-			else from + width), store * PI * 0.5, width, 4.6, 3.3, 1.7,
+	YardScenery.shed(view, Vector3(store * (view.east - 5.6), 0.0, from if store > 0.0
+			else from + width), -store * PI * 0.5, width, 4.6, 3.3, 1.7,
 			colours[rng.randi_range(0, colours.size() - 1)], YardScenery.Roof.RIDGE, 1)
 	var more := YardScenery.shuffled(view, ["crates", "drums", "pallets", "coils"])
 	for i in more.size():

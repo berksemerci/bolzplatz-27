@@ -26,5 +26,6 @@ void fragment() {
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.1;
 	vec2 away = world.xz / flood_reach;
-	EMISSION = colour * flood * 0.3 * exp(-dot(away, away) * 2.2);
+	EMISSION = colour * flood * 0.3 * exp(-dot(away, away) * 2.2)
+			* clamp(1.0 + world.y / 12.0, 0.0, 1.0);
 }
