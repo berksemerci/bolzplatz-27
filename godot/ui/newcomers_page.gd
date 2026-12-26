@@ -23,6 +23,8 @@ var rest: UiChooser
 var plan_text: Label
 ## Why he cannot take that place, in red.
 var warning: Label
+## What the worth of the newcomer who is chosen is made of.
+var worth_note: Label
 
 ## Those the chooser can stand on, in its order.
 var _places: Array[CareerPlayer] = []
@@ -56,7 +58,9 @@ func _init(of: SummerScreen = null) -> void:
 	_list = Ui.column(4)
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_list)
-	left.add_child(Ui.paragraph(CareerText.WORTH_NOTE, UiTheme.SMALL))
+	left.add_child(Ui.paragraph(CareerText.ages_note(), UiTheme.SMALL))
+	worth_note = Ui.paragraph(CareerText.worth_note(), UiTheme.SMALL)
+	left.add_child(worth_note)
 	_said = Ui.paragraph("", UiTheme.SMALL)
 	_said.add_theme_color_override(&"font_color", CareerText.UP)
 	_said.visible = false
@@ -170,6 +174,7 @@ func choose(newcomer: CareerPlayer) -> void:
 		row.current = row.member == newcomer
 	if newcomer == null:
 		return
+	worth_note.text = CareerText.worth_note(newcomer)
 	_name_places(_suggestion_for(newcomer))
 	_show_duel()
 	screen.link_focus()

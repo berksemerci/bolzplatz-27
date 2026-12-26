@@ -1251,6 +1251,38 @@ func test_a_player_of_another_team_can_be_asked_for_once() -> void:
 	_clean_up()
 
 
+func test_what_the_years_do_is_said_as_it_is() -> void:
+	var note := CareerText.ages_note()
+	check(note == "The young grow until %d. From %d the legs slow down, a goalkeeper's from %d."
+			% [28, 29, 31], note)
+	check(Development.growth_rate(27) > 0.0 and Development.growth_rate(28) == 0.0,
+			"nobody grows from 28 on")
+	check(Development.loss(&"pace", 28) == 0.0 and Development.loss(&"pace", 29) > 0.0,
+			"and the legs go from 29 on")
+	var member := CareerPlayer.new()
+	for keeper: bool in [false, true]:
+		member.data.role = PlayerSim.Role.KEEPER if keeper else PlayerSim.Role.FORWARD_LEFT
+		member.age = 31 if keeper else 29
+		check(Development.years(member) == 29, "a goalkeeper's two years later")
+		var prime := 26 if keeper else 24
+		check(CareerText.worth_note(member).contains("under %d," % prime),
+				"what he is worth is said for him (%s)" % CareerText.worth_note(member))
+		for age in range(16, 38):
+			member.age = age
+			check(signf(member.value() - member.rating()) == signf(prime - age),
+					"at %d it is as the note says" % age)
+	check(CareerText.worth_note().contains("under 24 (a goalkeeper 26)"), CareerText.worth_note())
+	var career := _summer_with(Career.Stage.NEWCOMERS, func(one: Career) -> bool:
+		return one.newcomers().any(func(who: CareerPlayer) -> bool: return who.data.is_keeper()))
+	var screen := _summer_screen(_session(career))
+	var page := screen.sheet as NewcomersPage
+	check(_texts(page).has(note), "the page of the newcomers says it")
+	for who in career.newcomers():
+		page.choose(who)
+		check(page.worth_note.text == CareerText.worth_note(who), "and what he is worth")
+	screen.free()
+
+
 func test_numbers_are_written_as_people_read_them() -> void:
 	check(CareerText.change(0.016) == "+1.6" and CareerText.change(-0.008) == "-0.8"
 			and CareerText.change(0.0001) == CareerText.NO_CHANGE,
