@@ -52,9 +52,12 @@ The game starts with these:
   and the shoot button is a slide tackle in the direction you run.
 - At a penalty, hold a direction to pick that corner and hold the button for
   power. No direction shoots down the middle.
-- F2 lets a second player join or leave (the away team), R starts a new match,
-  F1 shows or hides the list of controls. The list shows the keys and buttons
+- F2 lets a second player join or leave (the away team), but not in a match of
+  a season, a cup or a career. He joins only if there are keys or a gamepad
+  for him.
+- F1 shows or hides the list of controls. The list shows the keys and buttons
   of the people who play as they are bound at that moment.
+- R starts a new match.
 
 Keys are bound by their position on the keyboard, so other layouts work the
 same way; the game names a key by what is printed on it on your keyboard.
@@ -64,7 +67,9 @@ second to player 2, the third and fourth to players 3 and 4, who have no
 keys (see [Multiplayer](#multiplayer) for who plays where). Players 1 and 2
 can use their keys and their gamepad side by side. Gamepads can be plugged
 in and pulled out while the game runs: a gamepad that comes back goes to the
-player who had it. The table names the buttons as a gamepad in the Xbox
+player who had it. When somebody who has nothing else to play with loses his
+gamepad in the middle of a match at one machine, the pause menu opens. The
+table names the buttons as a gamepad in the Xbox
 style does. The game uses the names of the gamepad it finds (Cross and
 Circle, or the letters where a Nintendo gamepad has them), and where it
 cannot tell, it names a button by where it is: bottom button, right
@@ -113,7 +118,8 @@ and goes back with B, whichever player holds it and whatever those buttons
 are bound to in a match.
 
 "Controls" in the pause menu lists the keys and buttons of the people who
-play that match, as they are bound at that moment.
+play that match, up to four, as they are bound at that moment. In a network
+match those are the people at this machine.
 
 ## What is in the prototype
 
@@ -927,7 +933,9 @@ loose ball to the person who can get there first, when one can.
   a team-mate leaves the match and takes that team-mate's player.
 - F2 still lets the first person of the away team join or leave during the
   match. He plays with the controls of player 2, or with the first set
-  nobody holds; if all four are taken, F2 does nothing.
+  nobody holds; if all four are taken, F2 does nothing. If that set has
+  neither keys nor a gamepad that is plugged in, he stays out and the screen
+  says why.
 
 In the code a team has four seats. Seat 0 is the person there has always
 been: `MatchSim.set_human(team, enabled)`, `human_team` and `human_player`

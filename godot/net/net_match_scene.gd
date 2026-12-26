@@ -110,6 +110,16 @@ func _hands_over() -> bool:
 	return true
 
 
+## Only the people who sit at this machine: the others have their own controls
+## at theirs.
+func people_here() -> Array[String]:
+	var slots: Array[String] = []
+	for input in play.people:
+		if play.is_here(input) and input.prefix != "":
+			slots.append(input.prefix)
+	return slots
+
+
 func _person_name(person: int) -> String:
 	return super(person) if play.is_here(_inputs[person]) else OTHER_SIDE
 

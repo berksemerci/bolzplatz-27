@@ -118,9 +118,22 @@ func pause() -> void:
 	Ui.play(&"pause")
 	_menu = PauseMenu.new()
 	_menu.restart_allowed = false
+	_menu.joining = false
+	_menu.players = players()
 	_menu.closed.connect(resume)
 	_menu.leave_chosen.connect(_leave)
 	add_child(_menu)
+
+
+## The slots of the controls of the people who play at this machine. The match
+## the layer hangs in knows them; without one it is player 1, as in every
+## match that is agreed on the screen for it.
+func players() -> Array[String]:
+	var slots: Array[String] = ["p1"]
+	var around := get_parent()
+	if around != null and around.has_method(&"people_here"):
+		slots = around.call(&"people_here")
+	return slots
 
 
 ## Takes the menu away. The match goes on as soon as the button that did it

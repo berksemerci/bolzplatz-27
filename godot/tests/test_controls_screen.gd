@@ -30,12 +30,6 @@ var _controls_before: ControlScheme
 var _settings_path_before := ""
 
 
-## Stands in for the match a pause layer hangs in.
-class FakeMatch:
-	extends Node
-	var sim: MatchSim
-
-
 func _remove(path: String) -> void:
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
@@ -830,26 +824,43 @@ func test_the_pause_knows_who_plays() -> void:
 	setup.controls[1] = "p1"
 	slots = ["p2", "p1"]
 	check(layer.players() == slots, "the home team's player comes first")
-
-	# Somebody joined after the kick-off: the match knows, the setup does not.
-	var around := FakeMatch.new()
-	around.sim = MatchSim.new(1)
-	around.add_child(layer)
-	setup.controls[0] = "p1"
-	setup.controls[1] = ""
-	around.sim.set_human(0, true)
-	around.sim.set_human(1, true)
-	slots = ["p1", "p2"]
-	check(layer.players() == slots, "a second player who joined plays with the other controls")
-	setup.controls[0] = "p2"
-	slots = ["p2", "p1"]
-	check(layer.players() == slots, "whichever those are")
-	around.sim.set_human(1, false)
-	slots = ["p2"]
-	check(layer.players() == slots, "and is gone from the help once he has left")
 	var bare := PauseLayer.new()
 	check(bare.players().is_empty(), "a layer without a match has nobody")
-	_done([around, bare])
+	_done([layer, bare])
+
+
+func test_the_pause_lists_everybody_who_plays_the_match() -> void:
+	# Who plays at the kick-off, and who does after somebody has joined or left
+	# the away team.
+	var matches: Array[Array] = [
+		[["p1"], [], ["p1"], ["p1", "p2"]],
+		[["p2"], [], ["p2"], ["p2", "p1"]],
+		[["p1"], ["p2"], ["p1", "p2"], ["p1"]],
+		[["p1", "p2"], [], ["p1", "p2"], ["p1", "p2", "p3"]],
+		[["p1"], ["p2", "p3"], ["p1", "p2", "p3"], ["p1", "p3"]],
+		[["p1", "p2"], ["p3", "p4"], ["p1", "p2", "p3", "p4"], ["p1", "p2", "p4"]],
+		[["p4", "p2", "p1", "p3"], [], ["p4", "p2", "p1", "p3"], ["p4", "p2", "p1", "p3"]],
+		[[], [], [], ["p2"]],
+	]
+	for case in matches:
+		var what := "%s against %s" % [case[0], case[1]]
+		var around: Node = load("res://match/match_scene.gd").new()
+		around.setup = MatchSetup.friendly(TeamDatabase.new())
+		around.setup.set_people(0, PackedStringArray(case[0]))
+		around.setup.set_people(1, PackedStringArray(case[1]))
+		around.sim = around.setup.create_sim()
+		around._seat_people()
+		var layer := PauseLayer.new(around.setup)
+		around.add_child(layer)
+		check(layer.players() == case[2], "%s: %s" % [what, layer.players()])
+		if around._inputs[1].prefix != "":
+			around.sim.set_human(1, not around.sim.human_team[1])
+		check(layer.players() == case[3], "%s, after somebody has joined or left: %s" % [what,
+				layer.players()])
+		for part: Node in [around._ball_view, around._camera, around._hud, around._lighting,
+				around._stadium, around._audio]:
+			part.free()
+		_done([around])
 
 
 func test_the_tab_says_what_is_wrong_with_the_file() -> void:

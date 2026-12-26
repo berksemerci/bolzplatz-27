@@ -5,8 +5,8 @@ extends CanvasLayer
 ## gamepad, pauses; the match stands still until the menu is left and then
 ## goes on exactly where it was.
 ##
-## The match scene adds one of these and does nothing else for it. The layer
-## keeps running while the rest of the scene is paused.
+## The match scene adds one of these and tells it only when to pause without
+## being asked. The layer keeps running while the rest of the scene is paused.
 
 ## The match that is being played.
 var setup: MatchSetup
@@ -67,45 +67,43 @@ func can_restart() -> bool:
 
 
 ## The slots of the controls ("p1" to "p4") of the people who play the match
-## right now, the home team's first.
-##
-## The setup says who held a team at the kick-off. Whether somebody has
-## joined or left since is asked of the match the layer hangs in, if it has a
-## simulation to ask. A team nobody held at the kick-off is played with the
-## first of the controls of players 1 and 2 that the other team does not
-## have, as the match scene gives them out.
+## right now, the home team's first. The match the layer hangs in knows who
+## has joined or left; without one, the setup says who held a team at the
+## kick-off.
 func players() -> Array[String]:
 	var slots: Array[String] = []
-	if setup == null:
-		return slots
-	var sim: MatchSim = null
-	if get_parent() != null:
-		sim = get_parent().get(&"sim") as MatchSim
-	for team in 2:
-		if not (sim.human_team[team] if sim != null else setup.is_human(team)):
-			continue
-		var slot := setup.controls[team]
-		if slot == "":
-			slot = "p1" if team == 0 else "p2"
-			if slot == setup.controls[1 - team]:
-				slot = "p2" if team == 0 else "p1"
-		slots.append(slot)
+	var around := get_parent()
+	if around != null and around.has_method(&"people_here"):
+		slots = around.call(&"people_here")
+	elif setup != null:
+		slots.assign(setup.people(0) + setup.people(1))
 	return slots
 
 
-func pause() -> void:
+## Stops the match and shows the menu. `reason` is the sentence that says why,
+## if nobody has asked for it.
+func pause(reason := "") -> void:
 	if _menu != null:
 		return
+	_resuming = false
 	get_tree().paused = true
 	Ui.play(&"pause")
-	_menu = PauseMenu.new()
-	_menu.restart_allowed = can_restart()
-	_menu.players = players()
-	_menu.forfeits = Ui.counts(setup) and Ui.forfeit(setup) != null
+	_menu = make_menu(reason)
 	_menu.closed.connect(resume)
 	_menu.restart_chosen.connect(_on_restart_chosen)
 	_menu.leave_chosen.connect(_on_leave_chosen)
 	add_child(_menu)
+
+
+## The menu for the match as it stands.
+func make_menu(reason := "") -> PauseMenu:
+	var menu := PauseMenu.new()
+	menu.reason = reason
+	menu.restart_allowed = can_restart()
+	menu.players = players()
+	menu.joining = not Ui.counts(setup)
+	menu.forfeits = Ui.counts(setup) and Ui.forfeit(setup) != null
+	return menu
 
 
 ## Takes the menu away. The match goes on as soon as the button that did it

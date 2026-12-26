@@ -20,6 +20,10 @@ var players: Array[String] = ["p1", "p2"]
 ## True for a match that counts for something and that a person plays:
 ## giving it up is a defeat, and the button says so.
 var forfeits := false
+## False for a match no second player can join or leave.
+var joining := true
+## Why the match was paused if nobody asked for it, or "".
+var reason := ""
 var buttons: Array[Control] = []
 var leave: Button
 
@@ -41,6 +45,8 @@ func build() -> void:
 	column.custom_minimum_size.x = 380.0
 	card.add_child(column)
 	column.add_child(Ui.label(Ui.caps("Paused"), UiTheme.HEADING))
+	if reason != "":
+		column.add_child(Ui.paragraph(reason))
 	column.add_child(HSeparator.new())
 	buttons.append(Ui.button("Back to the match", close))
 	if restart_allowed:
@@ -64,6 +70,7 @@ func first_focus() -> Control:
 func _open_controls() -> void:
 	var screen := ControlsScreen.new()
 	screen.slots = players
+	screen.joining = joining
 	open(screen)
 
 

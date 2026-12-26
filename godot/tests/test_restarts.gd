@@ -1,8 +1,19 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 extends TestCase
-## A restart waits for the person whose turn it is, but not for ever.
+## A restart waits for the person whose turn it is, but not for ever, and
+## nobody takes part who has nothing to play with.
 
+const GAMEPAD_GUID := "03000000c82d00000161000000010000"
 const MATCH_SCENE := "res://match/match_scene.gd"
+
+
+## Notes what the match asked of it instead of stopping anything.
+class PauseNotes:
+	extends PauseLayer
+	var reasons: Array[String] = []
+
+	func pause(reason := "") -> void:
+		reasons.append(reason)
 
 
 ## Plays on until the restart is ready.
@@ -47,6 +58,23 @@ func _furnish(scene: Node) -> void:
 	scene._hud._build_messages(root)
 	scene._hud._build_people(root)
 	scene._seat_people()
+
+
+## The controls of the game with a gamepad for each of the players 3 and 4.
+func _four_devices() -> ControlScheme:
+	var scheme := ControlScheme.new()
+	scheme.gamepad_connected(61, "Xbox Controller", GAMEPAD_GUID)
+	scheme.gamepad_connected(62, "Xbox Controller", GAMEPAD_GUID)
+	scheme.set_gamepad("p3", 61)
+	scheme.set_gamepad("p4", 62)
+	return scheme
+
+
+func _press(action: StringName) -> InputEventAction:
+	var event := InputEventAction.new()
+	event.action = action
+	event.pressed = true
+	return event
 
 
 func test_a_restart_nobody_takes_is_taken_by_the_computer() -> void:
@@ -178,4 +206,90 @@ func test_the_screen_counts_the_last_seconds_down() -> void:
 	scene._update_hud()
 	check(scene._hud._hint.text.ends_with("the computer takes it in 4"),
 			"and towards the end how long there is: %s" % scene._hud._hint.text)
+	scene.free()
+
+
+func test_a_second_player_joins_only_with_something_to_play_with() -> void:
+	var controls := Ui.controls
+	Ui.controls = ControlScheme.new()
+	var scene := _scene(["p1", "p2"], [])
+	var joining: Array[String] = ["p1", "p2", "p3"]
+	scene._unhandled_input(_press(&"match_second_player"))
+	check(not scene.sim.human_team[1] and scene.people_here() == ["p1", "p2"],
+			"player 3 has neither keys nor a gamepad and stays out")
+	check(scene._hud._detail.text == "Player 3 has no keyboard and no gamepad to play with",
+			"and the screen says why: %s" % scene._hud._detail.text)
+	Ui.controls = _four_devices()
+	scene._unhandled_input(_press(&"match_second_player"))
+	check(scene.sim.human_team[1] and scene.people_here() == joining, "with a gamepad he joins")
+	Ui.controls = ControlScheme.new()
+	scene._unhandled_input(_press(&"match_second_player"))
+	check(not scene.sim.human_team[1], "and he can always leave again")
+	scene.free()
+	var usual := _scene(["p1"], [])
+	usual._unhandled_input(_press(&"match_second_player"))
+	check(usual.people_here() == ["p1", "p2"], "player 2 has keys of his own")
+	usual.free()
+	Ui.controls = controls
+
+
+func test_nobody_joins_or_leaves_a_match_that_counts() -> void:
+	for sides: Array in [[["p1"], []], [[], ["p1"]]]:
+		var scene := _scene(sides[0], sides[1])
+		Ui.play_match(scene.setup, Ui.SEASON_HUB, false)
+		check(Ui.counts(scene.setup), "somebody waits for the result")
+		var before: Array[bool] = scene.sim.human_team.duplicate()
+		scene._unhandled_input(_press(&"match_second_player"))
+		check(scene.sim.human_team == before and scene.people_here() == ["p1"],
+				"the person and the computer keep their teams: %s" % [scene.sim.human_team])
+		scene._read_occasion()
+		check(not scene._hud.joining, "and the list of controls does not offer it")
+		var layer := PauseLayer.new(scene.setup)
+		var menu := layer.make_menu()
+		menu.ensure_built()
+		menu._open_controls()
+		var page := menu.above() as ControlsScreen
+		page.ensure_built()
+		check(not "\n".join(page.notes).contains("second player"), "nor does the pause menu")
+		menu.free()
+		layer.free()
+		scene.free()
+	var fun := _scene(["p1"], [])
+	Ui.play_match(fun.setup)
+	fun._read_occasion()
+	check(fun._hud.joining, "in a match for fun it is offered")
+	fun.free()
+
+
+func test_the_match_stops_when_somebodys_only_gamepad_is_gone() -> void:
+	var controls := Ui.controls
+	Ui.controls = _four_devices()
+	Ui.controls.gamepad_connected(63, "Xbox Controller", GAMEPAD_GUID)
+	var scene := _scene(["p1", "p3"], [])
+	var notes := PauseNotes.new()
+	scene._pause = notes
+	scene.add_child(notes)
+	scene._watch_devices()
+	check(Ui.controls.gamepad_of("p1") == 63, "player 1 has his keys and a gamepad")
+	Ui.controls.gamepad_disconnected(63)
+	check(notes.reasons.is_empty(), "without the gamepad he still has his keys")
+	Ui.controls.gamepad_disconnected(62)
+	check(notes.reasons.is_empty(), "the gamepad of player 4, who does not play, is nobody's")
+	Ui.controls.gamepad_disconnected(61)
+	check(notes.reasons == ["Player 3 has no gamepad any more."],
+			"player 3 had nothing else: %s" % [notes.reasons])
+	Ui.controls.gamepad_connected(64, "Other Gamepad")
+	check(notes.reasons.size() == 1, "a gamepad that comes stops nothing")
+	Ui.controls.set_gamepad("p3", 64)
+	scene.sim.phase = MatchSim.Phase.FULL_TIME
+	Ui.controls.gamepad_disconnected(64)
+	check(notes.reasons.size() == 1, "and after the final whistle there is nothing to stop")
+	Ui.controls = controls
+	var menu := notes.make_menu(notes.reasons[0])
+	menu.ensure_built()
+	var said := PackedStringArray()
+	for label in menu.find_children("", "Label", true, false):
+		said.append((label as Label).text)
+	check(said.has(menu.reason), "the menu says why it is there: %s" % [said])
+	menu.free()
 	scene.free()

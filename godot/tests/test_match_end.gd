@@ -191,3 +191,41 @@ func test_only_a_penalty_is_given_once_the_time_is_up() -> void:
 		check(sim.restart_type == MatchSim.Restart.PENALTY and types.has(&"shot")
 				and sim.clock == sim.half_seconds and sim.phase == MatchSim.Phase.HALF_TIME,
 				"and the half ends after it")
+
+
+func test_the_controls_of_a_network_match_are_those_of_this_machine() -> void:
+	var offer := NetOffer.new()
+	var teams := TeamDatabase.new().teams
+	offer.teams = [teams[0], teams[1]]
+	offer.seed_value = 3
+	offer.half_seconds = 10.0
+	offer.ground = GroundDatabase.new().home_of(teams[0])
+	offer.machines = PackedInt32Array([0, 1])
+	offer.sides = PackedInt32Array([0, 1])
+	var ways := MemoryTransport.pair()
+	var sessions: Array[NetSession] = [NetSession.new(ways[0], true, "test"),
+			NetSession.new(ways[1], false, "test")]
+	sessions[0].propose(offer)
+	for frame in 100:
+		for session in sessions:
+			session.update()
+	var guest := NetPlay.new(sessions[1], PackedStringArray(["p1"]))
+	var scene := NetMatchScene.new()
+	scene.play = guest
+	scene.setup = guest.setup
+	scene.sim = guest.sim
+	var here: Array[String] = ["p1"]
+	check(scene.people_here() == here, "one person sits here, whichever team he plays: %s" % [
+			scene.people_here()])
+	var layer := NetMatchLayer.new(sessions[1])
+	scene.add_child(layer)
+	check(layer.players() == here, "and the pause menu has his controls: %s" % [layer.players()])
+	layer.pause()
+	check(layer._menu.players == here and not layer._menu.joining, "and no other, and nobody can join")
+	var bare := NetMatchLayer.new()
+	check(bare.players() == here, "a layer without a match has player 1")
+	bare.free()
+	for part: Node in [scene._ball_view, scene._camera, scene._hud, scene._lighting,
+			scene._stadium, scene._audio]:
+		part.free()
+	scene.free()

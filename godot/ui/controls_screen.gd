@@ -15,9 +15,10 @@ const NOTES: Array[String] = [
 	"Without the ball, pass switches to the player nearest to it and shoot is a slide tackle.",
 	"At a penalty, hold a direction to pick a corner. No direction shoots down the middle.",
 ]
-## The last note; the gap is for the name of a key.
-const JOIN_NOTE := "%s lets a second player join or leave. Keys, buttons and gamepads are " \
-		+ "changed in the settings, under \"Controls\"."
+## The last note, and what stands before it where a second player can join on
+## the way; the gap is for the name of a key.
+const CHANGE_NOTE := "Keys, buttons and gamepads are changed in the settings, under \"Controls\"."
+const JOIN_NOTE := "%s lets a second player join or leave. "
 const NOBODY := "Nobody plays this match: the computer has both teams."
 ## What the first line of the table is called, and the word its part of a
 ## line of help from the scheme starts with.
@@ -33,6 +34,9 @@ const SCROLL_SPEED := 520.0
 ## The slots of the people who play ("p1" to "p4"), in the order to show
 ## them. Set it before the screen is built.
 var slots: Array[String] = ["p1", "p2"]
+## False for a match no second player can join or leave. Set it before the
+## screen is built.
+var joining := true
 ## The controls that are shown. Set it before the screen is built, or leave
 ## it at the game's own.
 var scheme: ControlScheme
@@ -170,7 +174,8 @@ func _read_scheme() -> void:
 	if cells.is_empty() and notes.is_empty():
 		notes.append(NOBODY)
 	notes.append_array(NOTES)
-	notes.append(JOIN_NOTE % ControlScheme.match_key_text("match_second_player"))
+	var join_note := JOIN_NOTE % ControlScheme.match_key_text("match_second_player")
+	notes.append((join_note if joining else "") + CHANGE_NOTE)
 	# What each line of the table is called, and the word its part of a line
 	# of help starts with.
 	var lines: Array[Array] = [[MOVE, MOVE_WORD]]

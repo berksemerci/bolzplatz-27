@@ -25,6 +25,8 @@ const RESTART_NAMES: Array[String] = [
 ## A person who lets a restart wait is told how many seconds he has left once
 ## there are no more than this.
 const HURRY_SECONDS := 5
+const NO_DEVICE := "%s has no keyboard and no gamepad to play with"
+const DEVICE_GONE := "%s has no gamepad any more."
 
 var sim: MatchSim
 ## The match that is played. Set it before the scene enters the tree, or
@@ -72,6 +74,10 @@ var _last_positions := PackedVector3Array()
 var _last_headings := PackedVector3Array()
 ## What a foul in the current tick leads to, for the message about its card.
 var _foul_detail := ""
+var _pause: PauseLayer
+## The slots of the people who had something to play with when that was looked
+## at last.
+var _equipped: Array[String] = []
 
 
 func _ready() -> void:
@@ -112,10 +118,12 @@ func _ready() -> void:
 		setup.time_of_day = _wanted_time
 	_ground = setup.place(grounds)
 	_time_of_day = setup.time_at(_ground) as MatchLighting.TimeOfDay
+	_read_occasion()
 	_seat_people()
 	_build_world()
 	_start_match()
 	_add_pause()
+	_watch_devices()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -126,9 +134,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("match_restart"):
 		_start_match()
 		return
-	if event.is_action_pressed("match_second_player") and _inputs[1].prefix != "":
-		_second_player = not _second_player
-		sim.set_human(1, _second_player)
+	if event.is_action_pressed("match_second_player"):
+		_toggle_second_player()
 	elif event.is_action_pressed("match_help"):
 		_hud.toggle_help()
 
@@ -233,12 +240,20 @@ func _start_match() -> void:
 
 ## Adds what stops the match when somebody asks for a pause.
 func _add_pause() -> void:
-	add_child(PauseLayer.new(setup, _start_match))
+	_pause = PauseLayer.new(setup, _start_match)
+	add_child(_pause)
 
 
 ## True if the match was started from somewhere that waits for its result.
 func _hands_over() -> bool:
 	return _game != null and _game.returns_after_match()
+
+
+## In a match that counts nobody joins or leaves on the way, and the list of
+## controls does not say so.
+func _read_occasion() -> void:
+	if Ui.counts(setup):
+		_hud.joining = false
 
 
 ## Takes in the people of the setup, and for a team nobody plays the one who
@@ -257,6 +272,56 @@ func _seat_people() -> void:
 		for seat in range(1, people.size()):
 			_add_person(people[seat], team, seat)
 		_shows_tags = _shows_tags or people.size() > 1
+
+
+## The slots of the controls ("p1" to "p4") of the people at this machine who
+## play right now, by team and seat, the home team's first.
+func people_here() -> Array[String]:
+	var slots: Array[String] = []
+	for team in 2:
+		for seat in MatchSim.MAX_PEOPLE:
+			for input in _inputs:
+				if input.team == team and input.seat == seat and sim.has_person(team, seat):
+					slots.append(input.prefix)
+	return slots
+
+
+## Lets a second person join the away team, or takes him out again. In a match
+## that counts nobody joins or leaves: the computer would play it for him.
+func _toggle_second_player() -> void:
+	var prefix := _inputs[1].prefix
+	if prefix == "" or Ui.counts(setup) or sim.phase == MatchSim.Phase.FULL_TIME:
+		return
+	if not _second_player and not Ui.controls.has_working_device(prefix):
+		_hud.show_message("", NO_DEVICE % ControlScheme.slot_name(prefix), 3.0)
+		return
+	_second_player = not _second_player
+	sim.set_human(1, _second_player)
+	_equipped = _equipped_people()
+
+
+## From now on, notices when a gamepad is gone.
+func _watch_devices() -> void:
+	_equipped = _equipped_people()
+	Ui.controls.devices_changed.connect(_on_devices_changed)
+
+
+## Those of the people who play who have something to play with.
+func _equipped_people() -> Array[String]:
+	return people_here().filter(Ui.controls.has_working_device)
+
+
+## Stops the match when the gamepad of somebody who has nothing else to play
+## with is gone, until it is there again or somebody goes on without it.
+func _on_devices_changed() -> void:
+	var before := _equipped
+	_equipped = _equipped_people()
+	if _pause == null or sim.phase == MatchSim.Phase.FULL_TIME:
+		return
+	for slot in people_here():
+		if before.has(slot) and not _equipped.has(slot):
+			_pause.pause(DEVICE_GONE % ControlScheme.slot_name(slot))
+			return
 
 
 ## Keeps the state before a tick, to draw the frames between two ticks.
