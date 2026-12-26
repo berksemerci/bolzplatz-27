@@ -18,8 +18,8 @@ const DEFAULT_ID := "the-cage"
 ## there; the id of a ground is made from its name.
 const BUILT_IN: Array[Dictionary] = [
 	{"name": "Old Harbour", "setting": "harbour", "landmark": "crane", "houses": "brick",
-			"surface": "court", "colour": "bdb9ac", "second_colour": "9fb0bd",
-			"pattern": "areas", "wear": 0.6, "line_colour": "1f3a5c", "goal_colour": "f5f5f2",
+			"surface": "court", "colour": "8b8f94", "second_colour": "2e6da4",
+			"pattern": "areas", "wear": 0.6, "line_colour": "f5f5f2", "goal_colour": "f5f5f2",
 			"fence_colour": "1f4f82", "wire_colour": "b8c4cc", "board_colour": "f5f5f2",
 			"accent": "b5402d", "trees": 0.1, "cars": 0.2, "benches": 0.3, "details": 3},
 	{"name": "Gasworks", "setting": "yard", "landmark": "gas-holder", "houses": "brick",
