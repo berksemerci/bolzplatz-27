@@ -18,6 +18,10 @@ var entries: Array[Array] = [
 	["Quit", quit],
 ]
 
+## More entries than this stand in two columns, so that all of them are seen
+## at once, also with a large interface.
+const ONE_COLUMN := 5
+
 var _buttons: Array[Control] = []
 
 
@@ -36,7 +40,8 @@ func build() -> void:
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
 	logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	logo.custom_minimum_size = Vector2(500.0, 175.0)
+	logo.custom_minimum_size = Vector2(400.0, 140.0) if entries.size() > ONE_COLUMN \
+			else Vector2(500.0, 175.0)
 	logo.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	body.add_child(logo)
 	body.add_child(Ui.label(Ui.caps("Community Edition  ·  street football, five a side"),
@@ -49,18 +54,28 @@ func build() -> void:
 	scroll.follow_focus = true
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(scroll)
-	var list := Ui.column(4)
-	scroll.add_child(list)
+	var lists := Ui.row(24)
+	scroll.add_child(lists)
 	for entry in entries:
 		if entry[1] is Callable and entry[1] == quit and OS.has_feature("web"):
 			continue
 		var button := Ui.button(entry[0], _choose.bind(entry[1]), UiTheme.MENU_ENTRY)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.custom_minimum_size.x = 380.0
-		button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		list.add_child(button)
 		_buttons.append(button)
+	var rows := _buttons.size()
+	if rows > ONE_COLUMN:
+		rows = ceili(rows / 2.0)
+	for i in _buttons.size():
+		if i % rows == 0:
+			lists.add_child(Ui.column(4))
+		lists.get_child(-1).add_child(_buttons[i])
 	Ui.link_column(_buttons)
+	for i in range(rows, _buttons.size()):
+		Ui.link(_buttons[i], SIDE_LEFT, _buttons[i - rows])
+		Ui.link(_buttons[i - rows], SIDE_RIGHT, _buttons[i])
+	if rows < _buttons.size() and _buttons.size() % 2 == 1:
+		Ui.link(_buttons[rows - 1], SIDE_RIGHT, _buttons[-1])
 	Ui.close_sides(_buttons)
 
 

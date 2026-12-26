@@ -249,6 +249,12 @@ func test_the_main_menu_is_built_from_its_list() -> void:
 			"one line more in the list is one entry more (%s)" % [names])
 	check(menu.first_focus() == menu.entry_button("Quick match"), "the focus starts at the top")
 	check(_stranded(menu).is_empty(), "the new entry can be reached")
+	var rows := ceili(names.size() / 2.0)
+	var top := menu.entry_button(names[0])
+	var beside := menu.entry_button(names[rows])
+	check(top.get_node(top.focus_neighbor_right) == beside
+			and beside.get_node(beside.focus_neighbor_left) == top,
+			"a long menu has two columns, and right and left lead across")
 	Ui.wanted_scene = ""
 	menu.entry_button("Somewhere").pressed.emit()
 	check(Ui.wanted_scene == "res://ui/somewhere.tscn", "an entry with a scene leads there")

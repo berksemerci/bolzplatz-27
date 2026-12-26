@@ -420,8 +420,8 @@ the game is there again.
 ## Competitions
 
 `competition/` holds leagues, cups and a season made of both. They are plain
-classes that keep the fixtures and the results; there is no screen for them
-yet.
+classes that keep the fixtures and the results; the screens that show them
+are described in [Playing a season and a cup](#playing-a-season-and-a-cup).
 
 - **League.** Any even number of teams from four up. Everybody plays
   everybody twice, once at home and once away; the fixtures are made with
@@ -716,7 +716,7 @@ goes with it.
 | `game/` | What outlives a scene: the teams and the match to play next |
 | `competition/` | Leagues, cups, a season of both, and quick results for matches nobody plays |
 | `career/` | One team over many seasons: ages, development, newcomers, swaps, targets, and saved careers |
-| `ui/` | The interface around the match: theme, menus, quick match, pause, result, settings, credits |
+| `ui/` | The interface around the match: theme, menus, quick match, season, cup, teams, pause, result, settings, credits |
 | `art/` | The logo and the icon, as SVG |
 | `match/` | The match scene: drawing, camera, heads-up display, reading the controls |
 | `match/shaders/` | Shaders for the turf, wire, ground, scenery and soft shadows |
