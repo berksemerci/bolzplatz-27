@@ -1,0 +1,509 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+class_name SeasonHubScreen
+extends UiScreen
+## Where a season is played from, and where one always comes back to: what
+## comes next and the button to play it, the table, the news, the matchday
+## that was played and the one to come, the cup as a tree, and the calendar.
+##
+## The screen shows a SeasonSession and does everything through it. It does
+## not know where the season is kept.
+
+enum Sheet { OVERVIEW, MATCHDAY, CUP, CALENDAR }
+## What the button that leads on does.
+enum Step { PLAY, GO_ON, REVIEW }
+
+const SHEET_NAMES: PackedStringArray = ["Overview", "Matchday", "Cup", "Calendar"]
+const STEP_NAMES: PackedStringArray = ["Play match", "Go on", "End of season"]
+const HINT_WIDE := "Page up and down, or LB and RB: other page   ·   Escape or B: back"
+const HINT_NARROW := "Page up/down or LB/RB: other page"
+const QUICK_NOTE := "A quick result: the match was not played on the pitch."
+const GIVEN_UP_NOTE := "The match was given up. It counts as a 0:%d defeat."
+
+## The session that is shown. Set it before the screen is built, or leave it
+## to the screen to take the one that is open.
+var session: SeasonSession
+## The names of the sheets, to change from one to the other.
+var bar: TabBar
+var sheets: Array[Control] = []
+var leave: Button
+var quick: Button
+var play: Button
+## Which division the table shows.
+var division: UiChooser
+var table: LeagueTableView
+var strip: SeasonCalendar
+var news: ScrollText
+var played: MatchdayView
+var coming: MatchdayView
+var tree: CupTreeView
+var calendar: SeasonCalendar
+## What the card about the next match says, line by line.
+var next_caption: Label
+var next_title: FitLabel
+var next_note: Label
+## For the home team and the away team: the line, the kit, the name and what
+## stands below it.
+var next_sides: Array[Array] = []
+
+var _left: Control
+var _news_caption: Label
+## The result that came in while the screen was being built, to be shown as
+## soon as it is there.
+var _arrived: MatchResult
+
+
+func _init() -> void:
+	super()
+	heading = "Season"
+
+
+func build() -> void:
+	if session == null:
+		session = SeasonSession.current
+	if session == null or session.season == null:
+		session = null
+		body.add_child(Ui.paragraph("No season is being played.", UiTheme.DIM))
+		leave = add_footer_button("Back", back)
+		var only: Array[Control] = [leave]
+		Ui.close_sides(only)
+		return
+	_arrived = session.collect()
+	strip = SeasonCalendar.new(true)
+	played = MatchdayView.new()
+	coming = MatchdayView.new()
+	tree = CupTreeView.new()
+	calendar = SeasonCalendar.new()
+	_build_bar()
+	_build_overview()
+	_build_matchday()
+	for view: Control in [tree, calendar]:
+		var slab := PanelContainer.new()
+		slab.theme_type_variation = UiTheme.SLAB
+		slab.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		slab.add_child(view)
+		body.add_child(slab)
+		sheets.append(slab)
+	leave = add_footer_button("Back to menu", back)
+	quick = add_footer_button("Quick result", play_quick)
+	play = add_footer_button(STEP_NAMES[Step.PLAY], go_on, UiTheme.PRIMARY, true)
+	hint.text = HINT_WIDE
+	refresh()
+	show_sheet(Sheet.MATCHDAY if _arrived != null else Sheet.OVERVIEW)
+
+
+func _ready() -> void:
+	super()
+	if session == null:
+		(func() -> void: Ui.go(Ui.SEASON)).call_deferred()
+	elif _arrived != null:
+		_arrived = null
+		show_result()
+
+
+func first_focus() -> Control:
+	return play if play != null else leave
+
+
+func back() -> void:
+	Ui.play(&"back")
+	Ui.go(session.exit_scene if session != null else Ui.SEASON)
+
+
+## Where room is short, the column on the left is narrower.
+func fit() -> void:
+	hint.text = HINT_WIDE if size.x >= 1200.0 else HINT_NARROW
+	if _left != null:
+		_left.custom_minimum_size.x = 420.0 if size.x >= 1200.0 else 330.0
+		for side in next_sides:
+			(side[1] as KitView).custom_minimum_size = Vector2(34.0, 68.0) if is_roomy() \
+					else Vector2(22.0, 44.0)
+
+
+## What the button that leads on does as the season stands.
+func step() -> Step:
+	if session.season.is_over():
+		return Step.REVIEW
+	return Step.PLAY if session.season.awaits_result() else Step.GO_ON
+
+
+## Does what comes next: starts the match of the person's team on the pitch,
+## or plays a matchday on which it has none, or shows how the season ended.
+func go_on() -> void:
+	match step():
+		Step.PLAY:
+			session.play()
+		Step.GO_ON:
+			if session.go_on():
+				refresh()
+				show_sheet(Sheet.MATCHDAY)
+		Step.REVIEW:
+			var review := SeasonEndScreen.new()
+			review.session = session
+			open(review)
+			review.closed.connect(_on_review_closed, CONNECT_ONE_SHOT)
+
+
+## Gives the match of the person's team a quick result instead of playing it.
+func play_quick() -> void:
+	if session.quick_result() == null:
+		return
+	refresh()
+	show_sheet(Sheet.MATCHDAY)
+	show_result()
+
+
+## Lays the result of the match that was decided last over the screen.
+func show_result() -> void:
+	if session.last_result == null:
+		return
+	var screen := MatchdayResultScreen.new()
+	screen.result = session.last_result
+	screen.setup = session.last_setup
+	if session.last_given_up:
+		screen.note = GIVEN_UP_NOTE % Ui.FORFEIT_GOALS
+	elif session.last_quick:
+		screen.note = QUICK_NOTE
+	open(screen)
+
+
+## Changes to another sheet.
+func show_sheet(index: int) -> void:
+	var wanted := posmod(index, sheets.size())
+	if bar.current_tab != wanted:
+		bar.current_tab = wanted
+	_show_sheet()
+
+
+## The sheet that is shown.
+func sheet() -> int:
+	return bar.current_tab
+
+
+## Shows the season as it stands.
+func refresh() -> void:
+	var season := session.season
+	_set_sign("Season %d" % season.number)
+	_refresh_next()
+	_refresh_news()
+	var own_division := maxi(season.division_of(season.own_id), 0)
+	division.index = own_division
+	_show_table()
+	strip.show_season(season)
+	calendar.show_season(season)
+	played.show_matchday(season, season.day - 1, "Played", "No matchday has been played yet.")
+	coming.show_matchday(season, season.day, "Next", "The season is over.")
+	tree.show_cup(season.cup, season.own_id)
+	var what := step()
+	play.text = STEP_NAMES[what]
+	quick.visible = what == Step.PLAY
+	Ui.set_enabled(quick, what == Step.PLAY)
+	_link_focus()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	var by := 0
+	if event.is_action_pressed(&"ui_page_down"):
+		by = 1
+	elif event.is_action_pressed(&"ui_page_up"):
+		by = -1
+	elif event is InputEventJoypadButton and event.pressed:
+		var button := (event as InputEventJoypadButton).button_index
+		if button == JOY_BUTTON_RIGHT_SHOULDER:
+			by = 1
+		elif button == JOY_BUTTON_LEFT_SHOULDER:
+			by = -1
+	if by != 0 and above() == null and bar != null:
+		show_sheet(sheet() + by)
+		get_viewport().set_input_as_handled()
+		return
+	super(event)
+
+
+## The names of the sheets stand next to the sign, where there is room.
+func _build_bar() -> void:
+	bar = TabBar.new()
+	for title in SHEET_NAMES:
+		bar.add_tab(title)
+	bar.clip_tabs = false
+	bar.focus_mode = Control.FOCUS_ALL
+	bar.anchor_left = 1.0
+	bar.anchor_top = 1.0
+	bar.anchor_right = 1.0
+	bar.anchor_bottom = 1.0
+	bar.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_sign_holder.add_child(bar)
+	bar.tab_changed.connect(_on_tab_changed)
+
+
+func _build_overview() -> void:
+	var sheet_row := Ui.row(20)
+	sheet_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(sheet_row)
+	sheets.append(sheet_row)
+	var left := Ui.column(10)
+	_left = left
+	left.custom_minimum_size.x = 380.0
+	sheet_row.add_child(left)
+
+	var card := PanelContainer.new()
+	card.theme_type_variation = UiTheme.CARD
+	left.add_child(card)
+	var lines := Ui.column(4)
+	card.add_child(lines)
+	next_caption = Ui.label("", UiTheme.CAPTION)
+	next_caption.clip_text = true
+	lines.add_child(next_caption)
+	lines.add_child(strip)
+	next_title = FitLabel.new("", 22)
+	lines.add_child(next_title)
+	for side in 2:
+		var line := Ui.row(10)
+		var kit := KitView.new(30.0)
+		kit.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		line.add_child(kit)
+		var texts := Ui.column(0)
+		texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		texts.alignment = BoxContainer.ALIGNMENT_CENTER
+		line.add_child(texts)
+		var team_name := FitLabel.new("", 20)
+		texts.add_child(team_name)
+		var below := Ui.label("", UiTheme.SMALL)
+		texts.add_child(below)
+		lines.add_child(line)
+		next_sides.append([line, kit, team_name, below])
+	next_note = Ui.paragraph("", UiTheme.DIM)
+	lines.add_child(next_note)
+
+	var board := PanelContainer.new()
+	board.theme_type_variation = UiTheme.SLAB
+	board.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left.add_child(board)
+	var board_lines := Ui.column(0)
+	board.add_child(board_lines)
+	_news_caption = Ui.label("", UiTheme.CAPTION)
+	board_lines.add_child(_news_caption)
+	news = ScrollText.new()
+	news.focus_mode = Control.FOCUS_NONE
+	news.add_theme_constant_override(&"line_separation", 1)
+	news.draw.connect(_fit_news_focus)
+	board_lines.add_child(news)
+
+	var standings := PanelContainer.new()
+	standings.theme_type_variation = UiTheme.SLAB
+	standings.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sheet_row.add_child(standings)
+	var table_lines := Ui.column(6)
+	standings.add_child(table_lines)
+	division = UiChooser.new(PackedStringArray(Season.DIVISION_NAMES), 0, 300.0)
+	division.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	division.changed.connect(_show_table.unbind(1))
+	table_lines.add_child(division)
+	table = LeagueTableView.new()
+	table_lines.add_child(table)
+
+
+func _build_matchday() -> void:
+	var sheet_row := Ui.row(20)
+	sheet_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(sheet_row)
+	sheets.append(sheet_row)
+	for view: MatchdayView in [played, coming]:
+		var slab := PanelContainer.new()
+		slab.theme_type_variation = UiTheme.SLAB
+		slab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		slab.add_child(view)
+		sheet_row.add_child(slab)
+
+
+## What comes next for the person's team: the matchday, the two teams in the
+## kits they will wear, and who is at home.
+func _refresh_next() -> void:
+	var season := session.season
+	var setup := session.make_setup()
+	if season.is_over():
+		next_caption.text = Ui.caps("Season %d  ·  all %d played" % [season.number,
+				season.matchday_count()])
+		next_title.text = "The season is over"
+	else:
+		next_caption.text = Ui.caps("Season %d  ·  matchday %d of %d" % [season.number,
+				season.day + 1, season.matchday_count()])
+		next_title.text = season.next_title()
+	for side in next_sides:
+		(side[0] as Control).visible = setup != null
+	next_note.visible = setup == null
+	if setup == null:
+		next_note.text = _no_match_text()
+		return
+	var kits := setup.kits()
+	for side in 2:
+		var team := setup.teams[side]
+		var own := team.id == season.own_id
+		(next_sides[side][1] as KitView).show_kit(kits[side])
+		(next_sides[side][2] as FitLabel).text = team.name
+		(next_sides[side][3] as Label).text = "%s  ·  %s  ·  overall %d" % [
+				"Home" if side == 0 else "Away", "your team" if own else "computer",
+				roundi(team.rating() * 100.0)]
+
+
+## What to say on a matchday without a match of the person's team.
+func _no_match_text() -> String:
+	var season := session.season
+	if season.is_over():
+		var summary := season.summary()
+		if season.own_id == "" or summary.is_empty():
+			return "See how it ended, and go on to the next season."
+		return "%s finished %s in the %s. See how it ended, and go on to the next season." % [
+				season.team_name(season.own_id), Season.ordinal(summary["own_position"]),
+				Season.DIVISION_NAMES[clampi(summary["own_division"], 0, 1)]]
+	if season.own_id == "":
+		return "Nobody has a team in this season: every match gets a quick result."
+	if season.next_fixture() != null:
+		return "%s have played. The other matches of the matchday are still to come." \
+				% season.team_name(season.own_id)
+	return "%s are out of the %s and have no match on this matchday. The ties are played " \
+			% [season.team_name(season.own_id), season.cup.name] + "without them."
+
+
+func _refresh_news() -> void:
+	var season := session.season
+	news.clear()
+	news.plain = ""
+	var lines: Array[String] = []
+	lines.assign(season.news)
+	_news_caption.text = Ui.caps("News of matchday %d" % season.day)
+	if lines.is_empty():
+		_news_caption.text = Ui.caps("News")
+		lines = _opening_news()
+	for i in lines.size():
+		news.push_font_size(UiTheme.SIZE_SMALL)
+		news.push_color(UiTheme.CHALK if i == 0 else UiTheme.DUST)
+		news.add_text(lines[i])
+		news.pop()
+		news.pop()
+		news.newline()
+		if i < lines.size() - 1:
+			news.push_font_size(4)
+			news.newline()
+			news.pop()
+		news.plain += lines[i] + "\n"
+	news.scroll_to_line(0)
+
+
+## What there is to say before the first matchday of a season.
+func _opening_news() -> Array[String]:
+	var season := session.season
+	var lines: Array[String] = ["Season %d begins: %d rounds in each division, and the %s." % [
+			season.number, season.divisions[0].round_count(), season.cup.name]]
+	if season.own_id != "":
+		lines.append("%s play in the %s." % [season.team_name(season.own_id),
+				season.own_league().name])
+	if not season.history.is_empty():
+		var last: Dictionary = season.history[-1]
+		lines.append("%s are the champions to beat. %s hold the %s." % [
+				season.team_name(last["champion"]), season.team_name(last["cup_winner"]),
+				season.cup.name])
+		var up: Array[String] = []
+		for id: String in last["promoted"]:
+			up.append(season.team_name(id))
+		var down: Array[String] = []
+		for id: String in last["relegated"]:
+			down.append(season.team_name(id))
+		lines.append("New in the %s: %s. Down in the %s: %s." % [season.divisions[0].name,
+				" and ".join(up), season.divisions[1].name, " and ".join(down)])
+	return lines
+
+
+## The table of the division the chooser stands on, with the places marked
+## that change division at the end.
+func _show_table() -> void:
+	var season := session.season
+	var shown := clampi(division.index, 0, season.divisions.size() - 1)
+	table.show_league(season.divisions[shown], season.own_id,
+			Season.PROMOTED if shown > 0 else 0, Season.PROMOTED if shown == 0 else 0)
+
+
+func _on_tab_changed(_tab: int) -> void:
+	if is_inside_tree():
+		Ui.play(&"change")
+	_show_sheet()
+
+
+## Shows the sheet the bar stands on and hides the others. If the focus was
+## on something that is gone with its sheet, it moves to the button that
+## leads on.
+func _show_sheet() -> void:
+	for i in sheets.size():
+		sheets[i].visible = i == bar.current_tab
+	_link_focus()
+	if not is_inside_tree() or above() != null:
+		return
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused == null or not focused.is_visible_in_tree():
+		Ui.focus(first_focus())
+
+
+func _on_review_closed() -> void:
+	refresh()
+	show_sheet(Sheet.OVERVIEW)
+
+
+## The news can be walked into, to read on, only where there is more of it
+## than fits.
+func _fit_news_focus() -> void:
+	var wanted := Control.FOCUS_ALL if news.get_content_height() > news.size.y + 2.0 \
+			else Control.FOCUS_NONE
+	if wanted == news.focus_mode or (wanted == Control.FOCUS_NONE and news.has_focus()):
+		return
+	news.focus_mode = wanted
+	_link_focus.call_deferred()
+
+
+## Up and down go from the names of the sheets through what the open sheet
+## has to set to the buttons, and round again.
+func _link_focus() -> void:
+	if bar == null or play == null:
+		return
+	var on_overview := sheet() == Sheet.OVERVIEW
+	var chain: Array[Control] = [bar]
+	if on_overview:
+		chain.append(division)
+	chain.append(play)
+	Ui.link_column(chain)
+	var buttons: Array[Control] = [leave]
+	if quick.visible:
+		buttons.append(quick)
+	buttons.append(play)
+	Ui.link_row(buttons)
+	var above_buttons := chain[chain.size() - 2]
+	for button: Control in [leave, quick]:
+		Ui.link(button, SIDE_TOP, above_buttons)
+		Ui.link(button, SIDE_BOTTOM, bar)
+	above_buttons.focus_next = above_buttons.get_path_to(leave)
+	leave.focus_previous = leave.get_path_to(above_buttons)
+	for i in buttons.size() - 1:
+		buttons[i].focus_next = buttons[i].get_path_to(buttons[i + 1])
+		buttons[i + 1].focus_previous = buttons[i + 1].get_path_to(buttons[i])
+	play.focus_next = play.get_path_to(bar)
+	bar.focus_previous = bar.get_path_to(play)
+	bar.set_focus_neighbor(SIDE_LEFT, ^".")
+	bar.set_focus_neighbor(SIDE_RIGHT, ^".")
+	if on_overview:
+		Ui.link(division, SIDE_LEFT, division)
+		Ui.link(division, SIDE_RIGHT, division)
+		if news.focus_mode == Control.FOCUS_ALL:
+			Ui.link(leave, SIDE_TOP, news)
+			Ui.link(news, SIDE_BOTTOM, leave)
+			Ui.link(news, SIDE_TOP, bar)
+			Ui.link(news, SIDE_RIGHT, division)
+			Ui.link(news, SIDE_LEFT, news)
+
+
+## Writes the name of the season on the sign.
+func _set_sign(text: String) -> void:
+	for plate in _sign_holder.get_children():
+		for child in plate.get_children():
+			if child is Label:
+				(child as Label).text = Ui.caps(text)
+				return
+

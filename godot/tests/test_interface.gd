@@ -236,21 +236,22 @@ func test_the_keyboard_passes_over_what_is_switched_off() -> void:
 
 func test_the_main_menu_is_built_from_its_list() -> void:
 	var menu := MainMenu.new()
-	menu.entries.insert(1, ["Season", "res://ui/season.tscn"])
-	menu.ensure_built()
-	var listed: Array[String] = []
+	var expected: Array[String] = []
 	for entry in menu.entries:
-		listed.append(entry[0])
+		expected.append(entry[0])
+	menu.entries.insert(1, ["Somewhere", "res://ui/somewhere.tscn"])
+	expected.insert(1, "Somewhere")
+	menu.ensure_built()
 	var names: Array[String] = []
 	for control in Ui.focusable(menu):
 		names.append((control as Button).text)
-	check(names == listed and names[1] == "Season",
+	check(names == expected and names[0] == "Quick match" and names[-1] == "Quit",
 			"one line more in the list is one entry more (%s)" % [names])
 	check(menu.first_focus() == menu.entry_button("Quick match"), "the focus starts at the top")
 	check(_stranded(menu).is_empty(), "the new entry can be reached")
 	Ui.wanted_scene = ""
-	menu.entry_button("Season").pressed.emit()
-	check(Ui.wanted_scene == "res://ui/season.tscn", "an entry with a scene leads there")
+	menu.entry_button("Somewhere").pressed.emit()
+	check(Ui.wanted_scene == "res://ui/somewhere.tscn", "an entry with a scene leads there")
 	menu.entry_button("Quick match").pressed.emit()
 	check(Ui.wanted_scene == Ui.QUICK_MATCH, "and the quick match to its screen")
 	menu.entry_button("Settings").pressed.emit()
