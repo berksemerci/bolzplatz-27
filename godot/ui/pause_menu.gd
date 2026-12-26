@@ -9,12 +9,17 @@ signal leave_chosen
 
 const LEAVE := "Give up and leave"
 const LEAVE_SURE := "Sure? Press again to leave"
+const FORFEIT := "Give up: lose 0:%d"
+const FORFEIT_SURE := "Sure? Press again to lose 0:%d"
 
 ## False for a match somebody is waiting for: it cannot be started again.
 var restart_allowed := true
 ## The slots of the controls of the people who play the match ("p1" to
 ## "p4"), for the page that shows what they press.
 var players: Array[String] = ["p1", "p2"]
+## True for a match that counts for something and that a person plays:
+## giving it up is a defeat, and the button says so.
+var forfeits := false
 var buttons: Array[Control] = []
 var leave: Button
 
@@ -42,8 +47,8 @@ func build() -> void:
 		buttons.append(Ui.button("Start again", restart_chosen.emit))
 	buttons.append(Ui.button("Controls", _open_controls))
 	buttons.append(Ui.button("Settings", _open_settings))
-	leave = Ui.button(LEAVE, _on_leave_pressed, UiTheme.DANGER)
-	leave.focus_exited.connect(func() -> void: leave.text = LEAVE)
+	leave = Ui.button(leave_text(false), _on_leave_pressed, UiTheme.DANGER)
+	leave.focus_exited.connect(func() -> void: leave.text = leave_text(false))
 	buttons.append(leave)
 	for button: Button in buttons:
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -66,9 +71,16 @@ func _open_settings() -> void:
 	open(SettingsScreen.new())
 
 
+## What the button to give up says, before it has been pressed and after.
+func leave_text(sure: bool) -> String:
+	if forfeits:
+		return (FORFEIT_SURE if sure else FORFEIT) % Ui.FORFEIT_GOALS
+	return LEAVE_SURE if sure else LEAVE
+
+
 ## Giving up takes two presses, so that it does not happen by mistake.
 func _on_leave_pressed() -> void:
-	if leave.text == LEAVE:
-		leave.text = LEAVE_SURE
+	if leave.text == leave_text(false):
+		leave.text = leave_text(true)
 	else:
 		leave_chosen.emit()

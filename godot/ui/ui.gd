@@ -14,10 +14,16 @@ const START := "res://ui/start.tscn"
 const QUICK_MATCH := "res://ui/quick_match.tscn"
 const RESULT := "res://ui/result.tscn"
 const MATCH := "res://match/match.tscn"
+const SEASON := "res://ui/season.tscn"
+const SEASON_HUB := "res://ui/season_hub.tscn"
+const CUP := "res://ui/cup.tscn"
+const CUP_HUB := "res://ui/cup_hub.tscn"
 
 ## Pressed to pause a match: Escape, or Start on a gamepad. The controls keep
 ## it with the other keys of the match (ControlScheme.MATCH_KEYS).
 const PAUSE_ACTION := &"match_pause"
+## The goals by which a match counts as lost for whoever gives it up.
+const FORFEIT_GOALS := 3
 
 ## The singleton that lives for the whole run, or null where there is none.
 static var host: Node
@@ -38,8 +44,13 @@ static var last_setup: MatchSetup
 ## True once the arguments of the command line have sent the game straight
 ## into a match, so that it does not happen a second time.
 static var went_straight_to_match := false
+## The match that was given up last, if somebody was waiting for its result.
+## Whoever waited finds it here and puts null back.
+static var given_up: MatchSetup
 
 static var _casual_setup: MatchSetup
+## Where the match that was started last comes back to.
+static var _return_scene := RESULT
 static var _spare_teams: TeamDatabase
 
 
@@ -62,10 +73,12 @@ static func go(scene: String) -> void:
 ## Starts a match from the interface and comes back to `return_scene` with
 ## its result. `casual` says that nobody but the player waits for the result,
 ## so the match may be started again from the pause menu; a match of a
-## season or a cup is not.
+## season or a cup is not, and giving it up counts as losing it.
 static func play_match(setup: MatchSetup, return_scene := RESULT, casual := true) -> void:
 	last_setup = setup
 	_casual_setup = setup if casual else null
+	_return_scene = return_scene
+	given_up = null
 	wanted_scene = MATCH
 	play(&"kick_off")
 	if host != null:
@@ -76,6 +89,44 @@ static func play_match(setup: MatchSetup, return_scene := RESULT, casual := true
 ## be started again at will.
 static func is_casual(setup: MatchSetup) -> bool:
 	return setup != null and setup == _casual_setup
+
+
+## True for a match that was started from the interface for somebody who
+## waits for its result: it cannot be started again, and giving it up counts.
+static func counts(setup: MatchSetup) -> bool:
+	return setup != null and setup == last_setup and setup != _casual_setup
+
+
+## Leaves a match that is being played without a result. One that counts
+## leads back to where it was started from and is noted in `given_up`; any
+## other one leads to the first screen.
+static func leave_match(setup: MatchSetup) -> void:
+	if counts(setup):
+		given_up = setup
+		go(_return_scene)
+	else:
+		go(START)
+
+
+## What a match that was given up counts as: lost by three goals by the team
+## a person played, or by `loser` if that is 0 or 1. Null if nobody played
+## and no loser is named.
+static func forfeit(setup: MatchSetup, loser := -1) -> MatchResult:
+	if setup == null or setup.teams.size() < 2:
+		return null
+	if loser < 0:
+		for team in 2:
+			if setup.is_human(team):
+				loser = team
+				break
+	if loser < 0 or loser > 1:
+		return null
+	var result := MatchResult.new()
+	for team in 2:
+		result.team_ids[team] = setup.teams[team].id
+		result.team_names[team] = setup.teams[team].name
+	result.score[1 - loser] = FORFEIT_GOALS
+	return result
 
 
 ## True if the command line asks to skip the menu: "--demo" for a match the

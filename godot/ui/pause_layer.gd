@@ -101,6 +101,7 @@ func pause() -> void:
 	_menu = PauseMenu.new()
 	_menu.restart_allowed = can_restart()
 	_menu.players = players()
+	_menu.forfeits = Ui.counts(setup) and Ui.forfeit(setup) != null
 	_menu.closed.connect(resume)
 	_menu.restart_chosen.connect(_on_restart_chosen)
 	_menu.leave_chosen.connect(_on_leave_chosen)
@@ -123,9 +124,10 @@ func _on_restart_chosen() -> void:
 	resume()
 
 
-## Gives the match up: back to the first screen, without a result.
+## Gives the match up, without a result: back to the first screen, or for a
+## match that counts, back to whoever waits for it.
 func _on_leave_chosen() -> void:
 	var game := Ui.game()
 	if game != null:
 		game.abandon()
-	Ui.go(Ui.START)
+	Ui.leave_match(setup)
