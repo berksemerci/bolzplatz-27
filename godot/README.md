@@ -145,8 +145,7 @@ play that match, as they are bound at that moment.
   and three times of day. See [How it looks](#how-it-looks).
 
 Not in yet: headers, handball, a referee you can see on the pitch,
-substitutions, music, and screens for a career. There is no offside, as in
-the original.
+substitutions, and music. There is no offside, as in the original.
 
 ## Balance
 
@@ -624,7 +623,8 @@ same screens. A cup on its own is a `CupSession` (`ui/cup_session.gd`).
 
 `career/` holds a career: one team of your own over many seasons, in a town
 whose players grow, slow down, stop and are followed by others. It is rules
-and data; there is no screen for it yet.
+and data; the screens for it are in `ui/`, see
+[Playing a career](#playing-a-career).
 
 A career plays season after season with copies of the sixteen teams, so the
 teams of the game and the ones you made stay as they are. When it starts,
@@ -709,7 +709,56 @@ godot --headless --path . --script res://tools/career_report.gd -- 50 20
 A career can be written to JSON and read again at any point, also in the
 middle of a matchday or of a summer. `CareerStore` keeps careers by name in
 the `careers` folder of the game's user data, and passes over a file it
-cannot read.
+cannot read. The length of a half and the level of the computer are kept with
+the career; a file from before they were is read with the usual ones.
+
+## Playing a career
+
+"Career" in the main menu lists the careers that are saved, the one played
+last first, each with its team, its season and when it was saved, and beside
+the list where the chosen one stands. A career is continued, deleted (the
+game asks first) or begun: a name, one of sixteen teams, how long a half
+lasts and how well the computer plays.
+
+The teams you made take part as they do in a season, and the weakest teams of
+the game make room for them. A team without a limit on its ratings is left
+out, and the screen says so. If such a team stands in for one of the game,
+the team of the game plays in its place.
+
+A career is played from the same screen as a season, with the target of the
+season below the table and two sheets more:
+
+- **Squad.** The five who start and the three on the bench: position, age,
+  rating, matches and goals of the season and of the career, and how each
+  changed last summer. Two players change places with the arrows beside them,
+  or with X on a gamepad; only a goalkeeper gets into the goal. "Best five"
+  lines up the strongest. A small pitch shows who plays where, and Enter on a
+  player opens a page about him with all seven ratings and what each gained
+  or lost.
+- **Club.** The target and how it stands, what the team has won since the
+  career began, and three lists: the top scorers of all seasons, the players
+  with the most matches, and the seasons one by one.
+
+After the last matchday the summer follows, one step after another: the end
+of the season with whether the target was met; how everybody developed, with
+what each rating gained or lost; who stops, in your team and in the others;
+the newcomers; and the offers of other teams. A newcomer stands beside the
+player whose place he would take, and an offered player beside the one the
+other team wants, rating by rating. From the last step you can also ask a
+team for one of its players. "Go on" finishes a step. What is still open then
+the career decides, and the newcomers' step says beforehand what that will
+be; it can also be told to fill only the places of those who stop. "Finish
+the summer" does everything that is left at once and starts the next season.
+
+The career is saved after every matchday, every change of the line-up, every
+step and every decision, each career in a file of its own. The game can be
+closed at any point and goes on there, also in the middle of the summer. As
+in a season, a match on the pitch is not saved before it is over.
+
+To the hub a career is a `CareerSession` (`ui/career_session.gd`), a
+`SeasonSession` that adds sheets of its own (each a `HubSheet`), names the
+target, and leads from the end of a season into the `SummerScreen`, which
+shows one `SummerPage` for each step.
 
 ## Interface
 
@@ -718,11 +767,12 @@ two teams, who plays, how good the computer is, how long a half lasts and
 whether somebody has to win) with a screen on which up to four people pick
 their sides, the screens on which two machines host, join and agree on a
 network match (see [Multiplayer](#multiplayer) for both), the screens of a
-season and of a cup on its own (see [Playing a season and a
-cup](#playing-a-season-and-a-cup)), a pause menu in the match (Escape, or
-Start on a gamepad), the result with its figures, the settings, and the
-credits with the licences. Every screen can be used with the keyboard alone,
-with a gamepad alone or with the mouse.
+season, of a cup on its own (see
+[Playing a season and a cup](#playing-a-season-and-a-cup)) and of a career
+(see [Playing a career](#playing-a-career)), a pause menu in the match
+(Escape, or Start on a gamepad), the result with its figures, the settings,
+and the credits with the licences. Every screen can be used with the keyboard
+alone, with a gamepad alone or with the mouse.
 
 "Teams" in the main menu leads to the list of teams and the team editor (see
 "Teams" above). What they are built from is there for other screens too:
@@ -755,7 +805,7 @@ it leads to or a method to call.
 ```gdscript
 var entries: Array[Array] = [
 	["Quick match", Ui.QUICK_MATCH],
-	["Season", Ui.SEASON],
+	["Career", Ui.CAREER],
 	...
 ```
 
