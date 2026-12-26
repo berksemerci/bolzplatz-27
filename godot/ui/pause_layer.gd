@@ -66,6 +66,33 @@ func can_restart() -> bool:
 	return Ui.is_casual(setup) or game == null or not game.returns_after_match()
 
 
+## The slots of the controls ("p1" to "p4") of the people who play the match
+## right now, the home team's first.
+##
+## The setup says who held a team at the kick-off. Whether somebody has
+## joined or left since is asked of the match the layer hangs in, if it has a
+## simulation to ask. A team nobody held at the kick-off is played with the
+## first of the controls of players 1 and 2 that the other team does not
+## have, as the match scene gives them out.
+func players() -> Array[String]:
+	var slots: Array[String] = []
+	if setup == null:
+		return slots
+	var sim: MatchSim = null
+	if get_parent() != null:
+		sim = get_parent().get(&"sim") as MatchSim
+	for team in 2:
+		if not (sim.human_team[team] if sim != null else setup.is_human(team)):
+			continue
+		var slot := setup.controls[team]
+		if slot == "":
+			slot = "p1" if team == 0 else "p2"
+			if slot == setup.controls[1 - team]:
+				slot = "p2" if team == 0 else "p1"
+		slots.append(slot)
+	return slots
+
+
 func pause() -> void:
 	if _menu != null:
 		return
@@ -73,6 +100,7 @@ func pause() -> void:
 	Ui.play(&"pause")
 	_menu = PauseMenu.new()
 	_menu.restart_allowed = can_restart()
+	_menu.players = players()
 	_menu.closed.connect(resume)
 	_menu.restart_chosen.connect(_on_restart_chosen)
 	_menu.leave_chosen.connect(_on_leave_chosen)

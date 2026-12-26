@@ -12,6 +12,9 @@ const LEAVE_SURE := "Sure? Press again to leave"
 
 ## False for a match somebody is waiting for: it cannot be started again.
 var restart_allowed := true
+## The slots of the controls of the people who play the match ("p1" to
+## "p4"), for the page that shows what they press.
+var players: Array[String] = ["p1", "p2"]
 var buttons: Array[Control] = []
 var leave: Button
 
@@ -54,7 +57,9 @@ func first_focus() -> Control:
 
 
 func _open_controls() -> void:
-	open(ControlsScreen.new())
+	var screen := ControlsScreen.new()
+	screen.slots = players
+	open(screen)
 
 
 func _open_settings() -> void:
