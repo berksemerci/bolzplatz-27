@@ -13,14 +13,16 @@ const MAX_TICKS := 20000
 ## still counts as rounding (see test_symmetry.gd).
 const ROUNDING := 1e-4
 
-## What `_played` gave for the three seeds before the simulation knew of more
-## than one person a team: with nobody playing, with a puppet in the home
-## team, and with one in each team. A change that is meant to alter how a
-## match plays has to record them anew: the test prints what it got.
+## What `_played` gives for the three seeds with nobody playing, with a puppet
+## in the home team, and with one in each team. Every machine has to get the
+## same to the last bit, whatever its system: that is what lets two of them
+## play one match over the network (see sim/same_math.gd). A change that is
+## meant to alter how a match plays has to record them anew: the test prints
+## what it got.
 const RECORDED := {
-	"nobody": ["bfb5a02520e22c5f", "8813b62e44f2079c", "f47512e6a4842e24"],
-	"one": ["14ce6ff508b31f1f", "56e5fc45da6949c4", "9d602596f99bcaf5"],
-	"one each": ["2d72d2613911881a", "dd6bc14d38d6703f", "d9b81214e29d1738"],
+	"nobody": ["78c6c3c79291a7a5", "5d6838f959eec81d", "17797cea51a7f63a"],
+	"one": ["f8f6bf5cd3cfa245", "f759927ddab541eb", "85ccbd010f9c51b0"],
+	"one each": ["0dd0933044e42e59", "e263249d37b7d998", "05e529c0b859eff7"],
 }
 
 const GAMEPAD_GUID := "03000000c82d00000161000000010000"
@@ -48,7 +50,7 @@ class Puppet:
 		if _ticks_left <= 0:
 			_ticks_left = dice.randi_range(10, 50)
 			var angle := dice.randf() * TAU
-			_wander = Vector2(cos(angle), sin(angle)) * (1.0 if dice.randf() < 0.85 else 0.0)
+			_wander = Vector2(SameMath.cosine(angle), SameMath.sine(angle)) * (1.0 if dice.randf() < 0.85 else 0.0)
 			_sprint = dice.randf() < 0.4
 		_ticks_left -= 1
 		var roll := dice.randf()
@@ -466,7 +468,7 @@ func test_four_people_play_a_whole_match_in_any_split() -> void:
 				sim.score[0], sim.score[1], sim.passes, changes[0]])
 
 
-func test_one_person_a_team_plays_the_match_it_always_did() -> void:
+func test_every_machine_plays_the_match_that_was_recorded() -> void:
 	var cases := {"nobody": [0, 0], "one": [1, 0], "one each": [1, 1]}
 	for case: String in cases:
 		var people: Array[int] = []

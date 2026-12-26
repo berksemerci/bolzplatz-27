@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Runs the headless tests of the Godot project and starts the game once.
+# Runs the headless tests of the Godot project and starts the game once, on
+# each system the game is made for. One of the tests compares whole matches
+# with recorded ones to the last bit: two machines can only play a match over
+# the network if both work out the same one.
 name: Tests
 
 on:
@@ -23,28 +26,54 @@ defaults:
 
 env:
   GODOT_VERSION: 4.8-stable
-  # SHA-512 of Godot_v4.8-stable_linux.x86_64.zip, from the SHA512-SUMS.txt
-  # of the release. Update it together with GODOT_VERSION.
-  GODOT_SHA512: 3b56f9fe8f0ea24c9af9ed820d6f7897664aef4aa0fba5fa8cfc2ed6022782bba1a7a1ca69b940e680b0e942b3e154c651db1609c9eb9c96f31f2fad8352193b
 
 jobs:
   godot:
-    name: Godot tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    name: Godot tests (${{ matrix.name }})
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # The SHA-512 of each archive is from the SHA512-SUMS.txt of the
+        # release. Update them together with GODOT_VERSION.
+        include:
+          - name: Linux
+            system: ubuntu-latest
+            archive: linux.x86_64.zip
+            program: Godot_v4.8-stable_linux.x86_64
+            sha512: 3b56f9fe8f0ea24c9af9ed820d6f7897664aef4aa0fba5fa8cfc2ed6022782bba1a7a1ca69b940e680b0e942b3e154c651db1609c9eb9c96f31f2fad8352193b
+          - name: Windows
+            system: windows-latest
+            archive: win64.exe.zip
+            program: Godot_v4.8-stable_win64_console.exe
+            sha512: 77434f7784af1cdec189904028a8ba1fe491c101d95eed480f9fe09d960eb33c06bd1115b03f5ad70a644315973b869296eb1cc9b8be45940b0acce4a0dd9b7a
+          - name: macOS
+            system: macos-latest
+            archive: macos.arm64.zip
+            program: Godot.app/Contents/MacOS/Godot
+            sha512: 3df1db4f3b3ecfaf9d759166e3129881a3cf88e3c2ad9190cbd6d7831c42826aa13aa468e71d83c27368c6fabd0f5689b6902ce3ce350e60a04ac081ae8991b5
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Download Godot
+        env:
+          ARCHIVE: Godot_v${{ env.GODOT_VERSION }}_${{ matrix.archive }}
+          SHA512: ${{ matrix.sha512 }}
+          PROGRAM: ${{ matrix.program }}
         run: |
-          file="Godot_v${GODOT_VERSION}_linux.x86_64"
           curl --fail --location --silent --show-error --output godot.zip \
-            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/${file}.zip"
-          echo "${GODOT_SHA512}  godot.zip" | sha512sum --check
-          unzip -q godot.zip -d "${RUNNER_TEMP}/godot"
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/${ARCHIVE}"
+          got="$(openssl dgst -sha512 -r godot.zip | cut -d ' ' -f 1)"
+          if [ "${got}" != "${SHA512}" ]; then
+            echo "::error::The archive of Godot is not the one that was expected."
+            exit 1
+          fi
+          folder="${RUNNER_TEMP//\\//}/godot"
+          unzip -q godot.zip -d "${folder}"
           rm godot.zip
-          echo "GODOT=${RUNNER_TEMP}/godot/${file}" >> "${GITHUB_ENV}"
+          echo "GODOT=${folder}/${PROGRAM}" >> "${GITHUB_ENV}"
 
       - name: Import the project
         run: '"${GODOT}" --headless --path godot --import'

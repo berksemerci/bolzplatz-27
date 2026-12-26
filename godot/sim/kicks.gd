@@ -48,7 +48,7 @@ static func ground_pass_speed(distance: float, arrival_speed: float, surface: Su
 static func velocity_through(from: Vector3, target: Vector3, speed: float) -> Vector3:
 	var ground := Vector3(target.x - from.x, 0.0, target.z - from.z)
 	var distance := maxf(ground.length(), 0.01)
-	var time := (exp(Ball.DRAG_K * distance) - 1.0) / (Ball.DRAG_K * speed)
+	var time := (SameMath.exponential(Ball.DRAG_K * distance) - 1.0) / (Ball.DRAG_K * speed)
 	var vertical := (target.y - from.y) / time + 0.5 * Ball.GRAVITY * time
 	return ground / distance * speed + Vector3(0.0, vertical, 0.0)
 

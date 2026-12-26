@@ -230,8 +230,7 @@ func step(dt: float) -> void:
 
 
 func turn_towards(direction: Vector3, max_angle: float) -> void:
-	var angle := heading.signed_angle_to(direction, Vector3.UP)
-	heading = heading.rotated(Vector3.UP, clampf(angle, -max_angle, max_angle)).normalized()
+	heading = SameMath.turned_towards(heading, direction, minf(max_angle, PI)).normalized()
 
 
 func _tick_timers(dt: float) -> void:

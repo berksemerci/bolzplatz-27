@@ -26,7 +26,7 @@ var bias := 0.0
 ## His reaction to a challenge that brought a player of the other team down.
 func judge_foul(rng: RandomNumberGenerator, offending_team: int) -> Call:
 	var points := competence * 3.0 + _against(offending_team) * 2.0 \
-			+ clampf(rng.randfn(0.0, 1.0), -3.0, 3.0) + 0.5
+			+ clampf(SameMath.bell(rng, 0.0, 1.0), -3.0, 3.0) + 0.5
 	if points > 2.0:
 		return Call.FOUL
 	if points > 1.0:
@@ -44,7 +44,7 @@ func judge_foul(rng: RandomNumberGenerator, offending_team: int) -> Call:
 func judge_card(rng: RandomNumberGenerator, offending_team: int, ball_distance: float,
 		from_behind: bool, from_side: bool, played_ball: bool) -> Card:
 	var points := strictness * 2.0 - 1.0 + _against(offending_team) \
-			+ clampf(rng.randfn(0.0, 0.5), -1.5, 1.5)
+			+ clampf(SameMath.bell(rng, 0.0, 0.5), -1.5, 1.5)
 	if ball_distance > LATE_DISTANCE * 2.0:
 		points += 1.5
 	elif ball_distance > LATE_DISTANCE:

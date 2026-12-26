@@ -862,7 +862,7 @@ func _slide_plays_ball(p: PlayerSim) -> void:
 		from = controller
 		players[from].touch_lock = maxf(players[from].touch_lock, 0.35)
 		tackles[p.team] += 1
-	var direction := p.heading.rotated(Vector3.UP, rng.randf_range(-0.5, 0.5))
+	var direction := SameMath.turned(p.heading, rng.randf_range(-0.5, 0.5))
 	var speed := p.velocity.length() * 0.8 + rng.randf_range(2.5, 4.5)
 	ball.velocity = Vector3(direction.x * speed, rng.randf_range(0.0, 1.5), direction.z * speed)
 	ball.spin = Vector3.ZERO
@@ -1028,7 +1028,7 @@ func _challenge(p: PlayerSim, carrier: PlayerSim) -> void:
 	var direction := flat(ball.position - p.position)
 	if direction.length() < 0.05:
 		direction = p.heading
-	direction = direction.normalized().rotated(Vector3.UP, rng.randf_range(-0.6, 0.6))
+	direction = SameMath.turned(direction.normalized(), rng.randf_range(-0.6, 0.6))
 	var speed := 2.5 + p.velocity.length() * 0.6 + rng.randf_range(0.0, 1.5)
 	ball.velocity = Vector3(direction.x * speed, rng.randf_range(0.0, 1.2), direction.z * speed)
 	ball.spin = Vector3.ZERO
@@ -1086,7 +1086,8 @@ func _control_touch(p: PlayerSim) -> void:
 	var difficulty := clampf(relative_speed / limit, 0.0, 1.0)
 	var error := difficulty * difficulty * (1.3 - p.attributes.control)
 	if error > 0.02:
-		touch = touch.rotated(Vector3.UP, rng.randfn(0.0, 0.5) * error) + relative * (error * 0.25)
+		touch = SameMath.turned(touch, SameMath.bell(rng, 0.0, 0.5) * error) \
+				+ relative * (error * 0.25)
 
 	ball.velocity = Vector3(touch.x, 0.0, touch.z)
 	ball.spin = Ball.rolling_spin(ball.velocity)
@@ -1136,7 +1137,7 @@ func find_pass_target(p: PlayerSim, aim: Vector3, aimed := true) -> PlayerSim:
 		var distance := to_mate.length()
 		if distance < 2.0 or distance > 32.0:
 			continue
-		var angle := aim.angle_to(to_mate)
+		var angle := SameMath.angle_between(aim, to_mate)
 		if aimed and angle > deg_to_rad(40.0):
 			continue
 		var score := angle + distance * 0.004 if aimed else angle * 0.4 + distance * 0.04
@@ -1170,8 +1171,8 @@ func _kick_pass(p: PlayerSim, aim: Vector3, power: float, target_id: int,
 		_hand_over(receiver.id, seat_of(p.id))
 	var sigma := deg_to_rad(lerpf(1.0, 4.0, 1.0 - p.attributes.passing)) \
 			* (1.0 + p.velocity.length() / 8.0)
-	direction = direction.rotated(Vector3.UP, rng.randfn(0.0, sigma))
-	speed *= 1.0 + rng.randfn(0.0, 0.03)
+	direction = SameMath.turned(direction, SameMath.bell(rng, 0.0, sigma))
+	speed *= 1.0 + SameMath.bell(rng, 0.0, 0.03)
 	var ground := direction * speed
 	ball.velocity = Vector3(ground.x, 0.5 + 0.03 * speed, ground.z)
 	ball.spin = Ball.rolling_spin(ground) * PASS_SPIN
@@ -1200,10 +1201,11 @@ func _kick_shot(p: PlayerSim, aim: Vector3, power: float) -> void:
 	var sigma := deg_to_rad(lerpf(SHOT_ERROR_SOFT, SHOT_ERROR_HARD, power)
 			* lerpf(1.5, 0.75, p.attributes.shooting)) \
 			* (1.0 + p.velocity.length() / 10.0) * (1.0 + 0.5 * pressure_on(p))
-	target.z += attack_dir[p.team] * distance * tan(rng.randfn(0.0, sigma))
-	target.y = maxf(Ball.RADIUS, target.y + distance * tan(rng.randfn(0.0, sigma * 0.6)))
+	target.z += attack_dir[p.team] * distance * SameMath.tangent(SameMath.bell(rng, 0.0, sigma))
+	target.y = maxf(Ball.RADIUS,
+			target.y + distance * SameMath.tangent(SameMath.bell(rng, 0.0, sigma * 0.6)))
 	ball.velocity = Kicks.velocity_through(ball.position, target, speed)
-	ball.spin = Vector3(0.0, rng.randfn(0.0, 6.0), 0.0)
+	ball.spin = Vector3(0.0, SameMath.bell(rng, 0.0, 6.0), 0.0)
 	shots[p.team] += 1
 	events.append({"type": &"shot", "player": p.id})
 
@@ -1226,8 +1228,9 @@ func _kick_penalty(p: PlayerSim, aim: Vector3, power: float) -> void:
 	var distance := flat_distance(ball.position, target)
 	var speed := lerpf(15.0, 27.0, power) * lerpf(0.9, 1.1, p.attributes.shooting)
 	var sigma := deg_to_rad(lerpf(1.0, 4.0, power) * lerpf(1.6, 0.7, p.attributes.shooting))
-	target.z += attack_dir[p.team] * distance * tan(rng.randfn(0.0, sigma))
-	target.y = maxf(Ball.RADIUS, target.y + distance * tan(rng.randfn(0.0, sigma * 0.6)))
+	target.z += attack_dir[p.team] * distance * SameMath.tangent(SameMath.bell(rng, 0.0, sigma))
+	target.y = maxf(Ball.RADIUS,
+			target.y + distance * SameMath.tangent(SameMath.bell(rng, 0.0, sigma * 0.6)))
 	ball.velocity = Kicks.velocity_through(ball.position, target, speed)
 	ball.spin = Vector3.ZERO
 	penalty_kick_tick = tick_count
