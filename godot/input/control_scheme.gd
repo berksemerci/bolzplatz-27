@@ -93,9 +93,19 @@ const BUTTON_THRESHOLD := 0.5
 const AXIS_AT_REST := 0.3
 
 ## Keys of the match itself. They cannot be bound to an action of a player.
+## "match_pause" stops the match and brings up its menu.
 const MATCH_KEYS := {
 	"match_restart": KEY_R, "match_second_player": KEY_F2, "match_help": KEY_F1,
+	"match_pause": KEY_ESCAPE,
 }
+## What triggers an action of the match on a gamepad as well, whichever slot
+## holds it and even if none does. These cannot be bound either.
+const MATCH_BUTTONS := {"match_pause": JOY_BUTTON_START}
+## What a gamepad does in the menus, whichever slot holds it and even if
+## none does: the button that presses what has the focus and the one that
+## goes back. Godot has these two actions with keys alone, so apply() adds
+## the buttons to them. In a match the same buttons are free to be bound.
+const MENU_BUTTONS := {"ui_accept": JOY_BUTTON_A, "ui_cancel": JOY_BUTTON_B}
 ## Why a key or a button cannot be bound, to end the sentence "... cannot be
 ## used: it ...".
 const RESERVED := {
@@ -234,7 +244,8 @@ static func action_name(action: String) -> String:
 
 
 ## The key of the match itself that does this ("match_restart",
-## "match_second_player" or "match_help"), as a player reads it.
+## "match_second_player", "match_help" or "match_pause"), as a player reads
+## it.
 static func match_key_text(match_action: String) -> String:
 	return ControlInput.text(ControlInput.key(MATCH_KEYS[match_action]))
 
@@ -298,6 +309,13 @@ func slot_of_gamepad(device: int) -> String:
 func takes_gamepads(slot: String) -> bool:
 	var s := _slot(slot)
 	return s != null and s.takes_gamepads
+
+
+## True if the slot holds a gamepad the player gave it himself, false if it
+## holds none or one that was handed to it because nobody else had it.
+func has_chosen_gamepad(slot: String) -> bool:
+	var s := _slot(slot)
+	return s != null and s.gamepad_chosen and s.gamepad != NO_GAMEPAD
 
 
 ## True if somebody can play with the slot right now: it holds a keyboard
@@ -727,8 +745,13 @@ func rumble(slot: String, occasion: Rumble) -> bool:
 ## made and is to be played with as it is.
 func apply() -> void:
 	for match_action: String in MATCH_KEYS:
-		var key_event := ControlInput.to_event(ControlInput.key(MATCH_KEYS[match_action]))
-		_write_action(match_action, [key_event], BUTTON_THRESHOLD)
+		var events: Array[InputEvent] = [
+				ControlInput.to_event(ControlInput.key(MATCH_KEYS[match_action]))]
+		if MATCH_BUTTONS.has(match_action):
+			events.append(ControlInput.to_event(ControlInput.button(MATCH_BUTTONS[match_action])))
+		_write_action(match_action, events, BUTTON_THRESHOLD)
+	for menu_action: String in MENU_BUTTONS:
+		_add_button(menu_action, MENU_BUTTONS[menu_action])
 	for slot in SLOTS:
 		var s := _slot(slot)
 		for action in ACTIONS:
@@ -927,6 +950,18 @@ func _write_action(action: String, events: Array[InputEvent], dead_zone: float) 
 	InputMap.action_erase_events(action)
 	for event in events:
 		InputMap.action_add_event(action, event)
+
+
+## Lets a button of every gamepad trigger an input action that is there
+## already, and leaves what else triggers it alone.
+func _add_button(action: String, index: JoyButton) -> void:
+	if not InputMap.has_action(action):
+		return
+	for event in InputMap.action_get_events(action):
+		var button := event as InputEventJoypadButton
+		if button != null and button.button_index == index and button.device == -1:
+			return
+	InputMap.action_add_event(action, ControlInput.to_event(ControlInput.button(index)))
 
 
 func _signature(events: Array[InputEvent]) -> String:

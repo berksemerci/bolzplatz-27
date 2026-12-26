@@ -193,11 +193,71 @@ func test_the_input_map_has_every_action_human_input_reads() -> void:
 					"the input map has %s for %s" % [action, slot])
 	check(ControlScheme.input_action("p3", "pass") == "p3_pass", "under the name HumanInput uses")
 	for match_action: String in ControlScheme.MATCH_KEYS:
-		check(_mapped(match_action) == ["%s@-1" % _key(ControlScheme.MATCH_KEYS[match_action])],
-				"%s has its key" % match_action)
+		var expected: Array[String] = ["%s@-1" % _key(ControlScheme.MATCH_KEYS[match_action])]
+		if ControlScheme.MATCH_BUTTONS.has(match_action):
+			expected.append("%s@-1" % _button(ControlScheme.MATCH_BUTTONS[match_action]))
+		check(_mapped(match_action) == expected,
+				"%s has its key, and its button if it has one" % match_action)
 	check(_mapped("p1_pass") == ["%s@-1" % _key(KEY_J)], "pass of player 1 is J")
 	check(_mapped("p2_up") == ["%s@-1" % _key(KEY_UP)], "up of player 2 is the up arrow")
 	check(_mapped("p3_pass").is_empty(), "a slot without a device has actions nothing triggers")
+
+
+func test_the_pause_button_is_kept_with_the_keys_of_the_match() -> void:
+	# Nobody but the scheme makes the action: without it, there is none.
+	if InputMap.has_action(Ui.PAUSE_ACTION):
+		InputMap.erase_action(Ui.PAUSE_ACTION)
+	var scheme := _new_scheme()
+	var action := String(Ui.PAUSE_ACTION)
+	check(ControlScheme.MATCH_KEYS.get(action) == KEY_ESCAPE
+			and ControlScheme.MATCH_BUTTONS.get(action) == JOY_BUTTON_START,
+			"the action the interface pauses with is Escape and Start in the scheme")
+	check(_mapped(action) == ["%s@-1" % _key(KEY_ESCAPE), "%s@-1" % _button(JOY_BUTTON_START)],
+			"the scheme writes it into the input map, the button for every gamepad")
+	check(ControlScheme.match_key_text(action) == "Escape", "and names its key")
+	_send(_key_event(KEY_ESCAPE))
+	check(Input.is_action_pressed(Ui.PAUSE_ACTION), "Escape pauses")
+	_send(_key_event(KEY_ESCAPE, false))
+	# A gamepad nobody holds, and one that the scheme has never heard of.
+	scheme.gamepad_connected(46, "Some Gamepad", OTHER_GUID)
+	for slot in ControlScheme.SLOTS:
+		scheme.set_gamepad(slot, ControlScheme.NO_GAMEPAD)
+	for device: int in [46, 47]:
+		_send(_button_event(device, JOY_BUTTON_START))
+		check(Input.is_action_pressed(Ui.PAUSE_ACTION),
+				"Start pauses on gamepad %d, which no player holds" % device)
+		_send(_button_event(device, JOY_BUTTON_START, false))
+		check(not Input.is_action_pressed(Ui.PAUSE_ACTION), "until it is let go")
+	for input: String in [_key(KEY_ESCAPE), _button(JOY_BUTTON_START)]:
+		check(ControlScheme.RESERVED.has(input)
+				and scheme.bind("p1", "pass", input, TAKE_OVER).outcome == RESERVED,
+				"%s is kept for it and cannot be bound" % input)
+	scheme.bind("p1", "pass", _key(KEY_P))
+	scheme.reset_all()
+	check(_mapped(action).size() == 2, "whatever is changed, the pause button stays")
+
+
+func test_a_gamepad_chooses_and_goes_back_in_the_menus() -> void:
+	var scheme := _new_scheme()
+	for menu_action: String in ControlScheme.MENU_BUTTONS:
+		var wanted := "%s@-1" % _button(ControlScheme.MENU_BUTTONS[menu_action])
+		check(_mapped(menu_action).count(wanted) == 1,
+				"%s has its button, for every gamepad" % menu_action)
+		check(_mapped(menu_action).size() > 1, "and keeps the keys Godot gives it")
+	scheme.apply()
+	scheme.reset_all()
+	check(_mapped("ui_accept").count("%s@-1" % _button(JOY_BUTTON_A)) == 1,
+			"the button is added once, however often the bindings are written")
+	# A gamepad no player holds, as the first one is before anybody chose it.
+	for slot in ControlScheme.SLOTS:
+		scheme.set_gamepad(slot, ControlScheme.NO_GAMEPAD)
+	var press := _button_event(48, JOY_BUTTON_A)
+	var back := _button_event(48, JOY_BUTTON_B)
+	check(press.is_action_pressed(&"ui_accept") and back.is_action_pressed(&"ui_cancel"),
+			"A chooses and B goes back on a gamepad nobody holds")
+	check(not _button_event(48, JOY_BUTTON_X).is_action(&"ui_accept"), "X does not")
+	check(scheme.bind("p1", "pass", _button(JOY_BUTTON_B), TAKE_OVER).outcome == DONE,
+			"both can still be bound to something in the match")
 
 
 func test_a_key_or_button_reaches_the_action_of_its_slot() -> void:
