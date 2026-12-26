@@ -23,3 +23,16 @@ func check_near(actual: float, expected: float, tolerance: float, message: Strin
 func check_between(actual: float, low: float, high: float, message: String) -> void:
 	check(actual >= low and actual <= high,
 			"%s (got %.4f, expected %.4f to %.4f)" % [message, actual, low, high])
+
+
+## A UDP port that can be opened on this machine. A port picked blindly can be
+## in use, or be one of those Windows keeps to itself, so it is tried first.
+func free_port() -> int:
+	for attempt in 100:
+		var port := 49152 + randi() % 16000
+		var probe := PacketPeerUDP.new()
+		var opened := probe.bind(port, "127.0.0.1") == OK
+		probe.close()
+		if opened:
+			return port
+	return 0

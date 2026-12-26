@@ -30,11 +30,6 @@ func _words(root: Node) -> String:
 	return words
 
 
-## A port nobody is likely to use at the moment.
-func _free_port() -> int:
-	return 49152 + randi() % 16000
-
-
 ## Lets the screens hear and answer until `done` says so. The way between
 ## them may be the real one, so a moment passes between two frames.
 func _pump(lobbies: Array[NetLobbyScreen], done: Callable, frames := 3000) -> bool:
@@ -183,7 +178,7 @@ func test_one_hosts_and_the_other_joins() -> void:
 		return
 	Ui.settings.reset("network")
 	NetLobbyScreen.remembered = {}
-	var port := _free_port()
+	var port := free_port()
 	var hosting := NetMenuScreen.new()
 	hosting.bind_address = "127.0.0.1"
 	hosting.ensure_built()
@@ -248,7 +243,7 @@ func test_nobody_at_the_address_is_said_in_plain_words() -> void:
 	Ui.settings.reset("network")
 	var screen := NetMenuScreen.new()
 	screen.ensure_built()
-	screen.port.text = str(_free_port())
+	screen.port.text = str(free_port())
 	screen.address.text = "127.0.0.1"
 	screen.join()
 	var lobby := screen.above() as NetLobbyScreen
@@ -282,7 +277,7 @@ func test_a_host_is_found_by_the_name_of_his_machine() -> void:
 	if not own.is_valid_ip_address():
 		check(true, "this machine does not know itself by name: nothing to try")
 		return
-	var port := _free_port()
+	var port := free_port()
 	var host := NetSession.new(EnetTransport.host(port, own), true, VERSION)
 	var other := NetSession.new(EnetTransport.join("localhost", port), false, VERSION)
 	check(host.transport.state() != NetTransport.State.CLOSED, "the host opens its port")

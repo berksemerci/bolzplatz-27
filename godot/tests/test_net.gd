@@ -824,11 +824,24 @@ func _all_are(sessions: Array[NetSession], stage: NetSession.State) -> Callable:
 		return true
 
 
+func test_a_port_in_use_is_passed_over() -> void:
+	seed(5)
+	var port := free_port()
+	var taken := PacketPeerUDP.new()
+	check(port > 0 and taken.bind(port, "127.0.0.1") == OK, "a port that is free opens")
+	seed(5)
+	check(free_port() != port, "and is not offered again while it is in use")
+	taken.close()
+	seed(5)
+	check(free_port() == port, "but afterwards it is")
+	randomize()
+
+
 func test_two_programs_find_each_other_over_the_network() -> void:
 	if not EnetTransport.available():
 		check(true, "this build has no ENet: nothing to try")
 		return
-	var port := 49152 + randi() % 16000
+	var port := free_port()
 	var host := NetSession.new(EnetTransport.host(port, "127.0.0.1"), true, VERSION)
 	var other := NetSession.new(EnetTransport.join("127.0.0.1", port), false, VERSION)
 	var both: Array[NetSession] = [host, other]
@@ -865,7 +878,7 @@ func test_a_host_turns_a_second_comer_away() -> void:
 	if not EnetTransport.available():
 		check(true, "this build has no ENet: nothing to try")
 		return
-	var port := 49152 + randi() % 16000
+	var port := free_port()
 	var host := NetSession.new(EnetTransport.host(port, "127.0.0.1"), true, VERSION)
 	var first := NetSession.new(EnetTransport.join("127.0.0.1", port), false, VERSION)
 	check(_run_real([host, first], _all_are([host, first], NetSession.State.AGREEING)),
