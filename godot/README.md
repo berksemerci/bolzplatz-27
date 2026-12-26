@@ -992,13 +992,15 @@ match. `--lag=6` holds every packet back for six frames each way, and with
 
 **Limits, and what nobody has tried.**
 
-- Two machines of different kinds may not compute alike. The simulation
-  works with floating-point numbers, and another processor, operating
-  system or build of the engine may round one of them differently. This
-  could not be tried here: every run so far had both copies on one Windows
-  machine. If it happens, the checksums notice within half a second and the
-  match stops with the message above, but it does stop. Playing across
-  different systems is not claimed to work until somebody has done it.
+- Two machines have to work out the same match to the last bit, whatever
+  their system. Plain arithmetic is the same everywhere, but sine, exponential
+  and their like come from the operating system and are not, so the
+  simulation works those out itself (`sim/same_math.gd`). The tests compare
+  whole matches with recorded ones on Windows, on Linux and on a Mac with an
+  Apple processor, and get the same on all three. Nobody has yet played a
+  network match between two of them. Should they part ways all the same, the
+  checksums notice within half a second and the match stops with the message
+  above.
 - Nobody has played it over a real network, at two machines, or with people
   at the keys: the figures above come from one machine and a script. Whether
   a firewall or a router lets the port through was not tried either, nor an
@@ -1041,7 +1043,9 @@ match. `--lag=6` holds every packet back for six frames each way, and with
   frame rate. The display interpolates between two steps.
 - **Reproducible.** A match takes a seed and uses only its own random number
   generator. The same seed and the same commands give the same match, which
-  the tests rely on and which replays and network play will need.
+  the tests and the network match rely on, on every system: the few functions
+  that operating systems work out differently are made of plain arithmetic in
+  `sim/same_math.gd`.
 - **Units and axes.** Metres, seconds, kilograms. `x` runs along the pitch
   (goal lines at ±20), `z` across it (touchlines at ±10), `y` is up.
 - **No art files.** Meshes, textures and shaders are made in code; see the
@@ -1096,8 +1100,9 @@ a filter: `-- ball` runs only the test files whose name contains "ball".
 Each file `tests/test_*.gd` extends `TestCase`; every method that starts with
 `test_` is one test.
 
-GitHub runs the same commands for every pull request and every push to
-`master`, and then starts the game for ten seconds without a window. See
+GitHub runs the same commands on Linux, Windows and macOS for every pull
+request and every push to `master`, and then starts the game for ten seconds
+without a window. See
 [`.github/workflows/tests.yml`](../.github/workflows/tests.yml).
 
 ## Licence

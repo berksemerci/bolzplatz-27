@@ -71,7 +71,12 @@ jobs:
             exit 1
           fi
           folder="${RUNNER_TEMP//\\//}/godot"
-          unzip -q godot.zip -d "${folder}"
+          # The Windows machines have no unzip, but 7-Zip.
+          if command -v unzip > /dev/null; then
+            unzip -q godot.zip -d "${folder}"
+          else
+            7z x -y "-o${folder}" godot.zip > /dev/null
+          fi
           rm godot.zip
           echo "GODOT=${folder}/${PROGRAM}" >> "${GITHUB_ENV}"
 
