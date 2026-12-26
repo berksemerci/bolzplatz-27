@@ -13,6 +13,7 @@ extends Node3D
 ##   --cup       the match may not end level: extra time and penalties follow
 ##   --half=N    a half lasts N seconds
 ##   --time=T    day (the default), evening or night
+##   --level=N   how well the computer plays, 0 (beginner) to 4 (expert)
 
 const MARKERS: Array[Color] = [Color(1.0, 0.9, 0.2), Color(0.3, 1.0, 1.0)]
 const RESTART_NAMES: Array[String] = [
@@ -32,6 +33,8 @@ var _second_player := false
 var _fixed_seed := -1
 var _cup := false
 var _half_seconds := 0.0
+## The level of the computer from the command line, or -1 for none.
+var _level := -1
 var _inputs: Array[HumanInput] = []
 var _ball_view := BallView.new()
 var _player_views: Array[PlayerView] = []
@@ -60,6 +63,8 @@ func _ready() -> void:
 			_half_seconds = argument.trim_prefix("--half=").to_float()
 		elif argument.begins_with("--time="):
 			_time_of_day = MatchLighting.time_from_name(argument.trim_prefix("--time="))
+		elif argument.begins_with("--level="):
+			_level = argument.trim_prefix("--level=").to_int()
 	_game = get_node_or_null(^"/root/Game")
 	if setup == null and _game != null:
 		setup = _game.setup
@@ -69,6 +74,10 @@ func _ready() -> void:
 		setup.needs_winner = _cup
 		if _half_seconds > 0.0:
 			setup.half_seconds = _half_seconds
+		# The team-mates of a person play normally, as in a quick match.
+		for team in 2:
+			if _level >= 0 and not setup.is_human(team):
+				setup.levels[team] = _level
 	if _fixed_seed >= 0:
 		setup.seed_value = _fixed_seed
 	_second_player = setup.is_human(1)

@@ -30,6 +30,7 @@ The game opens in its main menu. Arguments after `--` change that:
 | `--cup` | With `--match` or `--demo`: the match may not end level, extra time and penalties follow |
 | `--half=N` | With `--match` or `--demo`: a half lasts `N` seconds instead of 150 |
 | `--time=T` | With `--match` or `--demo`: the time of day, `day` (the default), `evening`, or `night` under floodlights |
+| `--level=N` | With `--match` or `--demo`: how well the computer plays, from `0` (beginner) to `4` (expert); `2` is normal and the default |
 
 ## Controls
 
@@ -152,8 +153,8 @@ to chance on the pitch is rolled the way a team plays, so a match with the
 teams at the other ends is the same match turned by half a circle.
 `tests/test_symmetry.gd` plays both and compares them tick by tick.
 
-These figures describe the computer against itself. How hard it is to play
-against has not been tuned yet.
+These figures describe the computer against itself at its normal level.
+[Difficulty](#difficulty) has the other levels.
 
 ## Difficulty
 

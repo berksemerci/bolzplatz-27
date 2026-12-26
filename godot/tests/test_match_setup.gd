@@ -73,6 +73,24 @@ func test_the_better_team_has_the_better_of_the_play() -> void:
 	check(goals[0] >= goals[1], "and does not score less (%d against %d)" % goals)
 
 
+func test_the_levels_of_the_setup_reach_the_computer() -> void:
+	var database := TeamDatabase.new()
+	var setup := MatchSetup.new(database.teams[0], database.teams[1])
+	var sim := setup.create_sim()
+	check(sim.brains[0].level == TeamBrain.Level.NORMAL and sim.brains[1].level
+			== TeamBrain.Level.NORMAL, "a setup nobody changed has two normal teams")
+	setup.levels = [0, 4]
+	sim = setup.create_sim()
+	check(sim.brains[0].level == TeamBrain.Level.BEGINNER and sim.brains[1].level
+			== TeamBrain.Level.EXPERT, "each team plays at the level the setup gives it")
+	check(sim.brains[0].reaction_time > sim.brains[1].reaction_time,
+			"and thinks as long as that level does")
+	setup.levels = [-3, 17]
+	sim = setup.create_sim()
+	check(sim.brains[0].level == TeamBrain.Level.BEGINNER and sim.brains[1].level
+			== TeamBrain.Level.EXPERT, "a level there is not becomes the nearest one")
+
+
 ## A match that somebody has to win, with halves too short for a goal.
 func test_the_result_carries_extra_time_and_the_shootout() -> void:
 	var database := TeamDatabase.new()

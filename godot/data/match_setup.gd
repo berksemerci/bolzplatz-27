@@ -16,7 +16,9 @@ var teams: Array[TeamData] = []
 ## For each team the prefix of the input actions of the person who plays it
 ## ("p1" or "p2"), or "" if the computer does.
 var controls: Array[String] = ["", ""]
-## How well the computer plays each team: a TeamBrain level, 2 is normal.
+## How well the computer plays each team: a TeamBrain.Level, from 0
+## (beginner) to 4 (expert); 2 is normal. It also plays the team-mates of a
+## person at this level.
 var levels: Array[int] = [2, 2]
 ## Real seconds of play per half.
 var half_seconds := 150.0
@@ -56,6 +58,8 @@ func create_sim() -> MatchSim:
 		for role in mini(five.size(), MatchSim.TEAM_SIZE):
 			sim.players[team * MatchSim.TEAM_SIZE + role].attributes = five[role].attributes.copy()
 		sim.set_human(team, is_human(team))
+		sim.brains[team].set_level(
+				clampi(levels[team], 0, TeamBrain.Level.size() - 1) as TeamBrain.Level)
 	return sim
 
 
