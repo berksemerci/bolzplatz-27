@@ -825,14 +825,16 @@ func _all_are(sessions: Array[NetSession], stage: NetSession.State) -> Callable:
 
 
 func test_a_port_in_use_is_passed_over() -> void:
-	seed(5)
+	# Another start each time: the tests may run twice at once on a machine.
+	var start := randi()
+	seed(start)
 	var port := free_port()
 	var taken := PacketPeerUDP.new()
 	check(port > 0 and taken.bind(port, "127.0.0.1") == OK, "a port that is free opens")
-	seed(5)
+	seed(start)
 	check(free_port() != port, "and is not offered again while it is in use")
 	taken.close()
-	seed(5)
+	seed(start)
 	check(free_port() == port, "but afterwards it is")
 	randomize()
 
