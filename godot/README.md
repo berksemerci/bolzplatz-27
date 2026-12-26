@@ -458,6 +458,98 @@ rating, and not whether its strength lies in goal or up front. And they are
 fitted to halves of two and a half minutes and to the computer playing both
 teams at its normal level; a match of another length or against a person
 will not have the same number of goals.
+
+## Career
+
+`career/` holds a career: one team of your own over many seasons, in a town
+whose players grow, slow down, stop and are followed by others. It is rules
+and data; there is no screen for it yet.
+
+A career plays season after season with copies of the sixteen teams, so the
+teams of the game and the ones you made stay as they are. When it starts,
+every player is given an age from 17 to 33, and every squad has young and
+old. The age belongs to the career and not to the team file: outside a
+career no time passes. Between matches you decide which five start and
+where; a match counts for the five who start it, and goals are counted for
+the player and not for his name.
+
+After the last matchday the summer comes in steps, and each can be left to
+the career:
+
+- **Summary.** Before a season your team is given a target from where it is
+  rated among the eight of its division: finish in the top two, in the top
+  half or stay up, and in the second division win promotion, finish in the
+  top half or stay off the bottom. Now it hears whether it met it.
+- **Development.** Everybody is a year older. The young grow towards what
+  they can become: up to nineteen by 38 % of the way in a summer, then less
+  each year, and from twenty-eight not at all. Who started every match grows
+  that much, who never played 40 % of it. From twenty-nine the legs go:
+  pace, acceleration and stamina lose 0.007 for every year past
+  twenty-eight, each summer. The shot follows from thirty-two; passing and
+  control hold. A goalkeeper ages two years later.
+- **Retirements.** At thirty-three one player in eight stops, a year later
+  more than one in four, and at thirty-nine everybody has. Goalkeepers go
+  two years later.
+- **Newcomers.** Two youngsters from the neighbourhood come to every team
+  each summer, and two more for the position of everybody who stops. They
+  are sixteen to eighteen, rated about 0.16 below what they can become, and
+  each is good at one thing already. A squad stays at eight: you choose whom
+  to take and in whose place, and whoever stops is followed by a newcomer in
+  any case. The other teams take one for somebody of the same kind of
+  position who is not among their best and is worth less. Worth is the
+  rating and the age: every year under twenty-four adds 0.012, every year
+  over it takes 0.006, and 0.015 past twenty-eight.
+- **Swaps.** One or two teams offer one of their players for one of yours:
+  the same kind of position (goalkeeper, defender or forward), at least
+  three years apart, and worth the same to them to within 0.02, so it is
+  youth for experience. You may also ask for one player a summer in
+  exchange for one of yours, and get him if the other team does not lose by
+  it. There is no money.
+
+The better a team is, the better the youngsters who come to it, but they are
+not quite as good as the team: that keeps the teams apart and still lets
+them change places. Measured over fifty seasons of quick results in twenty
+careers in which all sixteen teams manage themselves, the ratings of the
+teams as a season starts:
+
+| Season | Mean | Spread | Lowest | Highest |
+|---|---|---|---|---|
+| 1 | 0.620 | 0.062 | 0.515 | 0.732 |
+| 10 | 0.628 | 0.063 | 0.515 | 0.735 |
+| 20 | 0.621 | 0.064 | 0.507 | 0.737 |
+| 30 | 0.617 | 0.060 | 0.504 | 0.729 |
+| 50 | 0.617 | 0.062 | 0.504 | 0.727 |
+
+"Spread" is the standard deviation. In no season of any career was a team
+rated below 0.41 or above 0.80, and the best and the worst were between
+0.118 and 0.355 apart. In the fifty seasons of a career 9.8 different teams
+win the title (7 to 13), the most successful 16.4 times (8 to 25), and 15.7
+of the sixteen play in the first division (14 to 16). The team that rises
+most gains 0.12 within ten seasons, the one that falls most loses 0.13.
+Ratings ten seasons apart go together with r = 0.80, those of the first and
+the fiftieth season with r = 0.40. The five who start are 26.7 years old on
+average and the bench 21.7; 0.30 players a team stop each summer, at 35.2
+years, and a team takes 0.68 of the 2.59 newcomers who come. The best player
+of all careers was rated 0.92.
+
+A team of your own that is left to the career, with its best five each
+summer, plays 48 % of its seasons in the first division and wins the title
+in 7.5 % (32 careers, each team twice); it is offered a swap every summer,
+1.5 on average, and meets its target in 60 % of its seasons (16 careers of
+25 seasons).
+
+`tools/career_report.gd` plays such careers and prints these figures and
+more. It takes about a quarter of a minute:
+
+```
+godot --headless --path . --script res://tools/career_report.gd -- 50 20
+```
+
+A career can be written to JSON and read again at any point, also in the
+middle of a matchday or of a summer. `CareerStore` keeps careers by name in
+the `careers` folder of the game's user data, and passes over a file it
+cannot read.
+
 ## Interface
 
 Around the match there is a main menu, a screen to set up a quick match (the
