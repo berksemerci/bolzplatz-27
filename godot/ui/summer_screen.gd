@@ -4,10 +4,13 @@ extends UiScreen
 ## The summer between two seasons of a career, one step after another: how
 ## the players have developed, who stops, who comes, and which swaps other
 ## teams offer. "Go on" finishes the step that is shown, "Finish the summer"
-## leaves everything that is still open to the career and starts the season.
+## leaves everything that is still open to the career and starts the season,
+## once somebody has said yes to what the career will decide.
 ##
 ## The career is saved after every step and after every decision, so the
 ## game can be closed at any time and goes on with the step that is due.
+
+const FINISH_ANSWERS: PackedStringArray = ["Finish the summer", "Not yet"]
 
 ## Set it before the screen is built.
 var session: CareerSession
@@ -58,8 +61,21 @@ func go_on() -> void:
 
 ## Leaves whatever is still open to the career and starts the next season.
 func finish_summer() -> void:
-	session.advance()
-	close()
+	ask_to_finish(self, session.left_to_career(sheet.leaves_to_career()), _finish)
+
+
+## Calls `finish`, after a question if something is left for the career to
+## decide: `left` says what, and is "" if nothing is. The question lies over
+## `screen`.
+static func ask_to_finish(screen: UiScreen, left: String, finish: Callable) -> void:
+	if left == "":
+		finish.call()
+		return
+	var question := QuestionScreen.new("Finish the summer?", left, FINISH_ANSWERS)
+	screen.open(question)
+	question.answered.connect(func(index: int) -> void:
+			if index == 0:
+				finish.call())
 
 
 ## Shows the step that is due.
@@ -83,6 +99,7 @@ func show_step() -> void:
 			if stage == Career.Stage.OFFERS else "Go on"
 	refresh()
 	sheet.fit(is_roomy())
+	hold_presses()
 
 
 ## Shows the step after something has been decided: the career is saved, and
@@ -90,6 +107,7 @@ func show_step() -> void:
 func decided() -> void:
 	session.save()
 	refresh()
+	hold_presses()
 
 
 func refresh() -> void:
@@ -122,3 +140,8 @@ func link_focus() -> void:
 	leave.focus_previous = leave.get_path_to(chain[-2] if chain.size() > 1 else next)
 	if chain.size() > 1:
 		chain[-2].focus_next = chain[-2].get_path_to(leave)
+
+
+func _finish() -> void:
+	session.advance(sheet.leaves_to_career())
+	close()

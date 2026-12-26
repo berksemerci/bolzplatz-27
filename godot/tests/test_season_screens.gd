@@ -789,6 +789,46 @@ func test_a_quick_result_moves_the_season_on_and_saves_it() -> void:
 	_clean_up()
 
 
+## Checks that a press of accept right now does not count on a screen, and that
+## one a moment later does.
+func _check_no_double(screen: UiScreen, what: String) -> void:
+	var press := InputEventAction.new()
+	press.action = &"ui_accept"
+	press.pressed = true
+	check(screen.shield != null and screen.shield.refuses(press),
+			"%s: the second half of a double press does not count" % what)
+	if screen.shield != null:
+		for frame in roundi((PressGuard.MENU_SECONDS + 0.05) * 60.0):
+			screen.shield.guard.step(1.0 / 60.0, false)
+		check(not screen.shield.refuses(press), "%s: one after a moment does" % what)
+
+
+func test_a_double_press_plays_no_second_matchday() -> void:
+	var session := _session()
+	var hub := _hub(session)
+	_check_no_double(hub, "the hub when it comes up")
+	var without_match := false
+	while not session.season.is_over():
+		var day := session.season.day
+		if hub.step() == SeasonHubScreen.Step.PLAY:
+			hub.play_quick()
+			if day == 0:
+				_check_no_double(hub.above(), "a quick result")
+			hub.above().close()
+		else:
+			hub.go_on()
+			without_match = true
+		if day < 2 or session.season.day == 18 or without_match:
+			_check_no_double(hub, "the hub after matchday %d" % (day + 1))
+	check(without_match, "one of the matchdays was without a match of one's own")
+	hub.go_on()
+	_check_no_double(hub.above(), "the end of the season")
+	(hub.above() as SeasonEndScreen).go_on()
+	check(session.season.number == 2, "the next season begins")
+	_check_no_double(hub, "its hub")
+	hub.free()
+
+
 func test_a_recorded_result_moves_the_season_on_and_saves_it() -> void:
 	var store := _store()
 	var session := SeasonStartScreen.session_for(_season(), store)

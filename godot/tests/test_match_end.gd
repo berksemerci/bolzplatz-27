@@ -279,6 +279,15 @@ func test_the_guard_lets_nothing_through_that_was_meant_for_the_match() -> void:
 	guard.start()
 	guard.step(5.0, false)
 	check(guard.is_closed(), "one long frame while a scene comes up is not a second")
+	var menu := PressGuard.new(PressGuard.MENU_SECONDS, PressGuard.MENU_PAUSE_SECONDS)
+	menu.start()
+	_let_pass(menu, 0.25)
+	check(menu.refuses(), "in the menus a double click does not count twice")
+	_let_pass(menu, 0.25)
+	check(not menu.refuses(), "but whoever goes on clicking gets on")
+	menu.start()
+	_let_pass(menu, PressGuard.MENU_SECONDS + 0.05)
+	check(not menu.refuses(), "and nobody waits for a second")
 
 
 func test_a_press_at_the_final_whistle_does_not_leave_the_match() -> void:

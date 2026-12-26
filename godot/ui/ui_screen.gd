@@ -31,6 +31,10 @@ var body: VBoxContainer
 var footer: HBoxContainer
 ## The small print next to those buttons.
 var hint: Label
+## Refuses the presses that come right after something else has come up, on
+## the screens where such a press would decide something; null on the others.
+## A screen that lies over another one has the shield of that one.
+var shield: PressShield
 
 var _built := false
 var _sign_holder: Control
@@ -116,6 +120,8 @@ func open(screen: UiScreen) -> void:
 	if is_inside_tree():
 		_focus_below = get_viewport().gui_get_focus_owner()
 	_above = screen
+	screen.shield = shield
+	hold_presses()
 	page.visible = false
 	screen.closed.connect(_on_above_closed, CONNECT_ONE_SHOT)
 	add_child(screen)
@@ -124,6 +130,12 @@ func open(screen: UiScreen) -> void:
 ## The screen that lies over this one, or null.
 func above() -> UiScreen:
 	return _above
+
+
+## Lets no press count for a moment, because something else is shown now.
+func hold_presses() -> void:
+	if shield != null:
+		shield.close()
 
 
 ## Adds a button to the line along the bottom: on the left, or with `at_end`
@@ -152,6 +164,7 @@ func _on_above_closed() -> void:
 	remove_child(screen)
 	screen.queue_free()
 	page.visible = true
+	hold_presses()
 	Ui.focus(_focus_below if is_instance_valid(_focus_below) else first_focus())
 	_focus_below = null
 

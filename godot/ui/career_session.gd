@@ -39,13 +39,42 @@ func next_step(with_defaults := true) -> void:
 	_follow()
 
 
-## Finishes the summer in one go. The seasons of a career are never made any
-## other way.
-func advance() -> bool:
-	if not career.finish_summer():
+## Finishes the summer in one go, see Career.finish_summer(). The seasons of
+## a career are never made any other way.
+func advance(with_defaults := true) -> bool:
+	if not career.finish_summer(with_defaults):
 		return false
 	_follow()
 	return true
+
+
+## What the career would decide for the person if the summer was finished now,
+## in a sentence, or "" if nothing is left to decide. `with_defaults` says
+## whether it would also take the newcomers it would take itself.
+func left_to_career(with_defaults := true) -> String:
+	if career.own_team() == null or not is_summer():
+		return ""
+	if career.due() == Career.Stage.OFFERS:
+		var from := PackedStringArray()
+		for offer in career.offers():
+			from.append(career.team(offer.team_id).name)
+		if from.is_empty():
+			return ""
+		return "The offer%s of %s %s turned down." % ["" if from.size() == 1 else "s",
+				" and ".join(from), "is" if from.size() == 1 else "are"]
+	if career.due() != Career.Stage.NEWCOMERS:
+		return "The career chooses which newcomers join your team and for whom, and turns down " \
+				+ "every offer of a swap."
+	var come := PackedStringArray()
+	var go := PackedStringArray()
+	for signing in career.suggested_signings():
+		if with_defaults or signing[1].retiring:
+			come.append(signing[0].data.name)
+			go.append(signing[1].data.name)
+	if come.is_empty():
+		return "Nobody else joins your team, and every offer of a swap is turned down."
+	return "%s join%s your team for %s, and every offer of a swap is turned down." % [
+			" and ".join(come), "s" if come.size() == 1 else "", " and ".join(go)]
 
 
 func extra_sheets() -> Array[HubSheet]:

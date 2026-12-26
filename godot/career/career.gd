@@ -279,13 +279,13 @@ func advance(with_defaults := true) -> Stage:
 
 
 ## Walks through what is left of the summer with what the career would do
-## itself, until the next season has started. Returns false during a season
-## that is not over.
-func finish_summer() -> bool:
+## itself, until the next season has started. `with_defaults` is that of
+## advance(). Returns false during a season that is not over.
+func finish_summer(with_defaults := true) -> bool:
 	if due() == Stage.SEASON:
 		return false
 	while stage != Stage.SEASON:
-		advance()
+		advance(with_defaults)
 	return true
 
 

@@ -72,6 +72,9 @@ func build() -> void:
 		var only: Array[Control] = [leave]
 		Ui.close_sides(only)
 		return
+	shield = PressShield.new()
+	add_child(shield)
+	hold_presses()
 	_arrived = session.collect()
 	strip = SeasonCalendar.new(true)
 	played = MatchdayView.new()
@@ -152,6 +155,7 @@ func go_on() -> void:
 			if session.go_on():
 				refresh()
 				show_sheet(Sheet.MATCHDAY)
+				hold_presses()
 		Step.REVIEW:
 			var review := session.review()
 			open(review)

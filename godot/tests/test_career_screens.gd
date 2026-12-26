@@ -144,6 +144,35 @@ func _answer(screen: UiScreen, index: int) -> bool:
 	return true
 
 
+## A press of accept, and a click, as they come from the hardware.
+func _press() -> InputEvent:
+	var press := InputEventAction.new()
+	press.action = &"ui_accept"
+	press.pressed = true
+	return press
+
+
+func _click() -> InputEvent:
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	return click
+
+
+## Checks that neither a press nor a click counts on what has just come up,
+## and that both do a moment later.
+func _check_no_double(screen: UiScreen, what: String) -> void:
+	var shield := screen.shield
+	check(shield != null and shield.refuses(_press()) and shield.refuses(_click()),
+			"%s: the second half of a double press does not count" % what)
+	if shield == null:
+		return
+	for frame in roundi((PressGuard.MENU_SECONDS + 0.05) * 60.0):
+		shield.guard.step(1.0 / 60.0, false)
+	check(not shield.refuses(_press()) and not shield.refuses(_click()),
+			"%s: a press after a moment does, at once" % what)
+
+
 func test_the_main_menu_leads_to_the_career() -> void:
 	var menu := MainMenu.new()
 	menu.ensure_built()
@@ -827,24 +856,117 @@ func test_the_game_can_be_closed_at_every_step_of_the_summer() -> void:
 	_clean_up()
 
 
+func test_a_double_press_takes_no_step_twice() -> void:
+	var career := _summer(Career.Stage.SUMMARY)
+	var session := _session(career)
+	var hub := _hub(session)
+	_check_no_double(hub, "the hub")
+	hub.go_on()
+	var end := hub.above() as CareerEndScreen
+	end.ensure_built()
+	_check_no_double(end, "the end of the season")
+	end.go_on()
+	var summer := end.above() as SummerScreen
+	summer.ensure_built()
+	for stage: Career.Stage in STEPS.slice(1):
+		check(career.due() == stage, "%s is due" % Career.stage_title(stage))
+		_check_no_double(summer, Career.stage_title(stage))
+		if stage == Career.Stage.NEWCOMERS:
+			(summer.sheet as NewcomersPage).take_current()
+			if summer.above() != null:
+				_check_no_double(summer.above(), "the question whether he may go")
+				_answer(summer, 0)
+			_check_no_double(summer, "the next newcomer")
+		elif stage == Career.Stage.OFFERS:
+			(summer.sheet as OffersPage).decline_current()
+			_check_no_double(summer, "the next offer")
+		summer.go_on()
+	check(career.due() == Career.Stage.SEASON and hub.above() == null, "the season starts")
+	_check_no_double(hub, "its hub")
+	hub.play_quick()
+	_check_no_double(hub.above(), "the result of its first match")
+	hub.above().close()
+	_check_no_double(hub, "the hub after the result")
+	var echo := InputEventMouseButton.new()
+	echo.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	echo.pressed = true
+	hub.hold_presses()
+	check(not hub.shield.refuses(echo), "nothing but presses and clicks is kept back")
+	hub.free()
+
+
 func test_the_summer_can_be_finished_at_once_from_every_step() -> void:
 	for i in STEPS.size():
-		var career := _summer(STEPS[i])
-		var straight := _summer(STEPS[i])
+		var career := _summer_with(STEPS[i], func(one: Career) -> bool:
+			return STEPS[i] != Career.Stage.OFFERS or not one.offers().is_empty())
+		var straight := Career.from_dict(JSON.parse_string(_text(career)))
 		straight.finish_summer()
+		var before := _text(career)
 		var session := _session(career)
 		var hub := _hub(session)
 		hub.go_on()
 		var screen := hub.above()
 		screen.ensure_built()
-		if i == 0:
-			(screen as CareerEndScreen).finish.pressed.emit()
-		else:
-			(screen as SummerScreen).finish.pressed.emit()
+		var finish: Button = screen.get("finish")
+		finish.pressed.emit()
+		var question := screen.above() as QuestionScreen
+		check(question != null and _text(career) == before,
+				"from step %d the career asks before it settles anything" % i)
+		if question == null:
+			continue
+		_check_walkable(question, "the question whether the summer is over")
+		_check_no_double(question, "the question whether the summer is over")
+		check(question.first_focus() == question.buttons[-1]
+				and question.answers[-1] == "Not yet" and question.detail.ends_with("."),
+				"and says what it will decide (%s)" % question.detail)
+		question.answer(1)
+		check(_text(career) == before and hub.above() == screen, "step %d: not yet" % i)
+		finish.pressed.emit()
+		_answer(screen, 0)
 		check(hub.above() == null and career.due() == Career.Stage.SEASON
 				and session.season.number == 2 and _text(career) == _text(straight),
 				"from step %d the rest is settled as the career would" % i)
 		hub.free()
+
+
+func test_finishing_the_summer_says_what_is_left_to_the_career() -> void:
+	var career := _summer_with(Career.Stage.NEWCOMERS, func(one: Career) -> bool:
+		return one.open_places().size() == 1 and one.suggested_signings().size() == 2)
+	check(career != null, "in some summer one comes for who stops and one for who does not")
+	if career == null:
+		return
+	var plan := career.suggested_signings()
+	for takes: bool in [true, false]:
+		var copy := Career.from_dict(JSON.parse_string(_text(career)))
+		var screen := _summer_screen(_session(copy))
+		if not takes:
+			(screen.sheet as NewcomersPage).rest.step(1)
+		screen.finish_summer()
+		var question := screen.above() as QuestionScreen
+		for signing in plan:
+			check(question.detail.contains(signing[0].data.name)
+					== (takes or signing[1].retiring), "whom it takes (%s)" % question.detail)
+		_answer(screen, 0)
+		var there := _names(copy.squad())
+		for signing in plan:
+			check(there.has(signing[0].data.name) == (takes or signing[1].retiring),
+					"and it takes no other, as the page was told")
+		screen.free()
+	career = _summer_with(Career.Stage.OFFERS, func(one: Career) -> bool:
+		return one.offers().size() == 2)
+	var session := _session(career)
+	for offer in career.offers():
+		check(session.left_to_career().contains(career.team(offer.team_id).name),
+				"every offer that is open is named (%s)" % session.left_to_career())
+		career.decline_offer(offer)
+	var last := _summer_screen(session)
+	last.finish_summer()
+	check(last.above() == null and career.due() == Career.Stage.SEASON,
+			"with nothing left to decide nothing is asked")
+	last.free()
+	var watched := _career(3, "")
+	_play_to(watched)
+	check(_session(watched).left_to_career() == "", "nor of somebody who only watches")
 
 
 func test_retirements_are_named() -> void:
