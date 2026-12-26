@@ -262,8 +262,12 @@ func test_an_offer_survives_the_way_as_text() -> void:
 			and read.levels == [4, 0], "with its seed, its length and its rules")
 	check(read.machines == offer.machines and read.sides == offer.sides
 			and read.people_at(0) == 2 and read.people_at(1) == 1, "and its people")
-	check(read.teams[0].to_dict() == offer.teams[0].to_dict()
-			and read.teams[1].to_dict() == offer.teams[1].to_dict(), "and its teams, to the letter")
+	var same := read.teams[0].players.size() == MatchSim.TEAM_SIZE
+	for team in 2:
+		var sent := offer.teams[team].to_dict()
+		sent["players"] = (sent["players"] as Array).slice(0, MatchSim.TEAM_SIZE)
+		same = same and read.teams[team].to_dict() == sent
+	check(same, "and of its teams the five who play, to the letter")
 	check(read.to_bytes() == bytes, "read and written again it is the same text")
 	var host := read.make_setup(0, ["p1", "p2"])
 	var other := read.make_setup(1, ["p1"])

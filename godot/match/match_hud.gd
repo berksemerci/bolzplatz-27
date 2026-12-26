@@ -11,6 +11,8 @@ const HELP_HINT := "Hold pass or shoot longer for more power  ·  " \
 ## The keys of the match itself; the two gaps are for their names.
 const HELP_MATCH_KEYS := "%s lets a second player join or leave  ·  " \
 		+ "Escape or Start pauses  ·  %s shows or hides this"
+## The same for a match nobody can join on the way.
+const HELP_CLOSED_MATCH_KEYS := "Escape or Start pauses  ·  %s shows or hides this"
 ## The list of controls is this much narrower than the screen, so that it
 ## fits between the two player panels.
 const HELP_MARGIN := 560.0
@@ -40,11 +42,15 @@ var _help_seconds := 20.0
 var _slots: Array[String] = []
 var _teams: Array[int] = []
 var _colours: Array[Color] = []
+## Per person what his panel is called, or "" for the name of his slot.
+var _titles: Array[String] = []
 ## The slots and the width the list of controls was written for, or "?" if
 ## it has to be written again.
 var _help_written_for := "?"
 ## The controls the game plays with, which the list of controls describes.
 var _controls: ControlScheme
+## False for a match in which no second player can join or leave on the way.
+var joining := true
 
 
 func _ready() -> void:
@@ -145,10 +151,21 @@ func add_person(slot: String, team: int, colour: Color) -> int:
 	_slots.append(slot)
 	_teams.append(team)
 	_colours.append(colour)
+	_titles.append("")
 	if not _columns.is_empty():
 		_build_player_panel(_slots.size() - 1)
 	_help_written_for = "?"
 	return _slots.size() - 1
+
+
+## Gives a person another colour and a name of his own, before the panels
+## are built. One with a name of his own does not sit at this machine: the
+## list of controls leaves him out.
+func set_person(person: int, colour: Color, title: String) -> void:
+	_colours[person] = colour
+	_titles[person] = title
+	if title != "":
+		_slots[person] = ""
 
 
 func _build_scoreboard(root: Control) -> void:
@@ -235,9 +252,12 @@ func _update_help() -> void:
 		lines.append_array(_controls.help_lines(slot))
 	if not slots.is_empty():
 		lines.append(HELP_HINT)
-	lines.append(HELP_MATCH_KEYS % [
-			ControlScheme.match_key_text("match_second_player"),
-			ControlScheme.match_key_text("match_help")])
+	if joining:
+		lines.append(HELP_MATCH_KEYS % [
+				ControlScheme.match_key_text("match_second_player"),
+				ControlScheme.match_key_text("match_help")])
+	else:
+		lines.append(HELP_CLOSED_MATCH_KEYS % ControlScheme.match_key_text("match_help"))
 	var fitted := PackedStringArray()
 	for line in lines:
 		fitted.append_array(_fit(line, room))
@@ -301,7 +321,8 @@ func _build_player_panel(person: int) -> void:
 	_columns[_teams[person]].add_child(panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 5)
-	var title := _label(ControlScheme.slot_name(_slots[person]), 15, _colours[person])
+	var title := _label(_titles[person] if _titles[person] != ""
+			else ControlScheme.slot_name(_slots[person]), 15, _colours[person])
 	_stamina.append(_bar(Color(0.35, 0.8, 0.4)))
 	_power.append(_bar(Color(1.0, 0.65, 0.15)))
 	if _teams.count(_teams[person]) > 2:

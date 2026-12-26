@@ -19,6 +19,9 @@ const MAX_HALF_SECONDS := 900.0
 const MAX_NAME := 60
 const MAX_SQUAD := 30
 const TOP_LEVEL := 4
+## The highest whole number that is taken for a figure of a player, such as
+## the number on his back or the one that picks his looks.
+const MAX_FIGURE := 100000.0
 ## What the controls of a person at the other machine are called in the
 ## MatchSetup of this one, before his number.
 const REMOTE := "net"
@@ -75,10 +78,16 @@ func people_at(machine: int) -> int:
 	return machines.count(machine)
 
 
-## The offer as the text that is sent.
+## The offer as the text that is sent. Of each team it names the five who
+## play: nobody else has a part in a match.
 func to_bytes() -> PackedByteArray:
+	var squads: Array[Dictionary] = []
+	for team in teams:
+		var squad := team.to_dict()
+		squad["players"] = (squad["players"] as Array).slice(0, MatchSim.TEAM_SIZE)
+		squads.append(squad)
 	var data := {
-		"teams": [teams[0].to_dict(), teams[1].to_dict()], "seed": seed_value,
+		"teams": squads, "seed": seed_value,
 		"half": half_seconds, "winner": needs_winner, "levels": [levels[0], levels[1]],
 		"machines": Array(machines), "sides": Array(sides)}
 	return JSON.stringify(data, "", true, true).to_utf8_buffer()
@@ -223,6 +232,7 @@ static func _is_team(value: Variant) -> bool:
 				for rating: Variant in entry[key].values():
 					if not _is_number(rating):
 						return false
-			elif not _is_whole(entry[key]):
+			elif not _is_whole(entry[key]) or float(entry[key]) < 0.0 \
+					or float(entry[key]) > MAX_FIGURE:
 				return false
 	return true

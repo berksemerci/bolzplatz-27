@@ -68,6 +68,10 @@ func receive() -> Array[PackedByteArray]:
 	return arrived
 
 
+func flush() -> void:
+	_inner.flush()
+
+
 ## What is on its way still arrives, unless the line has been cut.
 func close() -> void:
 	_closed = true

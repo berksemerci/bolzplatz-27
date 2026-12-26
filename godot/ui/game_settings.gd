@@ -41,6 +41,9 @@ func _init() -> void:
 	declare_choice("display", "ui_scale", 1.0, UI_SCALES)
 	for volume in VOLUMES:
 		declare("sound", volume, 1.0, 0.0, 1.0)
+	# Where the last network match was joined, to offer it again.
+	declare("network", "address", "")
+	declare("network", "port", EnetTransport.DEFAULT_PORT, 1024, 65535)
 
 
 ## Makes a setting known. A number may be given the range it has to stay in.

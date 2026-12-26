@@ -124,7 +124,7 @@ func _ready() -> void:
 		_shows_tags = _shows_tags or people.size() > 1
 	_build_world()
 	_start_match()
-	add_child(PauseLayer.new(setup, _start_match))
+	_add_pause()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -148,6 +148,11 @@ func _physics_process(_delta: float) -> void:
 			input.apply(sim)
 	_remember()
 	sim.tick()
+	_after_tick()
+
+
+## Shows and sounds what happened in the tick that was just played.
+func _after_tick() -> void:
 	_foul_detail = ""
 	for event in sim.events:
 		_on_event(event)
@@ -235,6 +240,11 @@ func _start_match() -> void:
 	_hud.show_message(setup.title, "%s against %s" % [_names[0], _names[1]], 2.5)
 
 
+## Adds what stops the match when somebody asks for a pause.
+func _add_pause() -> void:
+	add_child(PauseLayer.new(setup, _start_match))
+
+
 ## True if the match was started from somewhere that waits for its result.
 func _hands_over() -> bool:
 	return _game != null and _game.returns_after_match()
@@ -268,6 +278,11 @@ func _drop_charge(team: int) -> void:
 	for input in _inputs:
 		if input.team == team:
 			input.charge = -1.0
+
+
+## What a person is called where the screen speaks to him.
+func _person_name(person: int) -> String:
+	return ControlScheme.slot_name(_inputs[person].prefix)
 
 
 ## Takes a person in: the one with the controls of the slot `prefix`, on
@@ -405,8 +420,7 @@ func _update_hud() -> void:
 		if id >= 0 and sim.phase == MatchSim.Phase.RESTART and sim.restart_ready \
 				and sim.restart_taker == id:
 			# A team that two people share does not say whose turn it is.
-			var taker := _names[team] if sim.people_count(team) == 1 \
-					else ControlScheme.slot_name(_inputs[person].prefix)
+			var taker := _names[team] if sim.people_count(team) == 1 else _person_name(person)
 			if sim.restart_type == MatchSim.Restart.PENALTY:
 				hint = "%s: pick a corner and hold pass or shoot for power" % taker
 			else:

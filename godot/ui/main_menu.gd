@@ -10,6 +10,7 @@ extends UiScreen
 ## where it leads, either the path of a scene or a method of this screen.
 var entries: Array[Array] = [
 	["Quick match", Ui.QUICK_MATCH],
+	["Network match", NetMenuScreen.SCENE],
 	["Season", Ui.SEASON],
 	["Cup", Ui.CUP],
 	["Teams", "res://ui/teams.tscn"],
@@ -22,6 +23,10 @@ var entries: Array[Array] = [
 ## More entries than this stand in two columns, so that all of them are seen
 ## at once, also with a large interface.
 const ONE_COLUMN := 5
+
+## False where the game cannot reach another machine, as in the Web build:
+## the entry that leads to a network match is left out there.
+var network := EnetTransport.available()
 
 var _buttons: Array[Control] = []
 
@@ -59,6 +64,8 @@ func build() -> void:
 	scroll.add_child(lists)
 	for entry in entries:
 		if entry[1] is Callable and entry[1] == quit and OS.has_feature("web"):
+			continue
+		if entry[1] is String and entry[1] == NetMenuScreen.SCENE and not network:
 			continue
 		var button := Ui.button(entry[0], _choose.bind(entry[1]), UiTheme.MENU_ENTRY)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT

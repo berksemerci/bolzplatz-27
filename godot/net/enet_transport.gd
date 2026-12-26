@@ -31,6 +31,10 @@ var _state := State.CLOSED
 var _reason := Reason.NONE
 var _was_open := false
 var _inbox: Array[PackedByteArray] = []
+## The question for the address of a host that was given by name, and the
+## port to set out for once it is answered; -1 if there is no such question.
+var _lookup := -1
+var _port := 0
 
 
 ## True if this build of the game can reach another machine at all.
@@ -44,28 +48,47 @@ static func available() -> bool:
 ## opened the way comes back closed, with Reason.FAILED.
 static func host(port: int, bind_address := "*") -> EnetTransport:
 	var way := EnetTransport.new()
-	if available():
-		way._host = ClassDB.instantiate(&"ENetConnection")
+	if available() and _is_free(port, bind_address):
+		var connection: Object = ClassDB.instantiate(&"ENetConnection")
 		# Room for more than one, so that a second comer can be told no.
-		if way._host.call(&"create_host_bound", bind_address, port, 4, 1) == OK:
+		if connection.call(&"create_host_bound", bind_address, port, 4, 1) == OK:
+			way._host = connection
 			way._state = State.CONNECTING
 			return way
 	way._shut(Reason.FAILED)
 	return way
 
 
-## Sets out for the machine that waits at this address and port.
+## Sets out for the machine that waits at this address and port. The
+## address is a number, as in "192.168.1.20", or a name, which is looked up
+## first without holding the game.
 static func join(address: String, port: int) -> EnetTransport:
 	var way := EnetTransport.new()
 	if available():
-		way._host = ClassDB.instantiate(&"ENetConnection")
-		if way._host.call(&"create_host", 1, 1) == OK:
-			way._peer = way._host.call(&"connect_to_host", address, port, 1)
-			if way._peer != null:
-				way._state = State.CONNECTING
-				return way
+		var connection: Object = ClassDB.instantiate(&"ENetConnection")
+		if connection.call(&"create_host", 1, 1) == OK:
+			way._host = connection
+			way._state = State.CONNECTING
+			way._port = port
+			if address.is_valid_ip_address():
+				way._set_out(address)
+			else:
+				way._lookup = IP.resolve_hostname_queue_item(address)
+				if way._lookup == IP.RESOLVER_INVALID_ID:
+					way._lookup = -1
+					way._shut(Reason.NOBODY)
+			return way
 	way._shut(Reason.FAILED)
 	return way
+
+
+## True if the port can be opened at this address. Asked before ENet is,
+## which logs an error for a port that is in use.
+static func _is_free(port: int, bind_address: String) -> bool:
+	var probe := PacketPeerUDP.new()
+	var free := probe.bind(port, bind_address) == OK
+	probe.close()
+	return free
 
 
 func state() -> State:
@@ -82,7 +105,9 @@ func send(packet: PackedByteArray) -> void:
 
 
 func receive() -> Array[PackedByteArray]:
-	while _host != null:
+	if _lookup >= 0:
+		_look_up()
+	while _host != null and _lookup < 0:
 		var event: Array = _host.call(&"service", 0)
 		var kind: int = event[0]
 		if kind == _ERROR:
@@ -125,7 +150,33 @@ func close() -> void:
 	_shut(Reason.NONE)
 
 
+## Asks whether the name of the host has been looked up, and sets out for
+## the address it stands for. A name nobody knows is a host nobody is at.
+func _look_up() -> void:
+	var status := IP.get_resolve_item_status(_lookup)
+	if status == IP.RESOLVER_STATUS_WAITING:
+		return
+	var address := ""
+	if status == IP.RESOLVER_STATUS_DONE:
+		address = IP.get_resolve_item_address(_lookup)
+	IP.erase_resolve_item(_lookup)
+	_lookup = -1
+	if address.is_valid_ip_address():
+		_set_out(address)
+	else:
+		_shut(Reason.NOBODY)
+
+
+func _set_out(address: String) -> void:
+	_peer = _host.call(&"connect_to_host", address, _port, 1)
+	if _peer == null:
+		_shut(Reason.FAILED)
+
+
 func _shut(why: Reason) -> void:
+	if _lookup >= 0:
+		IP.erase_resolve_item(_lookup)
+		_lookup = -1
 	if _host != null:
 		_host.call(&"destroy")
 	_host = null
