@@ -67,6 +67,11 @@ const NAMESAKES: Array[String] = ["II", "III", "IV", "V", "VI", "VII", "VIII"]
 var name := ""
 ## The id of the person's team, or "" for a career that only watches.
 var own_id := ""
+## Real seconds of play per half in the matches on the pitch, and how well the
+## computer plays in them, from 0 to SeasonStore.HIGHEST_LEVEL. The career
+## only keeps them for whoever shows it.
+var half_seconds := SeasonStore.HALF_SECONDS
+var level := SeasonStore.LEVEL
 ## The sixteen teams, copies that belong to the career.
 var teams: Array[TeamData] = []
 ## The season that is being played, or in the summer the one that has ended.
@@ -526,6 +531,7 @@ func to_dict() -> Dictionary:
 				"yours": offer.yours.id})
 	# A random generator's numbers are too long for the numbers of JSON.
 	return {"version": SAVE_VERSION, "name": name, "own": own_id,
+			"half_seconds": half_seconds, "level": level,
 			"rng_seed": str(rng.seed), "rng_state": str(rng.state), "stage": int(stage),
 			"last_id": _last_id, "tallied_days": _tallied_days, "own_tallied": _own_tallied,
 			"target": target, "seasons": seasons, "records": _records.values(),
@@ -541,6 +547,10 @@ static func from_dict(values: Dictionary) -> Career:
 		return null
 	var career := Career.new()
 	career.name = SavedValues.text(values, "name")
+	career.half_seconds = clampf(SavedValues.number(values, "half_seconds",
+			SeasonStore.HALF_SECONDS), SeasonStore.SHORTEST_HALF, SeasonStore.LONGEST_HALF)
+	career.level = clampi(SavedValues.whole(values, "level", SeasonStore.LEVEL), 0,
+			SeasonStore.HIGHEST_LEVEL)
 	var keys := {}
 	for entry in SavedValues.objects(values, "teams"):
 		var entrant := TeamData.from_dict(SavedValues.object(entry, "team"))

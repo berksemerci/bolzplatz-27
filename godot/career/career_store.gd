@@ -12,8 +12,14 @@ const MAX_FILE_BYTES := 32 * 1024 * 1024
 ## file.
 const FILE_NAME_LENGTH := 48
 
+## Where a store keeps the careers unless it is told otherwise.
+static var default_folder := "user://careers"
+
 ## Where the careers are kept.
-var folder := "user://careers"
+var folder := default_folder
+## How many files list() passed over the last time because no career could be
+## read from them.
+var passed_over := 0
 
 
 ## The careers that are saved, the one saved last first: for each "name",
@@ -22,9 +28,11 @@ var folder := "user://careers"
 ## written, in seconds as Time counts them).
 func list() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
+	passed_over = 0
 	for file in _files():
 		var career := _read(file)
 		if career == null:
+			passed_over += 1
 			continue
 		var own := career.own_team()
 		result.append({"name": career.name, "team": own.name if own != null else "",

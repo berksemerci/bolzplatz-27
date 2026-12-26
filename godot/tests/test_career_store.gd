@@ -102,6 +102,34 @@ func test_a_career_is_saved_and_loaded_by_its_name() -> void:
 	_empty_folder()
 
 
+func test_how_the_matches_are_played_is_kept_with_the_career() -> void:
+	var store := _store()
+	var career := _career(3, "Slow")
+	check(career.half_seconds == SeasonStore.HALF_SECONDS and career.level == SeasonStore.LEVEL,
+			"a new career has halves of the usual length and the usual computer")
+	career.half_seconds = 300.0
+	career.level = 4
+	check(store.save_career(career) == "", "a career with others is saved")
+	var loaded := store.load_career("Slow")
+	check(loaded != null and loaded.half_seconds == 300.0 and loaded.level == 4,
+			"and comes back with them")
+	var values := career.to_dict()
+	values.erase("half_seconds")
+	values.erase("level")
+	var older := Career.from_dict(values)
+	check(older != null and older.half_seconds == SeasonStore.HALF_SECONDS
+			and older.level == SeasonStore.LEVEL, "a career saved without them has the usual ones")
+	for wrong: Array in [[0.5, -3, SeasonStore.SHORTEST_HALF, 0],
+			[1.0e9, 99, SeasonStore.LONGEST_HALF, SeasonStore.HIGHEST_LEVEL],
+			["long", "hard", SeasonStore.HALF_SECONDS, SeasonStore.LEVEL]]:
+		values["half_seconds"] = wrong[0]
+		values["level"] = wrong[1]
+		var read := Career.from_dict(values)
+		check(read != null and read.half_seconds == wrong[2] and read.level == wrong[3],
+				"%s and %s are brought to %s and %s" % wrong)
+	_empty_folder()
+
+
 func test_the_list_names_what_is_saved() -> void:
 	var store := _store()
 	var first := _career(1, "Alpha")
@@ -223,6 +251,8 @@ func test_a_file_that_is_not_a_career_is_passed_over() -> void:
 	var list := store.list()
 	check(list.size() == 1 and list[0]["name"] == "Sound"
 			and list[0]["file"] == "career-sound.json", "only the career is listed: %s" % [list])
+	check(store.passed_over == damaged.size() - 1,
+			"and the store knows how many files it passed over: %d" % store.passed_over)
 	for wanted: String in ["Cut", "Other", "Newer", "Stra\u00dfe", ""]:
 		check(not store.has(wanted) and store.load_career(wanted) == null,
 				"there is no career called '%s'" % wanted)
