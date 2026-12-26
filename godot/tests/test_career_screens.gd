@@ -1179,6 +1179,12 @@ func test_offers_are_taken_and_turned_down() -> void:
 	check(career.offers() == [offers[1]] and page.rows.size() == 1 and page.current == offers[1]
 			and career.squad().has(offers[0].yours), "turned down, it is gone")
 	_check_walkable(screen, "the offer that is left")
+	var row := page.rows[0]
+	check(page.first_answer() == page.accept
+			and row.get_node(row.focus_neighbor_right) == page.accept
+			and page.accept.get_node(page.accept.focus_neighbor_right) == page.decline
+			and page.decline.get_node(page.decline.focus_neighbor_left) == page.accept,
+			"the way leads to the answer that asks once more")
 	page.accept_current()
 	_check_walkable(screen.above(), "the question about a swap")
 	_answer(screen, 1)
