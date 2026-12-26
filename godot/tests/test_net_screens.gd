@@ -172,6 +172,15 @@ func test_a_port_and_an_address_are_checked_before_they_are_used() -> void:
 	screen.free()
 
 
+## Where a session stands, for the message of a test that fails.
+func _account(session: NetSession) -> String:
+	var ways: Array = NetTransport.State.keys()
+	return "%s %s, end %s, way %s, frame %d, quiet for %d, waiting %d, ready %s %s, garbage %d" % [
+			"host" if session.hosting else "guest", NetSession.State.keys()[session.state],
+			NetSession.End.keys()[session.end], ways[session.transport.state()], session._frame,
+			session._quiet, session.waiting, session.ready, session.other_ready, session.garbage]
+
+
 func test_one_hosts_and_the_other_joins() -> void:
 	if not EnetTransport.available():
 		check(true, "this build has no ENet: nothing to try")
@@ -226,7 +235,8 @@ func test_one_hosts_and_the_other_joins() -> void:
 	other.toggle_ready()
 	var both_started := func() -> bool:
 		return host.started and other.started
-	check(_pump(lobbies, both_started), "when both are ready the match starts on both")
+	check(_pump(lobbies, both_started), "when both are ready the match starts on both: %s; %s"
+			% [_account(host.session), _account(other.session)])
 	check(NetPlay.current != null and Ui.wanted_scene == NetMatchScene.SCENE
 			and ResourceLoader.exists(NetMatchScene.SCENE), "in the scene of a network match")
 	check(host.session.delay == other.session.delay and host.session.delay >= NetSession.MIN_DELAY,

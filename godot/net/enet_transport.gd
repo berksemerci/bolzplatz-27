@@ -22,6 +22,10 @@ const _RECEIVED := 3
 ## What a side says when it disconnects the other.
 const _REFUSED := 1
 const _GOODBYE := 2
+## ENetPacketPeer.FLAG_UNRELIABLE_FRAGMENT. A proposed match does not fit into
+## one datagram. Without this, ENet would send its pieces so that they have to
+## arrive, and hold back everything after them until they have.
+const _NOTHING_WAITS := 8
 
 ## The ENetConnection, or null.
 var _host: Object
@@ -101,7 +105,7 @@ func reason() -> Reason:
 
 func send(packet: PackedByteArray) -> void:
 	if _state == State.OPEN:
-		_peer.call(&"send", 0, packet, 0)
+		_peer.call(&"send", 0, packet, _NOTHING_WAITS)
 
 
 func receive() -> Array[PackedByteArray]:
