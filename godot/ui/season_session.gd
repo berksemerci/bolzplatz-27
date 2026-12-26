@@ -22,6 +22,8 @@ static var current: SeasonSession
 var season: Season
 ## Real seconds of play per half in the matches on the pitch.
 var half_seconds := 150.0
+## How well the computer plays the other team: a level of MatchSetup.
+var level := 2
 ## Called with the season whenever it has changed: after every matchday, and
 ## when a new season has begun. The place to save it.
 var on_changed := Callable()
@@ -58,6 +60,9 @@ func make_setup() -> MatchSetup:
 	var setup := season.next_setup("p1")
 	if setup != null:
 		setup.half_seconds = half_seconds
+		for team in 2:
+			if not setup.is_human(team):
+				setup.levels[team] = level
 	return setup
 
 

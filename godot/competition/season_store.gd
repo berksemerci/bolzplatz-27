@@ -11,6 +11,10 @@ extends RefCounted
 
 const SAVE_VERSION := 1
 const HALF_SECONDS := 150.0
+## How well the computer plays unless it is told otherwise, and the best it
+## can play: the levels of MatchSetup.
+const LEVEL := 2
+const HIGHEST_LEVEL := 4
 ## A half is never shorter or longer than this, whatever the file says.
 const SHORTEST_HALF := 10.0
 const LONGEST_HALF := 1800.0
@@ -23,6 +27,9 @@ var path := ""
 ## Real seconds of play per half in the matches of the season. Read with the
 ## season and written with it.
 var half_seconds := HALF_SECONDS
+## How well the computer plays against the person, from 0 to HIGHEST_LEVEL.
+## Read with the season and written with it.
+var level := LEVEL
 
 
 func _init(file_path := "") -> void:
@@ -47,6 +54,10 @@ func load_season(database: TeamDatabase) -> Season:
 	half_seconds = HALF_SECONDS
 	if (seconds is float or seconds is int) and not is_nan(float(seconds)):
 		half_seconds = clampf(float(seconds), SHORTEST_HALF, LONGEST_HALF)
+	var saved_level: Variant = values.get("level")
+	level = LEVEL
+	if (saved_level is float or saved_level is int) and not is_nan(float(saved_level)):
+		level = clampi(roundi(float(saved_level)), 0, HIGHEST_LEVEL)
 	return season
 
 
@@ -65,7 +76,7 @@ func save(season: Season) -> Error:
 	if file == null:
 		return FileAccess.get_open_error()
 	file.store_string(JSON.stringify({"version": SAVE_VERSION, "half_seconds": half_seconds,
-			"season": season.to_dict()}))
+			"level": level, "season": season.to_dict()}))
 	file.close()
 	return DirAccess.rename_absolute(draft, path)
 

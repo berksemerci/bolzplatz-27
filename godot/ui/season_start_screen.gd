@@ -4,7 +4,7 @@ extends UiScreen
 ## The way into a season from the main menu. With a season saved, it shows
 ## where that one stands and goes on with it, or starts a new one in its
 ## place. Without one, a new season is set up: the team to play it with and
-## how long a half lasts.
+## how long a half lasts and how well the computer plays.
 ##
 ## This is the only screen that knows where the season is kept. It reads it
 ## from its store and hands it on to the hub in a session that saves it
@@ -15,7 +15,7 @@ const BEGIN := "Begin"
 const BEGIN_SURE := "Sure? Replace the saved one"
 
 ## What was chosen the last time, kept for as long as the game runs: the id
-## of the team and the place of the half length.
+## of the team and the places of the half length and of the level.
 static var remembered := {}
 
 ## Where the season is kept. Set it before the screen is built, or leave it
@@ -32,6 +32,7 @@ var entrants: Array[TeamData] = []
 var board: TeamBoard
 var card: TeamCard
 var half: UiChooser
+var level: UiChooser
 var leave: Button
 var fresh: Button
 var go: Button
@@ -83,6 +84,7 @@ static func show_squad(of: TeamCard, shown: bool) -> void:
 static func session_for(season: Season, kept_in: SeasonStore) -> SeasonSession:
 	var session := SeasonSession.new(season)
 	session.half_seconds = kept_in.half_seconds
+	session.level = kept_in.level
 	session.on_changed = func(changed: Season) -> void: kept_in.save(changed)
 	return session
 
@@ -164,6 +166,7 @@ func go_on() -> void:
 	if season == null:
 		return
 	store.half_seconds = QuickMatchScreen.HALF_SECONDS[half.index]
+	store.level = level.index
 	store.save(season)
 	_open(season)
 
@@ -194,7 +197,9 @@ func _build_saved_view() -> void:
 				saved.team_name(fixture.opponent_of(saved.own_id))])
 	else:
 		saved_lines.append("Next: %s, without a match of your own" % saved.next_title())
-	saved_lines.append("A half lasts %s" % _minutes(store.half_seconds))
+	saved_lines.append("A half lasts %s  ·  computer: %s" % [_minutes(store.half_seconds),
+			QuickMatchScreen.LEVEL_NAMES[clampi(store.level, 0,
+			QuickMatchScreen.LEVEL_NAMES.size() - 1)].to_lower()])
 
 	var view := Ui.row(20)
 	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -262,7 +267,12 @@ func _build_new_view() -> void:
 	half.around = false
 	half.changed.connect(_remember.unbind(1))
 	side.add_child(UiRow.new("Half length", half))
-	_replace_note = Ui.paragraph("Beginning a new season replaces the saved one.", UiTheme.SMALL)
+	level = UiChooser.new(QuickMatchScreen.LEVEL_NAMES,
+			remembered.get("level", QuickMatchScreen.NORMAL_LEVEL), 176.0)
+	level.around = false
+	level.changed.connect(_remember.unbind(1))
+	side.add_child(UiRow.new("Computer", level))
+	_replace_note = Ui.label("This replaces the saved season.", UiTheme.SMALL)
 	_replace_note.visible = saved != null
 	side.add_child(_replace_note)
 	for tile in board.tiles:
@@ -297,7 +307,8 @@ func _on_tile_toggled(on: bool, _tile: TeamTile) -> void:
 
 func _remember() -> void:
 	var own := chosen_team()
-	remembered = {"team": own.id if own != null else "", "half": half.index}
+	remembered = {"team": own.id if own != null else "", "half": half.index,
+			"level": level.index}
 
 
 func _chosen_tile() -> TeamTile:
@@ -324,7 +335,7 @@ func _show_card(team: TeamData) -> void:
 
 
 ## Left and right, up and down walk over the board. From its right edge the
-## way leads to the half length, from its last row to the buttons.
+## way leads to the lines of the form, from its last row to the buttons.
 func _link_focus() -> void:
 	var buttons: Array[Control] = [leave]
 	if fresh.visible:
@@ -343,19 +354,22 @@ func _link_focus() -> void:
 	var last_row := board.last_row()
 	for tile in last_row:
 		Ui.link(tile, SIDE_BOTTOM, leave)
-	for tile in board.right_edge():
-		Ui.link(tile, SIDE_RIGHT, half)
+	var edge := board.right_edge()
+	for i in edge.size():
+		Ui.link(edge[i], SIDE_RIGHT, half if i < edge.size() - 1 else level)
 	Ui.link(leave, SIDE_TOP, last_row[0])
-	Ui.link(go, SIDE_TOP, half)
-	Ui.link(half, SIDE_BOTTOM, go)
-	Ui.link(half, SIDE_TOP, board.right_edge()[-1])
-	Ui.link(half, SIDE_LEFT, half)
-	Ui.link(half, SIDE_RIGHT, half)
+	var form: Array[Control] = [half, level, go]
+	Ui.link_column(form, false)
+	Ui.link(half, SIDE_TOP, half)
+	Ui.link(go, SIDE_BOTTOM, go)
+	var choosers: Array[Control] = [half, level]
+	Ui.close_sides(choosers)
 	var last_tile := board.tiles[-1]
 	last_tile.focus_next = last_tile.get_path_to(half)
 	half.focus_previous = half.get_path_to(last_tile)
-	half.focus_next = half.get_path_to(leave)
-	leave.focus_previous = leave.get_path_to(half)
+	level.focus_next = level.get_path_to(leave)
+	leave.focus_previous = leave.get_path_to(level)
+	go.focus_previous = go.get_path_to(buttons[-2])
 	go.focus_next = go.get_path_to(board.tiles[0])
 	board.tiles[0].focus_previous = board.tiles[0].get_path_to(go)
 

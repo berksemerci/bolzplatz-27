@@ -141,6 +141,7 @@ func test_the_store_gives_back_the_season_it_was_given() -> void:
 	check(not store.has_file(), "a new store has no file")
 	var session := _session(7)
 	store.half_seconds = 90.0
+	store.level = 4
 	check(store.save(session.season) == OK and store.has_file(), "saving writes the file")
 	var again := SeasonStore.new(STORE_PATH)
 	var read := again.load_season(TeamDatabase.new())
@@ -149,6 +150,7 @@ func test_the_store_gives_back_the_season_it_was_given() -> void:
 	check(read != null and read.day == 7 and read.own_id == OWN,
 			"with its matchday and the team of the person")
 	check_near(again.half_seconds, 90.0, 0.001, "and with the length of a half")
+	check(again.level == 4, "and the level of the computer")
 	_play_to(session, 12)
 	store.save(session.season)
 	read = SeasonStore.new(STORE_PATH).load_season(TeamDatabase.new())
@@ -192,6 +194,12 @@ func test_a_damaged_file_is_no_season() -> void:
 	check(store.load_season(TeamDatabase.new()) != null
 			and store.half_seconds == SeasonStore.SHORTEST_HALF,
 			"and one that is too short is longer")
+	_write(whole.replace("\"season\":", "\"level\":\"hard\",\"season\":"))
+	check(store.load_season(TeamDatabase.new()) != null and store.level == SeasonStore.LEVEL,
+			"a level that is no number is the usual one")
+	_write(whole.replace("\"season\":", "\"level\":99,\"season\":"))
+	check(store.load_season(TeamDatabase.new()) != null
+			and store.level == SeasonStore.HIGHEST_LEVEL, "and one that is too high is the highest")
 	_clean_up()
 
 
@@ -278,6 +286,8 @@ func test_a_new_season_is_set_up_and_saved() -> void:
 			and screen.card.tag.text == "YOUR TEAM  ·  SECOND DIVISION",
 			"the card shows it and where it starts (%s)" % screen.card.tag.text)
 	screen.half.step(-1)
+	check(screen.level.index == QuickMatchScreen.NORMAL_LEVEL, "the computer starts out normal")
+	screen.level.step(1)
 	Ui.wanted_scene = ""
 	screen.go_on()
 	var session := SeasonSession.current
@@ -288,11 +298,14 @@ func test_a_new_season_is_set_up_and_saved() -> void:
 				"with a new season of the team that was picked")
 		check_near(session.half_seconds, QuickMatchScreen.HALF_SECONDS[0], 0.001,
 				"and halves as long as chosen")
+		check(session.level == QuickMatchScreen.NORMAL_LEVEL + 1,
+				"against a computer as good as chosen")
 	var store := SeasonStore.new(STORE_PATH)
 	var read := store.load_season(TeamDatabase.new())
 	check(read != null and read.own_id == tile.team.id, "the new season is saved at once")
 	check_near(store.half_seconds, QuickMatchScreen.HALF_SECONDS[0], 0.001,
 			"with the length of a half")
+	check(store.level == QuickMatchScreen.NORMAL_LEVEL + 1, "and the level of the computer")
 	screen.free()
 	SeasonSession.current = null
 	_clean_up()
@@ -303,6 +316,7 @@ func test_a_saved_season_is_continued_or_replaced() -> void:
 	SeasonSession.current = null
 	var store := _store()
 	store.half_seconds = 300.0
+	store.level = 1
 	store.save(_session(7).season)
 	var screen := SeasonStartScreen.new()
 	screen.store = SeasonStore.new(STORE_PATH)
@@ -318,7 +332,10 @@ func test_a_saved_season_is_continued_or_replaced() -> void:
 	var session := SeasonSession.current
 	check(Ui.wanted_scene == Ui.SEASON_HUB and session != null and session.season.day == 7
 			and session.season.own_id == OWN, "Continue leads to the hub with that season")
-	check(session != null and session.half_seconds == 300.0, "and its length of a half")
+	check(session != null and session.half_seconds == 300.0 and session.level == 1,
+			"its length of a half and its level of the computer")
+	check(screen.saved_lines[-1] == "A half lasts 5:00  ·  computer: easy",
+			"which the screen names (%s)" % screen.saved_lines[-1])
 	SeasonSession.current = null
 
 	screen.show_new_season()
@@ -584,7 +601,11 @@ func test_a_recorded_result_moves_the_season_on_and_saves_it() -> void:
 	check(setup.is_human(own_side) and not setup.is_human(1 - own_side),
 			"the person plays the own team, the computer the other")
 	session.half_seconds = 90.0
-	check_near(session.make_setup().half_seconds, 90.0, 0.001, "with halves as long as chosen")
+	session.level = 4
+	var chosen := session.make_setup()
+	check_near(chosen.half_seconds, 90.0, 0.001, "with halves as long as chosen")
+	check(chosen.levels[1 - own_side] == 4 and chosen.levels[own_side] == 2,
+			"and the computer as good as chosen (%s)" % [chosen.levels])
 	var result := _result(setup, 4, 1)
 	check(session.record(result, setup), "the result of the match is taken")
 	check(session.season.day == 1 and session.last_result == result
@@ -846,11 +867,13 @@ func test_a_cup_is_set_up_as_its_controls_say() -> void:
 	check(screen.picked().size() == 4 and screen.picked().has(own) and screen.own_id() == own.id,
 			"drawing the teams again keeps one's own team in")
 	screen.half.step(1)
+	screen.level.step(-2)
 	var session := screen.make_session()
 	check(session != null and session.cup.teams.size() == 4 and session.own_id == own.id,
 			"the cup is made of the teams that are in")
 	check_near(session.half_seconds, QuickMatchScreen.HALF_SECONDS[2], 0.001,
 			"with halves as long as chosen")
+	check(session.level == 0, "against a computer as good as chosen")
 	Ui.wanted_scene = ""
 	screen.start()
 	check(Ui.wanted_scene == Ui.CUP_HUB and CupSession.current != null
@@ -998,9 +1021,12 @@ func test_a_tie_of_a_cup_is_played_on_the_pitch() -> void:
 	check(session.pending == null and not tie.is_played() and Ui.given_up == null,
 			"leaving it leaves the tie open")
 
+	session.level = 3
 	check(session.play(tie, 1), "the same tie can be started again")
 	var played := session.pending
 	check(played.is_human(1) and not played.is_human(0), "this time as the away team")
+	check(played.levels[0] == 3 and played.levels[1] == 2,
+			"against a computer as good as chosen (%s)" % [played.levels])
 	Ui.leave_match(played)
 	hub.free()
 	hub = _cup_hub(session)

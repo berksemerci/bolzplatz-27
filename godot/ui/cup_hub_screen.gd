@@ -225,6 +225,10 @@ func refresh() -> void:
 		Ui.set_enabled(button, button.visible)
 	_show_tree()
 	_link_focus()
+	if is_inside_tree() and above() == null:
+		var focused := get_viewport().gui_get_focus_owner()
+		if focused == null or not focused.is_visible_in_tree():
+			Ui.focus(first_focus())
 
 
 func _show_tree() -> void:

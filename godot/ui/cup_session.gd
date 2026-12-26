@@ -20,6 +20,8 @@ var cup: Cup
 var own_id := ""
 ## Real seconds of play per half in the ties on the pitch.
 var half_seconds := 150.0
+## How well the computer plays: a level of MatchSetup.
+var level := 2
 ## Every quick result comes from this generator.
 var rng := RandomNumberGenerator.new()
 ## The tie that has been started on the pitch and whose result is not in.
@@ -97,6 +99,9 @@ func make_setup(tie: Fixture, side: int) -> MatchSetup:
 	setup.title = "%s, %s" % [cup.name, cup.round_name(cup.round_of(tie)).to_lower()]
 	setup.needs_winner = true
 	setup.half_seconds = half_seconds
+	for team in 2:
+		if not setup.is_human(team):
+			setup.levels[team] = level
 	setup.seed_value = hash([rng.state, tie.home, tie.away]) & 0x7fffffff
 	return setup
 

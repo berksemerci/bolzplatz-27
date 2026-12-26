@@ -2,14 +2,15 @@
 class_name CupStartScreen
 extends UiScreen
 ## Sets up a cup on its own: how many teams take part and which, whether one
-## of them is the person's own, and how long a half lasts. Then the cup.
+## of them is the person's own, how long a half lasts and how well the
+## computer plays. Then the cup.
 
 const SIZE_NAMES: PackedStringArray = ["4 teams", "8 teams", "16 teams"]
 const NOBODY := "Nobody"
 const NOT_SAVED := "A cup is not saved: it lasts until the game is closed."
 
 ## What was chosen the last time, kept for as long as the game runs: the
-## places of the number of teams and of the half length.
+## places of the number of teams, of the half length and of the level.
 static var remembered := {}
 
 ## The teams to choose from. Set it before the screen is built, or leave it
@@ -21,6 +22,7 @@ var board: TeamBoard
 var teams: UiChooser
 var own: UiChooser
 var half: UiChooser
+var level: UiChooser
 var count_label: Label
 var leave: Button
 var random: Button
@@ -57,8 +59,11 @@ func build() -> void:
 	own = UiChooser.new([NOBODY], 0, 176.0)
 	half = UiChooser.new(QuickMatchScreen.HALF_NAMES, remembered.get("half", 1), 176.0)
 	half.around = false
+	level = UiChooser.new(QuickMatchScreen.LEVEL_NAMES,
+			remembered.get("level", QuickMatchScreen.NORMAL_LEVEL), 176.0)
+	level.around = false
 	for line: UiRow in [UiRow.new("Teams", teams), UiRow.new("Your team", own),
-			UiRow.new("Half length", half)]:
+			UiRow.new("Half length", half), UiRow.new("Computer", level)]:
 		side.add_child(line)
 	count_label = Ui.paragraph("", UiTheme.DIM)
 	side.add_child(count_label)
@@ -78,6 +83,7 @@ func build() -> void:
 	teams.changed.connect(_on_size_changed.unbind(1))
 	own.changed.connect(_on_own_changed)
 	half.changed.connect(_remember.unbind(1))
+	level.changed.connect(_remember.unbind(1))
 	draw_teams()
 
 
@@ -144,6 +150,7 @@ func make_session() -> CupSession:
 	var session := CupSession.create(picked(), _own_id, rng.randi() & 0x7fffffff)
 	if session != null:
 		session.half_seconds = QuickMatchScreen.HALF_SECONDS[half.index]
+		session.level = level.index
 	return session
 
 
@@ -186,7 +193,7 @@ func _on_own_changed(index: int) -> void:
 
 
 func _remember() -> void:
-	remembered = {"teams": teams.index, "half": half.index}
+	remembered = {"teams": teams.index, "half": half.index, "level": level.index}
 
 
 ## Shows what is picked: on the tiles, in the list of teams that can be the
@@ -226,8 +233,8 @@ func _refresh() -> void:
 ## way leads to the lines of the form, from its last row to the buttons, and
 ## from the form down to the button that begins.
 func _link_focus() -> void:
-	var form: Array[Control] = [teams, own, half]
-	var chain: Array[Control] = [teams, own, half]
+	var form: Array[Control] = [teams, own, half, level]
+	var chain: Array[Control] = [teams, own, half, level]
 	var can_begin := begin.focus_mode == Control.FOCUS_ALL
 	if can_begin:
 		chain.append(begin)
@@ -248,13 +255,13 @@ func _link_focus() -> void:
 				% buttons.size()])
 		if button != begin:
 			Ui.link(button, SIDE_TOP, last_row[mini(i, last_row.size() - 1)] if on_board
-					else half)
+					else level)
 			Ui.link(button, SIDE_BOTTOM, button)
 	if not can_begin:
-		Ui.link(half, SIDE_BOTTOM, buttons[-1])
+		Ui.link(level, SIDE_BOTTOM, buttons[-1])
 		Ui.link(teams, SIDE_TOP, buttons[-1])
-	half.focus_next = half.get_path_to(leave)
-	leave.focus_previous = leave.get_path_to(half)
+	level.focus_next = level.get_path_to(leave)
+	leave.focus_previous = leave.get_path_to(level)
 	buttons[-1].focus_next = buttons[-1].get_path_to(board.tiles[0] if on_board else teams)
 	teams.focus_previous = teams.get_path_to(buttons[-1])
 	if not on_board:

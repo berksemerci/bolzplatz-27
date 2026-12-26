@@ -198,6 +198,7 @@ func refresh() -> void:
 	quick.visible = what == Step.PLAY
 	Ui.set_enabled(quick, what == Step.PLAY)
 	_link_focus()
+	_keep_focus()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -429,13 +430,17 @@ func _on_tab_changed(_tab: int) -> void:
 	_show_sheet()
 
 
-## Shows the sheet the bar stands on and hides the others. If the focus was
-## on something that is gone with its sheet, it moves to the button that
-## leads on.
+## Shows the sheet the bar stands on and hides the others.
 func _show_sheet() -> void:
 	for i in sheets.size():
 		sheets[i].visible = i == bar.current_tab
 	_link_focus()
+	_keep_focus()
+
+
+## If the focus was on something that is gone, it moves to the button that
+## leads on.
+func _keep_focus() -> void:
 	if not is_inside_tree() or above() != null:
 		return
 	var focused := get_viewport().gui_get_focus_owner()
