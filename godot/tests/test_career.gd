@@ -471,6 +471,32 @@ func test_the_target_follows_from_where_the_team_stands() -> void:
 		check(career.target["rank"] >= 1 and career.target["rank"] <= 8, "it has its rank")
 
 
+func test_the_target_does_not_ask_who_is_lined_up() -> void:
+	for seed_value in [1, 2, 3, 6]:
+		var career := _career(seed_value)
+		_play_on(career)
+		while career.due() != Career.Stage.OFFERS:
+			career.advance()
+		var weak := _copy(career)
+		var order := weak.squad()
+		order.sort_custom(func(a: CareerPlayer, b: CareerPlayer) -> bool:
+			return b.rating() > a.rating())
+		for place in order.size():
+			if order[place].data.is_keeper():
+				order.push_front(order.pop_at(place))
+				break
+		check(weak.set_order(order), "the weakest are lined up")
+		career.pick_best_five()
+		check(weak.own_team().rating() < career.own_team().rating() - 0.01,
+				"which makes a weaker team")
+		check(is_equal_approx(weak.best_five_rating(), career.own_team().rating()),
+				"but its best five are as good as they were")
+		career.advance()
+		weak.advance()
+		check(weak.target == career.target and not career.target.is_empty(),
+				"and as much is asked of it (%s, %s)" % [weak.target, career.target])
+
+
 func test_a_season_is_judged_against_its_target() -> void:
 	var career := _career(4)
 	_play_on(career)

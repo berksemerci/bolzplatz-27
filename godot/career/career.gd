@@ -255,6 +255,16 @@ func pick_best_five() -> void:
 		_put_in_order(own_team(), Development.best_order(members))
 
 
+## How good the best five of the person's team are, from 0 to 1, whoever is
+## lined up right now.
+func best_five_rating() -> float:
+	var five := Development.best_order(_squad(own_team())).slice(0, MatchSim.TEAM_SIZE)
+	var sum := 0.0
+	for member in five:
+		sum += member.rating()
+	return sum / maxi(five.size(), 1)
+
+
 ## Finishes the step of the summer that is due and goes on to the next one,
 ## which it returns. What the person has left open is settled: newcomers
 ## take the places of those who stop, and offers nobody answered are
@@ -808,15 +818,17 @@ static func _scored_more(a: Dictionary, b: Dictionary) -> bool:
 
 
 ## What is expected of the person's team in the season that starts: the
-## better it is rated among the teams of its division, the more.
+## better it is rated among the teams of its division, the more. It is rated
+## by the best five it has and not by the five who are lined up right now,
+## which can be changed before the first match.
 func _expectation() -> Dictionary:
 	var division := season.division_of(own_id)
 	if division < 0:
 		return {}
-	var own := own_team().rating()
+	var own := best_five_rating()
 	var rank := 1
 	for other in season.divisions[division].teams:
-		if other.rating() > own:
+		if other.id != own_id and other.rating() > own:
 			rank += 1
 	for row: Array in TARGETS[division]:
 		if rank <= row[0]:
