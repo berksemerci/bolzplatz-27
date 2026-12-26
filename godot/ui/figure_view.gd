@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+class_name FigureView
+extends SubViewportContainer
+## A player as the match draws him, in a small view of his own: the same
+## figure in the same kit, standing on the spot and turning slowly, so that
+## his face, his boots and the number on his back all come past.
+
+## Seconds for one turn.
+const TURN_SECONDS := 9.0
+
+## The figure that is shown, or null before the first one.
+var figure: PlayerView
+
+var _view := SubViewport.new()
+var _stage := Node3D.new()
+## A player who stands still, for the figure to take its pose from.
+var _standing := PlayerSim.new()
+var _angle := 0.6
+## What the figure was made from, to make a new one only for a new look.
+var _made_from: Array = []
+
+
+func _init(width := 190.0, height := 280.0) -> void:
+	custom_minimum_size = Vector2(width, height)
+	stretch = true
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_view.own_world_3d = true
+	_view.transparent_bg = true
+	_view.msaa_3d = Viewport.MSAA_4X
+	_view.gui_disable_input = true
+	add_child(_view)
+	_view.add_child(_stage)
+
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_CLEAR_COLOR
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(0.66, 0.72, 0.82)
+	environment.ambient_light_energy = 0.7
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.tonemap_white = 5.0
+	var world := WorldEnvironment.new()
+	world.environment = environment
+	_stage.add_child(world)
+	var key := DirectionalLight3D.new()
+	key.light_color = Color(1.0, 0.95, 0.86)
+	key.light_energy = 1.25
+	key.rotation_degrees = Vector3(-42.0, -32.0, 0.0)
+	_stage.add_child(key)
+	var fill := DirectionalLight3D.new()
+	fill.light_color = Color(0.75, 0.85, 1.0)
+	fill.light_energy = 0.3
+	fill.light_specular = 0.0
+	fill.rotation_degrees = Vector3(-25.0, 150.0, 0.0)
+	_stage.add_child(fill)
+	var camera := Camera3D.new()
+	camera.fov = 26.0
+	camera.position = Vector3(0.0, 1.12, 4.5)
+	camera.rotation_degrees = Vector3(-2.6, 0.0, 0.0)
+	_stage.add_child(camera)
+
+
+## Shows a player with this look and number in a kit as MatchSetup.kits()
+## gives it; a `keeper` wears the goalkeeper's shirt, long sleeves and gloves.
+func show_figure(kit: Dictionary, look: int, number: int, keeper := false) -> void:
+	var from := [kit, look, number, keeper]
+	if figure != null and from == _made_from:
+		return
+	_made_from = from
+	if figure != null:
+		_stage.remove_child(figure)
+		figure.queue_free()
+	figure = PlayerView.new()
+	if keeper:
+		figure.setup(kit["keeper_shirt"], kit["keeper_shorts"], look, number, true)
+	else:
+		figure.setup(kit["shirt"], kit["shorts"], look, number, false, kit["socks"])
+	_stage.add_child(figure)
+	_pose(0.0)
+
+
+func _process(delta: float) -> void:
+	if figure != null and is_visible_in_tree():
+		_angle = fposmod(_angle + delta * TAU / TURN_SECONDS, TAU)
+		_pose(delta)
+
+
+func _pose(delta: float) -> void:
+	figure.show_player(Vector3.ZERO, Vector3(sin(_angle), 0.0, cos(_angle)), _standing, delta)
