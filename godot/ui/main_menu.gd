@@ -13,6 +13,7 @@ var entries: Array[Array] = [
 	["Season", Ui.SEASON],
 	["Cup", Ui.CUP],
 	["Teams", "res://ui/teams.tscn"],
+	["Grounds", Ui.GROUNDS],
 	["Settings", open_settings],
 	["Credits", open_credits],
 	["Quit", quit],

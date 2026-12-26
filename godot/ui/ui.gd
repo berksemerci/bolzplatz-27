@@ -12,6 +12,7 @@ extends RefCounted
 
 const START := "res://ui/start.tscn"
 const QUICK_MATCH := "res://ui/quick_match.tscn"
+const GROUNDS := "res://ui/grounds.tscn"
 const RESULT := "res://ui/result.tscn"
 const MATCH := "res://match/match.tscn"
 const SEASON := "res://ui/season.tscn"
