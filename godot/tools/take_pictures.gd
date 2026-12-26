@@ -15,6 +15,8 @@ extends SceneTree
 
 const QUALITY := 0.88
 const SEED := 27
+## Where the squad stands among the sheets of a career.
+const SQUAD_SHEET := 4
 ## The matches: which teams, by their id, where, when (a GroundData.Daytime),
 ## the seed, and after how many seconds of play the picture is taken.
 const MATCHES := {
@@ -25,7 +27,7 @@ const MATCHES := {
 	"night": {"home": "rooftop-pigeons", "away": "station-road-rockets", "ground": "",
 			"time": 2, "seed": 12, "seconds": 52.0},
 }
-const SCREENS: Array[String] = ["menu", "season", "teams", "grounds"]
+const SCREENS: Array[String] = ["menu", "season", "career", "teams", "grounds"]
 
 var _folder := ""
 var _scratch: Array[String] = []
@@ -95,6 +97,21 @@ func _show_season() -> void:
 		if session.quick_result() == null:
 			session.go_on()
 	session.open()
+
+
+## The squad in the fourth season of a career, some matchdays in.
+func _show_career() -> void:
+	var career := Career.create(SeasonStartScreen.teams_for_a_season(TeamDatabase.new()),
+			"canalside-otters", SEED)
+	while career.season.number < 4 or career.season.day < 6:
+		if career.due() != Career.Stage.SEASON:
+			career.finish_summer()
+		else:
+			career.play_matchday()
+	career.pick_best_five()
+	CareerSession.new(career).open()
+	await _frames(20)
+	(current_scene as SeasonHubScreen).show_sheet(SQUAD_SHEET)
 
 
 func _show_teams() -> void:

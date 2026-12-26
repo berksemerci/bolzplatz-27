@@ -36,7 +36,8 @@ How to play is in [docs/playing.md](docs/playing.md).
 
 | | |
 |---|---|
-| ![A night match on the roof of a tower block](docs/screenshots/night.jpg) | ![The table of a season](docs/screenshots/season.jpg) |
+| ![A night match on the roof of a tower block](docs/screenshots/night.jpg) | ![An evening match by the canal](docs/screenshots/evening.jpg) |
+| ![The squad in the fourth year of a career](docs/screenshots/career.jpg) | ![The table of a season](docs/screenshots/season.jpg) |
 | ![The squad in the team editor](docs/screenshots/teams.jpg) | ![The ground editor](docs/screenshots/grounds.jpg) |
 
 ## Goals
