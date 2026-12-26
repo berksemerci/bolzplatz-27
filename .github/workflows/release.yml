@@ -160,4 +160,5 @@ jobs:
             flags+=(--prerelease)
           fi
           gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" "${flags[@]}" \
-            --title "Bolzplatz 27 ${VERSION}" --notes-file notes.md release/*
+            --title "Bolzplatz 27 ${VERSION}" --notes-file notes.md \
+            release/bolzplatz-27-* release/SHA256SUMS.txt

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Exports the game for Windows, Linux, macOS and the Web and keeps every build
-# as an artifact of the run. docs/building.md describes the builds.
+# as an artifact of the run, and starts each package where it belongs.
+# docs/building.md describes the builds.
 # release.yml calls this workflow to build the packages of a release.
 name: Build
 
@@ -157,8 +158,9 @@ jobs:
             fi
           done
 
-      # The exported game runs here only on Linux. Ten seconds of a match
-      # between two AI teams, without a window, as tests.yml starts the project.
+      # Only the Linux game runs on this machine; the job "start" below tries
+      # the other packages. Ten seconds of a match between two AI teams,
+      # without a window, as tests.yml starts the project.
       - name: Start the exported game
         if: matrix.platform == 'linux'
         run: |
@@ -260,4 +262,78 @@ jobs:
           path: ${{ env.ARTIFACT }}
           archive: false
           if-no-files-found: error
+          retention-days: 14
+
+  # The packages of the other platforms, started the way people get them: the
+  # finished archive is unpacked on a machine of its kind.
+  start:
+    name: Start on ${{ matrix.name }}
+    needs: export
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            system: windows-latest
+            platform: windows
+          - name: macOS
+            system: macos-latest
+            platform: macos
+          - name: the Web
+            system: ubuntu-latest
+            platform: web
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download the package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bolzplatz-27-*-${{ matrix.platform }}.zip
+          path: package
+          merge-multiple: true
+          skip-decompress: true
+
+      # The Windows machines have no unzip, but 7-Zip.
+      - name: Unpack it
+        run: |
+          set -euo pipefail
+          ls -l package
+          if command -v unzip > /dev/null; then
+            unzip -q package/bolzplatz-27-*.zip -d game
+          else
+            7z x -y -ogame package/bolzplatz-27-*.zip > /dev/null
+          fi
+          ls -l game
+
+      - name: Play ten seconds of a match
+        if: matrix.platform != 'web'
+        env:
+          PROGRAM: ${{ matrix.platform == 'windows' && 'game/Bolzplatz27.exe' || 'game/Bolzplatz 27.app/Contents/MacOS/Bolzplatz 27' }}
+        run: |
+          set -euo pipefail
+          "${PROGRAM}" --headless --log-file "${PWD}/game.log" --fixed-fps 60 --quit-after 600 -- --demo --seed=1
+          cat game.log
+          if ! grep -q "^Godot Engine v" game.log; then
+            echo "::error::The game did not say that it runs."
+            exit 1
+          fi
+          if grep -n "ERROR:" game.log; then
+            echo "::error::The exported game logged errors."
+            exit 1
+          fi
+
+      - name: Open it in a browser
+        if: matrix.platform == 'web'
+        run: node packaging/try-web.mjs game web.png
+
+      - name: Keep the picture of the page
+        if: always() && matrix.platform == 'web'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: web.png
+          archive: false
+          if-no-files-found: warn
           retention-days: 14

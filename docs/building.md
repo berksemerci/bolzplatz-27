@@ -110,6 +110,12 @@ without a window for ten seconds of a match and must not log an error. Then
 the job adds the licences and the notes, packs everything into one file and
 checks that the file holds them.
 
+After that the other packages are unpacked and started on machines of their
+own kind: the Windows and the macOS game for ten seconds of a match without a
+window, the Web build in Chrome with
+[`packaging/try-web.mjs`](../packaging/try-web.mjs), which waits for the game
+to come up and keeps a picture of the page (`web.png` among the artifacts).
+
 Each job uploads one file. They are listed under *Artifacts* at the bottom of
 the summary page of a run, for 14 days, and can be downloaded by anyone who
 is signed in to GitHub:
@@ -178,6 +184,7 @@ drafts nothing.
   `index.html` from the disk does not work. On the Web Godot draws with its
   Compatibility renderer instead of the Forward+ renderer of the desktop
   builds, so the picture can differ.
-- **Only the Linux build is started by the workflow.** The Windows, macOS and
-  Web builds are checked for their files, not run.
+- **No graphics card is involved.** The workflow starts the desktop builds
+  without a window and the Web build with a renderer in software. How the
+  packages look and run on a real graphics card has to be seen by a person.
 - **Processors.** The Windows and Linux builds are for x86_64 only.
