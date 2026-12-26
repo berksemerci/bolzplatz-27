@@ -702,6 +702,41 @@ func test_how_the_matches_are_played_can_be_changed() -> void:
 	_clean_up()
 
 
+## At 125 % the page is 912 wide, and the line about the target begins beside
+## the sign, behind the word whether it was met.
+func test_the_line_about_the_target_has_room_beside_the_sign() -> void:
+	var small := UiTheme.body_font()
+	for division in Career.TARGETS.size():
+		for target: Array in Career.TARGETS[division]:
+			for position in range(1, Season.DIVISION_SIZE + 1):
+				var met: bool = position <= int(target[1])
+				var mark := UiTheme.heading_font().get_string_size("TARGET MET" if met
+						else "TARGET MISSED", HORIZONTAL_ALIGNMENT_LEFT, -1,
+						UiTheme.SIZE_HEADING).x
+				var verdict := Career._verdict(target[2], target[1], position)
+				var room := 912.0 - CareerEndScreen.BESIDE_SIGN - mark - 16.0
+				var height := small.get_multiline_string_size(verdict,
+						HORIZONTAL_ALIGNMENT_LEFT, room, UiTheme.SIZE_SMALL).y
+				check(height < 2.5 * small.get_height(UiTheme.SIZE_SMALL),
+						"two lines are enough: %s" % verdict)
+
+
+func test_the_end_of_a_season_has_room_for_wide_names() -> void:
+	var career := _summer(Career.Stage.SUMMARY)
+	for team in career.teams:
+		team.name = "W".repeat(24)
+	var screen := CareerEndScreen.new()
+	screen.session = _session(career)
+	screen.ensure_built()
+	check(screen.body.get_combined_minimum_size().x <= 912.0,
+			"no name pushes the screen over the edge (%s)" % screen.body.get_combined_minimum_size())
+	for card in screen._cards:
+		for label: Label in card.find_children("*", "Label", true, false):
+			check(label.autowrap_mode == TextServer.AUTOWRAP_OFF or label.max_lines_visible == 3,
+					"no more than three lines about a team")
+	screen.free()
+
+
 func test_a_season_and_its_summer_are_played_through_the_screens() -> void:
 	var store := _store()
 	var session := _session(_career(), store)

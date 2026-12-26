@@ -60,6 +60,9 @@ const STAGE_TITLES: Array[String] = [
 const TARGETS: Array[Array] = [
 	[[2, 2, "Finish in the top two"], [5, 4, "Finish in the top half"], [8, 6, "Stay up"]],
 	[[2, 2, "Win promotion"], [5, 4, "Finish in the top half"], [8, 7, "Stay off the bottom"]]]
+## Whoever finishes this many places above the one that was asked for has done
+## far better.
+const FAR_BETTER := 2
 ## A second player of the same name in a squad is told apart by these.
 const NAMESAKES: Array[String] = ["II", "III", "IV", "V", "VI", "VII", "VIII"]
 
@@ -851,15 +854,22 @@ func _close_season() -> void:
 	var entry := {"season": season.number, "division": division, "position": position,
 			"cup": summary["own_cup"], "target": goal, "target_position": wanted,
 			"met": position <= wanted, "scorers": _scorers_of(own_team(), SCORERS_KEPT)}
-	var outcome := "the target was missed"
-	if position <= wanted - 2 or (position == 1 and wanted > 1):
-		outcome = "far better than asked"
-	elif position <= wanted:
-		outcome = "the target was met"
-	entry["verdict"] = "%s were asked to %s and finished %s in the %s: %s." % [
-			own_team().name, goal.left(1).to_lower() + goal.substr(1),
-			Season.ordinal(position), Season.DIVISION_NAMES[division], outcome]
+	entry["verdict"] = _verdict(goal, wanted, position)
 	seasons.append(entry)
+
+
+## How a team did against what was asked of it, in a sentence short enough to
+## stand beside a heading.
+static func _verdict(goal: String, wanted: int, position: int) -> String:
+	var place := Season.ordinal(position)
+	if goal == "":
+		return "Came %s." % place
+	var asked := "Asked to %s" % (goal.left(1).to_lower() + goal.substr(1))
+	if position > wanted:
+		return "%s, but came %s." % [asked, place]
+	if position <= wanted - FAR_BETTER:
+		return "%s and came %s, far better than asked." % [asked, place]
+	return "%s and came %s." % [asked, place]
 
 
 ## The matches a team played in the season.
@@ -1179,14 +1189,15 @@ static func _season_entry(values: Dictionary) -> Dictionary:
 				"name": SavedValues.text(scorer, "name"),
 				"goals": SavedValues.whole(scorer, "goals"),
 				"matches": SavedValues.whole(scorer, "matches")})
+	var goal := SavedValues.text(values, "target")
+	var wanted := SavedValues.whole(values, "target_position")
+	var position := SavedValues.whole(values, "position")
+	# The sentence is made anew: older careers were saved with a longer one.
 	return {"season": SavedValues.whole(values, "season"),
-			"division": SavedValues.whole(values, "division"),
-			"position": SavedValues.whole(values, "position"),
-			"cup": SavedValues.text(values, "cup"),
-			"target": SavedValues.text(values, "target"),
-			"target_position": SavedValues.whole(values, "target_position"),
+			"division": SavedValues.whole(values, "division"), "position": position,
+			"cup": SavedValues.text(values, "cup"), "target": goal, "target_position": wanted,
 			"met": SavedValues.flag(values, "met"), "scorers": scorers,
-			"verdict": SavedValues.text(values, "verdict")}
+			"verdict": _verdict(goal, wanted, position)}
 
 
 static func _record_entry(values: Dictionary) -> Dictionary:

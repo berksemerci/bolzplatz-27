@@ -210,7 +210,10 @@ func _add_card(row: Control, caption: String, team: TeamData, title: String,
 	texts.add_child(heading_label)
 	texts.add_child(FitLabel.new(title, 24))
 	if detail != "":
-		texts.add_child(Ui.paragraph(detail, UiTheme.SMALL))
+		var small_print := Ui.paragraph(detail, UiTheme.SMALL)
+		small_print.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		small_print.max_lines_visible = 3
+		texts.add_child(small_print)
 
 
 ## A line for a team that changes division, with the mark it has in the
@@ -222,5 +225,5 @@ func _mover(team_name: String, colour: Color) -> Control:
 	mark.custom_minimum_size = Vector2(5.0, 18.0)
 	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.add_child(mark)
-	line.add_child(Ui.label(team_name, UiTheme.STRONG))
+	line.add_child(FitLabel.new(team_name, UiTheme.SIZE_BODY))
 	return line
