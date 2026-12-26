@@ -1186,9 +1186,10 @@ into one mesh, and the views use it for everything they draw.
   dimensions as their colliders. Nets and chain-link are flat panels with a
   grid drawn by a shader. The fence on the camera's side is cut down to its
   kerb.
-- **Neighbourhood** (`stadium_view.gd`). Paving, lawns, trees, benches, a
-  kiosk, street lamps, parked cars and blocks of flats, merged into five
-  meshes. Nothing tall stands between the camera and the pitch.
+- **Surroundings** (`stadium_view.gd` and `scenery/`). One script for each of
+  the twelve kinds of places, from the harbour to the rooftop, puts together
+  what stands there, merged into five meshes. Nothing tall stands between the
+  camera and the pitch.
 - **Light** (`match_lighting.gd`). One sun, or at night the floodlights, is
   the only light that casts shadows. Ball and players also have a soft spot
   on the ground under them, which shows how high the ball is.
@@ -1196,7 +1197,8 @@ into one mesh, and the views use it for everything they draw.
   the ball with a delay, looks a little ahead of it, and draws back when the
   ball is fast or high.
 
-A frame of the match takes about 60 draw calls and 100 000 triangles.
+A frame of the match takes about 60 draw calls and, depending on the ground,
+70 000 to 140 000 triangles.
 
 ## Tests
 
