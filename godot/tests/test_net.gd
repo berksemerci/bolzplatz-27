@@ -108,6 +108,7 @@ func _offer(people: Array = [[0, 0], [1, 1]], half_seconds := 10.0, seed_value :
 	offer.teams = [database.teams[0], database.teams[1]]
 	offer.seed_value = seed_value
 	offer.half_seconds = half_seconds
+	offer.ground = GroundDatabase.new().home_of(offer.teams[0])
 	for person: Array in people:
 		offer.machines.append(person[0])
 		offer.sides.append(person[1])
@@ -252,6 +253,9 @@ func test_an_offer_survives_the_way_as_text() -> void:
 	var offer := _offer([[0, 0], [0, 0], [1, 1]], 45.0, 123456)
 	offer.needs_winner = true
 	offer.levels = [4, 0]
+	offer.teams[1].unlimited = true
+	offer.ground = offer.ground.copy("own", "Behind the quarry")
+	offer.ground.wear = 0.25
 	check(offer.problem() == "", "an offer of two teams and three people can be played")
 	var bytes := offer.to_bytes()
 	check(bytes.size() < NetOffer.MAX_BYTES and bytes.size() < NetSession.MAX_PACKET - 100,
@@ -268,6 +272,9 @@ func test_an_offer_survives_the_way_as_text() -> void:
 		sent["players"] = (sent["players"] as Array).slice(0, MatchSim.TEAM_SIZE)
 		same = same and read.teams[team].to_dict() == sent
 	check(same, "and of its teams the five who play, to the letter")
+	check(read.ground.to_dict() == offer.ground.to_dict()
+			and read.make_setup(1, ["p1"]).ground == read.ground,
+			"both play at the ground of the offer, also at one the other side does not have")
 	check(read.to_bytes() == bytes, "read and written again it is the same text")
 	var host := read.make_setup(0, ["p1", "p2"])
 	var other := read.make_setup(1, ["p1"])
@@ -315,6 +322,8 @@ func _spoil(offer: NetOffer, how: String) -> void:
 			offer.teams[1].players.resize(4)
 		"a name of a thousand letters":
 			offer.teams[0].name = "x".repeat(1000)
+		"a ground without a name":
+			offer.ground.name = ""
 
 
 func test_an_offer_that_makes_no_sense_is_not_taken() -> void:
@@ -322,7 +331,7 @@ func test_an_offer_that_makes_no_sense_is_not_taken() -> void:
 	for how: String in ["no people", "nobody at one machine", "a third machine", "a third team",
 			"five in a team", "a half of a second", "a half of a day", "a half of no length",
 			"a seed below zero", "a level nobody plays at", "one team", "a team of four",
-			"a name of a thousand letters"]:
+			"a name of a thousand letters", "a ground without a name"]:
 		var offer := NetOffer.from_bytes(good.to_bytes())
 		_spoil(offer, how)
 		check(offer.problem() != "", "%s: is a problem" % how)
@@ -341,13 +350,16 @@ func test_an_offer_that_makes_no_sense_is_not_taken() -> void:
 		"a number for a name": text.replace("\"short_name\":\"", "\"short_name\":7,\"x\":\""),
 		"a rating that is a list": text.replace("\"pace\":", "\"pace\":[1],\"y\":"),
 		"a player who is a number": text.replace("\"players\":[{", "\"players\":[3,{"),
+		"a ground that is a number": text.replace("\"ground\":{", "\"ground\":7,\"x\":{"),
+		"no limit in words": text.replace("\"unlimited\":false", "\"unlimited\":\"no\""),
 		"a hundred lists in each other": "[".repeat(100) + "]".repeat(100),
 	}
 	for name: String in texts:
 		check(NetOffer.from_bytes(texts[name].to_utf8_buffer()) == null, "%s: is no offer" % name)
 	check(text.contains("\"seed\":5") and text.contains("\"half\":10.0")
 			and text.contains("\"machines\":[0,1]") and text.contains("\"pace\":")
-			and text.contains("\"short_name\":\""), "the texts above were changed where they say")
+			and text.contains("\"short_name\":\"") and text.contains("\"ground\":{")
+			and text.contains("\"unlimited\":false"), "the texts above were changed where they say")
 	var broken := good.to_bytes()
 	broken[broken.size() / 2] = 0xFF
 	check(not NetOffer.is_text(broken) and NetOffer.from_bytes(broken) == null,

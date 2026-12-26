@@ -2,7 +2,7 @@
 class_name NetOffer
 extends RefCounted
 ## The match two machines agree on before they play it: the two teams as
-## data, the seed, how long a half is, whether somebody has to win, how well
+## data, the ground, the seed, how long a half is, whether somebody has to win, how well
 ## the computer plays, and who steers what.
 ##
 ## The host makes it and sends it as text. What arrives from the other
@@ -27,6 +27,10 @@ const MAX_FIGURE := 100000.0
 const REMOTE := "net"
 
 var teams: Array[TeamData] = []
+## Where the match is played, or null to leave it to each machine. It is
+## sent as data like the teams, so that both see the same place even if one
+## of them has built it himself.
+var ground: GroundData
 var seed_value := 0
 var half_seconds := 150.0
 var needs_winner := false
@@ -48,12 +52,14 @@ func problem() -> String:
 			return team.problem()
 		if team.players.size() > MAX_SQUAD:
 			return "A team has too many players."
-		for text: String in [team.id, team.name, team.home]:
+		for text: String in [team.id, team.name, team.home, team.ground]:
 			if text.length() > MAX_NAME:
 				return "A name is too long."
 		for player in team.players:
 			if player.name.length() > MAX_NAME:
 				return "A name is too long."
+	if ground != null and ground.problem() != "":
+		return ground.problem()
 	if seed_value < 0 or seed_value > 0x7FFFFFFF:
 		return "The seed is out of range."
 	if not (half_seconds >= MIN_HALF_SECONDS and half_seconds <= MAX_HALF_SECONDS):
@@ -90,6 +96,8 @@ func to_bytes() -> PackedByteArray:
 		"teams": squads, "seed": seed_value,
 		"half": half_seconds, "winner": needs_winner, "levels": [levels[0], levels[1]],
 		"machines": Array(machines), "sides": Array(sides)}
+	if ground != null:
+		data["ground"] = ground.to_dict()
 	return JSON.stringify(data, "", true, true).to_utf8_buffer()
 
 
@@ -110,6 +118,10 @@ static func from_bytes(bytes: PackedByteArray) -> NetOffer:
 		if not _is_team(entry):
 			return null
 		offer.teams.append(TeamData.from_dict(entry))
+	if data.has("ground"):
+		if not data["ground"] is Dictionary:
+			return null
+		offer.ground = GroundData.from_dict(data["ground"])
 	if not _is_whole(data.get("seed")) or not _is_number(data.get("half")) \
 			or not data.get("winner") is bool:
 		return null
@@ -167,6 +179,7 @@ static func is_text(bytes: PackedByteArray) -> bool:
 ## controls nobody at this one can press.
 func make_setup(machine: int, slots: PackedStringArray) -> MatchSetup:
 	var setup := MatchSetup.new(teams[0], teams[1])
+	setup.ground = ground
 	setup.seed_value = seed_value
 	setup.half_seconds = half_seconds
 	setup.needs_winner = needs_winner
@@ -214,7 +227,10 @@ static func _is_team(value: Variant) -> bool:
 	if not value is Dictionary:
 		return false
 	for key: Variant in value:
-		if key != "players" and not value[key] is String:
+		if key == "unlimited":
+			if not value[key] is bool:
+				return false
+		elif key != "players" and not value[key] is String:
 			return false
 	var squad: Variant = value.get("players")
 	if not squad is Array or squad.size() > MAX_SQUAD:

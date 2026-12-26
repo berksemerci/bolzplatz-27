@@ -128,7 +128,7 @@ func build() -> void:
 	var leave := add_footer_button("Back", back)
 	random = add_footer_button("Random teams", pick_random_teams)
 	kick_off = add_footer_button("Kick off", start, UiTheme.PRIMARY, true)
-	hint.text = "Left and right: change   ·   Escape or B: back"
+	hint.text = "Escape or B: back"
 
 	home.changed.connect(_on_team_changed.bind(home, away))
 	away.changed.connect(_on_team_changed.bind(away, home))

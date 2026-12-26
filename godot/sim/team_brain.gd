@@ -155,14 +155,14 @@ func think(sim: MatchSim) -> void:
 		# One man goes to the ball, a second one gets between it and the goal.
 		chaser = _pick_chaser(sim, human)
 		if covers:
-			cover = _pick_cover(sim, human, chaser)
+			cover = _pick_cover(sim, chaser)
 	var marks := {}
 	if marking > 0.0 and defending and sim.controller >= 0:
-		marks = _marks(sim, human, chaser, cover)
+		marks = _marks(sim, chaser, cover)
 	var wall := {}
 	if sim.phase == MatchSim.Phase.RESTART and sim.restart_team != team \
 			and sim.restart_type == MatchSim.Restart.FREE_KICK:
-		wall = _wall(sim, human)
+		wall = _wall(sim)
 
 	for i in range(first, first + MatchSim.TEAM_SIZE):
 		if sim.seat_of(i) >= 0:
@@ -218,7 +218,7 @@ func _pick_chaser(sim: MatchSim, human: int) -> int:
 	return best
 
 
-func _pick_cover(sim: MatchSim, human: int, chaser: int) -> int:
+func _pick_cover(sim: MatchSim, chaser: int) -> int:
 	var point := _cover_point(sim)
 	var best := -1
 	var best_distance := INF
@@ -327,14 +327,14 @@ func _cover(sim: MatchSim, p: PlayerSim) -> void:
 ## player id: each between his position and the nearest opponent who could be
 ## passed to, a metre from that man on the side of the own goal if `marking`
 ## is 1. No two of them take the same man.
-func _marks(sim: MatchSim, human: int, chaser: int, cover: int) -> Dictionary:
+func _marks(sim: MatchSim, chaser: int, cover: int) -> Dictionary:
 	var places := {}
 	var taken := {}
 	var goal := Vector3(sim.own_goal_x(team), 0.0, 0.0)
 	var theirs := (1 - team) * MatchSim.TEAM_SIZE
 	for i in range(team * MatchSim.TEAM_SIZE + 1, (team + 1) * MatchSim.TEAM_SIZE):
 		var p := sim.players[i]
-		if i == human or i == chaser or i == cover or p.sent_off:
+		if sim.seat_of(i) >= 0 or i == chaser or i == cover or p.sent_off:
 			continue
 		var anchor := _anchor(sim, p, false)
 		var best := -1
@@ -552,7 +552,7 @@ func _take_restart(sim: MatchSim, p: PlayerSim) -> void:
 
 ## Places for a two-man wall between a free kick and the own goal, by player
 ## id. Empty if the kick is too far out to be a shot.
-func _wall(sim: MatchSim, human: int) -> Dictionary:
+func _wall(sim: MatchSim) -> Dictionary:
 	var places := {}
 	var spot := sim.restart_spot
 	var goal := Vector3(sim.own_goal_x(team), 0.0, 0.0)

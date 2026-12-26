@@ -32,8 +32,8 @@ const LONGEST_PART := 63
 var bind_address := "*"
 ## False where the game cannot reach another machine.
 var network := EnetTransport.available()
-var port: LineEdit
-var address: LineEdit
+var port: TextField
+var address: TextField
 var host_button: Button
 var join_button: Button
 ## What went wrong the last time, in words; empty if nothing did.
@@ -61,8 +61,9 @@ func build() -> void:
 	var about := Ui.paragraph(ABOUT if network else NO_NETWORK, UiTheme.DIM)
 	about.custom_minimum_size.x = 560.0
 	form.add_child(about)
-	port = _field(str(Ui.settings.value("network", "port")), "27270", 5)
-	address = _field(str(Ui.settings.value("network", "address")).left(LONGEST_ADDRESS),
+	port = _field("Port", str(Ui.settings.value("network", "port")), "27270", 5)
+	address = _field("Address of the host",
+			str(Ui.settings.value("network", "address")).left(LONGEST_ADDRESS),
 			"192.168.1.20", LONGEST_ADDRESS)
 	var rows: Array[UiRow] = [
 		UiRow.new("Port", port), UiRow.new("Address of the host, to join", address)]
@@ -76,16 +77,14 @@ func build() -> void:
 	_leave = add_footer_button("Back", back)
 	host_button = add_footer_button("Host a match", host, UiTheme.PRIMARY, true)
 	join_button = add_footer_button("Join a match", join, UiTheme.PRIMARY, true)
-	hint.text = "Enter in a field: type   ·   Escape or B: back"
-	port.text_submitted.connect(_leave_field.bind(host_button).unbind(1))
-	address.text_submitted.connect(_leave_field.bind(join_button).unbind(1))
+	hint.text = "Gamepad: A writes   ·   Escape or B: back"
 	for row in rows:
 		(row.control as LineEdit).editable = network
 		row.set_enabled(network)
 	Ui.set_enabled(host_button, network)
 	Ui.set_enabled(join_button, network)
 	var fields: Array[Control] = [port, address]
-	var column: Array[Control] = [port, address, host_button]
+	var column: Array[Control] = [port, address, join_button]
 	Ui.link_column(column)
 	var buttons: Array[Control] = [_leave, host_button, join_button]
 	Ui.link_row(buttons)
@@ -195,19 +194,10 @@ func _on_lobby_closed(lobby: NetLobbyScreen) -> void:
 	message.text = lobby.ending
 
 
-func _field(text: String, example: String, longest: int) -> LineEdit:
-	var field := LineEdit.new()
+func _field(what: String, text: String, example: String, longest: int) -> TextField:
+	var field := TextField.new(what, longest)
 	field.text = text
 	field.placeholder_text = example
-	field.max_length = longest
 	field.custom_minimum_size.x = 250.0
-	field.select_all_on_focus = true
-	field.caret_blink = true
-	field.context_menu_enabled = false
 	return field
 
-
-## Enter in a field is done with it: on to the button it belongs to.
-func _leave_field(button: Button) -> void:
-	if button.is_inside_tree() and button.focus_mode == Control.FOCUS_ALL:
-		button.grab_focus()

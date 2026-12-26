@@ -52,7 +52,7 @@ The game starts with these:
   and the shoot button is a slide tackle in the direction you run.
 - At a penalty, hold a direction to pick that corner and hold the button for
   power. No direction shoots down the middle.
-- F2 lets a second player join or leave (blue team), R starts a new match,
+- F2 lets a second player join or leave (the away team), R starts a new match,
   F1 shows or hides the list of controls. The list shows the keys and buttons
   of the people who play as they are bound at that moment.
 
@@ -60,14 +60,15 @@ Keys are bound by their position on the keyboard, so other layouts work the
 same way; the game names a key by what is printed on it on your keyboard.
 
 **Gamepads.** The first gamepad that is plugged in belongs to player 1, the
-second to player 2, the third and fourth to players 3 and 4, who have no keys
-(a match is played by one or two people so far). Players 1 and 2 can use
-their keys and their gamepad side by side. Gamepads can be plugged in and
-pulled out while the game runs: a gamepad that comes back goes to the player
-who had it. The table names the buttons as a gamepad in the Xbox style does.
-The game uses the names of the gamepad it finds (Cross and Circle, or the
-letters where a Nintendo gamepad has them), and where it cannot tell, it
-names a button by where it is: bottom button, right shoulder.
+second to player 2, the third and fourth to players 3 and 4, who have no
+keys (see [Multiplayer](#multiplayer) for who plays where). Players 1 and 2
+can use their keys and their gamepad side by side. Gamepads can be plugged
+in and pulled out while the game runs: a gamepad that comes back goes to the
+player who had it. The table names the buttons as a gamepad in the Xbox
+style does. The game uses the names of the gamepad it finds (Cross and
+Circle, or the letters where a Nintendo gamepad has them), and where it
+cannot tell, it names a button by where it is: bottom button, right
+shoulder.
 
 **Changing them.** None of this is fixed. For each of the four players the
 game knows which of the two sets of keys and which gamepad he has, what
@@ -717,11 +718,11 @@ two teams, who plays, how good the computer is, how long a half lasts and
 whether somebody has to win) with a screen on which up to four people pick
 their sides, the screens on which two machines host, join and agree on a
 network match (see [Multiplayer](#multiplayer) for both), the screens of a
-season and of a cup on its own (see
-[Playing a season and a cup](#playing-a-season-and-a-cup)), a pause menu in
-the match (Escape, or Start on a gamepad), the result with its figures, the
-settings, and the credits with the licences. Every screen can be used with
-the keyboard alone, with a gamepad alone or with the mouse.
+season and of a cup on its own (see [Playing a season and a
+cup](#playing-a-season-and-a-cup)), a pause menu in the match (Escape, or
+Start on a gamepad), the result with its figures, the settings, and the
+credits with the licences. Every screen can be used with the keyboard alone,
+with a gamepad alone or with the mouse.
 
 "Teams" in the main menu leads to the list of teams and the team editor (see
 "Teams" above). What they are built from is there for other screens too:
@@ -856,13 +857,13 @@ the right hands is still to be found out.
 
 ### Over the network
 
-Two machines can play one match, against each other or together against
-the computer. "Network match" in the main menu leads there. It needs two
+Two machines can play one match, against each other or together against the
+computer. "Network match" in the main menu leads there. It needs two
 machines that can reach each other: both in the same network, or the host
 with its port forwarded to it. There is no server, no account and no
 matchmaking, nothing is sent to anybody but the other machine, and nobody is
-asked for a name. The Web build cannot open such a connection: its entry in
-the main menu is grey and says so.
+asked for a name. The Web build cannot open such a connection and has no
+such entry.
 
 **To host and to join.** One person hosts: he leaves the port as it is
 (27270, UDP) or types another one and chooses "Host a match". The next
@@ -876,16 +877,17 @@ machine hosts, its firewall may ask whether the game may accept connections;
 without a yes nobody gets through.
 
 Then both see the match that is being agreed. The host picks the two teams,
-which of them he plays, whether the other side plays against him or with
-him, how well the computer plays if they play together, how long a half is
-and whether somebody has to win; the other side sees every change. The
-screen also says how long a packet takes there and back and after how many
-milliseconds a key takes effect. When both have chosen "Ready" the match
-starts on both machines; if the host changes something, both are asked
-again. One person plays at each machine, with the controls of player 1.
-When they share a team the host has its first seat, and the rules of "Who
-steers whom" above hold as they do at one machine. Teams somebody made
-himself can be played: the host sends the five who play of each team.
+the ground, which of them he plays, whether the other side plays against him
+or with him, how well the computer plays if they play together, how long a
+half is and whether somebody has to win; the other side sees every change.
+The screen also says how long a packet takes there and back and after how
+many milliseconds a key takes effect. When both have chosen "Ready" the
+match starts on both machines; if the host changes something, both are asked
+again. One person plays at each machine, with the controls of player 1. When
+they share a team the host has its first seat, and the rules of "Who steers
+whom" above hold as they do at one machine. Teams and grounds somebody made
+himself can be played: the host sends the five who play of each team and the
+looks of the ground.
 
 **How it works.** Both machines run the same simulation and send each other
 only what their people hold down: three bytes for each person and tick. A

@@ -2,7 +2,7 @@
 class_name NetLobbyScreen
 extends UiScreen
 ## Where two machines agree on a match before they play it. The host picks
-## the teams, how long a half is and who plays on which side; the other
+## the teams, the ground, how long a half is and who plays on which side; the other
 ## machine shows what he picks. When both have said that they are ready, the
 ## match starts on both.
 ##
@@ -11,7 +11,7 @@ extends UiScreen
 ## why.
 
 const LINES: PackedStringArray = [
-	"Home team", "Away team", "You play", "Other side", "Computer",
+	"Home team", "Away team", "Ground", "You play", "Other side", "Computer",
 	"Half length", "If it is level"]
 const SIDE_NAMES: PackedStringArray = ["The home team", "The away team"]
 const OTHER_NAMES: PackedStringArray = ["Against you", "With you"]
@@ -33,15 +33,17 @@ var session: NetSession
 ## The address and the port the connection was opened with.
 var address := ""
 var port := 0
-## The teams there are to pick from.
+## The teams and the grounds there are to pick from.
 var database: TeamDatabase
+var grounds: GroundDatabase
 ## Why the screen was left, in words; empty if the person here left it.
 var ending := ""
-## The controls of the host: the two teams, the side of the person at this
+## The controls of the host: the two teams, the ground, the side of the person at this
 ## machine, whether the other one plays against him, how well the computer
 ## plays, how long a half is, and what happens if the match ends level.
 var home: UiChooser
 var away: UiChooser
+var ground: UiChooser
 var side: UiChooser
 var other: UiChooser
 var level: UiChooser
@@ -59,6 +61,8 @@ var started := false
 
 var _leave: Button
 var _level_row: UiRow
+var _form: VBoxContainer
+var _rows: Array[UiRow] = []
 ## The controls of the host from top to bottom; empty at the other machine.
 var _controls: Array[Control] = []
 ## True once the person here has left the screen.
@@ -76,6 +80,8 @@ func _init() -> void:
 func build() -> void:
 	if database == null:
 		database = Ui.teams()
+	if grounds == null:
+		grounds = Ui.grounds()
 	_seed = randi() & 0x7FFFFFFF
 	var above := Ui.spring()
 	above.size_flags_stretch_ratio = 0.3
@@ -85,10 +91,10 @@ func build() -> void:
 	var below := Ui.spring()
 	below.size_flags_stretch_ratio = 0.7
 	body.add_child(below)
-	var form := Ui.column(8)
-	form.custom_minimum_size.x = 440.0
-	form.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	halves.add_child(form)
+	_form = Ui.column(8)
+	_form.custom_minimum_size.x = 440.0
+	_form.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	halves.add_child(_form)
 	if session.hosting:
 		_controls = _build_choosers()
 	for line in LINES.size():
@@ -104,7 +110,8 @@ func build() -> void:
 		var row := UiRow.new(LINES[line], field)
 		field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		field.size_flags_stretch_ratio = 1.3
-		form.add_child(row)
+		_form.add_child(row)
+		_rows.append(row)
 		if session.hosting and field == level:
 			_level_row = row
 
@@ -180,6 +187,16 @@ func first_focus() -> Control:
 	return home if session.hosting else _leave
 
 
+## Where room is short, the lines move closer together.
+func fit() -> void:
+	var roomy := is_roomy()
+	_form.add_theme_constant_override(&"separation", 8 if roomy else 4)
+	for row in _rows:
+		row.custom_minimum_size.y = 50.0 if roomy else 42.0
+		if row.control is UiChooser:
+			row.control.custom_minimum_size.y = UiChooser.HEIGHT if roomy else 34.0
+
+
 ## Leaves the other side and the screen.
 func back() -> void:
 	_left = true
@@ -201,6 +218,8 @@ func make_offer() -> NetOffer:
 	var offer := NetOffer.new()
 	offer.teams.append(database.teams[home.index])
 	offer.teams.append(database.teams[away.index])
+	offer.ground = grounds.home_of(offer.teams[0]) if ground.index == 0 \
+			else grounds.grounds[ground.index - 1]
 	offer.seed_value = _seed
 	offer.half_seconds = QuickMatchScreen.HALF_SECONDS[half.index]
 	offer.needs_winner = decider.index == 1
@@ -230,7 +249,8 @@ static func describe(offer: NetOffer, machine: int) -> PackedStringArray:
 	if known >= 0:
 		length = QuickMatchScreen.HALF_NAMES[known]
 	return PackedStringArray([
-		offer.teams[0].name, offer.teams[1].name, SIDE_NAMES[mine],
+		offer.teams[0].name, offer.teams[1].name,
+		offer.ground.name if offer.ground != null else "", SIDE_NAMES[mine],
 		OTHER_NAMES[1 if theirs == mine else 0], computer, length,
 		QuickMatchScreen.DECIDER_NAMES[1 if offer.needs_winner else 0]])
 
@@ -256,6 +276,10 @@ func _build_choosers() -> Array[Control]:
 	away = UiChooser.new(names, _team_index(remembered.get("away", ""), 1), 250.0)
 	if away.index == home.index:
 		away.index = (home.index + 1) % maxi(names.size(), 1)
+	var places := PackedStringArray(["Home"])
+	for place in grounds.grounds:
+		places.append(place.name)
+	ground = UiChooser.new(places, _ground_index(remembered.get("ground", "")), 250.0)
 	side = UiChooser.new(SIDE_NAMES, remembered.get("side", 0), 250.0)
 	other = UiChooser.new(OTHER_NAMES, remembered.get("other", 0), 250.0)
 	level = UiChooser.new(QuickMatchScreen.LEVEL_NAMES,
@@ -266,9 +290,9 @@ func _build_choosers() -> Array[Control]:
 	decider = UiChooser.new(QuickMatchScreen.DECIDER_NAMES, remembered.get("decider", 0), 250.0)
 	home.changed.connect(_on_team_changed.bind(home, away))
 	away.changed.connect(_on_team_changed.bind(away, home))
-	for chooser: UiChooser in [side, other, level, half, decider]:
+	for chooser: UiChooser in [ground, side, other, level, half, decider]:
 		chooser.changed.connect(_propose.unbind(1))
-	return [home, away, side, other, level, half, decider]
+	return [home, away, ground, side, other, level, half, decider]
 
 
 func _team_index(id: String, fallback: int) -> int:
@@ -276,6 +300,12 @@ func _team_index(id: String, fallback: int) -> int:
 		if database.teams[index].id == id:
 			return index
 	return mini(fallback, database.teams.size() - 1)
+
+
+## Where the ground with this id stands in its list; 0, the home team's, if
+## there is none.
+func _ground_index(id: String) -> int:
+	return grounds.grounds.find(grounds.find(id)) + 1
 
 
 func _on_team_changed(_index: int, moved: UiChooser, unmoved: UiChooser) -> void:
@@ -288,11 +318,15 @@ func _on_team_changed(_index: int, moved: UiChooser, unmoved: UiChooser) -> void
 ## ready has to say so again.
 func _propose() -> void:
 	var offer := make_offer()
+	var places := ground.labels
+	places[0] = "Home  ·  %s" % grounds.home_of(offer.teams[0]).name
+	ground.labels = places
 	_problem = offer.problem()
 	if _problem == "" and not session.propose(offer):
 		_problem = "This match cannot be sent to the other side."
 	remembered = {
 		"home": database.teams[home.index].id, "away": database.teams[away.index].id,
+		"ground": offer.ground.id if ground.index > 0 else "",
 		"side": side.index, "other": other.index, "level": level.index, "half": half.index,
 		"decider": decider.index}
 	_refresh()
