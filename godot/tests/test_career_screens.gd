@@ -667,6 +667,41 @@ func test_the_club_knows_what_was_won() -> void:
 	hub.free()
 
 
+func test_how_the_matches_are_played_can_be_changed() -> void:
+	var store := _store()
+	var career := _career()
+	career.half_seconds = 100.0
+	career.level = 4
+	var session := _session(career, store)
+	session.save()
+	var hub := _hub(session, 5)
+	var sheet := hub.extras[1] as CareerClubSheet
+	check(sheet.half.index == 0 and sheet.level.index == 4 and session.half_seconds == 100.0,
+			"the club shows how long a half lasts and how well the computer plays")
+	_check_walkable(hub, "the club")
+	sheet.half.step(2)
+	sheet.level.step(-1)
+	var side := 0 if session.season.next_fixture().away == OWN else 1
+	var setup := session.make_setup()
+	check(setup.half_seconds == QuickMatchScreen.HALF_SECONDS[2] and setup.levels[side] == 3,
+			"both can be changed, and the next match is played that way")
+	var saved := store.load_career(NAME)
+	check(saved.half_seconds == QuickMatchScreen.HALF_SECONDS[2] and saved.level == 3
+			and _text(saved) == _text(career), "which is saved at once")
+	_play_to(career)
+	session.advance()
+	check(session.make_setup() == null or session.make_setup().half_seconds
+			== QuickMatchScreen.HALF_SECONDS[2], "and is so in the next season")
+	hub.free()
+	var watched := _hub(_session(_career(5, "")), 5)
+	check(not (watched.extras[1] as CareerClubSheet)._form.visible,
+			"whoever only watches has no match to play")
+	hub = watched
+	_check_walkable(hub, "the club of a career nobody plays")
+	hub.free()
+	_clean_up()
+
+
 func test_a_season_and_its_summer_are_played_through_the_screens() -> void:
 	var store := _store()
 	var session := _session(_career(), store)

@@ -28,6 +28,16 @@ func save() -> void:
 		problem = store.save_career(career)
 
 
+## Changes how long a half lasts and how well the computer plays, from the
+## next match on.
+func set_matches(seconds: float, computer: int) -> void:
+	career.half_seconds = seconds
+	career.level = computer
+	half_seconds = seconds
+	level = computer
+	save()
+
+
 ## True from the end of a season to the start of the next one.
 func is_summer() -> bool:
 	return career.due() != Career.Stage.SEASON
