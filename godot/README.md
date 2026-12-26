@@ -1001,11 +1001,12 @@ the same tick, the match stops on both.
 and for the sense of every field before anything is done with it, and
 dropped if it does not pass. The match the host proposes arrives as text of
 at most 12000 bytes and is taken apart field by field (`NetOffer.from_bytes`)
-and checked with `TeamData.problem()`; one that cannot be played ends the
-session. Nothing that arrives is run, loaded as a resource or written to a
+and checked with `TeamData.problem()`; one that cannot be played, or has a
+name with line breaks or the like in it, ends the session. Nothing that arrives is run, loaded as a resource or written to a
 file. A side that sends nothing of use is given up after ten seconds, so
-nothing it sends or keeps back holds the game for ever. The tests feed a
-session cut, flipped and random packets at every stage.
+nothing it sends or keeps back holds the game for ever. No more than 200
+packets are read in one frame, and a side that goes on sending more is cut
+off. The tests feed a session cut, flipped and random packets at every stage.
 
 **In the code.** Everything is in `net/`, as plain classes where it does not
 have to be a screen. `NetSession` is one end of the session: it greets the

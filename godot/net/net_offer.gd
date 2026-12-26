@@ -52,14 +52,18 @@ func problem() -> String:
 			return team.problem()
 		if team.players.size() > MAX_SQUAD:
 			return "A team has too many players."
-		for text: String in [team.id, team.name, team.home, team.ground]:
-			if text.length() > MAX_NAME:
-				return "A name is too long."
+		for text: String in [team.id, team.name, team.short_name, team.home, team.ground]:
+			if _name_problem(text) != "":
+				return _name_problem(text)
 		for player in team.players:
-			if player.name.length() > MAX_NAME:
-				return "A name is too long."
-	if ground != null and ground.problem() != "":
-		return ground.problem()
+			if _name_problem(player.name) != "":
+				return _name_problem(player.name)
+	if ground != null:
+		if ground.problem() != "":
+			return ground.problem()
+		for text: String in [ground.id, ground.name]:
+			if _name_problem(text) != "":
+				return _name_problem(text)
 	if seed_value < 0 or seed_value > 0x7FFFFFFF:
 		return "The seed is out of range."
 	if not (half_seconds >= MIN_HALF_SECONDS and half_seconds <= MAX_HALF_SECONDS):
@@ -76,6 +80,20 @@ func problem() -> String:
 	for person in machines.size():
 		if machines[person] < 0 or machines[person] > 1 or sides[person] < 0 or sides[person] > 1:
 			return "It is not clear who plays."
+	return ""
+
+
+## What is wrong with a name that is shown on the screens of both, or "". A
+## line break or a sign that turns the direction of writing would spoil them.
+static func _name_problem(text: String) -> String:
+	if text.length() > MAX_NAME:
+		return "A name is too long."
+	for i in text.length():
+		var sign_code := text.unicode_at(i)
+		if sign_code < 0x20 or (sign_code >= 0x7F and sign_code < 0xA0) \
+				or (sign_code >= 0x2028 and sign_code <= 0x202E) \
+				or (sign_code >= 0x2066 and sign_code <= 0x2069):
+			return "A name has signs in it that cannot be shown."
 	return ""
 
 

@@ -27,6 +27,13 @@ const _GOODBYE := 2
 ## arrive, and hold back everything after them until they have.
 const _NOTHING_WAITS := 8
 
+## The most events that are taken in one frame; what is left waits for the
+## next one. The game itself sends one to three packets per frame.
+const MOST_AT_ONCE := 200
+## Whoever still sends more than that after so many frames in a row is not
+## playing but flooding, and is cut off.
+const MOST_CROWDED := 30
+
 ## The ENetConnection, or null.
 var _host: Object
 ## The ENetPacketPeer of the other machine, or null as long as a host waits.
@@ -35,6 +42,8 @@ var _state := State.CLOSED
 var _reason := Reason.NONE
 var _was_open := false
 var _inbox: Array[PackedByteArray] = []
+## Frames in a row in which there was more to take than fits into one.
+var _crowded := 0
 ## The question for the address of a host that was given by name, and the
 ## port to set out for once it is answered; -1 if there is no such question.
 var _lookup := -1
@@ -111,7 +120,14 @@ func send(packet: PackedByteArray) -> void:
 func receive() -> Array[PackedByteArray]:
 	if _lookup >= 0:
 		_look_up()
+	var taken := 0
 	while _host != null and _lookup < 0:
+		if taken == MOST_AT_ONCE:
+			_crowded += 1
+			if _crowded > MOST_CROWDED:
+				_shut(Reason.LOST)
+			break
+		taken += 1
 		var event: Array = _host.call(&"service", 0)
 		var kind: int = event[0]
 		if kind == _ERROR:
@@ -137,6 +153,8 @@ func receive() -> Array[PackedByteArray]:
 			var packet: PackedByteArray = peer.call(&"get_packet")
 			if peer == _peer:
 				_inbox.append(packet)
+	if taken < MOST_AT_ONCE:
+		_crowded = 0
 	var arrived := _inbox
 	_inbox = []
 	return arrived

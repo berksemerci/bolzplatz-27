@@ -837,6 +837,57 @@ func test_a_port_in_use_is_passed_over() -> void:
 	randomize()
 
 
+func test_a_name_that_would_spoil_the_screen_is_refused() -> void:
+	for name: String in ["A\nB", "A\tB", "A\u202eB", "A\u2028B", "A\u0085B"]:
+		for where in 4:
+			var offer := _offer()
+			if where == 0:
+				offer.teams[0].name = name
+			elif where == 1:
+				offer.teams[1].short_name = name
+			elif where == 2:
+				offer.teams[1].players[2].name = name
+			else:
+				offer.ground = GroundData.from_dict(offer.ground.to_dict())
+				offer.ground.name = name
+			check(offer.problem() != "" and NetOffer.from_bytes(offer.to_bytes()) == null,
+					"a sign that is no letter in a name (%d) is not taken" % where)
+	var fine := _offer()
+	fine.teams[0].name = "Şükrü's Größe – Ñandú 27"
+	check(fine.problem() == "" and NetOffer.from_bytes(fine.to_bytes()) != null,
+			"letters of any language are")
+
+
+func test_a_flood_of_packets_is_cut_off() -> void:
+	if not EnetTransport.available():
+		check(true, "this build has no ENet: nothing to try")
+		return
+	var port := free_port()
+	var host := NetSession.new(EnetTransport.host(port, "127.0.0.1"), true, VERSION)
+	var way := EnetTransport.join("127.0.0.1", port)
+	var guest := NetSession.new(way, false, VERSION)
+	check(_run_real([host, guest], _all_are([host, guest], NetSession.State.AGREEING)),
+			"the two meet")
+	var junk := PackedByteArray([7])
+	var most := 0
+	for frame in 2000:
+		for i in 400:
+			way.send(junk)
+		way.flush()
+		way.receive()
+		var before := host.garbage
+		host.update()
+		most = maxi(most, host.garbage - before)
+		if host.state == NetSession.State.OVER:
+			break
+		OS.delay_msec(1)
+	check(host.state == NetSession.State.OVER and host.end == NetSession.End.LOST,
+			"who floods the host is cut off")
+	check(most > 0 and most <= EnetTransport.MOST_AT_ONCE,
+			"and holds no frame for long (%d packets in one)" % most)
+	guest.leave()
+
+
 func test_two_programs_find_each_other_over_the_network() -> void:
 	if not EnetTransport.available():
 		check(true, "this build has no ENet: nothing to try")
