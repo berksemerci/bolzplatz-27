@@ -20,6 +20,8 @@ var play_again: Button
 var leave: Button
 var _figure: Label
 var _rows: Array[StatRow] = []
+## Whoever still hammers a button from the match does not leave the result.
+var _guard := PressGuard.new()
 ## The lines of text the screen shows about the result, for those who want to
 ## know what it says without reading the controls.
 var score_text := ""
@@ -31,10 +33,32 @@ func _init() -> void:
 	heading = "Full time"
 
 
+func _process(delta: float) -> void:
+	_guard.step(delta, Input.is_action_pressed(&"ui_accept")
+			or Input.is_action_pressed(&"ui_cancel"))
+
+
+## Takes the presses that do not count yet before a button gets them.
+func _input(event: InputEvent) -> void:
+	if comes_too_soon(event):
+		get_viewport().set_input_as_handled()
+
+
+## True for a press that may still be meant for the match, to be asked once
+## for each. A click of the mouse never is.
+func comes_too_soon(event: InputEvent) -> bool:
+	return (event.is_action_pressed(&"ui_accept") or event.is_action_pressed(&"ui_cancel")) \
+			and _guard.refuses()
+
+
 func build() -> void:
+	var game := Ui.game()
 	if result == null:
-		var game := Ui.game()
 		result = game.result if game != null and game.result != null else MatchResult.new()
+	if game == null or game.result == result:
+		# It comes from the pitch. A quick result comes from the menus, where
+		# nobody hammers.
+		_guard.start()
 	if setup == null:
 		setup = Ui.last_setup
 	var names := _pair(&"team_names", "")

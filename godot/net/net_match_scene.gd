@@ -55,7 +55,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("match_help"):
 		_hud.toggle_help()
-	elif event.is_action_pressed("ui_accept") and can_hand_over():
+	elif event.is_action_pressed("ui_accept") and sim.phase == MatchSim.Phase.FULL_TIME \
+			and not _end_guard.refuses() and can_hand_over():
 		hand_over()
 
 
@@ -79,6 +80,10 @@ func can_hand_over() -> bool:
 	return not _left and sim.phase == MatchSim.Phase.FULL_TIME and not _layer.has_notice() \
 			and (session.other_finished or session.state == NetSession.State.OVER
 			or _frames_after_end > END_FRAMES)
+
+
+func can_go_on() -> bool:
+	return super() and can_hand_over()
 
 
 ## Leaves the match that is over for the screen with its result.

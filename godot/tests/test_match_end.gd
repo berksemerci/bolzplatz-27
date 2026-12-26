@@ -1,7 +1,23 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 extends TestCase
 ## The end of a half and of a match: what is still awaited when the time is
-## up.
+## up, and who goes on to the result and when.
+
+const MATCH_SCENE := "res://match/match_scene.gd"
+const GAMEPAD_GUID := "03000000c82d00000161000000010000"
+
+
+## Stands in for the "Game" singleton while a match is played.
+class FakeGame:
+	extends Node
+	var returns := true
+	var results: Array[MatchResult] = []
+
+	func returns_after_match() -> bool:
+		return returns
+
+	func finish(result: MatchResult) -> void:
+		results.append(result)
 
 
 ## A match in open play with so many seconds left in the half, in which only
@@ -47,6 +63,44 @@ func _until_phase_changes(sim: MatchSim, longest := 10.0) -> float:
 		sim.tick()
 		ticks += 1
 	return ticks * MatchSim.DT
+
+
+func _press(action: StringName) -> InputEventAction:
+	var event := InputEventAction.new()
+	event.action = action
+	event.pressed = true
+	return event
+
+
+## A match scene that is not in the tree, with these people and somebody who
+## waits for its result, a moment after the final whistle.
+func _ended_scene(home: PackedStringArray) -> Node:
+	Ui.controls.apply()
+	var scene: Node = load(MATCH_SCENE).new()
+	scene.setup = MatchSetup.friendly(TeamDatabase.new())
+	scene.setup.set_people(0, home)
+	scene.sim = scene.setup.create_sim()
+	scene._game = FakeGame.new()
+	for part: Node in [scene._ball_view, scene._camera, scene._hud, scene._lighting,
+			scene._stadium, scene._audio, scene._game]:
+		scene.add_child(part)
+	var root := Control.new()
+	scene._hud.add_child(root)
+	scene._hud._build_scoreboard(root)
+	scene._hud._build_messages(root)
+	scene._hud._build_people(root)
+	scene._seat_people()
+	scene.sim.phase = MatchSim.Phase.FULL_TIME
+	scene.sim.score[0] = 2
+	scene.sim.score[1] = 1
+	scene._on_event({"type": &"full_time"})
+	return scene
+
+
+## Lets the guard see this many seconds go by, with nothing pressed.
+func _let_pass(guard: PressGuard, seconds: float, held := false) -> void:
+	for frame in roundi(seconds * 60.0):
+		guard.step(1.0 / 60.0, held)
 
 
 func test_a_penalty_is_decided_before_the_half_ends() -> void:
@@ -191,6 +245,91 @@ func test_only_a_penalty_is_given_once_the_time_is_up() -> void:
 		check(sim.restart_type == MatchSim.Restart.PENALTY and types.has(&"shot")
 				and sim.clock == sim.half_seconds and sim.phase == MatchSim.Phase.HALF_TIME,
 				"and the half ends after it")
+
+
+func test_the_guard_lets_nothing_through_that_was_meant_for_the_match() -> void:
+	var guard := PressGuard.new()
+	check(not guard.is_closed() and not guard.refuses(), "it is open until it is started")
+	guard.start()
+	check(guard.refuses(), "right after the start nothing counts")
+	_let_pass(guard, PressGuard.SECONDS + 0.05)
+	check(not guard.is_closed() and not guard.refuses(), "after a second a press counts at once")
+	guard.start()
+	var through := 0
+	for press in 25:
+		if not guard.refuses():
+			through += 1
+		_let_pass(guard, 0.1, true)
+		_let_pass(guard, 0.1)
+	check(through == 0, "five presses a second never get through (%d did)" % through)
+	_let_pass(guard, PressGuard.PAUSE_SECONDS + 0.05)
+	check(not guard.refuses(), "but the first one after a pause does")
+	guard.start()
+	_let_pass(guard, 5.0, true)
+	check(guard.is_closed(), "a button that is held down has to be let go first")
+	_let_pass(guard, PressGuard.PAUSE_SECONDS + 0.05)
+	check(not guard.is_closed(), "then the next press counts")
+	guard.start()
+	guard.step(5.0, false)
+	check(guard.is_closed(), "one long frame while a scene comes up is not a second")
+
+
+func test_a_press_at_the_final_whistle_does_not_leave_the_match() -> void:
+	var scene := _ended_scene(["p1"])
+	scene._update_hud()
+	check(scene._hud._title.text == "Full time" and scene._hud._detail.text.contains("2 : 1")
+			and scene._hud._hint.text == "", "the result is there at once, and nothing to press")
+	scene._unhandled_input(_press(&"ui_accept"))
+	check(scene._game.results.is_empty(), "a press right after the whistle counts for nothing")
+	_let_pass(scene._end_guard, PressGuard.SECONDS + 0.05)
+	scene._update_hud()
+	check(scene._hud._hint.text == "Press Enter to go on",
+			"then the screen says how to go on: %s" % scene._hud._hint.text)
+	scene._unhandled_input(_press(&"ui_accept"))
+	check(scene._game.results.size() == 1 and scene._game.results[0].score == [2, 1],
+			"and a press does it")
+	scene.free()
+	var alone := _ended_scene(["p1"])
+	alone._game.returns = false
+	alone._update_hud()
+	check(alone._hud._hint.text == "Press R for a new match",
+			"where nobody waits for the result, R plays again")
+	alone.free()
+
+
+func test_the_way_on_is_named_after_what_the_person_holds() -> void:
+	var before := Ui.controls
+	Ui.controls = ControlScheme.new()
+	Ui.controls.gamepad_connected(61, "Xbox Controller", GAMEPAD_GUID)
+	var both := _ended_scene(["p1"])
+	check(both._accept_text() == "Enter or A", "keys and a gamepad: %s" % both._accept_text())
+	Ui.controls.set_keyboard("p1", ControlScheme.NO_KEYBOARD)
+	check(both._accept_text() == "A", "only a gamepad: %s" % both._accept_text())
+	Ui.controls.gamepad_disconnected(61)
+	Ui.controls.gamepad_connected(62, "DualSense Wireless Controller")
+	Ui.controls.set_gamepad("p1", 62)
+	check(both._accept_text() == "Cross", "named as that gamepad names it: %s"
+			% both._accept_text())
+	both.free()
+	var watched := _ended_scene([])
+	check(watched._accept_text() == "Enter", "whoever only watches has the keyboard")
+	watched.free()
+	Ui.controls = before
+
+
+func test_a_press_from_the_match_does_not_leave_the_result() -> void:
+	var screen := ResultScreen.new()
+	screen.ensure_built()
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	check(screen.comes_too_soon(_press(&"ui_accept")) and screen.comes_too_soon(
+			_press(&"ui_cancel")), "neither A nor B counts as the screen comes up")
+	check(not screen.comes_too_soon(click), "a click does")
+	_let_pass(screen._guard, PressGuard.SECONDS + 0.05)
+	check(not screen.comes_too_soon(_press(&"ui_accept"))
+			and not screen.comes_too_soon(_press(&"ui_cancel")), "a second later both do")
+	screen.free()
 
 
 func test_the_controls_of_a_network_match_are_those_of_this_machine() -> void:

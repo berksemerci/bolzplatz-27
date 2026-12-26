@@ -57,7 +57,14 @@ The game starts with these:
   for him.
 - F1 shows or hides the list of controls. The list shows the keys and buttons
   of the people who play as they are bound at that moment.
-- R starts a new match.
+- R starts a new match, but only in one started with `--match` or `--demo`.
+  Elsewhere the pause menu or the result has a button for it, unless the
+  match counts for something.
+- When the match is over, the button that chooses in the menus leads on to
+  the result. For a second after the final whistle, and again after the
+  result has come up, it does nothing, so that nobody who is still kicking
+  leaves by mistake; whoever goes on hammering it or holds it down has to
+  let go of it for a moment first. A click on a button always counts.
 
 Keys are bound by their position on the keyboard, so other layouts work the
 same way; the game names a key by what is printed on it on your keyboard.

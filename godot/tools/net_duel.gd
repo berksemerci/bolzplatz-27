@@ -158,7 +158,7 @@ func _play() -> String:
 	_let_go()
 	var seconds := (Time.get_ticks_msec() - started) / 1000.0
 	frames = 0
-	while not scene.can_hand_over():
+	while not scene.can_go_on():
 		await physics_frame
 		_hear_other_copy()
 		frames += 1

@@ -78,6 +78,8 @@ var _pause: PauseLayer
 ## The slots of the people who had something to play with when that was looked
 ## at last.
 var _equipped: Array[String] = []
+## Whoever still hammers a button at the final whistle does not leave the match.
+var _end_guard := PressGuard.new()
 
 
 func _ready() -> void:
@@ -129,7 +131,8 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _hands_over():
 		if event.is_action_pressed("ui_accept") and sim.phase == MatchSim.Phase.FULL_TIME:
-			_game.finish(MatchResult.from_sim(sim, setup))
+			if not _end_guard.refuses():
+				_go_on()
 			return
 	elif event.is_action_pressed("match_restart"):
 		_start_match()
@@ -159,6 +162,7 @@ func _after_tick() -> void:
 
 
 func _process(delta: float) -> void:
+	_end_guard.step(delta, Input.is_action_pressed(&"ui_accept"))
 	var fraction := clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0)
 	var ball_position := _last_ball.lerp(sim.ball.position, fraction)
 	_ball_view.position = ball_position
@@ -247,6 +251,17 @@ func _add_pause() -> void:
 ## True if the match was started from somewhere that waits for its result.
 func _hands_over() -> bool:
 	return _game != null and _game.returns_after_match()
+
+
+## True once the match is over and whoever presses the button to go on is
+## taken at his word.
+func can_go_on() -> bool:
+	return sim.phase == MatchSim.Phase.FULL_TIME and not _end_guard.is_closed()
+
+
+## Leaves the match that is over for its result.
+func _go_on() -> void:
+	_game.finish(MatchResult.from_sim(sim, setup))
 
 
 ## In a match that counts nobody joins or leaves on the way, and the list of
@@ -446,8 +461,34 @@ func _on_event(event: Dictionary) -> void:
 			if sim.shootout:
 				result = "%s win %d : %d on penalties" % [_names[sim.winner()],
 						sim.shootout_score[sim.winner()], sim.shootout_score[1 - sim.winner()]]
-			_hud.show_message("Full time", "%s  ·  press %s" % [result,
-					"Enter to go on" if _hands_over() else "R for a new match"], 0.0)
+			_hud.show_message("Full time", result, 0.0)
+			_end_guard.start()
+
+
+## What the line below the result says once the match is over: what to press,
+## as soon as it does something.
+func _end_hint() -> String:
+	if not _hands_over():
+		return "Press %s for a new match" % ControlScheme.match_key_text("match_restart")
+	return "Press %s to go on" % _accept_text() if can_go_on() else ""
+
+
+## What the people who play press to go on: the key, the button as the gamepad
+## calls it, or both.
+func _accept_text() -> String:
+	var enter := ControlInput.text(ControlInput.key(KEY_ENTER))
+	var names := PackedStringArray()
+	for slot in people_here():
+		if Ui.controls.keyboard_of(slot) != ControlScheme.NO_KEYBOARD and not names.has(enter):
+			names.append(enter)
+		var gamepad := Ui.controls.gamepad_of(slot)
+		if gamepad != ControlScheme.NO_GAMEPAD:
+			var button := ControlInput.text(ControlInput.button(
+					ControlScheme.MENU_BUTTONS["ui_accept"]),
+					Ui.controls.gamepad_style(gamepad), true)
+			if not names.has(button):
+				names.append(button)
+	return " or ".join(names) if not names.is_empty() else enter
 
 
 ## Starts the movements of the figures that go with an event of the match.
@@ -503,4 +544,6 @@ func _update_hud() -> void:
 			var seconds := ceili(sim.restart_seconds_left())
 			if seconds <= HURRY_SECONDS:
 				hint += "  ·  the computer takes it in %d" % seconds
+	if sim.phase == MatchSim.Phase.FULL_TIME:
+		hint = _end_hint()
 	_hud.show_hint(hint)
