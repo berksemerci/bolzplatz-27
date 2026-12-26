@@ -35,7 +35,7 @@ const FREE_HIGHEST := 99
 ## What a player of a new team costs, so that there are points left to give.
 const NEW_STARTER := 64.0
 const NEW_SUBSTITUTE := 62.0
-const LONGEST_NAME := 28
+const LONGEST_NAME := 24
 const LONGEST_PLAYER_NAME := 22
 
 var database: TeamDatabase

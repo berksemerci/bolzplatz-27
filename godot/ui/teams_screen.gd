@@ -22,7 +22,7 @@ var database: TeamDatabase
 var rows: Array[TeamRow] = []
 ## The team the buttons act on, or null if there is none.
 var current: TeamData
-var card := TeamCard.new()
+var card: TeamCard
 var open_button: Button
 var copy_button: Button
 var delete_button: Button
@@ -57,6 +57,7 @@ func build() -> void:
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_list)
 
+	card = TeamCard.new()
 	card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	halves.add_child(card)
 
@@ -139,11 +140,10 @@ func new_team() -> void:
 ## Lays the editor over this screen. When it is left, the list shows the
 ## teams as they are then.
 func edit(draft: TeamDraft, look_only := false) -> TeamEditorScreen:
+	if above() != null:
+		return null
 	var editor := TeamEditorScreen.new(draft, look_only)
 	open(editor)
-	if above() != editor:
-		editor.free()
-		return null
 	editor.copy_wanted.connect(_on_copy_wanted.bind(editor))
 	editor.closed.connect(_on_editor_closed.bind(editor))
 	return editor

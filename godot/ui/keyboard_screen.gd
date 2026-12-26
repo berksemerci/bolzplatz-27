@@ -175,9 +175,12 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	var pad := event as InputEventJoypadButton
-	if pad == null or not pad.pressed:
+	if pad == null or not pad.pressed \
+			or not pad.button_index in [JOY_BUTTON_X, JOY_BUTTON_Y, JOY_BUTTON_START]:
 		super(event)
 		return
+	# Before anything is done: "Done" takes the keyboard out of the tree.
+	get_viewport().set_input_as_handled()
 	match pad.button_index:
 		JOY_BUTTON_X:
 			erase()
@@ -185,10 +188,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			type(" ")
 		JOY_BUTTON_START:
 			accept()
-		_:
-			super(event)
-			return
-	get_viewport().set_input_as_handled()
 
 
 func _type_key(index: int) -> void:

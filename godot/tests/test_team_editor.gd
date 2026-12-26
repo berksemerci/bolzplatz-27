@@ -217,7 +217,8 @@ func test_a_new_team_is_valid_and_within_the_budget() -> void:
 		check(draft.is_new() and not draft.is_changed(), "it is new and nothing was changed")
 		team.id = "probe"
 		check(team.problem() == "", "the match can play it (%s)" % team.problem())
-	check(TeamDraft.fresh(database, 7).team.to_dict() == TeamDraft.fresh(database, 7).team.to_dict(),
+	var twin := TeamDraft.fresh(database, 7)
+	check(TeamDraft.fresh(database, 7).team.to_dict() == twin.team.to_dict(),
 			"the same seed draws the same team")
 
 
@@ -385,11 +386,11 @@ func test_random_players_fit_the_budget() -> void:
 	for seed_value in 25:
 		var draft := TeamDraft.fresh(database, seed_value)
 		var place := seed_value % 8
-		var before := draft.player(place).name
+		var before := draft.player(place).to_dict()
 		draft.roll_player(place)
 		check(draft.problem() == "", "a random player leaves the team valid (%s)" % draft.problem())
-		check(draft.player(place).name != before or draft.player(place).name != "",
-				"he has a name")
+		check(draft.player(place).name != "" and draft.player(place).to_dict() != before,
+				"he has a name and is another player than before")
 		check(TeamBudget.in_range(draft.player(place)), "his ratings are in the range")
 		draft.roll_squad()
 		for turn in 6:
@@ -607,6 +608,10 @@ func test_the_main_menu_leads_to_the_teams() -> void:
 	var scene := (load("res://ui/teams.tscn") as PackedScene).instantiate()
 	check(scene is TeamsScreen, "which is the list of teams")
 	scene.free()
+	var unbuilt := TeamEditorScreen.new(TeamDraft.fresh(_database(), 1))
+	unbuilt.free()
+	var unseen := PlayerScreen.new(TeamDraft.fresh(_database(), 1), 0)
+	unseen.free()
 
 
 func test_the_list_tells_the_teams_apart() -> void:
@@ -819,7 +824,8 @@ func test_the_second_tab_changes_the_kits() -> void:
 	_slide(editor.mixers[2], 80.0)
 	check(draft.team.shorts.is_equal_approx(Color.from_hsv(200.0 / 360.0, 0.5, 0.8)),
 			"the three sliders mix any colour")
-	check(editor.slots[1].text.contains(KitPalette.MIXED) and KitPalette.find(draft.team.shorts) < 0,
+	check(editor.slots[1].text.contains(KitPalette.MIXED)
+			and KitPalette.find(draft.team.shorts) < 0,
 			"which is called a mix of one's own")
 	_slide(editor.mixers[1], 0.0)
 	check_near(editor.mixers[0].value, 200.0, 0.01, "a grey keeps its place on the hue slider")
@@ -1004,7 +1010,8 @@ func test_a_team_with_a_problem_cannot_be_saved_and_says_why() -> void:
 	check(not editor.name_note.visible, "a good name takes the note away")
 
 	draft.set_player_name(6, "")
-	check(editor.rows[6].title.text == "No name yet", "a player without a name is marked in the list")
+	check(editor.rows[6].title.text == "No name yet",
+			"a player without a name is marked in the list")
 	check(not editor.save() and editor.tabs.current_tab == TeamEditorScreen.SQUAD
 			and editor.first_focus() == editor.rows[6], "and saving goes to him")
 	var player := editor.open_player(6)
@@ -1016,7 +1023,8 @@ func test_a_team_with_a_problem_cannot_be_saved_and_says_why() -> void:
 	player.close()
 
 	draft.roll_squad()
-	check(editor.five_note.text == Ui.caps(TeamEditorScreen.FIVE), "a squad that fits is not marked")
+	check(editor.five_note.text == Ui.caps(TeamEditorScreen.FIVE),
+			"a squad that fits is not marked")
 	draft.set_unlimited(true)
 	for rating in PlayerAttributes.NAMES:
 		draft.set_points(2, rating, 99)
@@ -1090,7 +1098,8 @@ func test_leaving_with_changes_asks_first() -> void:
 	editor = teams.above() as TeamEditorScreen
 	editor.ensure_built()
 	editor.back()
-	check(teams.above() == null, "a team that was opened and not changed is left without a question")
+	check(teams.above() == null,
+			"a team that was opened and not changed is left without a question")
 	teams.free()
 	_remove_folder()
 
@@ -1148,7 +1157,8 @@ func test_a_text_field_takes_what_the_keyboard_on_the_screen_wrote() -> void:
 	for letter in "Moths":
 		keyboard.type(letter)
 	keyboard.accept()
-	check(editor.above() == null and draft.team.name == "Moths" and editor.name_field.text == "Moths",
+	check(editor.above() == null and draft.team.name == "Moths"
+			and editor.name_field.text == "Moths",
 			"Done puts the text into the field and the team")
 	keyboard = editor.short_field.open_keyboard()
 	keyboard.ensure_built()
@@ -1162,6 +1172,34 @@ func test_a_text_field_takes_what_the_keyboard_on_the_screen_wrote() -> void:
 	check(locked.name_field.open_keyboard() == null and locked.above() == null,
 			"a field that cannot be changed opens no keyboard")
 	locked.free()
+
+
+func test_a_gamepad_chooses_with_a_and_goes_back_with_b() -> void:
+	var presses := {&"ui_accept": JOY_BUTTON_A, &"ui_cancel": JOY_BUTTON_B}
+	var added: Array[Array] = []
+	for action: StringName in presses:
+		var bound := InputEventJoypadButton.new()
+		bound.device = -1
+		bound.button_index = presses[action]
+		if not InputMap.action_has_event(action, bound):
+			added.append([action, bound])
+	PadRepeat.bind_buttons()
+	for action: StringName in presses:
+		var press := InputEventJoypadButton.new()
+		press.device = 2
+		press.button_index = presses[action]
+		press.pressed = true
+		check(press.is_action_pressed(action), "%s answers to its button on any gamepad" % action)
+		press.button_index = JOY_BUTTON_X
+		check(not press.is_action_pressed(action), "and not to another button")
+	var count := InputMap.action_get_events(&"ui_accept").size()
+	PadRepeat.bind_buttons()
+	check(InputMap.action_get_events(&"ui_accept").size() == count,
+			"asked again, nothing is bound twice")
+	var host := FileAccess.get_file_as_string("res://ui/ui_host.gd")
+	check(host.contains("PadRepeat.bind_buttons()"), "the game asks for it when it starts")
+	for pair in added:
+		InputMap.action_erase_event(pair[0], pair[1])
 
 
 func test_a_held_direction_counts_again_and_again() -> void:

@@ -21,8 +21,8 @@ var draft: TeamDraft
 var place := 0
 ## True for a team that is only looked at.
 var read_only := false
-var figure := FigureView.new(150.0, 236.0)
-var meter := BudgetMeter.new()
+var figure: FigureView
+var meter: BudgetMeter
 ## Steps through the players of the squad.
 var which: UiChooser
 var where: Label
@@ -65,6 +65,8 @@ func build() -> void:
 	if draft == null:
 		draft = TeamDraft.fresh(Ui.teams())
 	hint.text = "Page up and down, or LB and RB: other player"
+	figure = FigureView.new(150.0, 236.0)
+	meter = BudgetMeter.new()
 	EditorParts.put_beside_sign(_sign_holder, meter)
 	var parts := Ui.row(16)
 	parts.size_flags_vertical = Control.SIZE_EXPAND_FILL

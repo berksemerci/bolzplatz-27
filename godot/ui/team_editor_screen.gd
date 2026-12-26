@@ -45,7 +45,7 @@ var draft: TeamDraft
 ## True for a team that is only looked at.
 var read_only := false
 var tabs: TabContainer
-var meter := BudgetMeter.new()
+var meter: BudgetMeter
 
 var name_field: TextField
 var name_dice: Button
@@ -54,7 +54,7 @@ var ground_field: TextField
 var unlimited: CheckButton
 var name_note: Label
 var short_note: Label
-var card := TeamCard.new()
+var card: TeamCard
 
 ## The first and the second kit as they are drawn, and their goalkeepers'.
 var kit_views: Array[KitView] = []
@@ -74,7 +74,7 @@ var swaps: Array[Button] = []
 ## the players below them are, or what is wrong with them.
 var five_note: Label
 var bench_note: Label
-var figure := FigureView.new(150.0, 236.0)
+var figure: FigureView
 var side_name: FitLabel
 var side_role: Label
 var side_cost: Label
@@ -106,6 +106,9 @@ func _init(of: TeamDraft = null, look_only := false) -> void:
 func build() -> void:
 	if draft == null:
 		draft = TeamDraft.fresh(Ui.teams())
+	meter = BudgetMeter.new()
+	card = TeamCard.new()
+	figure = FigureView.new(150.0, 236.0)
 	EditorParts.put_beside_sign(_sign_holder, meter)
 	tabs = TabContainer.new()
 	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
