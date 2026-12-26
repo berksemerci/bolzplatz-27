@@ -80,7 +80,9 @@ gamepad, are kept for the game itself.
 
 All of it is saved in `controls.json` in the game's user data and read when
 the game starts. If the file is missing, damaged or from another version of
-the game, the controls above apply.
+the game, the controls above apply. The "Controls" tab says when a file cannot
+be read, and the next change keeps it under another name (see
+[Saved files](#saved-files)).
 
 A gamepad rumbles briefly at a goal, at a foul, and when the player you
 control is brought down.
@@ -360,9 +362,14 @@ control, passing, shooting, stamina and, for goalkeepers, handling), and the
 match is played with the ratings of the five who start.
 
 A team is a small JSON file. Teams that people make themselves are kept in
-the `teams` folder of the game's user data, one file for each team, named
-after its id, and are found when the game starts; one that has the id of a
-team of the game takes its place.
+the `teams` folder of the game's user data, one file for each team, and are
+found when the game starts; one that has the id of a team of the game takes
+its place. The game names a new file after the id of its team, but a file may
+have any name: the team is saved to the file it came from, and deleted with
+it. If two files have the same id, both teams are there. The file that is
+named after the id keeps it, or else the first one by name, and the other team
+goes by the id with a number after it. A file whose team cannot play is left
+alone, and "Teams" names it and says what is wrong.
 
 If two teams wear shirts that look alike, the away team changes into its
 second kit, and each goalkeeper gets a shirt nobody else on the pitch wears.
@@ -457,10 +464,11 @@ match always has a ground.
 
 Grounds that people build themselves, in the ground editor, are small JSON
 files in the `grounds` folder of the game's user data and are found when
-the game starts. A file that cannot be read as a ground is passed over. The
-grounds of the game cannot be changed or deleted, and a file with the id of
-one of them is passed over as well; they can be copied, and the copy
-changed.
+the game starts. What is said above about the names of the files of teams, and
+about two of them with the same id, goes for grounds too. A file that cannot
+be read as a ground is passed over, and "Grounds" names it. The grounds of
+the game cannot be changed or deleted, and a file with the id of one of them
+is passed over as well; they can be copied, and the copy changed.
 
 `GroundData.FIELDS` lists what a ground is made of. Files, checks and the
 editor all go by that list, so a property that is added there is saved,
@@ -600,7 +608,10 @@ level of the computer, in `season.json` in the game's user data, next to
 `settings.cfg`. There is one saved season, and its file holds the sixteen
 teams as they were when it began: changing or deleting a team of your own
 does nothing to a season that is under way. A match on the pitch is not saved:
-if the game is closed during one, the season stands where it stood before.
+if the game is closed during one, the season stands where it stood before. If
+the season cannot be saved, the hub says so until it can. If the file cannot
+be read, the screen says so before a new season begins, and the file is kept
+as `season.damaged.json`.
 
 "Cup" in the main menu sets up a cup on its own: 4, 8 or 16 teams, picked or
 drawn at random, with a team of your own among them or without. It is played
@@ -614,11 +625,12 @@ the game is closed, and its screens say so.
 The screens of a season do not know where the season is kept. They show a
 `SeasonSession` (`ui/season_session.gd`): the season, the length of a half,
 the level of the computer, `on_changed`, which is called whenever the season
-has changed, and `on_over`, which is called at the end of a season and
-returns the one that follows. `session.open()` shows the hub. Only the screen
-behind "Season" knows `SeasonStore` (`competition/season_store.gd`), which
-reads and writes the file, so whoever else owns a season can hand it to the
-same screens. A cup on its own is a `CupSession` (`ui/cup_session.gd`).
+has changed and may return what went wrong with saving it, and `on_over`,
+which is called at the end of a season and returns the one that follows.
+`session.open()` shows the hub. Only the screen behind "Season" knows
+`SeasonStore` (`competition/season_store.gd`), which reads and writes the
+file, so whoever else owns a season can hand it to the same screens. A cup on
+its own is a `CupSession` (`ui/cup_session.gd`).
 
 ## Career
 
@@ -709,9 +721,12 @@ godot --headless --path . --script res://tools/career_report.gd -- 50 20
 
 A career can be written to JSON and read again at any point, also in the
 middle of a matchday or of a summer. `CareerStore` keeps careers by name in
-the `careers` folder of the game's user data, and passes over a file it
-cannot read. The length of a half and the level of the computer are kept with
-the career; a file from before they were is read with the usual ones.
+the `careers` folder of the game's user data, and passes over a file it cannot
+read, which it never writes over. If two files hold a career of the same name,
+a copy for example, the one with the shorter file name goes by it and the
+other one by the name with a number after it. The length of a half and the
+level of the computer are kept with the career; a file from before they were
+is read with the usual ones.
 
 ## Playing a career
 
@@ -829,6 +844,24 @@ for what is on it.
 The interface asks for its sounds by name: `Ui.play(&"move")` is called
 wherever one belongs, and `ui/ui_host.gd` plays the sound of the bank that
 goes with it.
+
+## Saved files
+
+Everything the game keeps for somebody (the settings, the controls, teams,
+grounds, the season and the careers) is written by `SavedFile`
+(`data/saved_file.gd`). A file is first written as a draft beside the old one
+(`season.json.new`) and read back. Then the old file steps aside
+(`season.json.replaced`), the draft takes its place, and the old one is
+deleted. If another program holds one of them, it is tried again for a moment.
+Whenever the game ends in the middle of this, a whole copy is there, and
+reading finds it. What a power failure does to a file that the system has not
+put on the disk yet is out of the game's hands.
+
+A file that is there but cannot be read is not written over. It is kept
+beside the new one, as `season.damaged.json`, or with a number if there is one
+already. `SavedFolder` (`data/saved_folder.gd`) looks after the folders of
+teams and grounds: which file each of them came from, and which files were
+left out and why.
 
 ## Multiplayer
 
@@ -1072,7 +1105,7 @@ match. `--lag=6` holds every packet back for six frames each way, and with
 |---|---|
 | `sim/` | The match simulation: ball, pitch, players, rules, referee, team AI. Plain classes without nodes |
 | `audio/` | The sounds, each made in code, and the volume of the audio buses |
-| `data/` | Teams, players, grounds, what is decided before a match and what is left of it afterwards |
+| `data/` | Teams, players, grounds, what is decided before a match and what is left of it afterwards, and how files are saved |
 | `game/` | What outlives a scene: the teams, the grounds and the match to play next |
 | `competition/` | Leagues, cups, a season of both, and quick results for matches nobody plays |
 | `career/` | One team over many seasons: ages, development, newcomers, swaps, targets, and saved careers |
