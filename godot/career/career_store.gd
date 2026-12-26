@@ -8,6 +8,9 @@ extends RefCounted
 
 ## A file larger than this is not a career.
 const MAX_FILE_BYTES := 32 * 1024 * 1024
+## The most characters of the name of a career that go into the name of its
+## file.
+const FILE_NAME_LENGTH := 48
 
 ## Where the careers are kept.
 var folder := "user://careers"
@@ -32,7 +35,7 @@ func list() -> Array[Dictionary]:
 	return result
 
 
-## True if a career of this name is saved.
+## True if a career of this name is saved and can be read.
 func has(career_name: String) -> bool:
 	return _file_of(career_name) != ""
 
@@ -44,7 +47,8 @@ func load_career(career_name: String) -> Career:
 
 
 ## Saves a career under its name, in place of the one saved under that name
-## before. Returns what went wrong, or "" if it was saved.
+## before. A file that cannot be read is never written over. Returns what
+## went wrong, or "" if it was saved.
 func save_career(career: Career) -> String:
 	if career == null or career.name.strip_edges() == "":
 		return "The career needs a name."
@@ -67,14 +71,15 @@ func save_career(career: Career) -> String:
 	return ""
 
 
-## Removes the saved career of this name. Returns false if there was none.
+## Removes the saved career of this name. Returns false if there was none
+## that can be read.
 func delete_career(career_name: String) -> bool:
 	var file := _file_of(career_name)
 	return file != "" and DirAccess.remove_absolute(folder.path_join(file)) == OK
 
 
-## A name for a new career that no saved career has: the one wished for, or
-## that with a number after it.
+## A name for a new career that no file of the folder has, readable as a
+## career or not: the one wished for, or that with a number after it.
 func free_name(wish: String) -> String:
 	var base := wish.strip_edges() if wish.strip_edges() != "" else "Career"
 	var taken := {}
@@ -102,21 +107,23 @@ func _files() -> PackedStringArray:
 	return result
 
 
-## The file that holds the career of this name, or "".
+## The file that holds the career of this name, or "" if no file holds one
+## that can be read.
 func _file_of(career_name: String) -> String:
 	for file in _files():
 		var values := _values(file)
-		if not values.is_empty() and SavedValues.text(values, "name") == career_name:
+		if not values.is_empty() and SavedValues.text(values, "name") == career_name \
+				and Career.from_dict(values) != null:
 			return file
 	return ""
 
 
 ## A file name made from the name of a career that no file of the folder
-## has.
+## has. It begins with a word of its own, because some names, "con" for one,
+## cannot be the names of files everywhere.
 func _free_file(career_name: String) -> String:
-	var base := TeamDatabase.make_id(career_name)
-	if base == "":
-		base = "career"
+	var base := "career-" + TeamDatabase.make_id(career_name).left(FILE_NAME_LENGTH)
+	base = base.trim_suffix("-")
 	var file := base + ".json"
 	var count := 2
 	while FileAccess.file_exists(folder.path_join(file)):

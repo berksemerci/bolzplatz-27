@@ -209,7 +209,8 @@ static func starting_potential(player: PlayerData, age: int,
 	if age < GROWN_UP:
 		ahead = START_GAP * HEADROOM * pow(HEADROOM_KEPT, age - int(STARTING_AGES[0][0])) \
 				* rng.randf_range(RATING_LUCK[0], RATING_LUCK[1])
-	return SavedValues.thousandth(clampf(player.rating() + ahead, 0.0, HIGHEST_PROMISE))
+	return SavedValues.thousandth(
+			maxf(player.rating(), minf(player.rating() + ahead, HIGHEST_PROMISE)))
 
 
 ## Moves all ratings of a player by the same amount, so that his rating is

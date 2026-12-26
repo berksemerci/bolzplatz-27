@@ -304,7 +304,8 @@ func development_report(team_id := "") -> Array[CareerPlayer]:
 
 ## Who stopped this summer, those of the person's team first: for each
 ## "id", "name", "age", "team" (its id), "team_name", "role", "matches" and
-## "goals". Empty before the step of the retirements.
+## "goals". Empty from the end of a season to the step of the retirements;
+## during a season these are still those of the summer before it.
 func retirements() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	for own_first: bool in [true, false]:
@@ -354,13 +355,16 @@ func signing_problem(newcomer: CareerPlayer, instead_of: CareerPlayer) -> String
 	var left := _newcomers.duplicate()
 	left.erase(newcomer)
 	var open := 0
+	var in_goal := false
 	for member in members:
 		if member.retiring:
 			open += 1
+		if member.data.is_keeper():
+			in_goal = true
 	if left.size() < open:
 		return "A newcomer has to be left for the place of everybody who stops."
-	if not _has_keeper(members) and (open == 0 or _best_of_kind(left,
-			CareerPlayer.Group.KEEPER) == null):
+	if not in_goal or (not _has_keeper(members) and (open == 0 or _best_of_kind(left,
+			CareerPlayer.Group.KEEPER) == null)):
 		return "The squad needs a goalkeeper."
 	return ""
 
@@ -999,7 +1003,8 @@ func _replace(entrant: TeamData, old: CareerPlayer, newcomer: CareerPlayer) -> v
 ## Keeps the line-up of the person's team sound after somebody new has
 ## taken a place in it. If the place is one of the five and somebody on the
 ## bench is better in that position, the two change places. And the first of
-## the squad is a goalkeeper, as long as it has one.
+## the squad is a goalkeeper, as long as it has one: one who stays rather
+## than one who stops and still waits for the newcomer who follows him.
 func _settle_in(entrant: TeamData, place: int) -> void:
 	var members := _squad(entrant)
 	if place < MatchSim.TEAM_SIZE:
@@ -1016,8 +1021,11 @@ func _settle_in(entrant: TeamData, place: int) -> void:
 	if not members[0].data.is_keeper():
 		var keeper: CareerPlayer = null
 		for member in members:
-			if member.data.is_keeper() and not member.retiring \
-					and (keeper == null or Development.is_better(member, keeper)):
+			if not member.data.is_keeper():
+				continue
+			if keeper == null or (keeper.retiring and not member.retiring) \
+					or (keeper.retiring == member.retiring
+					and Development.is_better(member, keeper)):
 				keeper = member
 		if keeper != null:
 			members[members.find(keeper)] = members[0]

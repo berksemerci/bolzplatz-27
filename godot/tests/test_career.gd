@@ -323,7 +323,8 @@ func test_matches_and_goals_add_up_with_the_results() -> void:
 		goals += scorer["goals"]
 		keys[scorer["id"]] = true
 		check(scorer["first"] >= 1 and scorer["last"] <= 3 and scorer["first"] <= scorer["last"],
-				"%s played from season %d to %d" % [scorer["name"], scorer["first"], scorer["last"]])
+				"%s played from season %d to %d" % [scorer["name"], scorer["first"],
+				scorer["last"]])
 	var appearances := career.all_time_appearances(1000)
 	for i in appearances.size():
 		matches += appearances[i]["matches"]
@@ -477,7 +478,8 @@ func test_a_season_is_judged_against_its_target() -> void:
 	var report := career.season_report()
 	var summary := career.season.summary()
 	check(report == career.seasons[0] and report["season"] == 1 and report["division"] == 0
-			and report["position"] == summary["own_position"] and report["cup"] == summary["own_cup"]
+			and report["position"] == summary["own_position"]
+			and report["cup"] == summary["own_cup"]
 			and report["target"] == "Stay up" and report["target_position"] == 6
 			and report["met"] == (report["position"] <= 6), "the season is in the history: %s"
 			% [report])
