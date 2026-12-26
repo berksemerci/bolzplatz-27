@@ -5,6 +5,7 @@ extends TestCase
 ## what the screens make of what they are given, and the theme.
 
 const SETTINGS_PATH := "user://test_interface_settings.cfg"
+const GROUNDS_FOLDER := "user://test_interface_grounds"
 
 
 func _settings() -> GameSettings:
@@ -19,6 +20,40 @@ func _remove_settings_file() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SETTINGS_PATH))
 
 
+func _empty_grounds_folder() -> void:
+	var folder := DirAccess.open(GROUNDS_FOLDER)
+	if folder == null:
+		return
+	for file in folder.get_files():
+		folder.remove(file)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(GROUNDS_FOLDER))
+
+
+## The grounds of the game, in a database that keeps what is saved in a
+## folder of the tests. The folder is empty to begin with.
+func _grounds() -> GroundDatabase:
+	_empty_grounds_folder()
+	var grounds := GroundDatabase.new()
+	grounds.user_folder = GROUNDS_FOLDER
+	return grounds
+
+
+## An editor that works on `ground`, or on a new one, and saves to `grounds`.
+func _editor(grounds: GroundDatabase, ground: GroundData = null, saved := true) -> GroundEditor:
+	var editor := GroundEditor.new()
+	editor.grounds = grounds
+	editor.rng.seed = 3
+	if ground != null:
+		editor.edit(ground, saved)
+	editor.ensure_built()
+	return editor
+
+
+func _name_ground(editor: GroundEditor, text: String) -> void:
+	editor.name_edit.text = text
+	editor.name_edit.text_changed.emit(text)
+
+
 ## Every screen there is, built but not shown.
 func _screens() -> Array[UiScreen]:
 	QuickMatchScreen.remembered = {}
@@ -27,8 +62,15 @@ func _screens() -> Array[UiScreen]:
 	var pause := PauseMenu.new()
 	var watched := PauseMenu.new()
 	watched.restart_allowed = false
-	var screens: Array[UiScreen] = [MainMenu.new(), QuickMatchScreen.new(), ResultScreen.new(),
-			settings, CreditsScreen.new(), ControlsScreen.new(), pause, watched]
+	var quick := QuickMatchScreen.new()
+	quick.grounds = _grounds()
+	var list := GroundsScreen.new()
+	list.grounds = quick.grounds
+	list.teams = TeamDatabase.new()
+	var editor := GroundEditor.new()
+	editor.grounds = quick.grounds
+	var screens: Array[UiScreen] = [MainMenu.new(), quick, ResultScreen.new(),
+			settings, CreditsScreen.new(), ControlsScreen.new(), pause, watched, list, editor]
 	for screen in screens:
 		screen.ensure_built()
 	return screens
@@ -258,6 +300,9 @@ func test_the_main_menu_is_built_from_its_list() -> void:
 	Ui.wanted_scene = ""
 	menu.entry_button("Somewhere").pressed.emit()
 	check(Ui.wanted_scene == "res://ui/somewhere.tscn", "an entry with a scene leads there")
+	menu.entry_button("Grounds").pressed.emit()
+	check(Ui.wanted_scene == Ui.GROUNDS and ResourceLoader.exists(Ui.GROUNDS),
+			"the grounds have a screen of their own")
 	menu.entry_button("Quick match").pressed.emit()
 	check(Ui.wanted_scene == Ui.QUICK_MATCH, "and the quick match to its screen")
 	menu.entry_button("Settings").pressed.emit()
@@ -350,6 +395,389 @@ func test_the_quick_match_remembers_what_was_chosen() -> void:
 	check(lost.home.index != lost.away.index, "teams that are gone give way to two that exist")
 	lost.free()
 	QuickMatchScreen.remembered = {}
+
+
+func test_the_quick_match_is_played_where_and_when_its_lines_say() -> void:
+	QuickMatchScreen.remembered = {}
+	var database := TeamDatabase.new()
+	var grounds := _grounds()
+	var screen := QuickMatchScreen.new()
+	screen.database = database
+	screen.grounds = grounds
+	screen.ensure_built()
+	check(screen.ground.labels.size() == grounds.grounds.size() + 2,
+			"the home team's ground, every ground there is, and one that is drawn")
+	check(screen.daytime.labels.size() == 4, "the usual time of day and the three there are")
+	var home := grounds.home_of(database.teams[0])
+	var setup := screen.make_setup()
+	check(setup.ground == null and setup.time_of_day == -1 and setup.place(grounds) == home,
+			"it starts at the home team's ground at the time that is usual there")
+	check(screen.ground.text().contains(home.name), "the line names that ground")
+	check(screen.daytime.text().contains(GroundData.TIME_NAMES[home.time_of_day]),
+			"and the other one the time that is usual there")
+	screen.home.index = 5
+	screen.home.changed.emit(5)
+	home = grounds.home_of(database.teams[5])
+	check(screen.make_setup().place(grounds) == home and screen.ground.text().contains(home.name),
+			"another home team is at home at another ground")
+
+	var chosen := grounds.find("the-underpass")
+	screen.ground.index = grounds.grounds.find(chosen) + 1
+	screen.ground.changed.emit(screen.ground.index)
+	setup = screen.make_setup()
+	check(setup.ground == chosen and setup.place(grounds) == chosen,
+			"a ground that is chosen is the one that is played at")
+	check(setup.time_at(chosen) == GroundData.Daytime.NIGHT and screen.daytime.text().contains(
+			"Night"), "at the time that is usual there")
+	for time in GroundData.TIME_KEYS.size():
+		screen.daytime.index = time + 1
+		setup = screen.make_setup()
+		check(setup.time_of_day == time and setup.time_at(chosen) == time,
+				"or at the time that is chosen (%s)" % GroundData.TIME_KEYS[time])
+		check(screen.daytime.text() == GroundData.TIME_NAMES[time], "as the line says")
+	check(setup.create_sim() != null, "and the match can be made")
+
+	screen.ground.index = grounds.grounds.size() + 1
+	screen.ground.changed.emit(screen.ground.index)
+	var drawn := {}
+	for i in 80:
+		var place := screen.make_setup().ground
+		check(place != null and grounds.grounds.has(place), "a ground that is drawn is one there is")
+		drawn[place.id] = true
+	check(drawn.size() >= 6, "and not the same one every time (%d)" % drawn.size())
+	check(_stranded(screen).is_empty() and Ui.reachable(screen.home).has(screen.ground)
+			and Ui.reachable(screen.home).has(screen.daytime), "the two lines can be reached")
+	screen.free()
+
+
+func test_the_quick_match_remembers_where_it_was_played() -> void:
+	QuickMatchScreen.remembered = {}
+	var grounds := _grounds()
+	var own := GroundEditor.copy_of(grounds.find("canalside"), grounds)
+	check(grounds.save_user_ground(own) == "", "a ground of one's own is saved")
+	var screen := QuickMatchScreen.new()
+	screen.grounds = grounds
+	screen.ensure_built()
+	screen.ground.index = grounds.grounds.find(own) + 1
+	screen.ground.changed.emit(screen.ground.index)
+	screen.daytime.index = 2
+	screen.daytime.changed.emit(2)
+	screen.free()
+	var again := QuickMatchScreen.new()
+	again.grounds = grounds
+	again.ensure_built()
+	check(again.make_setup().ground == own and again.daytime.index == 2,
+			"the next visit starts at the same ground and time")
+	again.free()
+	grounds.delete_user_ground(own.id)
+	var later := QuickMatchScreen.new()
+	later.grounds = grounds
+	later.ensure_built()
+	check(later.ground.index == 0 and later.make_setup().ground == null,
+			"a ground that is gone gives way to the home team's")
+	later.free()
+	QuickMatchScreen.remembered = {"ground": QuickMatchScreen.RANDOM_GROUND}
+	var by_chance := QuickMatchScreen.new()
+	by_chance.grounds = grounds
+	by_chance.ensure_built()
+	check(by_chance.ground.index == grounds.grounds.size() + 1 and by_chance.ground.text()
+			== "Random", "a ground that is drawn is drawn again the next time")
+	by_chance.free()
+	QuickMatchScreen.remembered = {}
+	_empty_grounds_folder()
+
+
+func test_the_list_of_grounds_tells_the_games_from_ones_own() -> void:
+	var grounds := _grounds()
+	var own := GroundEditor.copy_of(grounds.find("canalside"), grounds)
+	check(own.id == "canalside-2" and own.name == "Canalside 2" and not own.built_in,
+			"a copy has a name and an id of its own")
+	check(grounds.save_user_ground(own) == "", "and can be saved")
+	var screen := GroundsScreen.new()
+	screen.grounds = grounds
+	screen.teams = TeamDatabase.new()
+	screen.ensure_built()
+	check(screen.entries.size() == 18 and screen.entries[0].ground == own,
+			"every ground has a line, the player's own first")
+	check(screen.picked == own and screen.first_focus() == screen.entries[0],
+			"the first one is picked, and the focus starts there")
+	check(screen.entries[0].is_own() and screen.entries[0].tag.text.to_lower() == "your own",
+			"its line says whose it is")
+	check(not screen.edit.disabled and not screen.delete.disabled and not screen.copy.disabled,
+			"a ground of one's own can be edited, copied and deleted")
+
+	screen.entries[1].focus_entered.emit()
+	check(screen.picked.id == "old-harbour" and screen.entries[1].picked
+			and not screen.entries[0].picked, "the line that has the focus is the ground picked")
+	check(screen.title.text == "Old Harbour" and screen.preview.ground().looks_like(screen.picked),
+			"and the view shows that ground")
+	check(screen.entries[1].home.text.contains("Harbour Herons")
+			and screen.entries[1].tag.text.to_lower() == "of the game",
+			"its line says who is at home there and that it came with the game")
+	check(screen.edit.disabled and screen.delete.disabled and not screen.copy.disabled,
+			"a ground of the game can only be copied")
+	check(_stranded(screen).is_empty(), "the keyboard gets everywhere: %s" % [_stranded(screen)])
+	screen.edit_picked()
+	check(screen.above() == null, "there is no editing it")
+	screen.delete_picked()
+	check(grounds.find("old-harbour") != null and screen.entries.size() == 18, "nor deleting it")
+
+	screen.copy_picked()
+	var editor := screen.above() as GroundEditor
+	check(editor != null and editor.grounds == grounds, "copying opens the editor")
+	editor.ensure_built()
+	check(editor.ground.id == "old-harbour-2" and editor.ground.name == "Old Harbour 2"
+			and editor.ground.looks_like(grounds.find("old-harbour")),
+			"on a copy that looks like the ground it was made from")
+	check(not editor.is_kept() and grounds.find("old-harbour-2") == null,
+			"the copy is not kept before it is saved")
+	check(editor.save_ground() and grounds.find("old-harbour-2") != null, "saving keeps it")
+	editor.close()
+	check(screen.above() == null and screen.entries.size() == 19
+			and screen.picked.id == "old-harbour-2",
+			"back in the list the copy has its line and is picked")
+
+	screen.delete.pressed.emit()
+	check(grounds.find("old-harbour-2") != null and screen.delete.text == GroundsScreen.DELETE_SURE,
+			"deleting asks once more")
+	screen.delete.pressed.emit()
+	check(grounds.find("old-harbour-2") == null and screen.entries.size() == 18
+			and not FileAccess.file_exists(GROUNDS_FOLDER.path_join("old-harbour-2.json")),
+			"and the second press deletes the ground with its file")
+	check(screen.picked != null and screen.entry_of(screen.picked.id) != null
+			and screen.delete.text == GroundsScreen.DELETE, "another ground is picked after that")
+
+	screen.new_ground()
+	editor = screen.above() as GroundEditor
+	check(editor != null, "a new ground opens the editor as well")
+	editor.ensure_built()
+	check(not editor.is_kept() and editor.ground.looks_like(GroundData.new())
+			and editor.ground.problem() == "" and grounds.find(editor.ground.id) == null,
+			"on the place the game always had, under a name and an id nobody has")
+	editor.close()
+	check(screen.above() == null and screen.entries.size() == 18,
+			"leaving the editor without saving keeps nothing")
+	screen.free()
+	_empty_grounds_folder()
+
+
+func test_the_ground_editor_has_a_control_for_every_property() -> void:
+	var grounds := _grounds()
+	var editor := _editor(grounds)
+	check(editor.ground != null and editor.ground.problem() == "" and not editor.is_kept(),
+			"without a ground to work on, the editor starts a new one")
+	check(editor.name_edit.text == editor.ground.name and editor.ground.name != "",
+			"under a name that is made up")
+	var first := editor.first_focus()
+	check(first != null and first == editor.fields[GroundData.FIELDS[0]["key"]],
+			"the focus starts on the first property")
+	var reached := Ui.reachable(first)
+	check(editor.fields.size() == GroundData.FIELDS.size(), "every property has its line")
+	for field in GroundData.FIELDS:
+		var key: String = field["key"]
+		var control: Control = editor.fields.get(key)
+		check(control != null and reached.has(control),
+				"%s has a control the keyboard gets to" % key)
+	for control: Control in [editor.name_edit, editor.suggest, editor.view_time, editor.leave,
+			editor.random, editor.save, editor.shuffles["details"]]:
+		check(reached.has(control), "so does it to %s" % control.get_class())
+	check(not Ui.focusable(editor).has(editor.delete),
+			"a ground that was never saved cannot be deleted")
+	check(editor.preview.ground().looks_like(editor.ground), "the view shows the ground")
+	editor.free()
+	_empty_grounds_folder()
+
+
+func test_a_control_of_the_ground_editor_changes_the_ground() -> void:
+	var grounds := _grounds()
+	var editor := _editor(grounds)
+	var before := editor.ground.copy()
+	for field in GroundData.FIELDS:
+		var key: String = field["key"]
+		var control: Control = editor.fields[key]
+		var was: Variant = editor.ground.get(key)
+		match field["kind"]:
+			GroundData.Kind.CHOICE, GroundData.Kind.NUMBER, GroundData.Kind.COLOUR:
+				(control as UiChooser).step(1)
+			GroundData.Kind.AMOUNT:
+				var slider := control as HSlider
+				slider.value = slider.min_value if slider.value > slider.min_value \
+						else slider.max_value
+				# A slider that is not on the screen keeps its changes to itself.
+				slider.value_changed.emit(slider.value)
+			GroundData.Kind.SWITCH:
+				(control as CheckButton).button_pressed = not (control as CheckButton).button_pressed
+		check(editor.ground.get(key) != was, "%s: its control changes the ground" % key)
+		check(editor.ground.problem() == "", "%s: and leaves a ground one can play at" % key)
+		check(editor.preview.ground().looks_like(editor.ground), "%s: the view is told" % key)
+	check(editor.ground.differences(before).size() == GroundData.FIELDS.size(),
+			"every property was changed (%s)" % [editor.ground.differences(before)])
+	check(editor.ground.name == before.name and editor.ground.id == before.id, "the name stays")
+	editor.preview.refresh_now()
+	check(editor.preview.stadium.place.looks_like(editor.ground)
+			and editor.preview.stadium.houses != null and editor.preview.pitch_view.turf != null,
+			"and the view is built from the ground as it stands")
+
+	var usual := editor.ground.time_of_day
+	editor.view_time.index = 0
+	for time in GroundData.TIME_KEYS.size():
+		editor.view_time.step(1)
+		editor.preview.refresh_now()
+		check(editor.preview.time_of_day() == time
+				and int(editor.preview.lighting.time_of_day) == time,
+				"the ground can be looked at by %s" % GroundData.TIME_KEYS[time])
+	check(editor.ground.time_of_day == usual, "without changing when it is usually played at")
+	editor.view_time.step(1)
+	editor.preview.refresh_now()
+	check(editor.view_time.index == 0 and int(editor.preview.lighting.time_of_day) == int(usual),
+			"or at its usual time")
+
+	var details := editor.ground.details
+	(editor.shuffles["details"] as Button).pressed.emit()
+	check(editor.ground.details != details and editor.ground.problem() == ""
+			and (editor.fields["details"] as UiChooser).text() == str(editor.ground.details),
+			"other details are one press away, and the line shows which")
+	_name_ground(editor, "  Tin Yard  ")
+	check(editor.ground.name == "Tin Yard", "the name is the one that is typed")
+	editor.suggest.pressed.emit()
+	check(editor.ground.name != "Tin Yard" and editor.ground.name != ""
+			and editor.name_edit.text == editor.ground.name
+			and not GroundEditor.is_name_taken(grounds, editor.ground.name),
+			"or one the game makes up, for those without a keyboard")
+	editor.free()
+	_empty_grounds_folder()
+
+
+func test_random_makes_another_place_of_the_ground() -> void:
+	var grounds := _grounds()
+	var editor := _editor(grounds)
+	_name_ground(editor, "By Chance")
+	var before := editor.ground.copy()
+	editor.random.pressed.emit()
+	check(editor.ground.differences(before).size() >= 8,
+			"one press changes a lot (%s)" % [editor.ground.differences(before)])
+	check(editor.ground.name == "By Chance" and editor.ground.id == before.id
+			and editor.ground.problem() == "", "the name stays, and one can play there")
+	check(editor.preview.ground().looks_like(editor.ground), "the view is told")
+	for field in GroundData.FIELDS:
+		var key: String = field["key"]
+		var control: Control = editor.fields[key]
+		var value: Variant = editor.ground.get(key)
+		var shown := false
+		match field["kind"]:
+			GroundData.Kind.CHOICE:
+				shown = (control as UiChooser).index == int(value)
+			GroundData.Kind.NUMBER:
+				shown = (control as UiChooser).text() == str(value)
+			GroundData.Kind.COLOUR:
+				shown = TeamData.colour_distance((control as UiSwatches).colour(), value) < 0.01
+			GroundData.Kind.AMOUNT:
+				shown = is_equal_approx((control as HSlider).value, float(value))
+			GroundData.Kind.SWITCH:
+				shown = (control as CheckButton).button_pressed == value
+		check(shown, "%s: the control shows what was drawn" % key)
+	var places := {}
+	for i in 12:
+		editor.randomise()
+		places[JSON.stringify(editor.ground.to_dict())] = true
+	check(places.size() == 12, "and every press makes another place")
+	editor.free()
+	_empty_grounds_folder()
+
+
+func test_the_ground_editor_saves_and_deletes() -> void:
+	var grounds := _grounds()
+	var editor := _editor(grounds)
+	var left := [0]
+	editor.closed.connect(func() -> void: left[0] += 1)
+	_name_ground(editor, "   ")
+	check(not editor.save_ground() and editor.message.text != "" and grounds.grounds.size() == 17,
+			"a ground without a name is not saved, and the editor says why")
+	_name_ground(editor, "Tin Yard")
+	(editor.fields["setting"] as UiChooser).step(1)
+	editor.save.pressed.emit()
+	var kept := grounds.find("tin-yard")
+	check(kept != null and kept.name == "Tin Yard" and kept.looks_like(editor.ground)
+			and FileAccess.file_exists(GROUNDS_FOLDER.path_join("tin-yard.json")),
+			"saving keeps the ground in a file of its own")
+	check(editor.is_kept() and not editor.is_changed() and Ui.focusable(editor).has(editor.delete),
+			"from then on it is saved, and can be deleted")
+	check(kept != editor.ground, "the editor goes on working on a copy")
+
+	(editor.fields["surface"] as UiChooser).step(1)
+	check(editor.is_changed() and grounds.find("tin-yard").surface != editor.ground.surface,
+			"a change is not kept before it is saved")
+	editor.back()
+	check(left[0] == 0 and editor.leave.text == GroundEditor.LEAVE_SURE,
+			"leaving with changes that are not saved asks once more")
+	editor.back()
+	check(left[0] == 1, "and the second press leaves")
+	_name_ground(editor, "Tin Yard Two")
+	check(editor.save_ground() and grounds.find("tin-yard").name == "Tin Yard Two"
+			and grounds.find("tin-yard").surface == editor.ground.surface
+			and grounds.grounds.size() == 18, "a ground keeps its id whatever it is called later")
+	editor.back()
+	check(left[0] == 2, "what is saved can be left at once")
+
+	var second := _editor(grounds)
+	_name_ground(second, "Tin Yard")
+	check(second.save_ground() and second.ground.id == "tin-yard-2" and grounds.grounds.size() == 19,
+			"saving a new ground never writes over another one")
+	var saved := _editor(grounds, grounds.find("tin-yard-2"))
+	check(saved.is_kept() and not saved.is_changed() and saved.ground != grounds.find("tin-yard-2")
+			and Ui.focusable(saved).has(saved.delete),
+			"a ground that was saved before is edited as a copy and can be deleted")
+	var of_the_game := _editor(grounds, grounds.find("old-harbour"))
+	(of_the_game.fields["surface"] as UiChooser).step(1)
+	check(not of_the_game.save_ground() and of_the_game.message.text.contains("Copy")
+			and grounds.find("old-harbour").looks_like(GroundDatabase.built_in_grounds()[0]),
+			"a ground of the game is not saved over, whoever asks")
+
+	editor.delete.pressed.emit()
+	check(grounds.find("tin-yard") != null and editor.delete.text == GroundEditor.DELETE_SURE
+			and left[0] == 2, "deleting asks once more")
+	editor.delete.pressed.emit()
+	check(grounds.find("tin-yard") == null and left[0] == 3
+			and not FileAccess.file_exists(GROUNDS_FOLDER.path_join("tin-yard.json")),
+			"and the second press deletes the ground and leaves")
+	check(grounds.find("tin-yard-2") != null, "the other ground is still there")
+	for screen: GroundEditor in [editor, second, saved, of_the_game]:
+		screen.free()
+	_empty_grounds_folder()
+
+
+func test_the_view_of_a_ground_builds_only_what_changed() -> void:
+	var preview := GroundPreview.new()
+	var ground := GroundDatabase.new().find("canalside").copy()
+	preview.show_ground(ground)
+	check(preview.builds == 0, "nothing is built before it is needed")
+	preview.refresh_now()
+	check(preview.builds == 2 and preview.stadium.place.looks_like(ground)
+			and preview.stadium.houses != null and preview.pitch_view.turf != null,
+			"then the cage and what stands around it are built")
+	check(preview.camera.get_parent() == preview.viewport and preview.camera.current,
+			"and a camera looks at them")
+	ground.time_of_day = GroundData.Daytime.NIGHT
+	preview.show_ground(ground)
+	preview.refresh_now()
+	check(preview.builds == 2 and preview.lighting.time_of_day == MatchLighting.TimeOfDay.NIGHT
+			and preview.stadium.pools.visible, "another time of day is only another light")
+	ground.colour = Color("3366cc")
+	preview.show_ground(ground)
+	preview.refresh_now()
+	check(preview.builds == 3, "another pitch builds the cage and leaves the houses standing")
+	ground.trees = 0.0
+	preview.show_ground(ground)
+	preview.refresh_now()
+	check(preview.builds == 4 and preview.stadium.place.trees == 0.0,
+			"other surroundings leave the cage standing")
+	preview.show_ground(ground)
+	preview.refresh_now()
+	check(preview.builds == 4, "and the same ground again builds nothing")
+	var angle := preview.angle
+	preview._process(1.0)
+	check(preview.angle > angle and preview.angle < angle + 0.2, "the camera goes round slowly")
+	preview.free()
 
 
 func test_a_chooser_steps_through_its_values() -> void:

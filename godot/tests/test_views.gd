@@ -167,6 +167,155 @@ func test_neighbourhood_keeps_out_of_the_cage_and_out_of_the_camera() -> void:
 	view.free()
 
 
+func test_every_ground_keeps_out_of_the_cage_and_out_of_the_camera() -> void:
+	var pitch := Pitch.new()
+	var view := StadiumView.new()
+	var x := pitch.half_length + pitch.run_off
+	var z := pitch.half_width + pitch.run_off
+	var places := GroundDatabase.built_in_grounds()
+	# Once more with everything a ground can have around it.
+	for ground in GroundDatabase.built_in_grounds():
+		var full := ground.copy("", ground.name + ", full")
+		full.trees = 1.0
+		full.cars = 1.0
+		full.benches = 1.0
+		full.masts = true
+		full.details = ground.details % GroundData.SEEDS + 1
+		if full.landmark == GroundData.Landmark.NONE:
+			full.landmark = GroundData.Landmark.WATER_TOWER
+		places.append(full)
+	for ground in places:
+		view.build(pitch, ground)
+		var inside := 0
+		var near_side_top := 0.0
+		var triangles := 0
+		for part: MeshInstance3D in [view.houses, view.props, view.leaves]:
+			if (part.mesh as ArrayMesh).get_surface_count() == 0:
+				continue
+			var arrays := (part.mesh as ArrayMesh).surface_get_arrays(0)
+			triangles += (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+			for vertex: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
+				# What a rooftop stands on lies below the ground.
+				if absf(vertex.x) < x and absf(vertex.z) < z and vertex.y > -1.0:
+					inside += 1
+				if vertex.z > z and vertex.z < z + 14.0 and absf(vertex.x) < x:
+					near_side_top = maxf(near_side_top, vertex.y)
+		check(inside == 0, "%s: nothing stands inside the cage (%d vertices)" % [ground.name, inside])
+		check(near_side_top < 1.5, "%s: nothing tall between the camera and the pitch (%.2f m)"
+				% [ground.name, near_side_top])
+		check(view.ground.mesh.get_aabb().end.y <= 0.02 and view.ground.position.y < 0.0,
+				"%s: the ground lies under the turf" % ground.name)
+		for sent_off_x: float in [-4.4, -3.2, 3.2, 4.4]:
+			check(view.is_clear(Vector3(sent_off_x, 0.0, -(z + 1.2)), 0.45),
+					"%s: room behind the far fence at x %.1f" % [ground.name, sent_off_x])
+		check(triangles <= 40000 and view.patch_count() <= StadiumView.MAX_PATCHES,
+				"%s: not more than a frame can take (%d triangles, %d patches of ground)"
+				% [ground.name, triangles, view.patch_count()])
+		check(view.get_child_count() == 5, "%s: five meshes, whatever stands there" % ground.name)
+	view.free()
+
+
+func test_a_ground_gives_the_pitch_and_the_cage_their_colours() -> void:
+	var pitch := Pitch.new()
+	var usual := GroundData.new()
+	var ground := GroundData.new()
+	ground.surface = GroundData.PitchSurface.COURT
+	ground.pattern = GroundData.Pattern.CHECKS
+	ground.stripe_width = 2.5
+	ground.wear = 0.2
+	ground.colour = Color("2f6fb5")
+	ground.second_colour = Color("27639f")
+	ground.line_colour = Color("ffd23f")
+	ground.goal_colour = Color("d6453d")
+	ground.fence_colour = Color("23405e")
+	ground.wire_colour = Color("9fb4c8")
+	ground.board_colour = Color("e9e4d8")
+	ground.accent = Color("7a3fa0")
+	var view := PitchView.new()
+	view.build(pitch, ground)
+	var turf := view.turf.material_override as ShaderMaterial
+	check(turf.get_shader_parameter("surface") == GroundData.PitchSurface.COURT
+			and turf.get_shader_parameter("pattern") == GroundData.Pattern.CHECKS,
+			"the pitch is of the kind the ground has, in its pattern")
+	check_near(turf.get_shader_parameter("stripe_width"), 2.5, 0.001, "width of a stripe")
+	check_near(turf.get_shader_parameter("wear_amount"), 0.2, 0.001, "wear")
+	check(turf.get_shader_parameter("colour_a") == ground.colour
+			and turf.get_shader_parameter("colour_b") == ground.second_colour
+			and turf.get_shader_parameter("line_colour") == ground.line_colour,
+			"in its two colours, with lines in theirs")
+	check(turf.get_shader_parameter("worn") == PitchView.worn_colour(ground)
+			and PitchView.worn_colour(ground) != PitchView.worn_colour(usual),
+			"a court wears to another colour than turf")
+	check(_has_colour(view.goals, ground.goal_colour)
+			and not _has_colour(view.goals, usual.goal_colour), "the goals are painted in theirs")
+	check(_has_colour(view.fence, ground.fence_colour)
+			and _has_colour(view.fence, ground.board_colour)
+			and _has_colour(view.fence, ground.accent)
+			and not _has_colour(view.fence, usual.fence_colour),
+			"posts and boards in theirs, the boards edged in the paint of the place")
+	check((view.fence_wire.material_override as ShaderMaterial).get_shader_parameter("colour")
+			== ground.wire_colour, "and the wire in its own")
+	var cage := PitchView.new()
+	cage.build(pitch)
+	check(_vertices(view.fence) == _vertices(cage.fence)
+			and _vertices(view.goals) == _vertices(cage.goals)
+			and _vertices(view.nets) == _vertices(cage.nets),
+			"the cage itself stands where it stands at every ground")
+	view.build(pitch)
+	turf = view.turf.material_override as ShaderMaterial
+	check(view.get_child_count() == 5 and turf.get_shader_parameter("colour_a") == usual.colour
+			and _has_colour(view.fence, usual.fence_colour),
+			"building again puts the new cage in place of the old one")
+	view.free()
+	cage.free()
+
+
+func test_masts_stand_only_where_a_ground_has_them() -> void:
+	var pitch := Pitch.new()
+	var view := StadiumView.new()
+	var with_masts := GroundData.new()
+	var without := GroundData.new()
+	without.masts = false
+	view.build(pitch, with_masts)
+	var corner := Vector3(view.cage.x + 0.7, 0.0, -(view.cage.y + 0.7))
+	var count := _vertices(view.props).size()
+	check(not view.is_clear(corner, 0.3), "a mast stands at the corner of the cage")
+	check(view.props.mesh.get_aabb().end.y > StadiumView.MAST_HEIGHT, "as tall as a mast is")
+	view.build(pitch, without)
+	check(view.is_clear(corner, 0.3) and _vertices(view.props).size() < count,
+			"a ground without masts has none")
+	check(_vertices(view.houses) == _vertices_of(pitch, with_masts),
+			"and is the same place otherwise")
+	var lighting := MatchLighting.new()
+	lighting.show_ground(without, GroundData.Daytime.NIGHT)
+	check(not lighting.masts and lighting.floodlights() > 0.0 and lighting.floodlights() < 1.0,
+			"less light spills out of a cage without floodlights")
+	check(lighting.key.light_energy > 0.5 and lighting.key.light_cull_mask
+			== MatchLighting.PITCH_LAYER, "but the pitch is lit all the same, and only the pitch")
+	lighting.free()
+	view.free()
+
+
+func test_a_ground_on_a_roof_has_its_streets_far_below() -> void:
+	var pitch := Pitch.new()
+	var view := StadiumView.new()
+	var roof := GroundData.new()
+	roof.setting = GroundData.Setting.ROOFTOP
+	view.build(pitch, roof)
+	check(view.ground_drop > 20.0, "the streets lie far below (%.1f m)" % view.ground_drop)
+	var land := view.ground.mesh.get_aabb()
+	check_near(land.position.y, -view.ground_drop, 0.01, "the land is down there")
+	check_near(land.end.y, 0.0, 0.02, "and the roof is level with the turf")
+	check_near(view.houses.mesh.get_aabb().position.y, -view.ground_drop, 0.05,
+			"the houses stand on the land")
+	check(view.houses.mesh.get_aabb().end.y > 0.0, "and some rise above the roof")
+	view.build(pitch)
+	check(view.ground_drop == 0.0 and view.ground.mesh.get_aabb().size.y < 0.02
+			and view.houses.mesh.get_aabb().position.y > -0.5,
+			"another ground in its place stands on the ground again")
+	view.free()
+
+
 func test_only_one_light_casts_shadows_at_any_time_of_day() -> void:
 	var lighting := MatchLighting.new()
 	for time: MatchLighting.TimeOfDay in [MatchLighting.TimeOfDay.DAY,
@@ -525,6 +674,24 @@ func _vertices(part: MeshInstance3D) -> PackedVector3Array:
 	var mesh := part.mesh as ArrayMesh
 	var vertices: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	return vertices
+
+
+## The vertices of the houses around a ground, built for this alone.
+func _vertices_of(pitch: Pitch, ground: GroundData) -> PackedVector3Array:
+	var view := StadiumView.new()
+	view.build(pitch, ground)
+	var vertices := _vertices(view.houses)
+	view.free()
+	return vertices
+
+
+## True if some vertex of the part has this colour.
+func _has_colour(part: MeshInstance3D, colour: Color) -> bool:
+	var colours: PackedColorArray = (part.mesh as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+	for painted in colours:
+		if absf(painted.r - colour.r) + absf(painted.g - colour.g) + absf(painted.b - colour.b) < 0.02:
+			return true
+	return false
 
 
 func _inside_one(boxes: Array[SimCollider], point: Vector3, margin: float) -> bool:
