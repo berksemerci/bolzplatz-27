@@ -715,11 +715,13 @@ cannot read.
 Around the match there is a main menu, a screen to set up a quick match (the
 two teams, who plays, how good the computer is, how long a half lasts and
 whether somebody has to win) with a screen on which up to four people pick
-their sides (see [Multiplayer](#multiplayer)), the screens of a season and
-of a cup on its own (see [Playing a season and a cup](#playing-a-season-and-a-cup)), a pause
-menu in the match (Escape, or Start on a gamepad), the result with its
-figures, the settings, and the credits with the licences. Every screen can
-be used with the keyboard alone, with a gamepad alone or with the mouse.
+their sides, the screens on which two machines host, join and agree on a
+network match (see [Multiplayer](#multiplayer) for both), the screens of a
+season and of a cup on its own (see
+[Playing a season and a cup](#playing-a-season-and-a-cup)), a pause menu in
+the match (Escape, or Start on a gamepad), the result with its figures, the
+settings, and the credits with the licences. Every screen can be used with
+the keyboard alone, with a gamepad alone or with the mouse.
 
 "Teams" in the main menu leads to the list of teams and the team editor (see
 "Teams" above). What they are built from is there for other screens too:
@@ -852,6 +854,161 @@ and no four people sat in front of it, so how the rules feel, whether the
 colours are told apart in the heat of a match and whether the rumble reaches
 the right hands is still to be found out.
 
+### Over the network
+
+Two machines can play one match, against each other or together against
+the computer. "Network match" in the main menu leads there. It needs two
+machines that can reach each other: both in the same network, or the host
+with its port forwarded to it. There is no server, no account and no
+matchmaking, nothing is sent to anybody but the other machine, and nobody is
+asked for a name. The Web build cannot open such a connection: its entry in
+the main menu is grey and says so.
+
+**To host and to join.** One person hosts: he leaves the port as it is
+(27270, UDP) or types another one and chooses "Host a match". The next
+screen shows the port and the addresses of his machine in his network, and
+waits. The other person types one of those addresses and the port and
+chooses "Join a match"; the game remembers both for the next time
+(`network/address` and `network/port` in the settings). Somebody outside the
+host's network needs the address of the host's router instead, and that
+router has to forward the port to the host's machine. The first time a
+machine hosts, its firewall may ask whether the game may accept connections;
+without a yes nobody gets through.
+
+Then both see the match that is being agreed. The host picks the two teams,
+which of them he plays, whether the other side plays against him or with
+him, how well the computer plays if they play together, how long a half is
+and whether somebody has to win; the other side sees every change. The
+screen also says how long a packet takes there and back and after how many
+milliseconds a key takes effect. When both have chosen "Ready" the match
+starts on both machines; if the host changes something, both are asked
+again. One person plays at each machine, with the controls of player 1.
+When they share a team the host has its first seat, and the rules of "Who
+steers whom" above hold as they do at one machine. Teams somebody made
+himself can be played: the host sends the five who play of each team.
+
+**How it works.** Both machines run the same simulation and send each other
+only what their people hold down: three bytes for each person and tick. A
+tick is played when the commands of both machines for it are there. To have
+them there in time, what is pressed now is sent for a tick a little ahead:
+half the time a packet takes there and back, which the screen before the
+match measures, and two ticks on top, at least two ticks and at most
+fifteen. That delay is fixed for the match and is the same for everything a
+person does, his own player included: nothing is guessed ahead and taken
+back. Every packet repeats the commands the other side has not confirmed
+yet, so a lost packet costs nothing. If the commands of the other side are
+late the match waits for them, and says "Waiting for the other side" after
+three quarters of a second.
+
+What that delay comes to was measured with `tools/net_duel.gd`, with both
+copies of the game on one machine and the line made slower on purpose:
+
+| Line | A packet there and back | A key takes effect after | Frames waited |
+|---|---|---|---|
+| Both copies on one machine | 1 frame, 17 ms | 3 ticks, 50 ms | 1 to 5 of 4000 to 6500 |
+| 33 ms each way | 5 frames, 83 ms | 5 ticks, 83 ms | 4 to 6 of 5100 |
+| 100 ms each way | 13 frames, 217 ms | 9 ticks, 150 ms | 8 to 10 of 5900 |
+
+These are figures and not impressions: nobody has played it yet. What they
+let expect is this. At 30 ms each way a key answers a twelfth of a second
+late, about what a television without a game mode adds: the run should feel
+a little heavier, and passes and shots, which are charged and let go, hardly
+different. At 100 ms each way it is about a seventh of a second: turns, tackles
+and the change of player come visibly late, and a tackle has to be asked for
+earlier. The match itself stays smooth in both cases, because it waits for
+almost no frame.
+
+**Pause, leaving and what can go wrong.** Escape, or Start on a gamepad,
+opens the pause menu at the machine where it is pressed, and the match
+stands still on both until neither holds it; the other side reads "The other
+side has paused the match." A network match cannot be started again, nobody
+joins or leaves a team on the way, and its result does not count for a
+competition. Whoever leaves ends the match for both. There is no way back
+into a match that broke off. What can go wrong is said in plain words:
+
+- "Nobody answers at that address and port." after ten seconds without an
+  answer, and for a name no machine has.
+- "Refused: the host is already playing with somebody else." for a second
+  machine that joins the same host.
+- "The other side runs another version of the game." if the two do not have
+  the same version (`config/version` in `project.godot`) and the same
+  `NetSession.PROTOCOL`.
+- "The connection could not be opened. The port may be in use."
+- "The other side has left the match." and, after ten seconds without a
+  word from it, "The other side cannot be reached any more."
+- "The other side sent something this game cannot use."
+- "The two sides no longer agree on the match, so it cannot go on."
+
+The last one is what keeps two machines from playing two different matches
+without knowing. Twice a second and at the final whistle each machine sends
+a checksum of its whole match (`net/net_checksum.gd`); if the two differ for
+the same tick, the match stops on both.
+
+**The other side is not trusted.** Every packet is checked for its length
+and for the sense of every field before anything is done with it, and
+dropped if it does not pass. The match the host proposes arrives as text of
+at most 12000 bytes and is taken apart field by field (`NetOffer.from_bytes`)
+and checked with `TeamData.problem()`; one that cannot be played ends the
+session. Nothing that arrives is run, loaded as a resource or written to a
+file. A side that sends nothing of use is given up after ten seconds, so
+nothing it sends or keeps back holds the game for ever. The tests feed a
+session cut, flipped and random packets at every stage.
+
+**In the code.** Everything is in `net/`, as plain classes where it does not
+have to be a screen. `NetSession` is one end of the session: it greets the
+other side, carries the agreement, hands out the commands of each tick and
+compares the checksums. `NetOffer` is the match two machines agree on,
+`NetPlay` the simulation of one machine driven by its session, `NetChecksum`
+the fingerprint of a match. A session talks over a `NetTransport`:
+`EnetTransport` is the real one (the ENet that comes with the engine),
+`MemoryTransport` joins two sessions inside one program and `LaggyTransport`
+makes any of them a bad line that delays, reorders, repeats and loses
+packets. The screens are `NetMenuScreen` (host or join), `NetLobbyScreen`
+(the match being agreed) and `NetMatchScene`, the match scene with the
+session in place of the clock, with `NetMatchLayer` for the pause and the
+messages. `HumanInput.read()` packs what a person holds down into a number
+and `apply_state()` steers with one, so that a match at one machine and a
+network match read the keys the same way.
+
+`tests/test_net.gd` plays whole matches between two sessions without a
+network, over a line that delays, reorders, repeats and drops, and compares
+both ends tick for tick with one simulation fed the same commands;
+`tests/test_net_screens.gd` goes through the screens. `tools/net_duel.gd`
+tries the real thing: it hosts a match on 127.0.0.1, starts a second copy of
+the game that joins, lets a script press the keys in both, and compares what
+the two say at the end. It takes two processes and a minute or two, so it is
+not one of the tests:
+
+```
+godot --headless --path . --script res://tools/net_duel.gd -- --seconds=25
+```
+
+It prints a line of figures for each copy (score, ticks, checksum, the delay
+and how many frames were waited) and ends with 0 if both played the same
+match. `--lag=6` holds every packet back for six frames each way.
+
+**Limits, and what nobody has tried.**
+
+- Two machines of different kinds may not compute alike. The simulation
+  works with floating-point numbers, and another processor, operating
+  system or build of the engine may round one of them differently. This
+  could not be tried here: every run so far had both copies on one Windows
+  machine. If it happens, the checksums notice within half a second and the
+  match stops with the message above, but it does stop. Playing across
+  different systems is not claimed to work until somebody has done it.
+- Nobody has played it over a real network, at two machines, or with people
+  at the keys: the figures above come from one machine and a script. Whether
+  a firewall or a router lets the port through was not tried either, nor an
+  address with colons (IPv6).
+- One person plays at each machine. The session and `NetPlay` take up to
+  four at each, and the tests play three at two machines, but the screens do
+  not offer it.
+- There is no reconnecting, no watching, and no second match without
+  hosting and joining again: the result screen does not offer "Play again"
+  after a network match.
+- The host's choices are the whole agreement: there is no chat and nothing
+  to say but "Ready".
+
 ## Layout
 
 | Path | Contents |
@@ -868,8 +1025,9 @@ the right hands is still to be found out.
 | `match/scenery/` | What stands around a ground: one script for each kind of surroundings, and the landmarks |
 | `match/shaders/` | Shaders for the turf, wire, ground, scenery and soft shadows |
 | `input/` | The controls: devices, keys and buttons of each player, their defaults, and saving them |
+| `net/` | A match of two machines: the session, what the two agree on, the ways to the other machine, and its screens and match scene |
 | `tests/` | Headless tests and their runner |
-| `tools/` | Scripts for development, such as the balance report |
+| `tools/` | Scripts for development, such as the balance report and the network duel |
 
 ## How it is built
 
