@@ -10,6 +10,11 @@ extends RefCounted
 ## says what the sound is made of, so that it can be tuned. To listen to them,
 ## tools/export_sounds.gd writes them all as .wav files.
 ##
+## They are made one after the other on a thread of their own, so that nobody
+## waits for them when the game starts. Not on several threads at once: the
+## engine finishes some instructions of a script when they run for the first
+## time, and two threads that come to the same one together can crash it.
+##
 ## A recipe builds its sound from layers. `_layer()` mixes a layer in so that
 ## its loudest sample has the given level, which makes the levels in a recipe
 ## comparable: 1.0 is the main layer, 0.5 is half as loud.
@@ -100,9 +105,15 @@ const CONFIRM_NOTES: Array[Vector3] = [Vector3(0.0, 659.0, 0.05), Vector3(0.07, 
 const BACK_NOTES: Array[Vector3] = [Vector3(0.0, 659.0, 0.04), Vector3(0.06, 494.0, 0.07)]
 
 static var _shared: SoundBank
+## Held while sounds are made, so that two banks never make them together.
+static var _making := Mutex.new()
+## True when the game ends and the sounds that are still missing are not
+## needed any more.
+static var _ending := false
 
 var _streams: Dictionary[StringName, AudioStreamWAV] = {}
-var _lock := Mutex.new()
+## Makes the sounds; null once they are here.
+var _thread: Thread
 
 
 ## The one bank everybody uses. It is built the first time it is asked for.
@@ -112,34 +123,53 @@ static func shared() -> SoundBank:
 	return _shared
 
 
-## Builds all sounds, on as many processor cores as there are: no sound
-## depends on another one.
+## Lets go of the shared bank when the game ends. A bank that is still at work
+## stops after the sound it is making.
+static func close() -> void:
+	if _shared != null:
+		_ending = true
+		_shared._wait()
+		_ending = false
+		_shared = null
+
+
+## Begins to make the sounds. Without threads, as on the Web, they are here
+## when this returns.
 func _init() -> void:
-	var built: Array[AudioStreamWAV] = []
-	built.resize(SOUNDS.size())
 	if OS.has_feature("threads"):
-		var task := WorkerThreadPool.add_group_task(
-				_build.bind(built), SOUNDS.size(), -1, true, "Making the sounds")
-		WorkerThreadPool.wait_for_group_task_completion(task)
+		_thread = Thread.new()
+		_thread.start(SoundBank._make_all)
 	else:
-		for index in SOUNDS.size():
-			_build(index, built)
-	for index in SOUNDS.size():
-		_streams[SOUNDS[index]] = built[index]
+		_streams = _make_all()
+
+
+func _notification(what: int) -> void:
+	# At this point no function of the bank itself can be called any more.
+	if what == NOTIFICATION_PREDELETE and _thread != null:
+		_thread.wait_to_finish()
+
+
+## True once all sounds are made and nobody has to wait for one.
+func is_ready() -> bool:
+	return _thread == null or not _thread.is_alive()
 
 
 func has(sound: StringName) -> bool:
+	_wait()
 	return _streams.has(sound)
 
 
-## The sound of that name, or null if there is none.
+## The sound of that name, or null if there is none. Waits for the sounds if
+## they are still being made.
 func stream(sound: StringName) -> AudioStreamWAV:
+	_wait()
 	return _streams.get(sound)
 
 
 ## The samples of a sound as numbers between -1 and 1, read back from the
 ## stream that is played.
 func samples(sound: StringName) -> PackedFloat32Array:
+	_wait()
 	var data := _streams[sound].data
 	var buf := PackedFloat32Array()
 	buf.resize(data.size() >> 1)
@@ -148,11 +178,27 @@ func samples(sound: StringName) -> PackedFloat32Array:
 	return buf
 
 
-## Builds the sound number `index` of SOUNDS and puts it into `built`. The
-## last number of each line is the level of the sound's loudest sample, of a
-## full scale of 1.
-func _build(index: int, built: Array[AudioStreamWAV]) -> void:
-	var sound := SOUNDS[index]
+func _wait() -> void:
+	if _thread != null:
+		_streams = _thread.wait_to_finish()
+		_thread = null
+
+
+## All sounds by their names.
+static func _make_all() -> Dictionary[StringName, AudioStreamWAV]:
+	var made: Dictionary[StringName, AudioStreamWAV] = {}
+	_making.lock()
+	for sound in SOUNDS:
+		if _ending:
+			break
+		made[sound] = _make(sound)
+	_making.unlock()
+	return made
+
+
+## Makes one sound of SOUNDS. The last number of each line is the level of the
+## sound's loudest sample, of a full scale of 1.
+static func _make(sound: StringName) -> AudioStreamWAV:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = String(sound).hash()
 	var wav: AudioStreamWAV
@@ -186,9 +232,7 @@ func _build(index: int, built: Array[AudioStreamWAV]) -> void:
 		UI_MOVE: wav = _wav(_blips(MOVE_NOTES), RATE, 0.35)
 		UI_CONFIRM: wav = _wav(_blips(CONFIRM_NOTES), RATE, 0.4)
 		UI_BACK: wav = _wav(_blips(BACK_NOTES), RATE, 0.4)
-	_lock.lock()
-	built[index] = wav
-	_lock.unlock()
+	return wav
 
 
 # --- ball ---------------------------------------------------------------------
@@ -203,7 +247,7 @@ func _build(index: int, built: Array[AudioStreamWAV]) -> void:
 ## and louder: a tap is mostly ping, a shot mostly thump and slap. In the end
 ## the loudest part is pressed together (see _saturate), harder for a harder
 ## kick, which gives the thump overtones that small loudspeakers can play.
-func _kick(rng: RandomNumberGenerator, power: float) -> PackedFloat32Array:
+static func _kick(rng: RandomNumberGenerator, power: float) -> PackedFloat32Array:
 	var buf := _silence(lerpf(0.13, 0.25, power), RATE)
 	_add_thump(buf, 0, lerpf(250.0, 210.0, power), lerpf(125.0, 80.0, power), 0.012,
 			1.0, lerpf(0.022, 0.045, power), RATE)
@@ -224,7 +268,7 @@ func _kick(rng: RandomNumberGenerator, power: float) -> PackedFloat32Array:
 ## - ping: damped sines at 235 and 470 Hz, the "boing" of the ball, which is
 ##   most of what a bounce sounds like;
 ## - turf: a short puff of noise around 800 Hz, dull and without a click.
-func _bounce(rng: RandomNumberGenerator) -> PackedFloat32Array:
+static func _bounce(rng: RandomNumberGenerator) -> PackedFloat32Array:
 	var buf := _silence(0.17, RATE)
 	_add_thump(buf, 0, 190.0, 100.0, 0.012, 0.9, 0.03, RATE)
 	_add_mode(buf, 0, 235.0, 0.7, 0.03, RATE)
@@ -241,7 +285,7 @@ func _bounce(rng: RandomNumberGenerator) -> PackedFloat32Array:
 ## The ball against somebody's body: lower and duller than a kick.
 ## - thump: a sine falling from 150 to 80 Hz, and a little of the ball's ping;
 ## - slap: noise around 500 Hz for 12 ms, the shirt.
-func _ball_body(rng: RandomNumberGenerator) -> PackedFloat32Array:
+static func _ball_body(rng: RandomNumberGenerator) -> PackedFloat32Array:
 	var buf := _silence(0.16, RATE)
 	_add_thump(buf, 0, 150.0, 80.0, 0.015, 1.0, 0.035, RATE)
 	_add_mode(buf, 0, 235.0, 0.25, 0.015, RATE)
@@ -261,7 +305,7 @@ func _ball_body(rng: RandomNumberGenerator) -> PackedFloat32Array:
 ## - wall: two short modes at 2.4 and 3.9 kHz, the wall of the tube;
 ## - click: two milliseconds of noise at the start, and the ball's own thump.
 ## Played lower it is the crossbar, the longer tube.
-func _post(rng: RandomNumberGenerator) -> PackedFloat32Array:
+static func _post(rng: RandomNumberGenerator) -> PackedFloat32Array:
 	var buf := _silence(0.75, RATE)
 	for mode in TUBE_MODES:
 		var hz := 330.0 * mode.x
@@ -286,7 +330,7 @@ func _post(rng: RandomNumberGenerator) -> PackedFloat32Array:
 ##   make them ring like wire, and part of the raw clicks is kept for bite;
 ## - frame: damped sines at 410 and 1130 Hz, the rail the mesh hangs on;
 ## - thump: the ball itself.
-func _fence(rng: RandomNumberGenerator) -> PackedFloat32Array:
+static func _fence(rng: RandomNumberGenerator) -> PackedFloat32Array:
 	var buf := _silence(0.7, RATE)
 	var clicks := _silence(0.7, RATE)
 	var per_sample := 1840.0 / RATE
@@ -321,7 +365,7 @@ func _fence(rng: RandomNumberGenerator) -> PackedFloat32Array:
 ## - billow: a lower band (1100 down to 450 Hz) that starts 40 ms later and
 ##   lasts longer: the net bulging and falling back.
 ## Both are roughened 80 times a second, like cords slipping one by one.
-func _net(rng: RandomNumberGenerator) -> PackedFloat32Array:
+static func _net(rng: RandomNumberGenerator) -> PackedFloat32Array:
 	var buf := _silence(0.5, RATE)
 	var swish := _noise(0.45, RATE, rng)
 	_band_pass(swish, 3800.0, 0.9, RATE, 1400.0)
@@ -342,7 +386,7 @@ func _net(rng: RandomNumberGenerator) -> PackedFloat32Array:
 ##   around 650 Hz;
 ## - thump: a sine falling from 150 to 90 Hz.
 ## A low-pass at 2.5 kHz takes the edge off: foam, not leather.
-func _catch(rng: RandomNumberGenerator) -> PackedFloat32Array:
+static func _catch(rng: RandomNumberGenerator) -> PackedFloat32Array:
 	var buf := _silence(0.15, RATE)
 	for hand in 2:
 		var pat := _noise(0.05, RATE, rng)
@@ -361,7 +405,7 @@ func _catch(rng: RandomNumberGenerator) -> PackedFloat32Array:
 ## - slap: 6 ms of noise around 1.5 kHz;
 ## - thump: a sine falling from 190 to 110 Hz;
 ## - ping: the ball at 245 Hz.
-func _parry(rng: RandomNumberGenerator) -> PackedFloat32Array:
+static func _parry(rng: RandomNumberGenerator) -> PackedFloat32Array:
 	var buf := _silence(0.13, RATE)
 	var slap := _noise(0.04, RATE, rng)
 	_band_pass(slap, 1500.0, 0.8, RATE)
@@ -383,7 +427,7 @@ func _parry(rng: RandomNumberGenerator) -> PackedFloat32Array:
 ##   two very short modes at 1750 and 2600 Hz, hard plastic;
 ## - 85 ms in, the other boot on the ball, softer, and studs scuffing the
 ##   turf: 30 ms of noise around 900 Hz.
-func _tackle(rng: RandomNumberGenerator) -> PackedFloat32Array:
+static func _tackle(rng: RandomNumberGenerator) -> PackedFloat32Array:
 	var buf := _silence(0.22, RATE)
 	_add_thump(buf, 0, 170.0, 95.0, 0.012, 0.8, 0.025, RATE)
 	var slap := _noise(0.03, RATE, rng)
@@ -415,7 +459,7 @@ func _tackle(rng: RandomNumberGenerator) -> PackedFloat32Array:
 ## - drag: the same shape below 300 Hz, the weight of the body;
 ## - thump: a sine falling from 100 to 65 Hz at the start, the hip on the
 ##   ground.
-func _slide(rng: RandomNumberGenerator) -> PackedFloat32Array:
+static func _slide(rng: RandomNumberGenerator) -> PackedFloat32Array:
 	var buf := _silence(0.6, RATE)
 	var scrape := _noise(0.6, RATE, rng)
 	_band_pass(scrape, 2600.0, 0.7, RATE, 900.0)
@@ -439,7 +483,7 @@ func _slide(rng: RandomNumberGenerator) -> PackedFloat32Array:
 ##   shirt and turf.
 ## The thumps are too low for small loudspeakers, so the sound is pressed
 ## together hard (see _saturate), which gives them overtones.
-func _fall(rng: RandomNumberGenerator) -> PackedFloat32Array:
+static func _fall(rng: RandomNumberGenerator) -> PackedFloat32Array:
 	var buf := _silence(0.42, RATE)
 	var second := int(0.085 * RATE)
 	_add_thump(buf, 0, 110.0, 60.0, 0.02, 1.0, 0.06, RATE)
@@ -463,7 +507,7 @@ func _fall(rng: RandomNumberGenerator) -> PackedFloat32Array:
 
 ## The referee's whistle: one blast for each entry of `blasts` (its length in
 ## seconds), with pauses of 0.13 s in between. Later blasts are a trace lower.
-func _whistle(rng: RandomNumberGenerator, blasts: Array[float]) -> PackedFloat32Array:
+static func _whistle(rng: RandomNumberGenerator, blasts: Array[float]) -> PackedFloat32Array:
 	var buf := PackedFloat32Array()
 	for i in blasts.size():
 		if i > 0:
@@ -485,7 +529,7 @@ func _whistle(rng: RandomNumberGenerator, blasts: Array[float]) -> PackedFloat32
 ##   which lets up with the trill as well;
 ## - blowing: the pressure is there within 12 ms and gone within 50 ms. The
 ##   pitch follows it, 7 % flat at the very start and end.
-func _blast(rng: RandomNumberGenerator, seconds: float, tune: float) -> PackedFloat32Array:
+static func _blast(rng: RandomNumberGenerator, seconds: float, tune: float) -> PackedFloat32Array:
 	var buf := _noise(seconds, RATE, rng)
 	_band_pass(buf, 3400.0, 0.7, RATE)
 	var count := buf.size()
@@ -528,7 +572,7 @@ func _blast(rng: RandomNumberGenerator, seconds: float, tune: float) -> PackedFl
 ##   cars passing far off.
 ## The wind is a loop of another length (see _wind), so that the two together
 ## do not repeat for a long time, and the birds are single sounds (see _bird).
-func _traffic(rng: RandomNumberGenerator) -> PackedFloat32Array:
+static func _traffic(rng: RandomNumberGenerator) -> PackedFloat32Array:
 	var seconds := 7.0
 	var overlap := 0.5
 	var buf := _silence(seconds + overlap, AMBIENCE_RATE)
@@ -549,7 +593,7 @@ func _traffic(rng: RandomNumberGenerator) -> PackedFloat32Array:
 ## A light wind, as a loop of five seconds:
 ## - wind: noise in a band around 420 Hz, dulled above 900 Hz, in slow gusts;
 ## - leaves: a hiss above 3 kHz, quiet, in gusts of its own.
-func _wind(rng: RandomNumberGenerator) -> PackedFloat32Array:
+static func _wind(rng: RandomNumberGenerator) -> PackedFloat32Array:
 	var seconds := 5.0
 	var overlap := 0.5
 	var buf := _silence(seconds + overlap, AMBIENCE_RATE)
@@ -576,7 +620,7 @@ func _wind(rng: RandomNumberGenerator) -> PackedFloat32Array:
 ## - a bed of noise around 600 Hz that wavers three times a second, for
 ##   everybody who is too far away to be told apart.
 ## Whatever runs past the end of the loop goes on at its start.
-func _murmur(rng: RandomNumberGenerator) -> PackedFloat32Array:
+static func _murmur(rng: RandomNumberGenerator) -> PackedFloat32Array:
 	var seconds := 6.0
 	var count := int(seconds * VOICE_RATE)
 	var buf := _silence(seconds, VOICE_RATE)
@@ -618,7 +662,7 @@ func _murmur(rng: RandomNumberGenerator) -> PackedFloat32Array:
 ## - whoops: three voices that glide up by an octave within 0.4 s;
 ## - roar: noise around 1 kHz, there within 0.1 s and held for a second;
 ## - clapping from 0.6 s on (see _add_clapping), thinning out.
-func _cheer(rng: RandomNumberGenerator) -> PackedFloat32Array:
+static func _cheer(rng: RandomNumberGenerator) -> PackedFloat32Array:
 	var seconds := 3.3
 	var buf := _silence(seconds, VOICE_RATE)
 	var vowels: Array[int] = [VOWEL_E, VOWEL_A, VOWEL_O]
@@ -659,7 +703,7 @@ func _cheer(rng: RandomNumberGenerator) -> PackedFloat32Array:
 ##   slide down by a quarter, not pushed, each used three times at another
 ##   speed and up to 0.2 s late;
 ## - breath: noise around 500 Hz with the same rise and fall.
-func _ooh(rng: RandomNumberGenerator) -> PackedFloat32Array:
+static func _ooh(rng: RandomNumberGenerator) -> PackedFloat32Array:
 	var seconds := 1.5
 	var buf := _silence(seconds, VOICE_RATE)
 	for i in 5:
@@ -683,7 +727,7 @@ func _ooh(rng: RandomNumberGenerator) -> PackedFloat32Array:
 
 
 ## Light applause: a dozen people clapping for a second or two.
-func _applause(rng: RandomNumberGenerator) -> PackedFloat32Array:
+static func _applause(rng: RandomNumberGenerator) -> PackedFloat32Array:
 	var buf := _silence(2.3, RATE)
 	_add_clapping(buf, rng, RATE, 13, 0.0, 2.0)
 	_fade(buf, 0.0, 0.2, RATE)
@@ -694,7 +738,7 @@ func _applause(rng: RandomNumberGenerator) -> PackedFloat32Array:
 ## Everybody has hands of his own (see _clap), claps 3.2 to 4.8 times a
 ## second and not quite evenly, starts within the first third of a second and
 ## stops somewhere in the second half; some stand near and some far.
-func _add_clapping(buf: PackedFloat32Array, rng: RandomNumberGenerator, rate: int, people: int,
+static func _add_clapping(buf: PackedFloat32Array, rng: RandomNumberGenerator, rate: int, people: int,
 		from: float, to: float) -> void:
 	for person in people:
 		var clap := _clap(rng, rate)
@@ -710,7 +754,7 @@ func _add_clapping(buf: PackedFloat32Array, rng: RandomNumberGenerator, rate: in
 ## One clap of one pair of hands: 40 ms of noise through a band-pass somewhere
 ## between 900 Hz (cupped hands) and 2.6 kHz (flat hands), at once there and
 ## gone after about 10 ms.
-func _clap(rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
+static func _clap(rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
 	var clap := _noise(0.04, rate, rng)
 	_band_pass(clap, rng.randf_range(900.0, 2600.0), rng.randf_range(1.5, 3.0), rate)
 	_shape(clap, 0.0005, 0.0, rng.randf_range(0.006, 0.012), rate)
@@ -721,7 +765,7 @@ func _clap(rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
 ## A small bird singing a few notes (see CHIRP_NOTES), with `gap` seconds
 ## between them. A note is a sine that swells and dies away smoothly, with a
 ## weak octave above it; every note comes out a little different in pitch.
-func _bird(rng: RandomNumberGenerator, notes: Array[Vector3], gap: float) -> PackedFloat32Array:
+static func _bird(rng: RandomNumberGenerator, notes: Array[Vector3], gap: float) -> PackedFloat32Array:
 	var total := 0.0
 	for note in notes:
 		total += note.z + gap * 1.15
@@ -746,7 +790,7 @@ func _bird(rng: RandomNumberGenerator, notes: Array[Vector3], gap: float) -> Pac
 ## wooden bar struck with a mallet. A note is a damped sine with two partials
 ## that die sooner: the octave at a quarter and the twelfth at a twelfth of
 ## its level.
-func _blips(notes: Array[Vector3]) -> PackedFloat32Array:
+static func _blips(notes: Array[Vector3]) -> PackedFloat32Array:
 	var last := notes[notes.size() - 1]
 	var buf := _silence(last.x + last.z * 5.0, RATE)
 	for note in notes:
@@ -769,7 +813,7 @@ func _blips(notes: Array[Vector3]) -> PackedFloat32Array:
 ##   five times as sharp as they are wide), the second at 70 %, and a tenth
 ##   of the dulled buzz itself for what lies in between.
 ## The caller gives it its rise and fall.
-func _voice(rng: RandomNumberGenerator, seconds: float, pitch_from: float,
+static func _voice(rng: RandomNumberGenerator, seconds: float, pitch_from: float,
 		pitch_to: float, vowel: Vector2, brightness: float, breath: float) -> PackedFloat32Array:
 	var count := int(seconds * VOICE_RATE)
 	var buf := PackedFloat32Array()

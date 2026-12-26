@@ -38,6 +38,7 @@ func _exit_tree() -> void:
 	if Ui.host == self:
 		Ui.host = null
 		Ui.sound_player = Callable()
+		SoundBank.close()
 
 
 func _ready() -> void:
@@ -133,22 +134,29 @@ func apply_sound() -> void:
 				Ui.settings.value("sound", volume))
 
 
-## Gives the interface its sounds. They come from the bank the match uses.
+## Gives the interface its voices. The sounds come from the bank the match
+## uses, which begins to make them here.
 func _add_voices() -> void:
-	var bank := SoundBank.shared()
+	SoundBank.shared()
 	for sound: StringName in [SoundBank.UI_MOVE, SoundBank.UI_CONFIRM, SoundBank.UI_BACK]:
 		var voice := AudioStreamPlayer.new()
-		voice.stream = bank.stream(sound)
 		voice.bus = AudioSettings.INTERFACE
 		add_child(voice)
 		_voices[sound] = voice
 	Ui.sound_player = _play_sound
 
 
+## Plays a sound of the interface. In the first moments of the game there may
+## be none yet, and nobody waits for it.
 func _play_sound(sound: StringName) -> void:
-	var voice: AudioStreamPlayer = _voices.get(SOUNDS.get(sound, &""))
-	if voice != null:
-		voice.play()
+	var name_in_bank: StringName = SOUNDS.get(sound, &"")
+	var voice: AudioStreamPlayer = _voices.get(name_in_bank)
+	var bank := SoundBank.shared()
+	if voice == null or not bank.is_ready():
+		return
+	if voice.stream == null:
+		voice.stream = bank.stream(name_in_bank)
+	voice.play()
 
 
 ## Shows the interface the controls the game plays with, and gives the

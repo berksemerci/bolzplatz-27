@@ -119,6 +119,26 @@ func test_every_sound_is_there() -> void:
 			"a sound that does not exist is null")
 
 
+func test_nobody_waits_for_the_sounds() -> void:
+	var started := Time.get_ticks_usec()
+	var bank := SoundBank.new()
+	var begun := Time.get_ticks_usec() - started
+	var second := SoundBank.new()
+	if OS.has_feature("threads"):
+		check(not bank.is_ready() and begun < 50000,
+				"a bank is there before its sounds are (%d us)" % begun)
+	check(bank.stream(SoundBank.UI_MOVE) != null and bank.is_ready(),
+			"whoever asks for a sound gets it, and then all are there")
+	check(second.samples(SoundBank.KICK_HARD) == bank.samples(SoundBank.KICK_HARD),
+			"a second bank at the same time makes the same sounds")
+	second = SoundBank.new()
+	second = null
+	check(true, "a bank that is dropped at work ends in peace")
+	SoundBank.shared()
+	SoundBank.close()
+	check(SoundBank.shared().stream(SoundBank.NET) != null, "after an end there is a new beginning")
+
+
 func test_lengths_are_sensible() -> void:
 	var bank := SoundBank.shared()
 	for sound in SoundBank.SOUNDS:

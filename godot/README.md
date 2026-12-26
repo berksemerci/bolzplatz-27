@@ -309,8 +309,9 @@ There are no sound files in the project. Every sound is computed when the game
 starts, from sine waves, noise, envelopes and simple filters, into 16-bit
 samples; nothing was recorded and nothing comes from elsewhere.
 `audio/sound_bank.gd` holds one recipe per sound, with a comment above each
-that says how it is put together. Building all of them takes about a fifth of
-a second, and they come out the same on every run.
+that says how it is put together. Making all of them takes about half a second
+of one processor core. That happens on a thread of its own while the menu
+opens, and they come out the same on every run.
 
 - **Ball:** three kicks from a pass to a shot, chosen by how fast the ball
   leaves the foot; a bounce on the turf; the ring of post and crossbar; the
@@ -324,7 +325,7 @@ a second, and they come out the same on every run.
   and birds now and then. The few dozen people around the cage murmur,
   louder as the ball comes near a goal; they cheer a goal, go "ooh" at a near
   miss or a great save, and applaud.
-- **Interface:** move, confirm and back, for the menus to come.
+- **Interface:** move, confirm and back.
 
 `match/match_audio.gd` plays them during a match, from the events of the
 simulation and from what the ball does. Ball and players are heard where they
