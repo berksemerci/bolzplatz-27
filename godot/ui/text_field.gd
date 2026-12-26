@@ -29,6 +29,7 @@ func _init(what := "", longest := 0, only_capitals := false) -> void:
 	caret_blink = true
 	custom_minimum_size = Vector2(220.0, 42.0)
 	text_changed.connect(_on_typed)
+	focus_entered.connect(_start_typing.call_deferred)
 
 
 ## Opens the keyboard on the screen over the screen this field stands on.
@@ -92,6 +93,13 @@ func _leave(side: Side) -> void:
 	var next := find_valid_focus_neighbor(side)
 	if next != null and next != self:
 		next.grab_focus()
+
+
+## The engine does not let anybody type into a line that was got to with the
+## arrow keys until it is asked to.
+func _start_typing() -> void:
+	if has_focus() and editable and not is_editing():
+		edit()
 
 
 func _on_typed(new_text: String) -> void:
