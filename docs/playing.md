@@ -121,9 +121,13 @@ marked and stays out of competitions.
 - **A gamepad does nothing.** Settings, "Controls": see whether it is listed
   and which player has it.
 - **The keys are in a mess.** Settings, "Controls": "Defaults for everything".
+- **A saved season or career cannot be read.** The game leaves the file alone
+  or keeps it with `.damaged` in its name, in the folder below. A copy from a
+  backup can be put back there.
 
-The game keeps your settings, teams, grounds, seasons
-and careers in one folder:
+The game keeps your settings, controls, teams, grounds, season and careers in
+one folder. To give a team to a friend, send the file from `teams` in it; he
+puts it into the same folder on his machine.
 
 | System | Folder |
 |---|---|
