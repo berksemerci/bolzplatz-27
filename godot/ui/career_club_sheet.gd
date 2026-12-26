@@ -80,7 +80,7 @@ func refresh() -> void:
 			CareerText.change_colour(course) if course != 0 else UiTheme.CHALK)
 	target_note.visible = not target.is_empty()
 	if not target.is_empty():
-		target_note.text = "Rated %s of the %d teams in the %s." % [
+		target_note.text = "Rated %s of %d in the %s." % [
 				Season.ordinal(target["rank"]), Season.DIVISION_SIZE,
 				CareerText.division(target["division"])]
 	var won := career.honours()

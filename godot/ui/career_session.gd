@@ -76,7 +76,7 @@ func standing() -> String:
 		return "" if report.is_empty() else "Finished %s: %s" % [
 				Season.ordinal(report["position"]), "met" if report["met"] else "missed"]
 	if season.day == 0:
-		return "No match has been played yet"
+		return "No match played yet"
 	var place := season.own_league().position_of(season.own_id)
 	if place <= wanted:
 		return "Now %s, on course" % Season.ordinal(place)

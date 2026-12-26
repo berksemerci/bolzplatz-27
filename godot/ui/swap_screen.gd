@@ -198,7 +198,7 @@ func _show_current() -> void:
 func _on_row_pressed(row: PersonRow) -> void:
 	if current != row.member:
 		choose(row.member)
-	else:
+	elif not _mouse.leads():
 		ask_for_current()
 
 
