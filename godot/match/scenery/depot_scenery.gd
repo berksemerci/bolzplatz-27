@@ -239,7 +239,8 @@ static func tram(view: StadiumView, at: Vector3, turn: float, paint: Color, band
 			Vector3(half + 0.02, 1.7, wide + 0.02), band)
 	builder.box_between(Vector3(-half + 0.03, 1.7, -wide + 0.03),
 			Vector3(half - 0.03, 2.62, wide - 0.03), band.darkened(0.06))
-	builder.box_between(Vector3(-half + 0.2, 2.62, -wide + 0.12), Vector3(half - 0.2, 2.84, wide - 0.12),
+	builder.box_between(Vector3(-half + 0.2, 2.62, -wide + 0.12),
+			Vector3(half - 0.2, 2.84, wide - 0.12),
 			Color(0.5, 0.5, 0.52), Color(0.58, 0.58, 0.6))
 	var lit := view.rng.randf_range(StadiumView.LIT_GLASS_FIRST, 0.4)
 	for i in 6:

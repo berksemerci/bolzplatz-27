@@ -302,7 +302,7 @@ func _build_trees(view: StadiumView) -> void:
 		far_off.append(Vector3(edge_x, 0.0, z))
 		far_off.append(Vector3(-edge_x, 0.0, z + 4.0))
 		z += 11.0
-	for spot: Vector3 in view.some(0.35 + amount * 0.65, far_off):
+	for spot: Vector3 in view.some(0.3 + amount * 0.4, far_off):
 		far_tree(view, spot + Vector3(rng.randf_range(-3.0, 3.0), 0.0, rng.randf_range(-3.0, 3.0)),
 				rng.randf_range(6.0, 9.0))
 
@@ -408,7 +408,7 @@ static func terrace(view: StadiumView, corner: Vector3, turn: float, length: flo
 	view.house_builder.transform = Transform3D.IDENTITY
 	view.prop_builder.transform = Transform3D.IDENTITY
 	view.leaf_builder.transform = Transform3D.IDENTITY
-	var share := view.place.trees * (0.9 if detail > 0 else 0.6)
+	var share := view.place.trees * (0.7 if detail > 0 else 0.6)
 	for foot: Vector3 in view.some(share, trees):
 		if detail > 0:
 			view.tree(foot, rng.randf_range(3.4, 4.6))

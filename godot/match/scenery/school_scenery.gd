@@ -940,7 +940,7 @@ func _build_trees(view: StadiumView) -> void:
 		far_off.append(Vector3(edge_left, 0.0, z))
 		far_off.append(Vector3(edge_right, 0.0, z + 4.0))
 		z += 12.0
-	for spot: Vector3 in view.some(0.3 + amount * 0.7, far_off):
+	for spot: Vector3 in view.some(0.25 + amount * 0.4, far_off):
 		TerracesScenery.far_tree(view, spot + Vector3(rng.randf_range(-2.0, 2.0), 0.0,
 				rng.randf_range(-2.0, 2.0)), rng.randf_range(5.5, 8.5))
 
