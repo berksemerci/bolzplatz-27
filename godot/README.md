@@ -143,8 +143,8 @@ play that match, as they are bound at that moment.
   and three times of day. See [How it looks](#how-it-looks).
 
 Not in yet: headers, handball, a referee you can see on the pitch,
-substitutions, music, and screens for a season or a career. There is no
-offside, as in the original.
+substitutions, music, and a career. There is no offside, as in the
+original.
 
 ## Balance
 
@@ -512,6 +512,53 @@ fitted to halves of two and a half minutes and to the computer playing both
 teams at its normal level; a match of another length or against a person
 will not have the same number of goals.
 
+## Playing a season and a cup
+
+"Season" in the main menu sets up a season with a team of your own: one of
+the sixteen teams, how long a half lasts and how well the computer plays. If
+a season is saved, it offers to continue it or to start a new one in its
+place. From there the season is played from one screen with four sheets:
+
+- **Overview.** What comes next, with both kits and whether it is at home or
+  away, and the buttons to play it. Beside it the table of your division,
+  with your team and the places that go up and down marked (the other
+  division is one press away), and the news of the last matchday.
+- **Matchday.** The results of the matchday that was played last and the
+  fixtures of the next one.
+- **Cup.** The Town Cup as a tree, with the way of your team through it.
+- **Calendar.** The eighteen matchdays of the season and how yours went.
+
+Your match of a matchday is played on the pitch, or it gets a quick result
+like every other match. The pause menu of such a match has no restart, and
+giving the match up counts as a 0:3 defeat; the button says so and asks once
+more. On a matchday without a match of yours, one button plays the others.
+After the last matchday a screen names the champions, the cup winner, who
+goes up and down and where your team finished, lists the seasons before, and
+leads to the next one.
+
+The season is saved after every matchday, with the length of a half and the
+level of the computer, in `season.json` in the game's user data, next to
+`settings.cfg`. There is one saved season. A match on the pitch is not saved:
+if the game is closed during one, the season stands where it stood before.
+
+"Cup" in the main menu sets up a cup on its own: 4, 8 or 16 teams, picked or
+drawn at random, with a team of your own among them or without. It is played
+from its tree. With a team of your own you play its tie of each round, on
+the pitch or as a quick result, and the rest of the round follows by itself.
+Without one, or once yours is out, you pick any tie of the round and play it
+as either team, watch the computer play both, give it a quick result, or let
+the whole round play at once. A cup on its own is not saved; it lasts until
+the game is closed, and its screens say so.
+
+The screens of a season do not know where the season is kept. They show a
+`SeasonSession` (`ui/season_session.gd`): the season, the length of a half,
+the level of the computer, `on_changed`, which is called whenever the season
+has changed, and `on_over`, which is called at the end of a season and
+returns the one that follows. `session.open()` shows the hub. Only the screen
+behind "Season" knows `SeasonStore` (`competition/season_store.gd`), which
+reads and writes the file, so whoever else owns a season can hand it to the
+same screens. A cup on its own is a `CupSession` (`ui/cup_session.gd`).
+
 ## Career
 
 `career/` holds a career: one team of your own over many seasons, in a town
@@ -607,10 +654,11 @@ cannot read.
 
 Around the match there is a main menu, a screen to set up a quick match (the
 two teams, who plays, how good the computer is, how long a half lasts and
-whether somebody has to win), a pause menu in the match (Escape, or Start on
-a gamepad), the result with its figures, the settings, and the credits with
-the licences. Every screen can be used with the keyboard alone, with a
-gamepad alone or with the mouse.
+whether somebody has to win), the screens of a season and of a cup on its
+own (see [Playing a season and a cup](#playing-a-season-and-a-cup)), a pause
+menu in the match (Escape, or Start on a gamepad), the result with its
+figures, the settings, and the credits with the licences. Every screen can
+be used with the keyboard alone, with a gamepad alone or with the mouse.
 
 "Teams" in the main menu leads to the list of teams and the team editor (see
 "Teams" above). What they are built from is there for other screens too:
@@ -634,7 +682,7 @@ it leads to or a method to call.
 ```gdscript
 var entries: Array[Array] = [
 	["Quick match", Ui.QUICK_MATCH],
-	["Season", "res://ui/season.tscn"],
+	["Season", Ui.SEASON],
 	...
 ```
 
