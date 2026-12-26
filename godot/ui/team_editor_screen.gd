@@ -50,7 +50,7 @@ var meter: BudgetMeter
 var name_field: TextField
 var name_dice: Button
 var short_field: TextField
-var ground_field: TextField
+var ground_chooser: UiChooser
 var unlimited: CheckButton
 var name_note: Label
 var short_note: Label
@@ -132,7 +132,7 @@ func build() -> void:
 	copy_button.visible = read_only
 	save_button.visible = not read_only
 	if read_only:
-		var locked: Array[Control] = [name_field, name_dice, short_field, ground_field, unlimited]
+		var locked: Array[Control] = [name_field, name_dice, short_field, ground_chooser, unlimited]
 		locked.append_array(slots)
 		locked.append_array(swatches)
 		locked.append_array(mixers)
@@ -339,9 +339,12 @@ func _build_team(page: Control) -> void:
 	form.add_child(UiRow.new("Three letters for the scoreboard", short_field))
 	short_note = EditorParts.note()
 	form.add_child(short_note)
-	ground_field = TextField.new("Name of the ground", TeamDraft.LONGEST_NAME)
-	ground_field.edited.connect(_on_ground_edited)
-	form.add_child(EditorParts.row("Ground", ground_field, 72.0))
+	var names: PackedStringArray = []
+	for ground in Ui.grounds().grounds:
+		names.append(ground.name)
+	ground_chooser = UiChooser.new(names)
+	ground_chooser.changed.connect(_on_ground_changed)
+	form.add_child(EditorParts.row("Ground", ground_chooser, 72.0))
 	unlimited = CheckButton.new()
 	unlimited.toggled.connect(_on_unlimited_toggled)
 	form.add_child(UiRow.new("No limit on ratings", unlimited))
@@ -496,8 +499,7 @@ func _refresh() -> void:
 		name_field.text = team.name
 	if short_field.text != team.short_name:
 		short_field.text = team.short_name
-	if ground_field.text != team.home:
-		ground_field.text = team.home
+	ground_chooser.index = Ui.grounds().grounds.find(Ui.grounds().home_of(team))
 	unlimited.set_pressed_no_signal(team.unlimited)
 	var whose := TeamsScreen.OF_THE_GAME if read_only else TeamsScreen.OWN
 	card.show_team(team, KitPalette.kit_of(team),
@@ -631,9 +633,8 @@ func _on_short_name_left() -> void:
 		draft.suggest_short_name()
 
 
-func _on_ground_edited(text: String) -> void:
-	if text != draft.team.home:
-		draft.set_ground(text)
+func _on_ground_changed(index: int) -> void:
+	draft.set_ground(Ui.grounds().grounds[index])
 
 
 func _on_unlimited_toggled(on: bool) -> void:
@@ -681,7 +682,7 @@ func _link_focus() -> void:
 	var others: Array[Control] = []
 	match tabs.current_tab:
 		TEAM:
-			chain.append_array([name_field, short_field, ground_field, unlimited])
+			chain.append_array([name_field, short_field, ground_chooser, unlimited])
 			Ui.link(name_field, SIDE_RIGHT, name_dice)
 			Ui.link(name_dice, SIDE_LEFT, name_field)
 			Ui.link(name_dice, SIDE_TOP, bar)

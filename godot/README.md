@@ -373,19 +373,19 @@ and deleted, and the game asks before it deletes one. A new team starts with
 a name, two kits and a squad drawn at random, or as a copy of any other team.
 
 The editor has three tabs. "Team" has the name, the three letters for the
-scoreboard (suggested from the name until they are set by hand) and the name
-of the ground. "Kits" has shirt, shorts and socks of both kits, from a
-palette of thirty-two colours or mixed from hue, saturation and brightness.
-The kits are drawn as they are chosen, and a warning says when the two shirts
-look so much alike that there would be no kit to change into. "Squad" has the
-eight players. The first five start, in the order goalkeeper, two defenders,
-two forwards: a player has the position of his place, and two players change
-places with the arrows beside them, or with X on a gamepad. Each player has a
-screen of his own for his name, his number (no number twice), the position of
-a substitute, his look (five complexions and six hair styles, shown on the
-figure of the match) and his seven ratings. "Random" draws a name, a player
-or the whole squad; the names are put together from the same invented parts
-as those of the game's teams.
+scoreboard (suggested from the name until they are set by hand) and the
+ground the team is at home at. "Kits" has shirt, shorts and socks of both
+kits, from a palette of thirty-two colours or mixed from hue, saturation and
+brightness. The kits are drawn as they are chosen, and a warning says when
+the two shirts look so much alike that there would be no kit to change into.
+"Squad" has the eight players. The first five start, in the order
+goalkeeper, two defenders, two forwards: a player has the position of his
+place, and two players change places with the arrows beside them, or with X
+on a gamepad. Each player has a screen of his own for his name, his number
+(no number twice), the position of a substitute, his look (five complexions
+and six hair styles, shown on the figure of the match) and his seven
+ratings. "Random" draws a name, a player or the whole squad; the names are
+put together from the same invented parts as those of the game's teams.
 
 Nothing is saved before "Save" is pressed, and leaving with changes asks
 first. A team with something wrong (no name, a name another team has, fewer

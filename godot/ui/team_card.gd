@@ -67,7 +67,7 @@ func _init() -> void:
 func show_team(team: TeamData, colours: Dictionary, label: String) -> void:
 	tag.text = Ui.caps(label)
 	title.text = team.name
-	home.text = team.home
+	home.text = Ui.grounds().home_of(team).name
 	kit.show_kit(colours)
 	keeper_kit.show_kit(colours, true)
 	rating.text = str(roundi(team.rating() * 100.0))

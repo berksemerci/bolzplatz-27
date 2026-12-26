@@ -59,7 +59,9 @@ static func fresh(from: TeamDatabase, seed_value := -1) -> TeamDraft:
 	draft.team = TeamData.new()
 	draft.team.built_in = false
 	draft.team.name = draft._free_team_name()
-	draft.team.home = draft.team.name.left(draft.team.name.rfind(" "))
+	var ground := Ui.grounds().default_ground()
+	draft.team.ground = ground.id
+	draft.team.home = ground.name
 	draft.team.short_name = from.short_name_for(draft.team.name)
 	draft._short_name_follows = true
 	var kit: Array = KitPalette.STARTERS[draft.rng.randi_range(0, KitPalette.STARTERS.size() - 1)]
@@ -130,8 +132,10 @@ func suggest_short_name() -> void:
 	changed.emit()
 
 
-func set_ground(text: String) -> void:
-	team.home = text.left(LONGEST_NAME)
+## Makes the team at home at a ground.
+func set_ground(ground: GroundData) -> void:
+	team.ground = ground.id
+	team.home = ground.name
 	changed.emit()
 
 
@@ -368,7 +372,6 @@ func save() -> String:
 		return wrong
 	var saved := TeamData.from_dict(team.to_dict())
 	saved.name = saved.name.strip_edges()
-	saved.home = saved.home.strip_edges()
 	if saved.id == "":
 		saved.id = database.free_id(saved.name)
 	wrong = database.save_user_team(saved)
@@ -376,7 +379,6 @@ func save() -> String:
 		return wrong
 	team.id = saved.id
 	team.name = saved.name
-	team.home = saved.home
 	_as_saved = _written()
 	return ""
 

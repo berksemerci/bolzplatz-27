@@ -236,8 +236,11 @@ func test_the_name_and_the_three_letters_go_together() -> void:
 	check(draft.team.short_name == "QUA", "they can be suggested anew")
 	draft.set_name("Quarry Lane")
 	check(draft.team.short_name == "QUA", "and follow the name again")
-	draft.set_ground("Behind the quarry")
-	check(draft.team.home == "Behind the quarry", "the ground is kept as the home of the team")
+	check(draft.team.ground == GroundDatabase.DEFAULT_ID, "a new team plays at the ground of nobody")
+	var quay := GroundDatabase.new().find("old-harbour")
+	draft.set_ground(quay)
+	check(draft.team.ground == quay.id and draft.team.home == quay.name,
+			"until it is at home at another one")
 	var before := draft.team.name
 	draft.roll_name()
 	check(draft.team.name != before and draft.problem() == "", "a name can be drawn")
@@ -474,7 +477,7 @@ func test_a_saved_team_reads_back_the_same() -> void:
 	var database := _database()
 	var draft := TeamDraft.fresh(database, 10)
 	draft.set_name("Çağrı's Ferry Lane Snails")
-	draft.set_ground("Ferry Lane")
+	draft.set_ground(GroundDatabase.new().find("the-allotments"))
 	draft.set_colour(4, Color.from_hsv(0.31, 0.62, 0.8))
 	draft.set_player_name(2, "Łukasz Ostberg-Öz")
 	draft.set_look(2, 17)
@@ -746,7 +749,7 @@ func test_the_first_tab_changes_the_names() -> void:
 	var editor := _editor(TeamDraft.fresh(database, 13))
 	var draft := editor.draft
 	check(editor.name_field.text == draft.team.name and editor.short_field.text
-			== draft.team.short_name and editor.ground_field.text == draft.team.home,
+			== draft.team.short_name and editor.ground_chooser.text() == draft.team.home,
 			"the fields show the team")
 	editor.name_field.take("Zebra Crossing")
 	check(draft.team.name == "Zebra Crossing", "the name field sets the name")
@@ -768,9 +771,16 @@ func test_the_first_tab_changes_the_names() -> void:
 	editor.short_field.focus_exited.emit()
 	check(draft.team.short_name == "ZEB" and editor.short_field.text == "ZEB",
 			"letters that were taken away are suggested anew")
-	editor.ground_field.take("Behind the zoo")
-	check(draft.team.home == "Behind the zoo" and editor.card.home.text == "Behind the zoo",
-			"the ground field sets the ground")
+	editor.ground_chooser.step(1)
+	var chosen := Ui.grounds().home_of(draft.team)
+	check(chosen.id != GroundDatabase.DEFAULT_ID and editor.ground_chooser.text() == chosen.name
+			and draft.team.home == chosen.name and editor.card.home.text == chosen.name,
+			"the ground can be chosen from those there are")
+	draft.team.ground = "gone"
+	draft.changed.emit()
+	check(editor.ground_chooser.text() == "The Cage" and editor.card.home.text == "The Cage",
+			"a team whose ground is gone is shown where it will play")
+	editor.ground_chooser.step(1)
 	var before := draft.team.name
 	editor.name_dice.pressed.emit()
 	check(draft.team.name != before and editor.name_field.text == draft.team.name
