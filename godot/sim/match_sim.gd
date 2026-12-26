@@ -16,6 +16,8 @@ enum Restart { KICK_OFF, KICK_IN, CORNER, GOAL_KICK, FREE_KICK, PENALTY }
 const TICK_RATE := 60
 const DT := 1.0 / TICK_RATE
 const TEAM_SIZE := 5
+## A team has a seat for this many people: one for each outfield player.
+const MAX_PEOPLE := TEAM_SIZE - 1
 ## Opponents keep this far away from a dead ball.
 const RESTART_DISTANCE := 3.0
 ## Opponents keep this far away from a free kick.
@@ -96,6 +98,12 @@ var attack_dir: Array[float] = [1.0, -1.0]
 var human_team: Array[bool] = [false, false]
 ## Id of the player the human of that team controls, or -1.
 var human_player: Array[int] = [-1, -1]
+## The other people of the two teams. A team has MAX_PEOPLE seats; the person
+## on seat 0 is the one `human_team` and `human_player` are about, and these
+## two say the same of the seats after it, at team * MAX_PEOPLE + seat.
+## `has_person` and `person_player` read all seats alike.
+var _more_people: Array[bool] = []
+var _more_players: Array[int] = []
 
 var phase := Phase.RESTART
 ## Seconds since the phase started.
@@ -205,6 +213,10 @@ func _init(seed_value := 1) -> void:
 	prediction.resize(PREDICTION_SAMPLES)
 	intercept_times.resize(players.size())
 	intercept_points.resize(players.size())
+	_more_people.resize(2 * MAX_PEOPLE)
+	_more_people.fill(false)
+	_more_players.resize(2 * MAX_PEOPLE)
+	_more_players.fill(-1)
 	_start_restart(Restart.KICK_OFF, _kick_off_team_first_half, Vector3.ZERO)
 	_snap_to_auto_targets()
 
@@ -260,34 +272,139 @@ func winner() -> int:
 	return -1
 
 
+## Lets the first person of `team` join or leave: seat 0 of `set_person`.
 func set_human(team: int, enabled: bool) -> void:
-	human_team[team] = enabled
-	human_player[team] = _kick_off_taker(team).id if enabled else -1
-	if enabled and phase == Phase.RESTART and restart_team == team \
-			and not players[restart_taker].is_keeper():
-		human_player[team] = restart_taker
+	set_person(team, 0, enabled)
 
 
-## Gives the human of `team` the outfield player who can reach the ball first.
-func switch_player(team: int) -> void:
-	if not human_team[team]:
+## Lets a person take a seat of `team` (0 to MAX_PEOPLE - 1) or leave it.
+## Whoever sits down gets the player who is about to take a restart for his
+## team, if nobody steers that one, and otherwise the first player on the
+## list of kick-off takers whom nobody steers.
+func set_person(team: int, seat: int, enabled: bool) -> void:
+	if seat == 0:
+		human_team[team] = enabled
+	else:
+		_more_people[team * MAX_PEOPLE + seat] = enabled
+	_set_person_player(team, seat, -1)
+	if not enabled:
+		# A team-mate who had no player left to steer takes the one set free.
+		for other in MAX_PEOPLE:
+			if has_person(team, other) and person_player(team, other) < 0:
+				switch_player(team, other)
+		return
+	var id := -1
+	if phase == Phase.RESTART and restart_team == team \
+			and not players[restart_taker].is_keeper() and seat_of(restart_taker) < 0:
+		id = restart_taker
+	else:
+		for role in KICK_OFF_TAKERS:
+			var p := players[team * TEAM_SIZE + role]
+			if not p.sent_off and seat_of(p.id) < 0:
+				id = p.id
+				break
+	_set_person_player(team, seat, id)
+
+
+## True if a person sits on this seat of `team`.
+func has_person(team: int, seat := 0) -> bool:
+	return human_team[team] if seat == 0 else _more_people[team * MAX_PEOPLE + seat]
+
+
+## Id of the player the person on this seat of `team` steers, or -1.
+func person_player(team: int, seat := 0) -> int:
+	return human_player[team] if seat == 0 else _more_players[team * MAX_PEOPLE + seat]
+
+
+## How many people play for `team`.
+func people_count(team: int) -> int:
+	var count := 0
+	for seat in MAX_PEOPLE:
+		if has_person(team, seat):
+			count += 1
+	return count
+
+
+## The seat of the person who steers this player, or -1 if the computer does.
+func seat_of(id: int) -> int:
+	var team := players[id].team
+	for seat in MAX_PEOPLE:
+		if person_player(team, seat) == id:
+			return seat
+	return -1
+
+
+## The player a person of `team` steers who can reach the ball first, or -1
+## if nobody steers a player of that team.
+func first_person_to_ball(team: int) -> int:
+	var best := -1
+	for seat in MAX_PEOPLE:
+		var id := person_player(team, seat)
+		if id >= 0 and (best < 0 or intercept_times[id] < intercept_times[best]):
+			best = id
+	return best
+
+
+## Gives the person on `seat` of `team` the outfield player who can reach the
+## ball first among those nobody steers. If there is none, nothing changes: a
+## team-mate's player is never taken.
+func switch_player(team: int, seat := 0) -> void:
+	if not has_person(team, seat):
 		return
 	var best := -1
 	for i in range(team * TEAM_SIZE + 1, (team + 1) * TEAM_SIZE):
-		if i == human_player[team] or players[i].sent_off:
+		if players[i].sent_off or seat_of(i) >= 0:
 			continue
 		if best < 0 or intercept_times[i] < intercept_times[best]:
 			best = i
 	if best >= 0:
-		_give_to_human(team, best)
+		_give_to_person(team, seat, best)
 
 
-## Makes `id` the player the human of `team` controls. Whatever the AI had
-## asked of him is dropped.
-func _give_to_human(team: int, id: int) -> void:
-	if human_player[team] != id:
+## Makes `id` the player the person on `seat` of `team` steers. Whatever the
+## AI had asked of him is dropped.
+func _give_to_person(team: int, seat: int, id: int) -> void:
+	if person_player(team, seat) != id:
 		players[id].cancel_action()
-	human_player[team] = id
+	_set_person_player(team, seat, id)
+
+
+func _set_person_player(team: int, seat: int, id: int) -> void:
+	if seat == 0:
+		human_player[team] = id
+	else:
+		_more_players[team * MAX_PEOPLE + seat] = id
+
+
+## Finds a person for an outfield player nobody steers, because he is on the
+## ball, is passed to or takes a restart. He goes to the person on `seat`,
+## who passed to him, and without such a person to the one whose own player
+## is nearest to him. Nothing changes for a player somebody steers already,
+## for a goalkeeper and in a team nobody plays for.
+func _hand_over(id: int, seat := -1) -> void:
+	var p := players[id]
+	if p.is_keeper() or seat_of(id) >= 0:
+		return
+	if seat < 0 or not has_person(p.team, seat):
+		seat = _nearest_person(p)
+	if seat >= 0:
+		_give_to_person(p.team, seat, id)
+
+
+## The seat of the person of his team whose own player is nearest to `p`, or
+## -1 if nobody plays for that team. A person who has no player comes first.
+func _nearest_person(p: PlayerSim) -> int:
+	var best := -1
+	var best_distance := INF
+	for seat in MAX_PEOPLE:
+		if not has_person(p.team, seat):
+			continue
+		var own := person_player(p.team, seat)
+		var distance := flat_distance(players[own].position, p.position) if own >= 0 else -1.0
+		if distance < best_distance:
+			best_distance = distance
+			best = seat
+	return best
 
 
 ## Number of players of `team` who have been sent off.
@@ -496,8 +613,7 @@ func _start_restart(type: Restart, team: int, spot: Vector3) -> void:
 	restart_taker = taker.id
 	taker.auto_move = true
 	taker.auto_target = restart_spot - inward * 0.5
-	if human_team[team] and not taker.is_keeper():
-		human_player[team] = taker.id
+	_hand_over(taker.id)
 	events.append({"type": &"restart", "restart": type, "team": team})
 
 
@@ -886,8 +1002,12 @@ func _send_off(p: PlayerSim) -> void:
 		pass_receiver = -1
 	if controller == p.id:
 		controller = -1
-	if human_player[p.team] == p.id:
-		switch_player(p.team)
+	var seat := seat_of(p.id)
+	if seat >= 0:
+		switch_player(p.team, seat)
+		if person_player(p.team, seat) == p.id:
+			# Every other player has somebody already: this person sits out.
+			_set_person_player(p.team, seat, -1)
 
 
 ## A challenge for a ball an opponent has under control. It works best from
@@ -1047,8 +1167,7 @@ func _kick_pass(p: PlayerSim, aim: Vector3, power: float, target_id: int,
 		speed = clampf(Kicks.ground_pass_speed(distance, lerpf(4.0, 8.0, power),
 				pitch.surface, PASS_SPIN), 5.0, 24.0)
 		pass_receiver = receiver.id
-		if human_team[p.team] and not receiver.is_keeper():
-			_give_to_human(p.team, receiver.id)
+		_hand_over(receiver.id, seat_of(p.id))
 	var sigma := deg_to_rad(lerpf(1.0, 4.0, 1.0 - p.attributes.passing)) \
 			* (1.0 + p.velocity.length() / 8.0)
 	direction = direction.rotated(Vector3.UP, rng.randfn(0.0, sigma))
@@ -1204,8 +1323,7 @@ func _update_held_ball() -> void:
 		ball.velocity = Kicks.velocity_through(ball.position,
 				Vector3(point.x, 0.3, point.z), clampf(6.0 + distance * 0.55, 8.0, 20.0))
 		pass_receiver = receiver.id
-		if human_team[keeper.team] and not receiver.is_keeper():
-			_give_to_human(keeper.team, receiver.id)
+		_hand_over(receiver.id)
 	else:
 		# Kick it long.
 		var direction := Vector3(1.0, 0.0, rng.randf_range(-0.4, 0.4)) * attack_dir[keeper.team]
@@ -1257,8 +1375,7 @@ func _update_control() -> void:
 	control_time += DT
 	if phase == Phase.IN_PLAY:
 		possession_ticks[p.team] += 1
-	if human_team[p.team] and not p.is_keeper():
-		_give_to_human(p.team, p.id)
+	_hand_over(p.id)
 
 
 func _check_rules() -> void:

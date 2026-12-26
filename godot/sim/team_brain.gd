@@ -145,7 +145,7 @@ func think(sim: MatchSim) -> void:
 	var first := team * MatchSim.TEAM_SIZE
 	var in_play := sim.phase == MatchSim.Phase.IN_PLAY
 	var we_control := sim.controller >= 0 and sim.players[sim.controller].team == team
-	var human := sim.human_player[team]
+	var human := sim.first_person_to_ball(team)
 	var chaser := -1
 	var cover := -1
 	var our_pass := sim.pass_receiver >= 0 and sim.players[sim.pass_receiver].team == team
@@ -165,7 +165,7 @@ func think(sim: MatchSim) -> void:
 		wall = _wall(sim, human)
 
 	for i in range(first, first + MatchSim.TEAM_SIZE):
-		if i == human:
+		if sim.seat_of(i) >= 0:
 			continue
 		var p := sim.players[i]
 		p.command.clear()
@@ -205,7 +205,7 @@ func think(sim: MatchSim) -> void:
 func _pick_chaser(sim: MatchSim, human: int) -> int:
 	var best := -1
 	for i in range(team * MatchSim.TEAM_SIZE + 1, (team + 1) * MatchSim.TEAM_SIZE):
-		if i == human or sim.players[i].sent_off:
+		if sim.seat_of(i) >= 0 or sim.players[i].sent_off:
 			continue
 		if best < 0 or sim.intercept_times[i] < sim.intercept_times[best]:
 			best = i
@@ -223,7 +223,7 @@ func _pick_cover(sim: MatchSim, human: int, chaser: int) -> int:
 	var best := -1
 	var best_distance := INF
 	for i in range(team * MatchSim.TEAM_SIZE + 1, (team + 1) * MatchSim.TEAM_SIZE):
-		if i == human or i == chaser or sim.players[i].sent_off:
+		if sim.seat_of(i) >= 0 or i == chaser or sim.players[i].sent_off:
 			continue
 		var distance := MatchSim.flat_distance(sim.players[i].position, point)
 		if distance < best_distance:
@@ -571,7 +571,7 @@ func _wall(sim: MatchSim, human: int) -> Dictionary:
 		var best := -1
 		var best_distance := INF
 		for i in range(team * MatchSim.TEAM_SIZE + 1, (team + 1) * MatchSim.TEAM_SIZE):
-			if i == human or taken.has(i) or sim.players[i].sent_off:
+			if sim.seat_of(i) >= 0 or taken.has(i) or sim.players[i].sent_off:
 				continue
 			var distance := MatchSim.flat_distance(sim.players[i].position, place)
 			if distance < best_distance:

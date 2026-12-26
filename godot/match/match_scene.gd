@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 extends Node3D
-## The playable match. It owns the simulation, hands it the local players'
-## input once per tick, and draws its state interpolated between ticks.
+## The playable match. It owns the simulation, hands it the input of the
+## people at this machine once per tick, and draws its state interpolated
+## between ticks.
 ##
 ## Which match is played is said by `setup`. Whoever starts the scene sets it
 ## through Game.play(); started on its own, the scene plays a friendly with
@@ -17,7 +18,8 @@ extends Node3D
 ##   --ground=ID the ground to play at; without it, the home team's
 ##   --level=N   how well the computer plays, 0 (beginner) to 4 (expert)
 
-const MARKERS: Array[Color] = [Color(1.0, 0.9, 0.2), Color(0.3, 1.0, 1.0)]
+## How high above the pitch the number of a person floats over his player.
+const TAG_HEIGHT := 2.15
 const RESTART_NAMES: Array[String] = [
 	"Kick-off", "Kick-in", "Corner", "Goal kick", "Free kick", "Penalty"]
 
@@ -37,7 +39,18 @@ var _cup := false
 var _half_seconds := 0.0
 ## The level of the computer from the command line, or -1 for none.
 var _level := -1
+## The people at this machine. The first two are the first person of the
+## home and of the away team, whether somebody plays there yet or not; after
+## them come the people who share a team with them.
 var _inputs: Array[HumanInput] = []
+## For each of them the colour he is shown in and the number over his player.
+var _colours: Array[Color] = []
+var _tags: Array[Label3D] = []
+## The colours of the four slots of the controls in this match.
+var _slot_colours: Array[Color] = []
+## True if two people share a team: then the shirts do not tell them apart
+## any more, and each player a person steers carries that person's number.
+var _shows_tags := false
 var _ball_view := BallView.new()
 var _player_views: Array[PlayerView] = []
 var _camera := CameraRig.new()
@@ -102,11 +115,13 @@ func _ready() -> void:
 		var prefix := setup.controls[team]
 		if prefix == "":
 			# The controls nobody holds yet, should a second person join in.
-			prefix = "p1" if team == 0 else "p2"
-			if prefix == setup.controls[1 - team]:
-				prefix = "p2" if team == 0 else "p1"
-		_inputs.append(HumanInput.new(prefix, team))
-		_hud.set_control_slot(team, prefix)
+			prefix = setup.free_slot(team)
+		_add_person(prefix, team, 0)
+	for team in 2:
+		var people := setup.people(team)
+		for seat in range(1, people.size()):
+			_add_person(people[seat], team, seat)
+		_shows_tags = _shows_tags or people.size() > 1
 	_build_world()
 	_start_match()
 	add_child(PauseLayer.new(setup, _start_match))
@@ -120,7 +135,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("match_restart"):
 		_start_match()
 		return
-	if event.is_action_pressed("match_second_player"):
+	if event.is_action_pressed("match_second_player") and _inputs[1].prefix != "":
 		_second_player = not _second_player
 		sim.set_human(1, _second_player)
 	elif event.is_action_pressed("match_help"):
@@ -128,9 +143,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	for team in 2:
-		if sim.human_team[team]:
-			_inputs[team].apply(sim)
+	for input in _inputs:
+		if sim.has_person(input.team, input.seat):
+			input.apply(sim)
 	_remember()
 	sim.tick()
 	_foul_detail = ""
@@ -151,8 +166,14 @@ func _process(delta: float) -> void:
 		var heading := _last_headings[p.id].slerp(p.heading, fraction) \
 				if _last_headings[p.id].dot(p.heading) > -0.99 else p.heading
 		view.show_player(_last_positions[p.id].lerp(p.position, fraction), heading, p, delta)
-		view.set_marker(sim.human_player[p.team] == p.id, MARKERS[p.team])
+		view.set_marker(false)
 		view.set_holding(sim.held_by == p.id)
+	for person in _inputs.size():
+		var id := sim.person_player(_inputs[person].team, _inputs[person].seat)
+		_tags[person].visible = _shows_tags and id >= 0
+		if id >= 0:
+			_player_views[id].set_marker(true, _colours[person])
+			_tags[person].position = _player_views[id].position + Vector3(0.0, TAG_HEIGHT, 0.0)
 	if sim.held_by >= 0:
 		_ball_view.position = _player_views[sim.held_by].held_ball_position()
 	_camera.follow(ball_position, sim.pitch, delta)
@@ -229,12 +250,49 @@ func _remember() -> void:
 		_last_headings[p.id] = p.heading
 
 
-## Lets the gamepad of the person who plays `team` rumble for a moment, if
-## somebody plays it with a gamepad and has not switched rumbling off.
-func _rumble(team: int, occasion: ControlScheme.Rumble) -> void:
+## Lets the gamepads of the people who play `team` rumble for a moment, or
+## only that of the person on `seat`, as far as they play with a gamepad and
+## have not switched rumbling off.
+func _rumble(team: int, occasion: ControlScheme.Rumble, seat := -1) -> void:
 	var input_actions := get_node_or_null(^"/root/InputActions")
-	if input_actions != null and sim.human_team[team]:
-		input_actions.scheme.rumble(_inputs[team].prefix, occasion)
+	if input_actions == null:
+		return
+	for input in _inputs:
+		if input.team == team and (seat < 0 or input.seat == seat) \
+				and sim.has_person(team, input.seat):
+			input_actions.scheme.rumble(input.prefix, occasion)
+
+
+## Forgets the kick the people of `team` are charging.
+func _drop_charge(team: int) -> void:
+	for input in _inputs:
+		if input.team == team:
+			input.charge = -1.0
+
+
+## Takes a person in: the one with the controls of the slot `prefix`, on
+## `seat` of `team`. He gets a colour, a panel in the HUD and a number to
+## float over his player.
+func _add_person(prefix: String, team: int, seat: int) -> void:
+	if _slot_colours.is_empty():
+		var kits := setup.kits()
+		_slot_colours = PersonColours.pick([kits[0]["shirt"], kits[1]["shirt"]])
+	var colour := _slot_colours[maxi(ControlScheme.SLOTS.find(prefix), 0)]
+	_inputs.append(HumanInput.new(prefix, team, seat))
+	_colours.append(colour)
+	_hud.add_person(prefix, team, colour)
+	var tag := Label3D.new()
+	tag.text = prefix.trim_prefix("p")
+	tag.font_size = 96
+	tag.pixel_size = 0.006
+	tag.outline_size = 24
+	tag.modulate = colour
+	tag.outline_modulate = Color(0.0, 0.0, 0.0, 0.85)
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.no_depth_test = true
+	tag.visible = false
+	add_child(tag)
+	_tags.append(tag)
 
 
 func _on_event(event: Dictionary) -> void:
@@ -244,7 +302,7 @@ func _on_event(event: Dictionary) -> void:
 			var title := "Own goal!" if event["own_goal"] else "Goal!"
 			_hud.show_message(title, "%s %d : %d %s" % [
 					_names[0], sim.score[0], sim.score[1], _names[1]], MatchSim.GOAL_SECONDS)
-			_inputs[team].charge = -1.0
+			_drop_charge(team)
 			_rumble(0, ControlScheme.Rumble.GOAL)
 			_rumble(1, ControlScheme.Rumble.GOAL)
 		&"out":
@@ -254,15 +312,16 @@ func _on_event(event: Dictionary) -> void:
 			var penalty: bool = event["restart"] == MatchSim.Restart.PENALTY
 			_foul_detail = "%s for %s" % ["Penalty" if penalty else "Free kick", _names[fouled]]
 			_hud.show_message("Penalty!" if penalty else "Foul", _foul_detail, 2.5)
-			_inputs[0].charge = -1.0
-			_inputs[1].charge = -1.0
+			_drop_charge(0)
+			_drop_charge(1)
 			_rumble(0, ControlScheme.Rumble.FOUL)
 			_rumble(1, ControlScheme.Rumble.FOUL)
 		&"knock_down":
 			# Felt by the person whose player went down.
 			var victim: int = event["player"]
-			if sim.human_player[sim.players[victim].team] == victim:
-				_rumble(sim.players[victim].team, ControlScheme.Rumble.TACKLE)
+			if sim.seat_of(victim) >= 0:
+				_rumble(sim.players[victim].team, ControlScheme.Rumble.TACKLE,
+						sim.seat_of(victim))
 		&"card":
 			var team: int = event["team"]
 			var title := "Yellow card"
@@ -292,7 +351,7 @@ func _on_event(event: Dictionary) -> void:
 			_hud.show_message("Scored" if event["scored"] else "No goal",
 					"%s %d : %d %s on penalties" % [_names[0], sim.shootout_score[0],
 					sim.shootout_score[1], _names[1]], MatchSim.SHOOTOUT_PAUSE_SECONDS)
-			_inputs[event["team"]].charge = -1.0
+			_drop_charge(event["team"])
 		&"full_time":
 			var result := "%s %d : %d %s" % [_names[0], sim.score[0], sim.score[1], _names[1]]
 			if sim.shootout:
@@ -337,15 +396,20 @@ func _update_hud() -> void:
 	_hud.show_match(sim.score, sim.display_minutes(), sim.half, sim.shootout_score)
 	var hint := ""
 	for team in 2:
-		var id := sim.human_player[team]
 		_hud.show_red_cards(team, sim.sent_off_count(team))
-		_hud.show_player(team, id >= 0, sim.players[id].stamina if id >= 0 else 1.0,
-				_inputs[team].charge)
+	for person in _inputs.size():
+		var team := _inputs[person].team
+		var id := sim.person_player(team, _inputs[person].seat)
+		_hud.show_player(person, id >= 0, sim.players[id].stamina if id >= 0 else 1.0,
+				_inputs[person].charge)
 		if id >= 0 and sim.phase == MatchSim.Phase.RESTART and sim.restart_ready \
 				and sim.restart_taker == id:
+			# A team that two people share does not say whose turn it is.
+			var taker := _names[team] if sim.people_count(team) == 1 \
+					else ControlScheme.slot_name(_inputs[person].prefix)
 			if sim.restart_type == MatchSim.Restart.PENALTY:
-				hint = "%s: pick a corner and hold pass or shoot for power" % _names[team]
+				hint = "%s: pick a corner and hold pass or shoot for power" % taker
 			else:
 				hint = "%s: pass or shoot to play the %s" % [
-						_names[team], RESTART_NAMES[sim.restart_type].to_lower()]
+						taker, RESTART_NAMES[sim.restart_type].to_lower()]
 	_hud.show_hint(hint)

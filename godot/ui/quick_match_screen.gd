@@ -5,9 +5,12 @@ extends UiScreen
 ## them, how well the computer plays, how long a half is and whether somebody
 ## has to win. Then the match.
 
-enum Who { ONE, TWO, WATCH }
+## SIDES is whatever was picked on the screen "Who plays": a side for each of
+## up to four people.
+enum Who { ONE, TWO, WATCH, SIDES }
 
-const WHO_NAMES: PackedStringArray = ["One player", "Two players", "Nobody: just watch"]
+const WHO_NAMES: PackedStringArray = [
+	"One player", "Two players", "Nobody: just watch", "Sides: as picked"]
 const LEVEL_NAMES: PackedStringArray = ["Beginner", "Easy", "Normal", "Hard", "Expert"]
 const NORMAL_LEVEL := 2
 const HALF_NAMES: PackedStringArray = ["Short  ·  1:30", "Normal  ·  2:30", "Long  ·  5:00"]
@@ -43,6 +46,15 @@ var decider: UiChooser
 var cards: Array[TeamCard] = []
 var kick_off: Button
 var random: Button
+## Leads to the screen on which each of up to four people picks a side.
+var pick_sides: Button
+## The side of each of the slots "p1" to "p4" when "Who plays" stands on
+## Who.SIDES: 0 the home team, 1 the away team, -1 not playing.
+var sides: Array[int] = [0, 0, -1, -1]
+## The controls of the game, which know which slots have something to play
+## with. Set it before the screen is built, or leave it to the screen to ask
+## the game.
+var scheme: ControlScheme
 
 var _level_row: UiRow
 var _form: VBoxContainer
@@ -138,6 +150,7 @@ func build() -> void:
 	kick_off.focus_previous = kick_off.get_path_to(random)
 	decider.focus_next = decider.get_path_to(leave)
 	Ui.close_sides(choosers)
+	_build_sides()
 	_refresh()
 
 
@@ -168,6 +181,9 @@ func make_setup() -> MatchSetup:
 			setup.controls = ["p1", ""]
 		Who.TWO:
 			setup.controls = ["p1", "p2"]
+		Who.SIDES:
+			for team in 2:
+				setup.set_people(team, SidesScreen.people_of(team, sides, scheme))
 		_:
 			setup.controls = ["", ""]
 	for team in 2:
@@ -188,6 +204,22 @@ func make_setup() -> MatchSetup:
 ## Starts the match.
 func start() -> void:
 	Ui.play_match(make_setup())
+
+
+## Opens the screen on which each person picks a side. From then on the match
+## is played by whoever was picked there.
+func open_sides() -> void:
+	who.index = Who.SIDES
+	var setup := make_setup()
+	var kits := setup.kits()
+	var screen := SidesScreen.new()
+	screen.scheme = scheme
+	screen.sides = sides
+	screen.team_names = [setup.teams[0].name, setup.teams[1].name]
+	screen.colours = PersonColours.pick([kits[0]["shirt"], kits[1]["shirt"]])
+	screen.changed.connect(_refresh)
+	_refresh()
+	open(screen)
 
 
 ## Two teams drawn from all there are.
@@ -216,11 +248,11 @@ func _refresh() -> void:
 	var kits := setup.kits()
 	for team in 2:
 		var player := "computer"
-		if setup.controls[team] != "":
-			player = "player %s" % setup.controls[team].trim_prefix("p")
+		if setup.is_human(team):
+			player = SidesScreen.people_text(setup.people(team))
 		cards[team].show_team(setup.teams[team], kits[team],
 				"%s  ·  %s" % ["Home" if team == 0 else "Away", player])
-	_level_row.set_enabled(who.index != Who.TWO)
+	_level_row.set_enabled(not (setup.is_human(0) and setup.is_human(1)))
 	var places := ground.labels
 	places[0] = "Home  ·  %s" % grounds.home_of(setup.teams[0]).name
 	ground.labels = places
@@ -229,9 +261,38 @@ func _refresh() -> void:
 	if _ground_key() != RANDOM_GROUND:
 		times[0] = "Usual  ·  %s" % GroundData.TIME_NAMES[setup.place(grounds).time_of_day]
 	daytime.labels = times
+	var names := who.labels
+	names[Who.SIDES] = "Sides: " + SidesScreen.split_text(
+			SidesScreen.people_of(0, sides, scheme).size(),
+			SidesScreen.people_of(1, sides, scheme).size())
+	who.labels = names
 	remembered = {"home": setup.teams[0].id, "away": setup.teams[1].id,
 			"ground": _ground_key(), "time": daytime.index, "who": who.index,
-			"level": level.index, "half": half.index, "decider": decider.index}
+			"level": level.index, "half": half.index, "decider": decider.index,
+			"sides": sides.duplicate()}
+
+
+## Adds what it takes to pick a side for each of up to four people: the
+## button that leads to that screen, between "Random teams" and "Kick off",
+## and the sides picked the last time.
+func _build_sides() -> void:
+	if scheme == null:
+		scheme = SidesScreen.game_scheme()
+	var kept: Variant = remembered.get("sides")
+	if kept is Array and kept.size() == sides.size():
+		for index in sides.size():
+			sides[index] = clampi(int(kept[index]), -1, 1)
+	scheme.devices_changed.connect(_refresh)
+	pick_sides = add_footer_button("Pick sides", open_sides)
+	for side: Side in [SIDE_TOP, SIDE_BOTTOM]:
+		Ui.link(pick_sides, side, random.get_node(random.get_focus_neighbor(side)))
+	var before := random
+	for button: Button in [pick_sides, kick_off]:
+		Ui.link(before, SIDE_RIGHT, button)
+		Ui.link(button, SIDE_LEFT, before)
+		before.focus_next = before.get_path_to(button)
+		button.focus_previous = button.get_path_to(before)
+		before = button
 
 
 func _team_index(id: String, fallback: int) -> int:

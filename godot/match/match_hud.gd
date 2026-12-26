@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 class_name MatchHud
 extends CanvasLayer
-## Scoreboard, messages, each local player's stamina and power bars, and the
-## list of controls.
+## Scoreboard, messages, the stamina and power bars of each person who plays
+## at this machine, and the list of controls.
 
 ## What the list of controls says below the keys and buttons of the people
 ## who play.
@@ -25,6 +25,9 @@ var _detail: Label
 var _hint: Label
 var _help: Control
 var _help_text: Label
+## Per team: the column its people's panels stand in, home on the left.
+var _columns: Array[VBoxContainer] = []
+## Per person, in the order of `add_person`: his panel and its two bars.
 var _panels: Array[Control] = []
 var _stamina: Array[ProgressBar] = []
 var _power: Array[ProgressBar] = []
@@ -32,9 +35,11 @@ var _message_seconds := 0.0
 var _message_stays := false
 ## Seconds until the list of controls hides itself.
 var _help_seconds := 20.0
-## For each team the slot of the controls ("p1" to "p4") a person plays it
-## with.
-var _control_slots: Array[String] = ["", ""]
+## Per person: the slot of his controls ("p1" to "p4"), his team and the
+## colour he is shown in.
+var _slots: Array[String] = []
+var _teams: Array[int] = []
+var _colours: Array[Color] = []
 ## The slots and the width the list of controls was written for, or "?" if
 ## it has to be written again.
 var _help_written_for := "?"
@@ -50,8 +55,7 @@ func _ready() -> void:
 	_build_scoreboard(root)
 	_build_messages(root)
 	_build_help(root)
-	_build_player_panel(root, 0)
-	_build_player_panel(root, 1)
+	_build_people(root)
 
 
 func _process(delta: float) -> void:
@@ -118,12 +122,14 @@ func show_hint(text: String) -> void:
 	_hint.text = text
 
 
-## `charge` is the power of the kick being charged, or negative if none is.
-func show_player(slot: int, shown: bool, stamina := 1.0, charge := -1.0) -> void:
-	_panels[slot].visible = shown
-	_stamina[slot].value = stamina
-	_power[slot].value = maxf(charge, 0.0)
-	_power[slot].modulate.a = 1.0 if charge >= 0.0 else 0.35
+## Shows or hides the panel of a person, by the number `add_person` gave
+## him. `charge` is the power of the kick being charged, or negative if none
+## is.
+func show_player(person: int, shown: bool, stamina := 1.0, charge := -1.0) -> void:
+	_panels[person].visible = shown
+	_stamina[person].value = stamina
+	_power[person].value = maxf(charge, 0.0)
+	_power[person].modulate.a = 1.0 if charge >= 0.0 else 0.35
 
 
 func toggle_help() -> void:
@@ -131,12 +137,18 @@ func toggle_help() -> void:
 	_help_seconds = 0.0
 
 
-## Says with which slot of the controls ("p1" to "p4") a person plays a team,
-## for the list of controls. The list shows the keys and buttons of the
-## teams whose player panel is shown.
-func set_control_slot(team: int, slot: String) -> void:
-	_control_slots[team] = slot
+## Makes room for a person who plays, or may join in: a panel on the side of
+## his team, named after the slot of his controls ("p1" to "p4") and in his
+## colour. Returns his number for `show_player`. The list of controls shows
+## the keys and buttons of the people whose panel is shown.
+func add_person(slot: String, team: int, colour: Color) -> int:
+	_slots.append(slot)
+	_teams.append(team)
+	_colours.append(colour)
+	if not _columns.is_empty():
+		_build_player_panel(_slots.size() - 1)
 	_help_written_for = "?"
+	return _slots.size() - 1
 
 
 func _build_scoreboard(root: Control) -> void:
@@ -210,9 +222,9 @@ func _on_controls_changed() -> void:
 ## their keys, buttons or devices changed, or if the window got another width.
 func _update_help() -> void:
 	var slots := PackedStringArray()
-	for team in _panels.size():
-		if _panels[team].visible and _control_slots[team] != "":
-			slots.append(_control_slots[team])
+	for person in _panels.size():
+		if _panels[person].visible and _slots[person] != "":
+			slots.append(_slots[person])
 	var room := maxf(get_viewport().get_visible_rect().size.x - HELP_MARGIN, 400.0)
 	var written_for := "%s %d" % [",".join(slots), roundi(room)]
 	if written_for == _help_written_for:
@@ -255,29 +267,76 @@ func _fit(line: String, room: float) -> PackedStringArray:
 	return lines
 
 
-func _build_player_panel(root: Control, slot: int) -> void:
-	var panel := _panel(root, Vector2(float(slot), 1.0))
-	panel.offset_bottom = -12.0
-	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	if slot == 0:
-		panel.offset_left = 12.0
+## The panels of the people who play, in a column for each team.
+func _build_people(root: Control) -> void:
+	for team in 2:
+		_build_column(root, team)
+	for person in _slots.size():
+		_build_player_panel(person)
+
+
+## The column in a lower corner of the screen that holds the panels of the
+## people of a team, one above the other: home on the left, away on the right.
+func _build_column(root: Control, team: int) -> void:
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 6)
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(column)
+	column.anchor_left = float(team)
+	column.anchor_right = float(team)
+	column.anchor_top = 1.0
+	column.anchor_bottom = 1.0
+	column.offset_bottom = -12.0
+	column.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	if team == 0:
+		column.offset_left = 12.0
 	else:
-		panel.offset_right = -12.0
-		panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		column.offset_right = -12.0
+		column.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_columns.append(column)
+
+
+func _build_player_panel(person: int) -> void:
+	var panel := _box()
+	_columns[_teams[person]].add_child(panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 5)
-	panel.add_child(column)
-	column.add_child(_label("Player %d" % (slot + 1), 15))
+	var title := _label(ControlScheme.slot_name(_slots[person]), 15, _colours[person])
 	_stamina.append(_bar(Color(0.35, 0.8, 0.4)))
 	_power.append(_bar(Color(1.0, 0.65, 0.15)))
-	column.add_child(_captioned("Stamina", _stamina[slot]))
-	column.add_child(_captioned("Power", _power[slot]))
+	if _teams.count(_teams[person]) > 2:
+		# Three or four people in a team get a line each, the stamina above
+		# the power, so that their panels do not cover the pitch.
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 8)
+		panel.add_child(line)
+		line.add_child(title)
+		line.add_child(column)
+		column.alignment = BoxContainer.ALIGNMENT_CENTER
+		column.add_child(_stamina[person])
+		column.add_child(_power[person])
+	else:
+		panel.add_child(column)
+		column.add_child(title)
+		column.add_child(_captioned("Stamina", _stamina[person]))
+		column.add_child(_captioned("Power", _power[person]))
 	panel.visible = false
 	_panels.append(panel)
 
 
 ## A dark box anchored to one point of the screen that grows with its content.
 func _panel(root: Control, anchor: Vector2) -> PanelContainer:
+	var panel := _box()
+	root.add_child(panel)
+	panel.anchor_left = anchor.x
+	panel.anchor_right = anchor.x
+	panel.anchor_top = anchor.y
+	panel.anchor_bottom = anchor.y
+	return panel
+
+
+## A dark box that grows with its content.
+func _box() -> PanelContainer:
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.04, 0.05, 0.07, 0.72)
 	style.set_corner_radius_all(8)
@@ -288,11 +347,6 @@ func _panel(root: Control, anchor: Vector2) -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.add_theme_stylebox_override("panel", style)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(panel)
-	panel.anchor_left = anchor.x
-	panel.anchor_right = anchor.x
-	panel.anchor_top = anchor.y
-	panel.anchor_bottom = anchor.y
 	return panel
 
 

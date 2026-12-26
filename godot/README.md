@@ -714,8 +714,9 @@ cannot read.
 
 Around the match there is a main menu, a screen to set up a quick match (the
 two teams, who plays, how good the computer is, how long a half lasts and
-whether somebody has to win), the screens of a season and of a cup on its
-own (see [Playing a season and a cup](#playing-a-season-and-a-cup)), a pause
+whether somebody has to win) with a screen on which up to four people pick
+their sides (see [Multiplayer](#multiplayer)), the screens of a season and
+of a cup on its own (see [Playing a season and a cup](#playing-a-season-and-a-cup)), a pause
 menu in the match (Escape, or Start on a gamepad), the result with its
 figures, the settings, and the credits with the licences. Every screen can
 be used with the keyboard alone, with a gamepad alone or with the mouse.
@@ -775,6 +776,82 @@ The interface asks for its sounds by name: `Ui.play(&"move")` is called
 wherever one belongs, and `ui/ui_host.gd` plays the sound of the bank that
 goes with it.
 
+## Multiplayer
+
+### At one machine
+
+Up to four people can play a match at one machine, in any split over the two
+teams: two against two, three against one, two, three or four together
+against the computer. On the quick-match screen "Who plays" still offers one
+player, two players (one a team) and nobody. "Pick sides" opens a screen
+with a line for each of the four players of the controls, on which each of
+them takes the home team, the away team or does not play; "Who plays" then
+stands on "Sides" and says the split, and the choice is kept for the next
+visit. A player needs something to play with: players 1 and 2 have their
+keys, players 3 and 4 need a gamepad (see "Controls"). A line without a
+device cannot be chosen, and a player whose gamepad is pulled out is left
+out of the match that is set up.
+
+In the match every person has a colour of his own: yellow, cyan, pink and
+white for players 1 to 4. A colour that looks like one of the two shirts of
+that match, or like the colour of somebody else, gives way to a spare one
+(`match/person_colours.gd`). The ring under the player he steers has that
+colour and so has his panel with the stamina and power bars, which stands on
+the side of his team. When two people share a team, the number of each
+person also floats over his player. The list of controls (F1) shows the keys
+and buttons of everybody who plays. A gamepad rumbles for its own person: at
+a goal and at a foul for everybody who plays, and when a player is brought
+down only for the person who steers him.
+
+**Who steers whom.** Every person steers one outfield player of his team at
+a time and no two people ever steer the same player. The goalkeeper stays
+with the computer, and so does every outfield player nobody steers: the team
+AI plays them as it always did, and leaves an opponent on the ball or a
+loose ball to the person who can get there first, when one can.
+
+- Whoever sits down gets the first player nobody steers in this order: left
+  forward, right forward, right defender, left defender. If his team is
+  about to take a restart and nobody steers its taker, he gets the taker.
+- A pass to a player a team-mate steers stays with that team-mate: both keep
+  their players.
+- A pass to a player nobody steers goes to the person who passed, as it does
+  with one person in a team.
+- A player nobody steers who gets the ball, who takes a restart, or who is
+  passed to by the goalkeeper or by another player of the computer, goes to
+  the person whose own player is nearest to him. A person who has no player
+  at that moment comes first; of two who are equally near, the one with the
+  lower seat.
+- The switch key gives a person the player who can reach the ball first
+  among those nobody steers. It never takes a team-mate's player: with a
+  person for each outfield player it does nothing.
+- While his own team has the ball, the pass button of a person without it
+  asks his player for a kick and does not switch, as with one person in a
+  team; the switch key always switches.
+- A restart is taken by the person who steers its taker, or by the one the
+  taker went to by the rule above.
+- When a player is sent off, his person gets the player who can reach the
+  ball first among those nobody steers. If there is none, he sits out until
+  a team-mate leaves the match and takes that team-mate's player.
+- F2 still lets the first person of the away team join or leave during the
+  match. He plays with the controls of player 2, or with the first set
+  nobody holds; if all four are taken, F2 does nothing.
+
+In the code a team has four seats. Seat 0 is the person there has always
+been: `MatchSim.set_human(team, enabled)`, `human_team` and `human_player`
+mean what they meant, and a match with one person a team plays tick for tick
+as before (`tests/test_multiplayer.gd` holds fingerprints of such matches
+recorded before the change). The other seats are reached with
+`set_person(team, seat, enabled)`, `has_person`, `person_player`, `seat_of`
+and `switch_player(team, seat)`. `MatchSetup.controls` still names the first
+person of each team; `more_controls` names the others, and `people(team)`
+and `set_people(team, prefixes)` read and write both.
+
+What nobody has tried: all of this was tested with scripts that press the
+keys, and looked at in pictures of matches of four. No gamepad was attached
+and no four people sat in front of it, so how the rules feel, whether the
+colours are told apart in the heat of a match and whether the rumble reaches
+the right hands is still to be found out.
+
 ## Layout
 
 | Path | Contents |
@@ -785,9 +862,9 @@ goes with it.
 | `game/` | What outlives a scene: the teams, the grounds and the match to play next |
 | `competition/` | Leagues, cups, a season of both, and quick results for matches nobody plays |
 | `career/` | One team over many seasons: ages, development, newcomers, swaps, targets, and saved careers |
-| `ui/` | The interface around the match: theme, menus, quick match, season, cup, teams, grounds, pause, result, settings, credits |
+| `ui/` | The interface around the match: theme, menus, quick match and the sides of up to four people, season, cup, teams, grounds, pause, result, settings, credits |
 | `art/` | The logo and the icon, as SVG |
-| `match/` | The match scene: drawing, camera, heads-up display, reading the controls |
+| `match/` | The match scene: drawing, camera, heads-up display, reading the controls, the colours of the people who play |
 | `match/scenery/` | What stands around a ground: one script for each kind of surroundings, and the landmarks |
 | `match/shaders/` | Shaders for the turf, wire, ground, scenery and soft shadows |
 | `input/` | The controls: devices, keys and buttons of each player, their defaults, and saving them |

@@ -16,6 +16,10 @@ var teams: Array[TeamData] = []
 ## For each team the prefix of the input actions of the person who plays it
 ## ("p1" or "p2"), or "" if the computer does.
 var controls: Array[String] = ["", ""]
+## For each team the prefixes of the people who play it together with the
+## one in `controls`: its second, third and fourth person. `people` and
+## `set_people` read and write both.
+var more_controls: Array[PackedStringArray] = [PackedStringArray(), PackedStringArray()]
 ## How well the computer plays each team: a TeamBrain.Level, from 0
 ## (beginner) to 4 (expert); 2 is normal. It also plays the team-mates of a
 ## person at this level.
@@ -66,6 +70,38 @@ func time_at(where: GroundData) -> int:
 	return where.time_of_day
 
 
+## The prefixes of everybody who plays `team`, by seat: the person in
+## `controls` sits on seat 0 of the simulation, the others on the seats after
+## it (see MatchSim.set_person). Empty if the computer plays the team.
+func people(team: int) -> PackedStringArray:
+	var prefixes := PackedStringArray()
+	if is_human(team):
+		prefixes.append(controls[team])
+		for prefix in more_controls[team]:
+			if prefix != "" and not prefixes.has(prefix) \
+					and prefixes.size() < MatchSim.MAX_PEOPLE:
+				prefixes.append(prefix)
+	return prefixes
+
+
+## Says who plays `team`: up to four prefixes, the first person first, or
+## none to leave the team to the computer.
+func set_people(team: int, prefixes: PackedStringArray) -> void:
+	controls[team] = prefixes[0] if not prefixes.is_empty() else ""
+	more_controls[team] = prefixes.slice(1)
+
+
+## The prefix for a person who joins `team` while the match is played: "p1"
+## first for the home team and "p2" first for the away team, then whichever
+## of the four nobody plays with, or "" if all are taken.
+func free_slot(team: int) -> String:
+	var taken := people(0) + people(1)
+	for prefix: String in [["p1", "p2"], ["p2", "p1"]][team] + ["p3", "p4"]:
+		if not taken.has(prefix):
+			return prefix
+	return ""
+
+
 ## The match, ready for its first tick: the players have the ratings of the
 ## five who play for each team.
 func create_sim() -> MatchSim:
@@ -80,6 +116,8 @@ func create_sim() -> MatchSim:
 		sim.set_human(team, is_human(team))
 		sim.brains[team].set_level(
 				clampi(levels[team], 0, TeamBrain.Level.size() - 1) as TeamBrain.Level)
+		for seat in range(1, people(team).size()):
+			sim.set_person(team, seat, true)
 	return sim
 
 

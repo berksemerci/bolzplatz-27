@@ -15,6 +15,8 @@ const MIN_CHARGE_SECONDS := 0.1
 
 var prefix := "p1"
 var team := 0
+## His seat in that team: 0 for its first person, see MatchSim.set_person.
+var seat := 0
 ## Power of the kick being charged, from 0 to 1, or -1 when none is.
 var charge := -1.0
 
@@ -25,13 +27,14 @@ var _shoot_was_down := false
 var _switch_was_down := false
 
 
-func _init(action_prefix: String, team_index: int) -> void:
+func _init(action_prefix: String, team_index: int, seat_index := 0) -> void:
 	prefix = action_prefix
 	team = team_index
+	seat = seat_index
 
 
 func apply(sim: MatchSim) -> void:
-	var id := sim.human_player[team]
+	var id := sim.person_player(team, seat)
 	if id < 0:
 		return
 	var p := sim.players[id]
@@ -48,12 +51,12 @@ func apply(sim: MatchSim) -> void:
 	var switch_down := Input.is_action_pressed(prefix + "_switch")
 
 	if switch_down and not _switch_was_down:
-		sim.switch_player(team)
+		sim.switch_player(team, seat)
 	if pass_down and not _pass_was_down:
 		if _may_kick(sim, p):
 			_start_charge(PlayerCommand.Action.PASS)
 		else:
-			sim.switch_player(team)
+			sim.switch_player(team, seat)
 	if shoot_down and not _shoot_was_down:
 		if _may_kick(sim, p) and not _opponent_has_ball(sim):
 			_start_charge(PlayerCommand.Action.SHOOT)
