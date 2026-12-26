@@ -136,6 +136,16 @@ func add_footer_button(text: String, action: Callable, kind := &"", at_end := fa
 	return result
 
 
+## Writes another name on the sign.
+func set_heading(text: String) -> void:
+	heading = text
+	for plate in _sign_holder.get_children():
+		for child in plate.get_children():
+			if child is Label:
+				(child as Label).text = Ui.caps(text)
+				return
+
+
 func _on_above_closed() -> void:
 	var screen := _above
 	_above = null

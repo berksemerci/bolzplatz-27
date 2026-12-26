@@ -6,7 +6,8 @@ extends UiScreen
 ## that was played and the one to come, the cup as a tree, and the calendar.
 ##
 ## The screen shows a SeasonSession and does everything through it. It does
-## not know where the season is kept.
+## not know where the season is kept. A session that has more to show than a
+## season adds sheets of its own after these four (see HubSheet).
 
 enum Sheet { OVERVIEW, MATCHDAY, CUP, CALENDAR }
 ## What the button that leads on does.
@@ -25,12 +26,16 @@ var session: SeasonSession
 ## The names of the sheets, to change from one to the other.
 var bar: TabBar
 var sheets: Array[Control] = []
+## The sheets the session has added. They are the last ones of `sheets`.
+var extras: Array[HubSheet] = []
 var leave: Button
 var quick: Button
 var play: Button
 ## Which division the table shows.
 var division: UiChooser
 var table: LeagueTableView
+## The line below the table, for what the session has to say about it.
+var note: Label
 var strip: SeasonCalendar
 var news: ScrollText
 var played: MatchdayView
@@ -83,6 +88,12 @@ func build() -> void:
 		slab.add_child(view)
 		body.add_child(slab)
 		sheets.append(slab)
+	extras = session.extra_sheets()
+	for extra in extras:
+		extra.hub = self
+		bar.add_tab(extra.title)
+		body.add_child(extra)
+		sheets.append(extra)
 	leave = add_footer_button("Back to menu", back)
 	quick = add_footer_button("Quick result", play_quick)
 	play = add_footer_button(STEP_NAMES[Step.PLAY], go_on, UiTheme.PRIMARY, true)
@@ -98,6 +109,8 @@ func _ready() -> void:
 	elif _arrived != null:
 		_arrived = null
 		show_result()
+	elif step() == Step.REVIEW and session.is_in_review():
+		go_on()
 
 
 func first_focus() -> Control:
@@ -111,7 +124,10 @@ func back() -> void:
 
 ## Where room is short, the column on the left is narrower.
 func fit() -> void:
-	hint.text = HINT_WIDE if size.x >= 1200.0 else HINT_NARROW
+	show_hint()
+	_fit_bar()
+	for extra in extras:
+		extra.fit(is_roomy())
 	if _left != null:
 		_left.custom_minimum_size.x = 420.0 if size.x >= 1200.0 else 330.0
 		for side in next_sides:
@@ -137,8 +153,7 @@ func go_on() -> void:
 				refresh()
 				show_sheet(Sheet.MATCHDAY)
 		Step.REVIEW:
-			var review := SeasonEndScreen.new()
-			review.session = session
+			var review := session.review()
 			open(review)
 			review.closed.connect(_on_review_closed, CONNECT_ONE_SHOT)
 
@@ -182,7 +197,7 @@ func sheet() -> int:
 ## Shows the season as it stands.
 func refresh() -> void:
 	var season := session.season
-	_set_sign("Season %d" % season.number)
+	set_heading("Season %d" % season.number)
 	_refresh_next()
 	_refresh_news()
 	var own_division := maxi(season.division_of(season.own_id), 0)
@@ -193,8 +208,12 @@ func refresh() -> void:
 	played.show_matchday(season, season.day - 1, "Played", "No matchday has been played yet.")
 	coming.show_matchday(season, season.day, "Next", "The season is over.")
 	tree.show_cup(season.cup, season.own_id)
+	note.text = session.note()
+	note.visible = note.text != ""
+	for extra in extras:
+		extra.refresh()
 	var what := step()
-	play.text = STEP_NAMES[what]
+	play.text = STEP_NAMES[what] if what != Step.REVIEW else session.review_name()
 	quick.visible = what == Step.PLAY
 	Ui.set_enabled(quick, what == Step.PLAY)
 	_link_focus()
@@ -217,6 +236,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		show_sheet(sheet() + by)
 		get_viewport().set_input_as_handled()
 		return
+	if event.is_action_pressed(&"ui_cancel") and above() == null and bar != null:
+		var open_sheet := _open_extra()
+		if open_sheet != null and open_sheet.cancel():
+			get_viewport().set_input_as_handled()
+			return
 	super(event)
 
 
@@ -302,6 +326,9 @@ func _build_overview() -> void:
 	table_lines.add_child(division)
 	table = LeagueTableView.new()
 	table_lines.add_child(table)
+	note = Ui.label("", UiTheme.SMALL)
+	note.clip_text = true
+	table_lines.add_child(note)
 
 
 func _build_matchday() -> void:
@@ -434,8 +461,33 @@ func _on_tab_changed(_tab: int) -> void:
 func _show_sheet() -> void:
 	for i in sheets.size():
 		sheets[i].visible = i == bar.current_tab
+	show_hint()
 	_link_focus()
 	_keep_focus()
+
+
+## The sheet the session has added that is open, or null.
+func _open_extra() -> HubSheet:
+	return sheets[sheet()] as HubSheet if sheet() >= 0 else null
+
+
+## What the keys do. A sheet the session has added may have keys of its own.
+func show_hint() -> void:
+	var open_sheet := _open_extra() if bar != null else null
+	if open_sheet != null and open_sheet.hint() != "":
+		hint.text = open_sheet.hint()
+	else:
+		hint.text = HINT_WIDE if size.x >= 1200.0 else HINT_NARROW
+
+
+## Many names stand closer together where there is not much room for them.
+func _fit_bar() -> void:
+	if bar == null or extras.is_empty():
+		return
+	var across := 22.0 if size.x >= 1200.0 else 11.0
+	for state: StringName in [&"tab_unselected", &"tab_hovered", &"tab_selected"]:
+		var box := UiTheme.theme().get_stylebox(state, &"TabBar").duplicate() as StyleBoxFlat
+		bar.add_theme_stylebox_override(state, UiTheme.padded(box, across, 9.0))
 
 
 ## If the focus was on something that is gone, it moves to the button that
@@ -470,9 +522,12 @@ func _link_focus() -> void:
 	if bar == null or play == null:
 		return
 	var on_overview := sheet() == Sheet.OVERVIEW
+	var open_sheet := _open_extra()
 	var chain: Array[Control] = [bar]
 	if on_overview:
 		chain.append(division)
+	elif open_sheet != null:
+		chain.append_array(open_sheet.chain())
 	chain.append(play)
 	Ui.link_column(chain)
 	var buttons: Array[Control] = [leave]
@@ -493,6 +548,8 @@ func _link_focus() -> void:
 	bar.focus_previous = bar.get_path_to(play)
 	bar.set_focus_neighbor(SIDE_LEFT, ^".")
 	bar.set_focus_neighbor(SIDE_RIGHT, ^".")
+	if open_sheet != null:
+		open_sheet.link(bar, play)
 	if on_overview:
 		Ui.link(division, SIDE_LEFT, division)
 		Ui.link(division, SIDE_RIGHT, division)
@@ -502,13 +559,3 @@ func _link_focus() -> void:
 			Ui.link(news, SIDE_TOP, bar)
 			Ui.link(news, SIDE_RIGHT, division)
 			Ui.link(news, SIDE_LEFT, news)
-
-
-## Writes the name of the season on the sign.
-func _set_sign(text: String) -> void:
-	for plate in _sign_holder.get_children():
-		for child in plate.get_children():
-			if child is Label:
-				(child as Label).text = Ui.caps(text)
-				return
-

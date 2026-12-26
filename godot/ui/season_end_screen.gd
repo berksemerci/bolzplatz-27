@@ -89,23 +89,7 @@ func build() -> void:
 	lower.add_child(past)
 	var past_lines := Ui.column(6)
 	past.add_child(past_lines)
-	past_lines.add_child(Ui.label(Ui.caps("Seasons so far"), UiTheme.CAPTION))
-	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override(&"h_separation", 18)
-	grid.add_theme_constant_override(&"v_separation", 2)
-	past_lines.add_child(grid)
-	var titles: PackedStringArray = ["", "Champions", "Cup winners", "Your team"]
-	for title in titles:
-		grid.add_child(Ui.label(Ui.caps(title), UiTheme.SMALL))
-	for line in history_lines:
-		for column in line.size():
-			var cell := Ui.label(line[column], UiTheme.SMALL)
-			cell.add_theme_color_override(&"font_color", UiTheme.CHALK)
-			if column > 0:
-				cell.clip_text = true
-				cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			grid.add_child(cell)
+	_fill_past(past_lines)
 
 
 func first_focus() -> Control:
@@ -124,6 +108,27 @@ func go_on() -> void:
 		close()
 	else:
 		Ui.go(session.exit_scene)
+
+
+## The large panel beside the teams that go up and down: the seasons so far.
+func _fill_past(past_lines: Control) -> void:
+	past_lines.add_child(Ui.label(Ui.caps("Seasons so far"), UiTheme.CAPTION))
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override(&"h_separation", 18)
+	grid.add_theme_constant_override(&"v_separation", 2)
+	past_lines.add_child(grid)
+	var titles: PackedStringArray = ["", "Champions", "Cup winners", "Your team"]
+	for title in titles:
+		grid.add_child(Ui.label(Ui.caps(title), UiTheme.SMALL))
+	for line in history_lines:
+		for column in line.size():
+			var cell := Ui.label(line[column], UiTheme.SMALL)
+			cell.add_theme_color_override(&"font_color", UiTheme.CHALK)
+			if column > 0:
+				cell.clip_text = true
+				cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			grid.add_child(cell)
 
 
 func _write_texts(season: Season, summary: Dictionary) -> void:

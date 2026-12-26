@@ -153,10 +153,7 @@ func quick_result() -> MatchResult:
 func go_on() -> bool:
 	if season.awaits_result() or not season.finish_matchday():
 		return false
-	last_setup = null
-	last_result = null
-	last_given_up = false
-	last_quick = false
+	_forget_last_match()
 	_tell_changed()
 	return true
 
@@ -170,12 +167,47 @@ func advance() -> bool:
 	if next == null:
 		return false
 	season = next
+	_forget_last_match()
+	_tell_changed()
+	return true
+
+
+## The sheets the hub shows after its own, made anew for every hub. A plain
+## season has none; whoever owns more than a season makes a session of its
+## own kind and returns them here.
+func extra_sheets() -> Array[HubSheet]:
+	return []
+
+
+## A line for the hub to show below the table, or "".
+func note() -> String:
+	return ""
+
+
+## What the button of the hub is called once the season is over, and the
+## screen it leads to. When that screen is left, the hub shows the season of
+## this session as it is then.
+func review_name() -> String:
+	return SeasonHubScreen.STEP_NAMES[SeasonHubScreen.Step.REVIEW]
+
+
+func review() -> UiScreen:
+	var screen := SeasonEndScreen.new()
+	screen.session = self
+	return screen
+
+
+## True if the hub opens that screen by itself as soon as it is shown,
+## because whoever comes back was in the middle of it.
+func is_in_review() -> bool:
+	return false
+
+
+func _forget_last_match() -> void:
 	last_setup = null
 	last_result = null
 	last_given_up = false
 	last_quick = false
-	_tell_changed()
-	return true
 
 
 func _tell_changed() -> void:
