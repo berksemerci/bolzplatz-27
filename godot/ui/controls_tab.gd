@@ -428,6 +428,10 @@ func _build() -> void:
 	reset_all.focus_exited.connect(func() -> void: reset_all.text = RESET_ALL)
 	add_child(UiRow.new("Keys, buttons, devices and rumble of all four players", reset_all))
 	column.append(reset_all)
+	for line in get_children():
+		if line is PanelContainer:
+			for field in Ui.focusable(line):
+				field.focus_entered.connect(_show_line.bind(line))
 
 
 ## One line with two buttons: what it is about on the left, the keyboard in
@@ -456,6 +460,17 @@ func _pair(text: String, left: Control, right: Control) -> PanelContainer:
 func _light(row: PanelContainer, caption: Label, lit: bool) -> void:
 	row.theme_type_variation = UiTheme.ROW_FOCUS if lit else UiTheme.ROW
 	caption.modulate = UiTheme.SIGNAL if lit else Color.WHITE
+
+
+## Brings the whole line of the control that got the focus into view. The
+## list the tab stands in only looks after the control itself, which would
+## leave the edge of the first and of the last line cut off.
+func _show_line(line: Control) -> void:
+	var node := get_parent()
+	while node != null and not node is ScrollContainer:
+		node = node.get_parent()
+	if node != null:
+		(node as ScrollContainer).ensure_control_visible.call_deferred(line)
 
 
 ## Up and down walk through the left column, which the settings screen ties
