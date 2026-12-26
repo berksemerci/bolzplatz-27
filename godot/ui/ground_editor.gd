@@ -222,6 +222,7 @@ func save_ground() -> bool:
 		_say(refused, true)
 		return false
 	_kept = ground.copy()
+	Ui.set_enabled(delete, true)
 	_say("Saved.")
 	return true
 
@@ -386,6 +387,7 @@ func _show_ground() -> void:
 
 
 func _show_state() -> void:
+	Ui.set_enabled(delete, _kept != null)
 	if _kept == null:
 		_say("A new ground. It is kept once it is saved.")
 	elif is_changed():

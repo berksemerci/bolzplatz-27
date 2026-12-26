@@ -160,8 +160,10 @@ func load_user_grounds() -> void:
 	for file in files:
 		if not file.ends_with(".json"):
 			continue
-		var parsed: Variant = JSON.parse_string(
-				FileAccess.get_file_as_string(user_folder.path_join(file)))
+		var json := JSON.new()
+		if json.parse(FileAccess.get_file_as_string(user_folder.path_join(file))) != OK:
+			continue
+		var parsed: Variant = json.data
 		if not parsed is Dictionary:
 			continue
 		var ground := GroundData.from_dict(parsed)
