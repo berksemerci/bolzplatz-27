@@ -24,6 +24,8 @@ extends SceneTree
 ##   --lag=F       hold every packet back for F frames each way, to see what
 ##                 a slower line does; 0 if left out
 ##   --match=N     the seed of the match; 1 if left out
+##   --winner      somebody has to win: a match that is level goes on into
+##                 extra time and penalties
 ##
 ## It takes two processes, a free port and about a minute, so it is not one
 ## of the tests.
@@ -43,6 +45,7 @@ var _port := 27271
 var _seconds := 15.0
 var _lag := 0
 var _match_seed := 1
+var _needs_winner := false
 var _keys := RandomNumberGenerator.new()
 ## The copy that joins, as OS.execute_with_pipe gives it; empty in that copy.
 var _child := {}
@@ -71,6 +74,8 @@ func _run() -> void:
 			_lag = argument.trim_prefix("--lag=").to_int()
 		elif argument.begins_with("--match="):
 			_match_seed = argument.trim_prefix("--match=").to_int()
+		elif argument == "--winner":
+			_needs_winner = true
 	_keys.seed = 2 if _joining else 1
 	var failure := await _play()
 	if failure != "":
@@ -107,6 +112,7 @@ func _play() -> String:
 		var offer := lobby.make_offer()
 		offer.half_seconds = _seconds
 		offer.seed_value = _match_seed
+		offer.needs_winner = _needs_winner
 		if not session.propose(offer):
 			return "the match could not be proposed: %s" % offer.problem()
 		_start_other_copy()
@@ -134,7 +140,7 @@ func _play() -> String:
 	var sim := scene.sim
 	var ping := session.rtt_frames()
 	var started := Time.get_ticks_msec()
-	var limit := int((_seconds * 2.0 + 60.0) * 60.0 * 2.0)
+	var limit := int((_seconds * 2.0 + 60.0) * 60.0 * (6.0 if sim.needs_winner else 2.0))
 	frames = 0
 	while sim.phase != MatchSim.Phase.FULL_TIME:
 		await physics_frame
@@ -158,10 +164,12 @@ func _play() -> String:
 		frames += 1
 		if frames > PATIENCE:
 			return "the match could not be left for its result"
-	var line := "DUEL %s score=%d:%d ticks=%d sum=%s ping=%d delay=%d waited=%d of=%d" % [
-			_role(), sim.score[0], sim.score[1], sim.tick_count,
-			String.num_int64(NetChecksum.of(sim), 16), ping, session.delay,
-			session.stalled_frames, session.play_frames]
+	var sum := NetChecksum.of(sim)
+	var line := "DUEL %s score=%d:%d ticks=%d sum=%08x%08x ping=%d delay=%d waited=%d of=%d" % [
+			_role(), sim.score[0], sim.score[1], sim.tick_count, (sum >> 32) & 0xFFFFFFFF,
+			sum & 0xFFFFFFFF, ping, session.delay, session.stalled_frames, session.play_frames]
+	if sim.shootout:
+		line += " penalties=%d:%d" % [sim.shootout_score[0], sim.shootout_score[1]]
 	line += " seconds=%.1f dropped=%d" % [seconds, session.garbage]
 	_tap(&"ui_accept")
 	var result: ResultScreen = null

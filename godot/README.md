@@ -905,9 +905,9 @@ copies of the game on one machine and the line made slower on purpose:
 
 | Line | A packet there and back | A key takes effect after | Frames waited |
 |---|---|---|---|
-| Both copies on one machine | 1 frame, 17 ms | 3 ticks, 50 ms | 1 to 5 of 4000 to 6500 |
-| 33 ms each way | 5 frames, 83 ms | 5 ticks, 83 ms | 4 to 6 of 5100 |
-| 100 ms each way | 13 frames, 217 ms | 9 ticks, 150 ms | 8 to 10 of 5900 |
+| Both copies on one machine | 1 frame, 17 ms | 3 ticks, 50 ms | 1 to 6 of 4000 to 6500 |
+| 33 ms each way | 5 frames, 83 ms | 5 ticks, 83 ms | 4 to 6 of 4700 to 5100 |
+| 100 ms each way | 13 frames, 217 ms | 9 ticks, 150 ms | 8 to 13 of 4600 to 5900 |
 
 These are figures and not impressions: nobody has played it yet. What they
 let expect is this. At 30 ms each way a key answers a twelfth of a second
@@ -985,7 +985,8 @@ godot --headless --path . --script res://tools/net_duel.gd -- --seconds=25
 
 It prints a line of figures for each copy (score, ticks, checksum, the delay
 and how many frames were waited) and ends with 0 if both played the same
-match. `--lag=6` holds every packet back for six frames each way.
+match. `--lag=6` holds every packet back for six frames each way, and with
+`--winner` a match that is level goes on into extra time and penalties.
 
 **Limits, and what nobody has tried.**
 
