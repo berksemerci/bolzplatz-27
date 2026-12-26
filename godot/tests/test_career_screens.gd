@@ -722,6 +722,24 @@ func test_a_match_from_the_pitch_counts_for_the_career() -> void:
 	_clean_up()
 
 
+func test_a_match_that_is_given_up_counts_as_lost() -> void:
+	var store := _store()
+	var session := _session(_career(), store)
+	var career := session.career
+	var fixture := career.season.next_fixture()
+	var side := 0 if fixture.home == OWN else 1
+	var result := session.give_up()
+	check(result != null and fixture.is_played() and fixture.result.score[side] == 0
+			and fixture.result.score[1 - side] == 3, "it is a defeat by three goals")
+	var goals := 0
+	for member in career.squad():
+		goals += member.season_goals
+	check(goals == 0 and career.squad()[0].season_matches == 1,
+			"nobody has scored, and those who started have played it")
+	check(_text(store.load_career(NAME)) == _text(career), "and it is saved")
+	_clean_up()
+
+
 func _is_one_of(people: Array, called: String) -> bool:
 	for member: CareerPlayer in people:
 		if member.data.name == called:
