@@ -29,6 +29,11 @@ var title := "Friendly"
 ## True for a match that may not end level, as in a cup: extra time and
 ## penalties follow if it is level after two halves.
 var needs_winner := false
+## Where the match is played, or null for the home team's ground.
+var ground: GroundData
+## The time of day as GroundData.Daytime counts it, or -1 for the time the
+## ground is usually played at.
+var time_of_day := -1
 
 
 func _init(home: TeamData = null, away: TeamData = null) -> void:
@@ -44,6 +49,21 @@ static func friendly(database: TeamDatabase) -> MatchSetup:
 
 func is_human(team: int) -> bool:
 	return controls[team] != ""
+
+
+## The ground the match is played at: the one that was chosen, or else the
+## home team's. Never null.
+func place(database: GroundDatabase) -> GroundData:
+	if ground != null:
+		return ground
+	return database.home_of(teams[0] if not teams.is_empty() else null)
+
+
+## The time of day the match is played at, as GroundData.Daytime counts it.
+func time_at(where: GroundData) -> int:
+	if time_of_day >= 0 and time_of_day < GroundData.TIME_KEYS.size():
+		return time_of_day
+	return where.time_of_day
 
 
 ## The match, ready for its first tick: the players have the ratings of the

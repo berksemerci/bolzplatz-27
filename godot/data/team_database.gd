@@ -21,7 +21,8 @@ const ROLES: Array[int] = [
 const BENCH_GAP := 0.04
 
 ## Name, three letters, home, shirt, shorts, socks, second shirt, second
-## shorts, and the average rating of the players.
+## shorts, and the average rating of the players. The home is also the name
+## of the team's ground in GroundDatabase.BUILT_IN.
 const BUILT_IN: Array[Array] = [
 	["Harbour Herons", "HAR", "Old Harbour",
 			"1f6fb2", "f2f2f2", "1f6fb2", "f2f2f2", "1f3a5c", 0.70],
@@ -271,6 +272,7 @@ static func built_in_teams() -> Array[TeamData]:
 		team.id = make_id(team.name)
 		team.short_name = row[1]
 		team.home = row[2]
+		team.ground = make_id(team.home)
 		team.shirt = Color.html(row[3])
 		team.shorts = Color.html(row[4])
 		team.socks = Color.html(row[5])

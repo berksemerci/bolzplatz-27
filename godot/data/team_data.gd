@@ -13,6 +13,9 @@ var name := ""
 var short_name := ""
 ## The part of town the team comes from.
 var home := ""
+## The id of the ground the team is at home at, or "" if it has none of its
+## own (see GroundDatabase.home_of).
+var ground := ""
 var shirt := Color(0.8, 0.12, 0.12)
 var shorts := Color(0.94, 0.94, 0.94)
 var socks := Color(0.8, 0.12, 0.12)
@@ -84,7 +87,7 @@ func to_dict() -> Dictionary:
 	for player in players:
 		squad.append(player.to_dict())
 	return {
-		"id": id, "name": name, "short_name": short_name, "home": home,
+		"id": id, "name": name, "short_name": short_name, "home": home, "ground": ground,
 		"shirt": shirt.to_html(false), "shorts": shorts.to_html(false),
 		"socks": socks.to_html(false), "second_shirt": second_shirt.to_html(false),
 		"second_shorts": second_shorts.to_html(false),
@@ -98,6 +101,7 @@ static func from_dict(values: Dictionary) -> TeamData:
 	team.name = str(values.get("name", ""))
 	team.short_name = str(values.get("short_name", "")).to_upper().left(3)
 	team.home = str(values.get("home", ""))
+	team.ground = str(values.get("ground", ""))
 	team.shirt = _colour(values, "shirt", team.shirt)
 	team.shorts = _colour(values, "shorts", team.shorts)
 	team.socks = _colour(values, "socks", team.socks)
