@@ -25,12 +25,18 @@ func top_speed() -> float:
 
 ## Acceleration from a standing start in metres per second squared.
 func start_acceleration() -> float:
-	return lerpf(5.5, 8.5, acceleration)
+	return lerpf(6.1, 8.1, acceleration)
 
 
 ## Seconds of sprinting a full stamina bar lasts.
 func sprint_seconds() -> float:
 	return lerpf(14.0, 32.0, stamina)
+
+
+## Share of his strength that running at top speed for a whole match would
+## cost him. He runs about a third of that.
+func match_fatigue() -> float:
+	return lerpf(3.25, 0.0, stamina)
 
 
 ## Fastest ball, relative to the player, he can bring under control.
@@ -46,37 +52,37 @@ func max_catch_speed() -> float:
 ## Time a goalkeeper needs to react to a shot, as a share of what the AI of
 ## his team gives a middling one.
 func save_reaction() -> float:
-	return lerpf(1.6, 0.6, handling)
+	return lerpf(1.45, 0.7, handling)
 
 
 ## How easily a shot slips past a goalkeeper's hands: 1 for a middling one.
 func save_error() -> float:
-	return lerpf(2.2, 0.2, handling)
+	return lerpf(1.9, 0.4, handling)
 
 
 ## Standard deviation of the direction of a pass played standing, in degrees.
 func pass_error() -> float:
-	return 2.2 * SameMath.exponential(2.5 * (0.6 - passing))
+	return 2.2 * SameMath.exponential(2.2 * (0.6 - passing))
 
 
 ## Standard deviation of the strength of a pass, as a share of it.
 func pass_weight_error() -> float:
-	return 0.03 * SameMath.exponential(2.5 * (0.6 - passing))
+	return 0.03 * SameMath.exponential(2.2 * (0.6 - passing))
 
 
 ## How firmly he passes: a firm pass gives opponents less time to step in.
 func pass_firmness() -> float:
-	return lerpf(0.7, 1.2, passing)
+	return lerpf(0.85, 1.1, passing)
 
 
 ## How far his shots stray, compared to SHOT_ERROR_SOFT and SHOT_ERROR_HARD.
 func shot_error() -> float:
-	return lerpf(2.0, 0.4, shooting)
+	return lerpf(1.66, 0.56, shooting)
 
 
 ## How hard he shoots, compared to an average player.
 func shot_speed() -> float:
-	return lerpf(0.84, 1.14, shooting)
+	return lerpf(0.87, 1.12, shooting)
 
 
 func copy() -> PlayerAttributes:

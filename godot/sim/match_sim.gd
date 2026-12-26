@@ -1046,8 +1046,10 @@ func _challenge(p: PlayerSim, carrier: PlayerSim) -> void:
 	var to_challenger := flat(p.position - carrier.position).normalized()
 	var exposed := carrier.heading.dot(to_challenger)
 	var pace := carrier.velocity.length() / carrier.attributes.top_speed()
+	# Good control shields the ball, and the quicker man gets away or gets there.
 	var chance := clampf(0.4 + 0.3 * exposed + 0.15 * pace
-			- (carrier.attributes.control - 0.6) * 0.5, 0.1, 0.9)
+			- (carrier.attributes.control - 0.6) * 0.3
+			- (carrier.attributes.pace - p.attributes.pace) * 0.06, 0.1, 0.9)
 	if rng.randf() > chance:
 		p.touch_lock = 0.5
 		events.append({"type": &"beaten", "player": p.id, "by": carrier.id})
@@ -1419,6 +1421,8 @@ func _check_rules() -> void:
 				_check_shootout_kick()
 				return
 			clock = minf(clock + DT, _period_seconds())
+			for p in players:
+				p.tire(DT / (half_seconds * 2.0))
 			_update_advantage()
 			if phase != Phase.IN_PLAY:
 				return

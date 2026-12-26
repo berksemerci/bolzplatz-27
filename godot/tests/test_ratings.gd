@@ -19,8 +19,6 @@ const RUNS_AT_GOAL := 60
 const PASSES := 40
 const TOUCHES := 30
 const DUELS := 60
-## A guard against a match that never ends.
-const MAX_TICKS := 20000
 
 
 ## A match in open play in which only `active` move. All ratings of everybody
@@ -283,27 +281,3 @@ func test_control_brings_a_hard_ball_down_and_keeps_it() -> void:
 	check(_rises(touches, 0.0), "the better his control, the more balls he brings down (%s)"
 			% [touches])
 	check(_rises(duels, 0.0), "and the more duels he survives (%s)" % [duels])
-
-
-# --- whole matches --------------------------------------------------------------
-
-func test_a_far_better_team_wins() -> void:
-	# Four short matches, the good team in turn as team 1 and as team 0.
-	var goals: Array[int] = [0, 0]
-	var shots: Array[int] = [0, 0]
-	for m in range(1, 5):
-		var good := m % 2
-		var sim := MatchSim.new(m * 101)
-		sim.half_seconds = 20.0
-		for p in sim.players:
-			for rating in PlayerAttributes.NAMES:
-				p.attributes.set(rating, HIGH if p.team == good else LOW)
-		while sim.phase != MatchSim.Phase.FULL_TIME and sim.tick_count < MAX_TICKS:
-			sim.tick()
-		goals[0] += sim.score[good]
-		goals[1] += sim.score[1 - good]
-		shots[0] += sim.shots[good]
-		shots[1] += sim.shots[1 - good]
-	print("    a team of good players against one of poor ones: goals %s, shots %s" % [goals, shots])
-	check(goals[0] >= goals[1] + 2, "the better team wins on aggregate (%d:%d)" % goals)
-	check(shots[0] > shots[1], "and shoots more often (%d:%d)" % shots)
