@@ -68,6 +68,33 @@ Escape or B to go back. The mouse works everywhere as well.
 well the computer plays (five levels), how long a half lasts, and whether
 somebody has to win.
 
+"Pick sides" is for more than two people: up to four, in any split over the two
+teams. Players 3 and 4 need a gamepad. Everybody has a colour, and when two
+share a team their players carry a number. The others of the team play for
+themselves.
+
+**Network match.** Two machines, one person at each, against each other or
+together against the computer.
+
+1. One of you chooses "Host a match". The next screen shows the address and the
+   port of that machine. If the firewall asks, the game has to be allowed to
+   accept connections.
+2. The other one types that address and port and chooses "Join a match".
+3. The host picks teams, ground and length. When both have chosen "Ready", the
+   match starts.
+
+Both need the same version of the game. In the same network that is all.
+Otherwise the router of the host has to forward the port (27270, UDP) to his
+machine, and the other one needs the address of that router. It has not been
+tried between different systems yet; if the two machines disagree, the match
+stops and says so. The version in the browser has no network match.
+
+**Career.** One team over many seasons. Each season is played like the one
+described below, with a target from the club. "Squad" is where you decide who
+starts; young players get better, old ones slow down. In the summer some stop,
+newcomers offer themselves, and other teams propose swaps. A career is saved
+after every matchday and every decision, and you can have several.
+
 **Season.** One of sixteen teams, two divisions of eight and a cup, over
 eighteen matchdays. Play your matches or give them a quick result. The season
 is saved after every matchday; a match you leave in the middle has not been
@@ -95,7 +122,8 @@ marked and stays out of competitions.
   and which player has it.
 - **The keys are in a mess.** Settings, "Controls": "Defaults for everything".
 
-The game keeps your settings, teams, grounds and seasons in one folder:
+The game keeps your settings, teams, grounds, seasons
+and careers in one folder:
 
 | System | Folder |
 |---|---|
