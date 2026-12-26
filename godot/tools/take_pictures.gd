@@ -107,7 +107,7 @@ func _show_career() -> void:
 		if career.due() != Career.Stage.SEASON:
 			career.finish_summer()
 		else:
-			career.play_matchday()
+			career.play_matchday(career.quick_result())
 	career.pick_best_five()
 	CareerSession.new(career).open()
 	await _frames(20)
