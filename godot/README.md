@@ -83,8 +83,33 @@ the game, the controls above apply.
 A gamepad rumbles briefly at a goal, at a foul, and when the player you
 control is brought down.
 
-There is no screen to change the controls on yet; the game already keeps,
-saves and reads everything described here.
+**The screen for it** is the "Controls" tab of the settings, in the main menu
+and in the pause menu. Choose a player at the top; the tab then shows what he
+plays with and, for every action, its keys on the left and its buttons on the
+gamepad on the right.
+
+- "Plays with" opens a list for the keyboard (none, the first or the second
+  set of keys) and one for the gamepad (none, automatic, or one of those that
+  are plugged in, by name). A set of keys or a gamepad that another player
+  holds says so; choosing it takes it from him.
+- Choosing a key or a button asks for the new one: press it, or push a stick
+  or pull a trigger. Escape, Start on any gamepad or a click gives up. If
+  another action has it already, the game says which and offers to swap the
+  two or to leave everything as it is.
+- Below the actions are the dead zone of the player's stick, "Defaults for
+  this player", the switch for the rumble of all gamepads, and "Defaults for
+  everything", which asks once more.
+
+The tab follows what happens while it is open: a gamepad that is plugged in
+or pulled out shows at once. The buttons of a gamepad that is not there are
+pale and cannot be changed until it is.
+
+In the menus a gamepad moves with the D-pad or the left stick, chooses with A
+and goes back with B, whichever player holds it and whatever those buttons
+are bound to in a match.
+
+"Controls" in the pause menu lists the keys and buttons of the people who
+play that match, as they are bound at that moment.
 
 ## What is in the prototype
 
@@ -469,8 +494,13 @@ starts a match and comes back with its result.
 The settings are kept in `settings.cfg` in the game's user data by
 `Ui.settings` (`ui/game_settings.gd`). Whoever needs a new setting declares
 it there, and `SettingsScreen.set_tab("Sound", fill)` fills a tab of the
-settings screen with lines for it. The "Sound" tab holds a volume for
-everything and one for each kind of sound.
+settings screen with lines for it. The "Display" tab holds full screen,
+v-sync, the frame rate limit and the size of the interface; the "Sound" tab
+a volume for everything and one for each kind of sound. The "Controls" tab
+(`ui/controls_tab.gd`) is filled in the same way, but what it shows and
+changes is kept by the controls (`Ui.controls`, the game's `ControlScheme`)
+and saved in `controls.json`, not in `settings.cfg`. See "Controls" above
+for what is on it.
 
 The interface asks for its sounds by name: `Ui.play(&"move")` is called
 wherever one belongs, and `ui/ui_host.gd` plays the sound of the bank that
