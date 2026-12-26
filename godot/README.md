@@ -155,6 +155,100 @@ teams at the other ends is the same match turned by half a circle.
 These figures describe the computer against itself. How hard it is to play
 against has not been tuned yet.
 
+## Difficulty
+
+The team AI plays at one of five levels: beginner, easy, normal, hard and
+expert. A level changes how a team decides and how quickly it reacts, with
+the ball and without it. The players stay the same: nobody runs faster or
+shoots harder at a higher level. Normal is the team the figures under
+"Balance" were measured with.
+
+| | Beginner | Easy | Normal | Hard | Expert |
+|---|---|---|---|---|---|
+| Seconds on the ball before a pass or a shot | 0.6 | 0.45 | 0.3 | 0.3 | 0.2 |
+| Pace with the ball during those seconds | 70 % | 80 % | full | full | full |
+| Gets rid of the ball once an opponent is within | 4.0 m | 3.6 m | 3.0 m | 2.6 m | 2.0 m |
+| A pass has to miss an opponent by | 1.0 m | 1.1 m | 1.2 m | 1.2 m, and 0.1 m more for every metre it has travelled | 1.2 m, and 0.3 m more for every metre |
+| Shoots on sight from inside | 11 m | 10.5 m | 10 m | 10 m | 10 m |
+| Aims inside the post by | 1.0 m | 0.8 m | 0.6 m | 0.6 m | 0.6 m |
+| Seconds before anybody goes for a lost ball | 0.2 | 0.15 | 0 | 0 | 0 |
+| Stands off a man who runs with the ball by | 0.8 m | 0.7 m | 0.4 m | 0.4 m | 0.4 m |
+| A second defender gets between ball and goal | no | 5 m from the ball | 5 m | 4 m | 2.5 m |
+| The others mark the men who could be passed to | no | no | no | no | yes |
+| Seconds the goalkeeper needs to react to a shot | 0.42 | 0.37 | 0.30 | 0.26 | 0.18 |
+
+A beginner team gives its opponent time on the ball and leaves the way to
+its goal open. An expert team is not hurried into a pass, plays no pass an
+opponent has time to step into, and marks the men the ball could go to.
+
+What makes a team better was measured and not assumed, and one thing came
+out the other way round than expected: a team that passes sooner when an
+opponent comes near is the weaker one, because such a pass goes to whoever
+is free and not to whoever is well placed. So the higher levels keep the
+ball longer and pass less often. A low level takes longer to decide what to
+do with the ball and dwells on it meanwhile; if it ran on at full pace,
+taking longer would make it the better team.
+
+Every level has played every other one in eighty matches of two halves of
+two and a half minutes, half of them as either team. Goals per match of the
+level in the row, minus those of the level in the column:
+
+| | Beginner | Easy | Normal | Hard | Expert |
+|---|---|---|---|---|---|
+| **Beginner** | | −2.27 | −3.61 | −5.04 | −7.96 |
+| **Easy** | +2.27 | | −1.31 | −2.44 | −3.75 |
+| **Normal** | +3.61 | +1.31 | | −1.00 | −1.94 |
+| **Hard** | +5.04 | +2.44 | +1.00 | | −1.09 |
+| **Expert** | +7.96 | +3.75 | +1.94 | +1.09 | |
+
+The same matches for the higher level of each pairing, with the standard
+error of the difference:
+
+| Pairing | Won | Drawn | Lost | Goals per match | Difference | Shots per match |
+|---|---|---|---|---|---|---|
+| Easy – Beginner | 65 | 9 | 6 | 3.60 : 1.33 | +2.27 ± 0.22 | 16.9 : 8.6 |
+| Normal – Beginner | 77 | 3 | 0 | 4.44 : 0.82 | +3.61 ± 0.20 | 19.5 : 7.0 |
+| Hard – Beginner | 80 | 0 | 0 | 5.64 : 0.60 | +5.04 ± 0.22 | 22.9 : 6.0 |
+| Expert – Beginner | 80 | 0 | 0 | 8.26 : 0.30 | +7.96 ± 0.27 | 36.5 : 2.8 |
+| Normal – Easy | 56 | 13 | 11 | 2.51 : 1.20 | +1.31 ± 0.18 | 13.2 : 8.3 |
+| Hard – Easy | 70 | 4 | 6 | 3.17 : 0.74 | +2.44 ± 0.20 | 17.1 : 6.4 |
+| Expert – Easy | 75 | 4 | 1 | 4.08 : 0.33 | +3.75 ± 0.23 | 22.5 : 4.4 |
+| Hard – Normal | 47 | 22 | 11 | 2.08 : 1.08 | +1.00 ± 0.18 | 14.8 : 8.4 |
+| Expert – Normal | 63 | 12 | 5 | 2.48 : 0.54 | +1.94 ± 0.20 | 18.9 : 5.4 |
+| Expert – Hard | 51 | 18 | 11 | 1.84 : 0.75 | +1.09 ± 0.18 | 14.2 : 8.2 |
+
+And how each level played, per match, over its matches against the four
+others:
+
+| | Beginner | Easy | Normal | Hard | Expert |
+|---|---|---|---|---|---|
+| Goals scored | 0.8 | 1.5 | 2.1 | 2.9 | 4.2 |
+| Goals conceded | 5.5 | 2.8 | 1.6 | 1.1 | 0.5 |
+| Shots | 6 | 9 | 12 | 16 | 23 |
+| Passes | 72 | 75 | 91 | 82 | 67 |
+| Passes that arrive | 81 % | 85 % | 88 % | 91 % | 95 % |
+| Share of the ball | 42 % | 44 % | 50 % | 54 % | 61 % |
+| Kick-ins given away | 2.7 | 3.1 | 2.4 | 2.6 | 2.7 |
+
+`tools/difficulty_report.gd` plays these matches and prints the tables:
+
+```
+godot --headless --path . --script res://tools/difficulty_report.gd -- 80
+```
+
+The arguments are the number of matches per pairing and the seconds per
+half; both can be left out, and forty matches are the default. Eight hundred
+matches take the better part of an hour. With a third argument such as `2/4`
+only every fourth pairing is played, starting with the second, so that four
+processes side by side share the work.
+
+A team is put at a level with `sim.brains[team].set_level(TeamBrain.Level.HARD)`.
+The same AI moves the team-mates of a human player, at the level of his team.
+`tests/test_difficulty.gd` stages what the levels do differently.
+
+Nobody could test here how the levels feel to a human player: the figures
+only say how the levels do against each other.
+
 ## Fouls and cards
 
 The slide tackle is the only way to commit a foul.
