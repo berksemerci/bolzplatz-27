@@ -24,6 +24,9 @@ var index := 0:
 		queue_redraw()
 ## After the last value comes the first one again.
 var around := true
+## False for a chooser in a list that scrolls: the mouse wheel then moves the
+## list and leaves the value alone.
+var wheel := true
 var disabled := false:
 	set(value):
 		disabled = value
@@ -74,6 +77,8 @@ func _gui_input(event: InputEvent) -> void:
 		if click.button_index == MOUSE_BUTTON_LEFT:
 			step(-1 if click.position.x < size.x * 0.5 else 1)
 			accept_event()
+		elif not wheel:
+			return
 		elif click.button_index == MOUSE_BUTTON_WHEEL_UP:
 			step(-1)
 			accept_event()

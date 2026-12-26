@@ -52,6 +52,8 @@ const ON_SIGN := &"LabelOnSign"
 const MENU_ENTRY := &"MenuEntry"
 const PRIMARY := &"ButtonPrimary"
 const DANGER := &"ButtonDanger"
+## A lower button with smaller letters, for a line of a long list.
+const SLIM := &"ButtonSlim"
 ## Kinds of panel.
 const CARD := &"Card"
 const SIGN := &"Sign"
@@ -181,6 +183,7 @@ static func _buttons(theme: Theme) -> void:
 	_button_kind(theme, PRIMARY, CHALK, CHALK, TAR, SIZE_BUTTON, 30.0, 10.0)
 	_button_kind(theme, DANGER, KERB, Color(BRICK, 0.8), BRICK.lightened(0.25), SIZE_BUTTON,
 			22.0, 10.0)
+	_button_kind(theme, SLIM, KERB, Color(FENCE, 0.55), CHALK, SIZE_BODY, 14.0, 5.0)
 	theme.set_icon(&"arrow", &"OptionButton", icon(16, 16,
 			"<path d=\"M2 5 L8 11 L14 5\" fill=\"none\" stroke=\"#fff\" stroke-width=\"3\"/>"))
 	theme.set_constant(&"arrow_margin", &"OptionButton", 14)

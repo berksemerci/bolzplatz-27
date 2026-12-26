@@ -15,7 +15,8 @@ const QUICK_MATCH := "res://ui/quick_match.tscn"
 const RESULT := "res://ui/result.tscn"
 const MATCH := "res://match/match.tscn"
 
-## Pressed to pause a match: Escape, or Start on a gamepad.
+## Pressed to pause a match: Escape, or Start on a gamepad. The controls keep
+## it with the other keys of the match (ControlScheme.MATCH_KEYS).
 const PAUSE_ACTION := &"match_pause"
 
 ## The singleton that lives for the whole run, or null where there is none.
@@ -23,6 +24,10 @@ static var host: Node
 ## The player's settings. The host reads them from their file at the start
 ## and writes them back whenever one changes.
 static var settings := GameSettings.new()
+## The controls: who holds which keys and which gamepad, and what is bound to
+## what. The host puts the game's own here at the start; where there is no
+## host, this is a scheme of its own that saves nowhere.
+static var controls := ControlScheme.new()
 ## Set this to hear the interface: it is called with the name of every sound
 ## that `play` is asked for.
 static var sound_player := Callable()

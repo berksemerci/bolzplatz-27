@@ -45,7 +45,7 @@ func _ready() -> void:
 	_cover.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_cover)
-	_add_pause_action()
+	_take_controls()
 	Ui.settings.load_file()
 	apply_display()
 	apply_sound()
@@ -151,18 +151,18 @@ func _play_sound(sound: StringName) -> void:
 		voice.play()
 
 
-## The pause button of a match: Escape, or Start on any gamepad.
-func _add_pause_action() -> void:
-	if InputMap.has_action(Ui.PAUSE_ACTION):
-		return
-	InputMap.add_action(Ui.PAUSE_ACTION)
-	var key := InputEventKey.new()
-	key.physical_keycode = KEY_ESCAPE
-	InputMap.action_add_event(Ui.PAUSE_ACTION, key)
-	var start := InputEventJoypadButton.new()
-	start.device = -1
-	start.button_index = JOY_BUTTON_START
-	InputMap.action_add_event(Ui.PAUSE_ACTION, start)
+## Shows the interface the controls the game plays with, and gives the
+## settings their "Controls" tab. The singleton is looked up, not named, so
+## that this file can be loaded where it is not there; then the interface
+## keeps a scheme of its own, which is written into the input map here so
+## that the keys of the match, the pause button among them, exist.
+func _take_controls() -> void:
+	var input_actions := get_node_or_null(^"/root/InputActions")
+	if input_actions != null:
+		Ui.controls = input_actions.scheme
+	else:
+		Ui.controls.apply()
+	SettingsScreen.set_tab(SettingsScreen.CONTROLS, ControlsTab.fill)
 
 
 func _on_node_added(node: Node) -> void:
