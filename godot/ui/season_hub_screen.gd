@@ -385,10 +385,11 @@ func _no_match_text() -> String:
 	if season.is_over():
 		var summary := season.summary()
 		if season.own_id == "" or summary.is_empty():
-			return "See how it ended, and go on to the next season."
-		return "%s finished %s in the %s. See how it ended, and go on to the next season." % [
+			return session.review_note()
+		return "%s finished %s in the %s. %s" % [
 				season.team_name(season.own_id), Season.ordinal(summary["own_position"]),
-				Season.DIVISION_NAMES[clampi(summary["own_division"], 0, 1)]]
+				Season.DIVISION_NAMES[clampi(summary["own_division"], 0, 1)],
+				session.review_note()]
 	if season.own_id == "":
 		return "Nobody has a team in this season: every match gets a quick result."
 	if season.next_fixture() != null:

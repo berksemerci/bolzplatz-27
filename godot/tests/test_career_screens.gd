@@ -583,6 +583,72 @@ func test_the_squad_shows_who_can_do_what() -> void:
 	hub.free()
 
 
+func test_the_squad_says_what_the_best_five_would_change() -> void:
+	var career := _career()
+	career.pick_best_five()
+	var hub := _hub(_session(career), 4)
+	var sheet := hub.extras[0] as CareerSquadSheet
+	check(sheet.best_note.text == CareerSquadSheet.BEST_ALREADY,
+			"with the best five on the pitch there is nothing to do")
+	var best := career.squad()
+	var defender := best[1].group() == CareerPlayer.Group.DEFENDER
+	var spare := 5
+	while spare < best.size() and best[spare].group() != CareerPlayer.Group.DEFENDER:
+		spare += 1
+	check(defender and spare < best.size(), "a defender is on the bench")
+	var before := career.own_team().rating()
+	career.change_places(1, spare)
+	var lost := before - career.own_team().rating()
+	hub.refresh()
+	check(lost > 0.0 and sheet.best_note.text == CareerSquadSheet.BEST_BETTER % (lost * 100.0),
+			"with another defender it says by how much (%s)" % sheet.best_note.text)
+	check(career.squad()[1] == best[spare], "and leaves the five as they are")
+	sheet.pick_best()
+	check(sheet.best_note.text == CareerSquadSheet.BEST_ALREADY
+			and career.squad().slice(0, 5) == best.slice(0, 5), "until it is asked to")
+	career.change_places(1, 3)
+	hub.refresh()
+	check(sheet.best_note.text == CareerSquadSheet.BEST_IN_PLACE,
+			"a defender and a forward in each other's place are a reason too")
+	for rating in PlayerAttributes.NAMES:
+		best[1].data.attributes.set(rating, 0.3)
+	for member in career.squad():
+		if member.group() == CareerPlayer.Group.FORWARD:
+			for rating in PlayerAttributes.NAMES:
+				member.data.attributes.set(rating, 0.9)
+	var order := Development.best_order(career.squad())
+	var spare_forward := 5
+	while order[spare_forward].group() != CareerPlayer.Group.FORWARD:
+		spare_forward += 1
+	career.set_order(order)
+	career.change_places(1, spare_forward)
+	hub.refresh()
+	check(sheet.best_note.text.begins_with("Everybody in his own position, ")
+			and sheet.best_note.text.ends_with(" points less."),
+			"and what it costs is said if it costs something (%s)" % sheet.best_note.text)
+	hub.free()
+
+
+func test_who_stops_is_marked_in_the_squad() -> void:
+	var career := _summer_with(Career.Stage.NEWCOMERS, func(one: Career) -> bool:
+		return one.squad().any(func(member: CareerPlayer) -> bool: return member.retiring))
+	check(career != null, "in some summer somebody of the team stops")
+	if career == null:
+		return
+	var hub := _hub(_session(career), 4)
+	var sheet := hub.extras[0] as CareerSquadSheet
+	for row in sheet.rows:
+		check((row.tag.text == "stops") == row.member.retiring, "%s: %s" % [
+				row.member.data.name, row.tag.text])
+	check(hub.next_note.text.ends_with("The next step of the summer: newcomers.")
+			and not hub.next_note.text.contains("See how it ended"),
+			"and the hub says what is next, not what is over (%s)" % hub.next_note.text)
+	hub.free()
+	hub = _hub(_session(_summer(Career.Stage.SUMMARY)))
+	check(hub.next_note.text.contains("See how it ended"), "before that, the end can be seen")
+	hub.free()
+
+
 func test_two_players_change_places() -> void:
 	var store := _store()
 	var career := _career()

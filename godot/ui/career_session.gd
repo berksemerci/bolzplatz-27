@@ -131,6 +131,12 @@ func course() -> int:
 			else -1
 
 
+func review_note() -> String:
+	if career.due() == Career.Stage.SUMMARY:
+		return "See how it ended, and go on to the summer."
+	return "The next step of the summer: %s." % Career.stage_title(career.due()).to_lower()
+
+
 ## The first step of the summer is the end of the season; the others have a
 ## screen of their own.
 func review_name() -> String:
