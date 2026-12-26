@@ -406,9 +406,9 @@ from 52 to 73. A new team starts at about 64 and has points left to give. The
 rule is in `data/team_budget.gd`.
 
 "No limit on ratings" lifts the budget for a team, and its ratings then go
-from 1 to 99. Such a team is marked (`unlimited` in its file), and
-competitions are meant to leave it out: `TeamBudget.keeps_to(team)` says
-whether a team may take part. A file that breaks the budget without the mark
+from 1 to 99. Such a team is marked (`unlimited` in its file) and plays quick
+matches only: seasons and cups leave it out (`TeamBudget.keeps_to(team)` says
+whether a team may take part). A file that breaks the budget without the mark
 is read as if it had it.
 
 A team of one's own that has the id of a team of the game takes its place.
@@ -538,7 +538,9 @@ leads to the next one.
 
 The season is saved after every matchday, with the length of a half and the
 level of the computer, in `season.json` in the game's user data, next to
-`settings.cfg`. There is one saved season. A match on the pitch is not saved:
+`settings.cfg`. There is one saved season, and its file holds the sixteen
+teams as they were when it began: changing or deleting a team of your own
+does nothing to a season that is under way. A match on the pitch is not saved:
 if the game is closed during one, the season stands where it stood before.
 
 "Cup" in the main menu sets up a cup on its own: 4, 8 or 16 teams, picked or

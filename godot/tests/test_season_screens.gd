@@ -261,6 +261,42 @@ func test_the_teams_of_a_season_make_room_for_new_ones() -> void:
 	var with_new := SeasonStartScreen.teams_for_a_season(database)
 	check(with_new.size() == 16 and with_new.has(made), "a team somebody made takes part")
 	check(not with_new.has(weakest), "and the weakest of the others makes room")
+	made.unlimited = true
+	check(SeasonStartScreen.teams_for_a_season(database) == usual,
+			"a team without a limit stays out of it")
+	made.id = usual[0].id
+	database.teams.erase(usual[0])
+	var without := SeasonStartScreen.teams_for_a_season(database)
+	check(without.size() == 16 and not without.has(made) and without[0].id == usual[0].id
+			and without[0].built_in, "and the team of the game plays where it stands in for one")
+
+
+func test_a_saved_season_keeps_its_teams() -> void:
+	var database := TeamDatabase.new()
+	var made := TeamData.from_dict(database.teams[3].to_dict())
+	made.id = "made-by-hand"
+	made.name = "Made By Hand"
+	made.built_in = false
+	database.teams.append(made)
+	var season := Season.create(SeasonStartScreen.teams_for_a_season(database), made.id, 5)
+	var store := _store()
+	check(store.save(season) == OK, "a season with a team somebody made is saved")
+	var read := store.load_season(TeamDatabase.new())
+	check(read != null and read.own_id == made.id, "it is there after the team was deleted")
+	if read == null:
+		return
+	var team := read.own_league().team(made.id)
+	check(team != null and team.name == "Made By Hand" and not team.built_in
+			and team.to_dict() == made.to_dict(), "with the team as it was")
+	check(JSON.stringify(read.to_dict()) == JSON.stringify(season.to_dict()),
+			"and nothing else is different")
+	var values: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(STORE_PATH))
+	values.erase("teams")
+	_write(JSON.stringify(values))
+	var older := store.load_season(database)
+	check(older != null and older.own_league().team(made.id) == made,
+			"a file without teams asks the database for them")
+	store.delete()
 
 
 func test_a_new_season_is_set_up_and_saved() -> void:

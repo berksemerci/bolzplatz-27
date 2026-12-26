@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 class_name SeasonStore
 extends RefCounted
-## Keeps a season in a file between two runs of the game: the season itself
-## and what the person chose for it at the start.
+## Keeps a season in a file between two runs of the game: the season itself,
+## the teams that play it, and what the person chose for it at the start.
+##
+## The teams are kept as they were when the season began. Changing or
+## deleting a team of one's own does nothing to a season that is under way.
 ##
 ## One store is one file, so keeping more than one season is a matter of
 ## having more than one store, each with a path of its own. A file that is
@@ -41,13 +44,15 @@ func has_file() -> bool:
 	return FileAccess.file_exists(path)
 
 
-## The season that was saved, or null if there is none that can be read.
+## The season that was saved, or null if there is none that can be read. The
+## database is asked for the teams of a file that does not hold them itself.
 func load_season(database: TeamDatabase) -> Season:
 	var values := _read()
 	var saved: Variant = values.get("season")
 	if not saved is Dictionary or not _is_sound(saved):
 		return null
-	var season := Season.from_dict(saved, database)
+	var kept := _teams_in(values)
+	var season := Season.from_dict(saved, kept if kept != null else database)
 	if season == null:
 		return null
 	var seconds: Variant = values.get("half_seconds")
@@ -76,7 +81,7 @@ func save(season: Season) -> Error:
 	if file == null:
 		return FileAccess.get_open_error()
 	file.store_string(JSON.stringify({"version": SAVE_VERSION, "half_seconds": half_seconds,
-			"level": level, "season": season.to_dict()}))
+			"level": level, "teams": _teams_of(season), "season": season.to_dict()}))
 	file.close()
 	return DirAccess.rename_absolute(draft, path)
 
@@ -86,6 +91,32 @@ func delete() -> void:
 	for file: String in [path, path + ".new"]:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(file)
+
+
+## The teams of both divisions, as they are written to the file.
+static func _teams_of(season: Season) -> Array[Dictionary]:
+	var saved: Array[Dictionary] = []
+	for league in season.divisions:
+		for team in league.teams:
+			saved.append({"team": team.to_dict(), "built_in": team.built_in})
+	return saved
+
+
+## A database of the teams the file holds, or null if it holds none or one of
+## them cannot play.
+static func _teams_in(values: Dictionary) -> TeamDatabase:
+	var saved := SavedValues.objects(values, "teams")
+	if saved.is_empty():
+		return null
+	var database := TeamDatabase.new()
+	database.teams = []
+	for entry in saved:
+		var team := TeamData.from_dict(SavedValues.object(entry, "team"))
+		team.built_in = SavedValues.flag(entry, "built_in", true)
+		if team.problem() != "":
+			return null
+		database.teams.append(team)
+	return database
 
 
 ## What the file holds, or an empty dictionary if it is not there or is not

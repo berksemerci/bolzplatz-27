@@ -50,15 +50,22 @@ func _init() -> void:
 	heading = "Season"
 
 
-## The sixteen teams of a new season. Teams people made themselves always
-## take part; if that makes more than sixteen, the weakest of the teams that
-## come with the game make room for them. They are in the order in which a
-## season puts them into its divisions: the best first.
+## The sixteen teams of a new season. Teams people made themselves take part
+## if they keep to the budget; if that makes more than sixteen, the weakest of
+## the teams that come with the game make room for them. Where a team without
+## a limit stands in for one of the game, the team of the game plays. They are
+## in the order in which a season puts them into its divisions: the best first.
 static func teams_for_a_season(from: TeamDatabase) -> Array[TeamData]:
 	var count := Season.DIVISION_SIZE * Season.DIVISION_NAMES.size()
 	var by_rating := func(a: TeamData, b: TeamData) -> bool:
 		return a.rating() > b.rating() or (a.rating() == b.rating() and a.id < b.id)
-	var wanted := from.teams.duplicate()
+	var wanted: Array[TeamData] = []
+	for team in from.teams:
+		if team.built_in or TeamBudget.keeps_to(team):
+			wanted.append(team)
+	for team in TeamDatabase.built_in_teams():
+		if not wanted.any(func(other: TeamData) -> bool: return other.id == team.id):
+			wanted.append(team)
 	wanted.sort_custom(func(a: TeamData, b: TeamData) -> bool:
 		if a.built_in != b.built_in:
 			return not a.built_in
