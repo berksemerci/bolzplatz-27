@@ -14,6 +14,14 @@ extends RefCounted
 ## loose balls and dives for shots. A defender who cannot get to the ball on
 ## his feet may slide for it, and thinks twice before he does so from behind,
 ## in his own penalty area or on a yellow card.
+##
+## A team plays at one of five levels. The level sets how quickly the team
+## decides and reacts and how well it chooses, on the ball and without it;
+## the players and what they are able to do stay the same.
+
+## How well a team decides and reacts. NORMAL is the team the balance of the
+## match was tuned with.
+enum Level { BEGINNER, EASY, NORMAL, HARD, EXPERT }
 
 ## Positions by role as (towards the opponent's goal, to the right) when the
 ## ball is on the centre spot.
@@ -34,7 +42,29 @@ const BALL_AHEAD_DISTANCE := 1.5
 ## Seconds a player sticks to the side he has chosen to go round an opponent.
 const DODGE_SECONDS := 0.8
 
+## What a level sets: for each variable one value per level, from BEGINNER to
+## EXPERT. The one in the middle is NORMAL and is the variable's own default.
+## The values were chosen by letting the levels play each other: see
+## tools/difficulty_report.gd.
+const LEVEL_VALUES := {
+	&"reaction_time": [0.6, 0.45, 0.3, 0.3, 0.2],
+	&"settling_pace": [0.7, 0.8, 1.0, 1.0, 1.0],
+	&"pressure_distance": [4.0, 3.6, 3.0, 2.6, 2.0],
+	&"pass_lane_width": [1.0, 1.1, 1.2, 1.2, 1.2],
+	&"pass_reading": [0.0, 0.0, 0.0, 0.1, 0.3],
+	&"sure_shooting_range": [11.0, 10.5, 10.0, 10.0, 10.0],
+	&"shot_corner_margin": [1.0, 0.8, 0.6, 0.6, 0.6],
+	&"defence_reaction_time": [0.2, 0.15, 0.0, 0.0, 0.0],
+	&"closing_distance": [0.8, 0.7, 0.4, 0.4, 0.4],
+	&"covers": [false, true, true, true, true],
+	&"cover_distance": [5.0, 5.0, 5.0, 4.0, 2.5],
+	&"marking": [0.0, 0.0, 0.0, 0.0, 1.0],
+	&"keeper_reaction_time": [0.42, 0.37, 0.3, 0.26, 0.18],
+}
+
 var team := 0
+## The level the team plays at. Change it with set_level().
+var level := Level.NORMAL
 ## Seconds a player needs on the ball before he can pass or shoot.
 var reaction_time := 0.3
 ## Shots are tried from inside this distance.
@@ -52,8 +82,38 @@ var keeper_reaction_time := 0.3
 var slide_tackle_rate := 0.12
 ## A free kick this close to the goal is defended with a wall.
 var wall_range := 16.0
+## Share of his pace at which a player moves with the ball until his
+## `reaction_time` is over: below 1 he dwells on it while he makes up his mind.
+var settling_pace := 1.0
+## With an opponent this close he is closed down, and passes to whoever is
+## free. The cooler he is, the nearer he lets an opponent come first.
+var pressure_distance := 3.0
+## An opponent this close to the line of a pass is in its way.
+var pass_lane_width := 1.2
+## How much wider he takes that lane to be for every metre the pass has
+## travelled: an opponent further along it has more time to step in.
+var pass_reading := 0.0
+## How far inside the post he aims a shot, in metres.
+var shot_corner_margin := 0.6
+## Seconds the team needs after it has lost the ball before anybody goes
+## for it or gets behind it.
+var defence_reaction_time := 0.0
+## How far on the side of his own goal the player who closes down a man
+## running with the ball stays away from it, in metres. From further off
+## the ball is out of his reach until it is brought to him.
+var closing_distance := 0.4
+## True if a second player gets between the ball and the goal.
+var covers := true
+## How far from the ball he does so, in metres. Nearer, he is sooner there
+## when the first defender is beaten.
+var cover_distance := 5.0
+## How closely the players without a task stand to an opponent who could be
+## passed to, from 0 (they hold their positions) to 1 (they mark him).
+var marking := 0.0
 
 var _dive_wait := 0.0
+## Seconds since the team lost the ball, 0 while it has it or play has stopped.
+var _lost_time := 0.0
 ## Per player of the team: seconds until he may think about sliding again.
 var _slide_wait := PackedFloat32Array()
 ## Side each player goes round an opponent on (-1 or 1) and the seconds he
@@ -69,6 +129,14 @@ func _init(team_index: int) -> void:
 	_dodge_time.resize(MatchSim.TEAM_SIZE)
 
 
+## Makes the team play at `value`. A level changes how the team decides and
+## how quickly it reacts, not what its players are able to do.
+func set_level(value: Level) -> void:
+	level = value
+	for variable: StringName in LEVEL_VALUES:
+		set(variable, LEVEL_VALUES[variable][value])
+
+
 func think(sim: MatchSim) -> void:
 	_dive_wait = maxf(0.0, _dive_wait - MatchSim.DT)
 	for i in _slide_wait.size():
@@ -81,10 +149,16 @@ func think(sim: MatchSim) -> void:
 	var chaser := -1
 	var cover := -1
 	var our_pass := sim.pass_receiver >= 0 and sim.players[sim.pass_receiver].team == team
-	if in_play and not we_control and not our_pass and sim.held_by < 0:
+	var defending := in_play and not we_control and not our_pass and sim.held_by < 0
+	_lost_time = _lost_time + MatchSim.DT if defending else 0.0
+	if defending and _lost_time > defence_reaction_time:
 		# One man goes to the ball, a second one gets between it and the goal.
 		chaser = _pick_chaser(sim, human)
-		cover = _pick_cover(sim, human, chaser)
+		if covers:
+			cover = _pick_cover(sim, human, chaser)
+	var marks := {}
+	if marking > 0.0 and defending and sim.controller >= 0:
+		marks = _marks(sim, human, chaser, cover)
 	var wall := {}
 	if sim.phase == MatchSim.Phase.RESTART and sim.restart_team != team \
 			and sim.restart_type == MatchSim.Restart.FREE_KICK:
@@ -120,6 +194,8 @@ func think(sim: MatchSim) -> void:
 		elif sim.pass_receiver == i:
 			_move_to(p, sim.intercept_points[i], true, false)
 			p.command.touch = _carry_direction(sim, p)
+		elif marks.has(i):
+			_move_to(p, marks[i], true)
 		else:
 			_move_to(p, _anchor(sim, p, we_control), false)
 
@@ -161,7 +237,7 @@ func _cover_point(sim: MatchSim) -> Vector3:
 	var ball := MatchSim.flat(sim.ball.position)
 	var goal := Vector3(sim.own_goal_x(team), 0.0, 0.0)
 	var to_goal := goal - ball
-	return ball + to_goal.normalized() * minf(5.0, to_goal.length() * 0.5)
+	return ball + to_goal.normalized() * minf(cover_distance, to_goal.length() * 0.5)
 
 
 func _chase(sim: MatchSim, p: PlayerSim) -> void:
@@ -191,7 +267,11 @@ func _chase(sim: MatchSim, p: PlayerSim) -> void:
 		var carrier := sim.players[sim.controller]
 		var ball := MatchSim.flat(sim.ball.position)
 		var goal := Vector3(sim.own_goal_x(team), 0.0, 0.0)
-		target = ball + carrier.velocity * 0.3 + (goal - ball).normalized() * 0.4
+		var stand_off := closing_distance
+		if carrier.velocity.length() < 1.0:
+			# A man who stands on the ball is not given more room than a step.
+			stand_off = minf(stand_off, 0.4)
+		target = ball + carrier.velocity * 0.3 + (goal - ball).normalized() * stand_off
 		if _wants_to_slide(sim, p, carrier):
 			p.command.action = PlayerCommand.Action.TACKLE
 			p.command.aim = MatchSim.flat(ball + carrier.velocity * 0.2 - p.position)
@@ -243,6 +323,37 @@ func _cover(sim: MatchSim, p: PlayerSim) -> void:
 	_move_to(p, _cover_point(sim), true)
 
 
+## Where the players without a task stand while an opponent has the ball, by
+## player id: each between his position and the nearest opponent who could be
+## passed to, a metre from that man on the side of the own goal if `marking`
+## is 1. No two of them take the same man.
+func _marks(sim: MatchSim, human: int, chaser: int, cover: int) -> Dictionary:
+	var places := {}
+	var taken := {}
+	var goal := Vector3(sim.own_goal_x(team), 0.0, 0.0)
+	var theirs := (1 - team) * MatchSim.TEAM_SIZE
+	for i in range(team * MatchSim.TEAM_SIZE + 1, (team + 1) * MatchSim.TEAM_SIZE):
+		var p := sim.players[i]
+		if i == human or i == chaser or i == cover or p.sent_off:
+			continue
+		var anchor := _anchor(sim, p, false)
+		var best := -1
+		var best_distance := INF
+		for j in range(theirs + 1, theirs + MatchSim.TEAM_SIZE):
+			if j == sim.controller or taken.has(j) or sim.players[j].sent_off:
+				continue
+			var distance := MatchSim.flat_distance(sim.players[j].position, anchor)
+			if distance < best_distance:
+				best_distance = distance
+				best = j
+		if best < 0:
+			continue
+		taken[best] = true
+		var man := MatchSim.flat(sim.players[best].position)
+		places[i] = anchor.lerp(man + (goal - man).normalized(), marking)
+	return places
+
+
 func _carrier(sim: MatchSim, p: PlayerSim) -> void:
 	var cmd := p.command
 	var dir := sim.attack_dir[team]
@@ -255,6 +366,10 @@ func _carrier(sim: MatchSim, p: PlayerSim) -> void:
 
 	# Whatever else he does, he stays with the ball.
 	_run_with_ball(sim, p, threat_distance > 5.0 and p.stamina > 0.25)
+	if not may_decide and settling_pace < 1.0:
+		# He has only just got the ball and does not know yet where to go with it.
+		cmd.move *= settling_pace
+		cmd.sprint = false
 
 	var depth := (goal.x - p.position.x) * dir
 	var shot_aim := Vector3.ZERO
@@ -266,7 +381,7 @@ func _carrier(sim: MatchSim, p: PlayerSim) -> void:
 		_shoot(p, shot_aim, goal_distance)
 		return
 
-	var pressured := threat_distance < 3.0
+	var pressured := threat_distance < pressure_distance
 	if may_decide and (pressured or (sim.tick_count + p.id * 7) % 30 == 0):
 		var mate := _best_pass(sim, p, pressured)
 		if mate != null:
@@ -342,7 +457,8 @@ func _shot_aim(sim: MatchSim, p: PlayerSim, goal: Vector3) -> Vector3:
 	if absf(keeper.position.z) < 0.3:
 		side = -1.0 if p.position.z > 0.0 else 1.0
 	for corner: float in [side, -side]:
-		var target := Vector3(goal.x, 0.0, corner * (sim.pitch.goal_half_width - 0.6))
+		var target := Vector3(goal.x, 0.0,
+				corner * (sim.pitch.goal_half_width - shot_corner_margin))
 		if _lane_clear(sim, sim.ball.position, target, SHOT_LANE_WIDTH, false):
 			return MatchSim.flat(target - sim.ball.position).normalized()
 	return Vector3.ZERO
@@ -366,7 +482,8 @@ func _best_pass(sim: MatchSim, p: PlayerSim, under_pressure: bool) -> PlayerSim:
 		var distance := MatchSim.flat_distance(p.position, mate.position)
 		if distance < 3.0 or distance > 26.0:
 			continue
-		if not _lane_clear(sim, sim.ball.position, mate.position, 1.2, true):
+		if not _lane_clear(sim, sim.ball.position, mate.position, pass_lane_width, true,
+				pass_reading):
 			continue
 		var space := minf(MatchSim.flat_distance(
 				_nearest_opponent(sim, mate.position).position, mate.position), 6.0)
@@ -620,13 +737,19 @@ func _nearest_opponent(sim: MatchSim, point: Vector3) -> PlayerSim:
 	return best if best != null else sim.keeper_of(1 - team)
 
 
-## True if no opponent stands within `width` metres of the line a-b.
+## True if no opponent stands within `width` metres of the line a-b. With
+## `widening` the lane grows wider by that much for every metre from a.
 func _lane_clear(sim: MatchSim, a: Vector3, b: Vector3, width: float,
-		include_keeper: bool) -> bool:
+		include_keeper: bool, widening := 0.0) -> bool:
 	var first := (1 - team) * MatchSim.TEAM_SIZE
 	for i in range(first if include_keeper else first + 1, first + MatchSim.TEAM_SIZE):
 		if sim.players[i].sent_off:
 			continue
-		if Kicks.distance_to_segment(sim.players[i].position, a, b) < width:
+		var limit := width
+		if widening > 0.0:
+			var along := MatchSim.flat(b - a).normalized()
+			limit += widening * clampf(MatchSim.flat(sim.players[i].position - a).dot(along),
+					0.0, MatchSim.flat_distance(a, b))
+		if Kicks.distance_to_segment(sim.players[i].position, a, b) < limit:
 			return false
 	return true
