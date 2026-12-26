@@ -130,6 +130,9 @@ play that match, as they are bound at that moment.
   yellow and red cards, free kicks with a wall, and penalties.
 - Goalkeepers who position themselves, catch, parry, dive and distribute.
 - Kick-off, goals, kick-ins, corners, goal kicks, two halves.
+- A half does not end while a penalty waits to be taken or a shot is on its
+  way to the goal, but as soon as that is decided, and three seconds after a
+  shot at the latest. The clock stands at 45 or 90 while it waits.
 - Sound made in code: the ball, the players, the referee's whistle, the
   people around the cage and the town behind it.
 - For a match that somebody has to win: extra time of two short halves, and

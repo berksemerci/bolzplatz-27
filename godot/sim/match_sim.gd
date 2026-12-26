@@ -40,6 +40,12 @@ const SHOOTOUT_KICKS := 5
 const SHOOTOUT_KICK_SECONDS := 3.0
 ## Pause after a penalty of a shoot-out.
 const SHOOTOUT_PAUSE_SECONDS := 1.5
+## A half waits for a penalty or a shot that is on its way when the time is
+## up, but no longer than this after it was struck.
+const LAST_SHOT_SECONDS := 3.0
+## A ball that comes nearer to the goal more slowly than this is no longer a
+## shot on its way.
+const LAST_SHOT_MIN_SPEED := 1.0
 const PREDICTION_STEP := 0.05
 const PREDICTION_SAMPLES := 30
 ## Share of rolling spin a ground pass starts with.
@@ -128,7 +134,8 @@ var shootout := false
 ## Penalties each team has scored and taken in the shoot-out.
 var shootout_score: Array[int] = [0, 0]
 var shootout_taken: Array[int] = [0, 0]
-## Seconds played in the current half. Only runs while the ball is in play.
+## Seconds played in the current half. Only runs while the ball is in play,
+## and stands at the end of the half while the last shot is awaited.
 var clock := 0.0
 var tick_count := 0
 
@@ -177,6 +184,10 @@ var _kick_off_team_first_half := 0
 var _shootout_first := 0
 ## Tick in which the last restart was taken.
 var _restart_kick_tick := 0
+## Tick in which the shot or penalty was struck that nobody has played on
+## purpose since, or -1, and the side (-1 or 1) of the goal it was aimed at.
+var _shot_tick := -1
+var _shot_side := 1.0
 var _next_restart_type := Restart.KICK_OFF
 var _next_restart_team := 0
 var _next_restart_spot := Vector3.ZERO
@@ -561,6 +572,7 @@ func _start_restart(type: Restart, team: int, spot: Vector3) -> void:
 	pass_receiver = -1
 	advantage_team = -1
 	penalty_kick_tick = -1
+	_shot_tick = -1
 	ball.place(restart_spot)
 	_prediction_dirty = true
 	for p in players:
@@ -818,6 +830,8 @@ func _register_touch(p: PlayerSim, controlled: bool, deliberate := true) -> void
 	_prediction_dirty = true
 	if deliberate:
 		_last_played_by = p.id
+		if tick_count != _shot_tick:
+			_shot_tick = -1
 	if controlled:
 		if controller != p.id:
 			control_time = 0.0
@@ -942,6 +956,10 @@ func _stop_for_foul(offender: int, spot: Vector3, called_back: bool) -> void:
 	if pitch.in_penalty_area(spot, own_side):
 		type = Restart.PENALTY
 		place = pitch.penalty_spot(own_side)
+	if _time_is_up() and type != Restart.PENALTY:
+		# Only a penalty is still taken when the time is up.
+		_end_half()
+		return
 	advantage_team = -1
 	phase = Phase.OUT
 	phase_time = 0.0
@@ -1206,6 +1224,8 @@ func _kick_shot(p: PlayerSim, aim: Vector3, power: float) -> void:
 			target.y + distance * SameMath.tangent(SameMath.bell(rng, 0.0, sigma * 0.6)))
 	ball.velocity = Kicks.velocity_through(ball.position, target, speed)
 	ball.spin = Vector3(0.0, SameMath.bell(rng, 0.0, 6.0), 0.0)
+	_shot_tick = tick_count
+	_shot_side = attack_dir[p.team]
 	shots[p.team] += 1
 	events.append({"type": &"shot", "player": p.id})
 
@@ -1234,6 +1254,8 @@ func _kick_penalty(p: PlayerSim, aim: Vector3, power: float) -> void:
 	ball.velocity = Kicks.velocity_through(ball.position, target, speed)
 	ball.spin = Vector3.ZERO
 	penalty_kick_tick = tick_count
+	_shot_tick = tick_count
+	_shot_side = dir
 	if not shootout:
 		shots[p.team] += 1
 	events.append({"type": &"shot", "player": p.id, "penalty": true})
@@ -1387,7 +1409,7 @@ func _check_rules() -> void:
 			if shootout:
 				_check_shootout_kick()
 				return
-			clock += DT
+			clock = minf(clock + DT, _period_seconds())
 			_update_advantage()
 			if phase != Phase.IN_PLAY:
 				return
@@ -1402,7 +1424,7 @@ func _check_rules() -> void:
 				if pitch.is_over_goal_line(ball.position, Ball.RADIUS):
 					_ball_out_end()
 					return
-			if clock >= (half_seconds if half <= 2 else extra_half_seconds):
+			if _time_is_up() and not _shot_on_its_way():
 				_end_half()
 		Phase.OUT:
 			if phase_time >= _stoppage_seconds:
@@ -1412,7 +1434,11 @@ func _check_rules() -> void:
 					_start_restart(_next_restart_type, _next_restart_team, _next_restart_spot)
 		Phase.GOAL:
 			if phase_time >= GOAL_SECONDS:
-				_start_restart(Restart.KICK_OFF, _next_restart_team, Vector3.ZERO)
+				if _time_is_up():
+					# It was the last shot of the half: no kick-off after it.
+					_end_half()
+				else:
+					_start_restart(Restart.KICK_OFF, _next_restart_team, Vector3.ZERO)
 		Phase.HALF_TIME:
 			if phase_time >= HALF_TIME_SECONDS:
 				if half >= 4 or (half == 2 and extra_half_seconds <= 0.0):
@@ -1425,6 +1451,27 @@ func _check_rules() -> void:
 				var first := _kick_off_team_first_half
 				_start_restart(Restart.KICK_OFF, first if half % 2 == 1 else 1 - first,
 						Vector3.ZERO)
+
+
+## Real seconds of play in the period that is being played.
+func _period_seconds() -> float:
+	return half_seconds if half <= 2 else extra_half_seconds
+
+
+## True once the time of the period has run out. It ends as soon as the ball
+## that was on its way to the goal has got there or has been stopped.
+func _time_is_up() -> bool:
+	return half <= 4 and clock >= _period_seconds()
+
+
+## True while a penalty or a shot may still go in: nobody has the ball or has
+## played it on purpose since, and it comes nearer to the goal. A save, a
+## block or the post sends it back; one that is only turned on its way still
+## counts.
+func _shot_on_its_way() -> bool:
+	return _shot_tick >= 0 and controller < 0 and held_by < 0 \
+			and (tick_count - _shot_tick) * DT < LAST_SHOT_SECONDS \
+			and ball.velocity.x * _shot_side > LAST_SHOT_MIN_SPEED
 
 
 func _team_attacking(side: int) -> int:
@@ -1458,6 +1505,10 @@ func _leave_play(type: Restart, team: int, spot: Vector3) -> void:
 	if advantage_team >= 0 and team != advantage_team and type == Restart.KICK_IN:
 		# The fouled team lost the ball over the line: the foul is given after all.
 		_stop_for_foul(_advantage_offender, _advantage_spot, true)
+		return
+	if _time_is_up():
+		# The last shot of the half has missed.
+		_end_half()
 		return
 	advantage_team = -1
 	phase = Phase.OUT
