@@ -607,6 +607,7 @@ goes with it.
 | `data/` | Teams, players, what is decided before a match and what is left of it afterwards |
 | `game/` | What outlives a scene: the teams and the match to play next |
 | `competition/` | Leagues, cups, a season of both, and quick results for matches nobody plays |
+| `career/` | One team over many seasons: ages, development, newcomers, swaps, targets, and saved careers |
 | `ui/` | The interface around the match: theme, menus, quick match, pause, result, settings, credits |
 | `art/` | The logo and the icon, as SVG |
 | `match/` | The match scene: drawing, camera, heads-up display, reading the controls |
