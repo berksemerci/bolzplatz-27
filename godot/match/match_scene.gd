@@ -12,7 +12,9 @@ extends Node3D
 ##   --seed=N    start the match from this random seed
 ##   --cup       the match may not end level: extra time and penalties follow
 ##   --half=N    a half lasts N seconds
-##   --time=T    day (the default), evening or night
+##   --time=T    day, evening or night; without it, the time the ground is
+##               usually played at
+##   --ground=ID the ground to play at; without it, the home team's
 ##   --level=N   how well the computer plays, 0 (beginner) to 4 (expert)
 
 const MARKERS: Array[Color] = [Color(1.0, 0.9, 0.2), Color(0.3, 1.0, 1.0)]
@@ -43,6 +45,11 @@ var _hud := MatchHud.new()
 var _lighting := MatchLighting.new()
 var _stadium := StadiumView.new()
 var _time_of_day := MatchLighting.TimeOfDay.DAY
+## The ground the match is played at.
+var _ground: GroundData
+## What the command line asks for: a time of day, or -1, and a ground.
+var _wanted_time := -1
+var _wanted_ground := ""
 var _audio := MatchAudio.new()
 var _last_ball := Vector3.ZERO
 var _last_positions := PackedVector3Array()
@@ -62,7 +69,9 @@ func _ready() -> void:
 		elif argument.begins_with("--half="):
 			_half_seconds = argument.trim_prefix("--half=").to_float()
 		elif argument.begins_with("--time="):
-			_time_of_day = MatchLighting.time_from_name(argument.trim_prefix("--time="))
+			_wanted_time = MatchLighting.time_from_name(argument.trim_prefix("--time="))
+		elif argument.begins_with("--ground="):
+			_wanted_ground = argument.trim_prefix("--ground=")
 		elif argument.begins_with("--level="):
 			_level = argument.trim_prefix("--level=").to_int()
 	_game = get_node_or_null(^"/root/Game")
@@ -80,6 +89,13 @@ func _ready() -> void:
 				setup.levels[team] = _level
 	if _fixed_seed >= 0:
 		setup.seed_value = _fixed_seed
+	var grounds: GroundDatabase = _game.grounds if _game != null else GroundDatabase.new()
+	if grounds.find(_wanted_ground) != null:
+		setup.ground = grounds.find(_wanted_ground)
+	if _wanted_time >= 0:
+		setup.time_of_day = _wanted_time
+	_ground = setup.place(grounds)
+	_time_of_day = setup.time_at(_ground) as MatchLighting.TimeOfDay
 	_second_player = setup.is_human(1)
 	for team in 2:
 		_names[team] = setup.teams[team].name
@@ -149,10 +165,11 @@ func _build_world() -> void:
 	add_child(_lighting)
 	var pitch := Pitch.new()
 	add_child(_stadium)
-	_stadium.build(pitch)
+	_stadium.build(pitch, _ground)
 	var pitch_view := PitchView.new()
 	add_child(pitch_view)
-	pitch_view.build(pitch)
+	pitch_view.build(pitch, _ground)
+	_lighting.masts = _ground.masts
 	set_time_of_day(_time_of_day)
 	add_child(_ball_view)
 	var kits := setup.kits()

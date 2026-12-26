@@ -52,6 +52,7 @@ static var _casual_setup: MatchSetup
 ## Where the match that was started last comes back to.
 static var _return_scene := RESULT
 static var _spare_teams: TeamDatabase
+static var _spare_grounds: GroundDatabase
 
 
 ## Asks for a sound of the interface. There is no sound yet: nothing is heard
@@ -153,6 +154,16 @@ static func teams() -> TeamDatabase:
 	if _spare_teams == null:
 		_spare_teams = TeamDatabase.new()
 	return _spare_teams
+
+
+## The grounds there are to play at.
+static func grounds() -> GroundDatabase:
+	var running := game()
+	if running != null:
+		return running.grounds
+	if _spare_grounds == null:
+		_spare_grounds = GroundDatabase.new()
+	return _spare_grounds
 
 
 ## The version of the game as the project settings have it.

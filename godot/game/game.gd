@@ -9,6 +9,7 @@ const MATCH_SCENE := "res://match/match.tscn"
 signal match_finished(result: MatchResult)
 
 var teams := TeamDatabase.new()
+var grounds := GroundDatabase.new()
 ## The match to play next, or null to play a friendly.
 var setup: MatchSetup
 ## The result of the last match played, or null.
@@ -20,6 +21,7 @@ var _return_scene := ""
 
 func _ready() -> void:
 	teams.load_user_teams()
+	grounds.load_user_grounds()
 
 
 ## Starts this match. When it is over, the game goes back to `return_scene`.
