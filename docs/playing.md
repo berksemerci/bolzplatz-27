@@ -52,6 +52,9 @@ Escape or B to go back. The mouse works everywhere as well.
 - Two halves. After a goal the other team kicks off.
 - A ball over the long sides comes back with a kick-in, not a throw.
 - There is no offside.
+- Whoever is to take a kick has ten seconds for it. Then the computer takes
+  it.
+- When the time is up, a shot or a penalty that is on its way still counts.
 - After a foul there is a free kick, or a penalty inside the box. The referee
   may let play go on if the fouled team keeps the ball, and he does not see
   everything.
@@ -71,7 +74,8 @@ somebody has to win.
 "Pick sides" is for more than two people: up to four, in any split over the two
 teams. Players 3 and 4 need a gamepad. Everybody has a colour, and when two
 share a team their players carry a number. The others of the team play for
-themselves.
+themselves. F2 lets a second person join or leave in the middle of a quick
+match. In a season, a cup or a career nobody can join later.
 
 **Network match.** Two machines, one person at each, against each other or
 together against the computer.
@@ -85,9 +89,10 @@ together against the computer.
 
 Both need the same version of the game. In the same network that is all.
 Otherwise the router of the host has to forward the port (27270, UDP) to his
-machine, and the other one needs the address of that router. It has not been
-tried between different systems yet; if the two machines disagree, the match
-stops and says so. The version in the browser has no network match.
+machine, and the other one needs the address of that router. The game is
+built to play the same on Windows, Linux and macOS, but nobody has tried two
+different systems against each other yet; if the two machines disagree, the
+match stops and says so. The version in the browser has no network match.
 
 **Career.** One team over many seasons. Each season is played like the one
 described below, with a target from the club. "Squad" is where you decide who
@@ -98,7 +103,8 @@ after every matchday and every decision, and you can have several.
 **Season.** One of sixteen teams, two divisions of eight and a cup, over
 eighteen matchdays. Play your matches or give them a quick result. The season
 is saved after every matchday; a match you leave in the middle has not been
-played. Giving a match up counts as a 0:3 defeat.
+played. Giving a match up counts as a 0:3 defeat, or as the score at that
+moment if you are further behind.
 
 **Cup.** Four, eight or sixteen teams until one is left. It is over when you
 close the game.
@@ -119,15 +125,16 @@ marked and stays out of competitions.
 - **The letters are too small.** Settings, "Display": the interface can be up
   to 125 % of its size.
 - **A gamepad does nothing.** Settings, "Controls": see whether it is listed
-  and which player has it.
+  and which player has it. If your only one loses its connection during a
+  match, the game pauses by itself.
 - **The keys are in a mess.** Settings, "Controls": "Defaults for everything".
 - **A saved season or career cannot be read.** The game leaves the file alone
   or keeps it with `.damaged` in its name, in the folder below. A copy from a
   backup can be put back there.
 
 The game keeps your settings, controls, teams, grounds, season and careers in
-one folder. To give a team to a friend, send the file from `teams` in it; he
-puts it into the same folder on his machine.
+one folder. To give a team to a friend, send the file from `teams` in it. It
+goes into the same folder on the other machine.
 
 | System | Folder |
 |---|---|

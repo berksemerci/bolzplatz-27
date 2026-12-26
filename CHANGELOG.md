@@ -22,7 +22,8 @@ code nor data.
   teams if nobody takes part.
 - Up to four people on one machine, together or against each other, on the
   keyboard or on gamepads, and a match against somebody on another machine in
-  the same network or at an address.
+  the same network or at an address. A match comes out the same on Windows,
+  Linux and macOS, which the tests check.
 - Every key and button of a match can be changed.
 
 ### Around the match
@@ -40,6 +41,8 @@ code nor data.
 - A main menu, a quick match, a pause menu, the result with its figures,
   settings for display, sound and controls, and the credits with all
   licences. All of it works with the keyboard, a gamepad or the mouse alone.
+- Everything people save is written so that a good copy is there at every
+  moment. A file that cannot be read is named and kept.
 
 ### Look and sound
 
