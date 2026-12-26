@@ -143,8 +143,8 @@ play that match, as they are bound at that moment.
   and three times of day. See [How it looks](#how-it-looks).
 
 Not in yet: headers, handball, a referee you can see on the pitch,
-substitutions, music, and a career. There is no offside, as in the
-original.
+substitutions, music, and screens for a career. There is no offside, as in
+the original.
 
 ## Balance
 
