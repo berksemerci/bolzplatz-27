@@ -39,7 +39,7 @@ func _same_store() -> CareerStore:
 
 
 func _career(seed_value := 5, own := OWN) -> Career:
-	return Career.create(CareerStartScreen.teams_for_a_career(TeamDatabase.new()), own,
+	return Career.create(SeasonStartScreen.teams_for_a_season(TeamDatabase.new()), own,
 			seed_value, NAME)
 
 
@@ -364,7 +364,7 @@ func test_a_career_that_cannot_be_saved_says_so() -> void:
 
 func test_teams_somebody_made_take_part_if_they_keep_to_the_budget() -> void:
 	var database := TeamDatabase.new()
-	var usual := CareerStartScreen.teams_for_a_career(database)
+	var usual := SeasonStartScreen.teams_for_a_season(database)
 	check(usual.size() == 16 and CareerStartScreen.left_out(database).is_empty(),
 			"a career has the sixteen teams of the game")
 	var weakest := usual[-1]
@@ -383,7 +383,7 @@ func test_teams_somebody_made_take_part_if_they_keep_to_the_budget() -> void:
 	stand_in.unlimited = true
 	database.teams.append_array([made, dream])
 	database.teams[database.teams.find(database.find(OWN))] = stand_in
-	var teams := CareerStartScreen.teams_for_a_career(database)
+	var teams := SeasonStartScreen.teams_for_a_season(database)
 	var ids := {}
 	for team in teams:
 		ids[team.id] = team
