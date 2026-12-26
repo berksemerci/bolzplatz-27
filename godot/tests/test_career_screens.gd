@@ -1,0 +1,1054 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+extends TestCase
+## The screens of a career, as far as they can be tested without a window:
+## setting one up, finding it again, the squad, the club and every step of
+## the summer, each of them walked through with the keyboard; a whole season
+## and its summer played through the screens; a match of the pitch that
+## counts for a career; and going on after the game was closed at any step.
+
+const OWN := "canalside-otters"
+## Where these tests keep careers. Those of the game are elsewhere.
+const FOLDER := "user://test_career_screens"
+const NAME := "Canalside for ever"
+const STEPS: Array[Career.Stage] = [
+	Career.Stage.SUMMARY, Career.Stage.DEVELOPMENT, Career.Stage.RETIREMENTS,
+	Career.Stage.NEWCOMERS, Career.Stage.OFFERS]
+
+
+func _clean_up() -> void:
+	var folder := DirAccess.open(FOLDER)
+	if folder != null:
+		for file in folder.get_files():
+			folder.remove(file)
+		DirAccess.remove_absolute(FOLDER)
+	SeasonSession.current = null
+	SeasonStartScreen.remembered = {}
+	CareerStartScreen.remembered_name = ""
+
+
+## A store with an empty folder of its own.
+func _store() -> CareerStore:
+	_clean_up()
+	return _same_store()
+
+
+func _same_store() -> CareerStore:
+	var store := CareerStore.new()
+	store.folder = FOLDER
+	return store
+
+
+func _career(seed_value := 5, own := OWN) -> Career:
+	return Career.create(CareerStartScreen.teams_for_a_career(TeamDatabase.new()), own,
+			seed_value, NAME)
+
+
+## Plays a career on with quick results until matchday `day` is next, or to
+## the end of its season.
+func _play_to(career: Career, day := 1000) -> void:
+	while career.due() == Career.Stage.SEASON and career.season.day < day:
+		if career.season.awaits_result():
+			career.record_result(career.quick_result())
+		career.finish_matchday()
+
+
+## A career at this step of the summer after its first season.
+func _summer(stage: Career.Stage, seed_value := 5) -> Career:
+	var career := _career(seed_value)
+	_play_to(career)
+	while career.due() != stage and career.due() != Career.Stage.SEASON:
+		career.advance()
+	return career
+
+
+## The first of many careers at this step of the summer for which `wanted`
+## returns true.
+func _summer_with(stage: Career.Stage, wanted: Callable) -> Career:
+	for seed_value in range(1, 80):
+		var career := _summer(stage, seed_value)
+		if wanted.call(career):
+			return career
+	return null
+
+
+## A session of a career that is not saved, or saved in `store`.
+func _session(career: Career, store: CareerStore = null) -> CareerSession:
+	return CareerSession.new(career, store)
+
+
+func _text(career: Career) -> String:
+	return JSON.stringify(career.to_dict())
+
+
+func _hub(session: SeasonSession, sheet := 0) -> SeasonHubScreen:
+	var hub := SeasonHubScreen.new()
+	hub.session = session
+	hub.ensure_built()
+	hub.show_sheet(sheet)
+	return hub
+
+
+func _summer_screen(session: CareerSession) -> SummerScreen:
+	var screen := SummerScreen.new(session)
+	screen.ensure_built()
+	return screen
+
+
+func _start(store: CareerStore, database: TeamDatabase = null) -> CareerStartScreen:
+	var screen := CareerStartScreen.new()
+	screen.careers = store
+	screen.database = database if database != null else TeamDatabase.new()
+	screen.ensure_built()
+	return screen
+
+
+func _names(people: Array[CareerPlayer]) -> Array[String]:
+	var names: Array[String] = []
+	for member in people:
+		names.append(member.data.name)
+	return names
+
+
+## The names of the controls that can take the focus but cannot be got to
+## from where the focus starts.
+func _stranded(screen: UiScreen) -> Array[String]:
+	var reached := Ui.reachable(screen.first_focus())
+	var stranded: Array[String] = []
+	for control in Ui.focusable(screen):
+		if not reached.has(control):
+			var text: String = control.get("text") if control is Button else ""
+			stranded.append("%s %s" % [control.get_class(), text])
+	return stranded
+
+
+## Checks that a screen has been built, that the focus has somewhere to
+## start and that everything on it can be got to from there.
+func _check_walkable(screen: UiScreen, what: String) -> void:
+	screen.ensure_built()
+	var first := screen.first_focus()
+	check(first != null and first.focus_mode == Control.FOCUS_ALL
+			and Ui.focusable(screen).has(first), "%s: the focus has somewhere to start" % what)
+	var stranded := _stranded(screen)
+	check(stranded.is_empty(), "%s: everything can be reached with the keyboard (%s)" % [
+			what, stranded])
+
+
+## Gives an answer to the question that lies over a screen.
+func _answer(screen: UiScreen, index: int) -> bool:
+	var question := screen.above() as QuestionScreen
+	check(question != null, "a question is asked")
+	if question == null:
+		return false
+	question.ensure_built()
+	question.answer(index)
+	return true
+
+
+func test_the_main_menu_leads_to_the_career() -> void:
+	var menu := MainMenu.new()
+	menu.ensure_built()
+	check(menu.entries[0][0] == "Quick match" and menu.entries[1][0] == "Career",
+			"Career stands right after Quick match")
+	Ui.wanted_scene = ""
+	menu.entry_button("Career").pressed.emit()
+	check(Ui.wanted_scene == Ui.CAREER, "and leads to the screen of the career")
+	menu.free()
+	var packed: PackedScene = load(Ui.CAREER)
+	var screen: Node = packed.instantiate() if packed != null else null
+	check(screen is CareerStartScreen, "which is the scene of that screen")
+	if screen != null:
+		screen.free()
+
+
+func test_the_careers_of_the_game_are_kept_elsewhere() -> void:
+	check(CareerStore.new().folder == CareerStore.default_folder
+			and CareerStore.default_folder != FOLDER,
+			"these tests keep their careers in a folder of their own")
+
+
+func test_a_new_career_is_set_up_and_saved() -> void:
+	var store := _store()
+	var screen := _start(store)
+	_check_walkable(screen, "a new career")
+	check(screen.is_setting_up() and screen.rows.is_empty(), "without careers, a new one")
+	check(screen.board.tiles.size() == 16 and screen.first_focus() == screen.board.tiles[0]
+			and screen.chosen_team() != null, "there are sixteen teams, and one is picked")
+	check(not screen.fresh.visible and not screen.delete_button.visible,
+			"there is nothing to delete yet")
+	check(screen.name_field.text == screen.chosen_team().name,
+			"the career is named after the team")
+	var tile := screen.board.tiles[9]
+	tile.button_pressed = true
+	check(screen.chosen_team() == tile.team and screen.card.title.text == tile.team.name
+			and screen.name_field.text == tile.team.name,
+			"another team is picked, shown, and gives its name")
+	screen.name_field.take("  My own name ")
+	screen.board.tiles[3].button_pressed = true
+	check(screen.name_field.text == "  My own name ", "a name of one's own stays")
+	screen.name_field.take(" ")
+	Ui.wanted_scene = ""
+	screen.go_on()
+	check(Ui.wanted_scene == "" and screen.name_note.visible and store.list().is_empty(),
+			"a career without a name does not begin")
+	screen.name_field.take("  My own name ")
+	check(not screen.name_note.visible, "with one, nothing is wrong")
+	screen.half.step(1)
+	screen.level.step(-1)
+	var half: float = QuickMatchScreen.HALF_SECONDS[screen.half.index]
+	screen.go_on()
+	var session := SeasonSession.current as CareerSession
+	check(Ui.wanted_scene == Ui.SEASON_HUB and session != null, "Begin leads to the hub")
+	if session == null:
+		return
+	var own := screen.board.tiles[3].team.id
+	check(session.career.own_id == own and session.season == session.career.season
+			and session.season.day == 0 and session.career.name == "My own name",
+			"with a new career of the team that was picked")
+	check(session.half_seconds == half
+			and session.level == QuickMatchScreen.NORMAL_LEVEL - 1,
+			"played as long and against as good a computer as chosen")
+	var setup := session.make_setup()
+	check(setup == null or (setup.half_seconds == half
+			and setup.levels.has(QuickMatchScreen.NORMAL_LEVEL - 1)), "and so is its first match")
+	var saved := _same_store().load_career("My own name")
+	check(saved != null and _text(saved) == _text(session.career) and saved.half_seconds == half
+			and saved.level == QuickMatchScreen.NORMAL_LEVEL - 1, "it is saved at once")
+	screen.free()
+	_clean_up()
+
+
+func test_a_name_belongs_to_one_career() -> void:
+	var store := _store()
+	var career := _career()
+	career.name = "Harbour Herons"
+	store.save_career(career)
+	var screen := _start(store)
+	screen.show_new_season()
+	var herons := screen.board.tile_of("harbour-herons")
+	herons.button_pressed = true
+	check(screen.name_field.text == "Harbour Herons 2",
+			"a second career of a team gets a number (%s)" % screen.name_field.text)
+	screen.name_field.take("Harbour Herons")
+	check(screen.name_note.text == CareerStartScreen.NAME_TAKEN, "a name that is taken is named")
+	Ui.wanted_scene = ""
+	screen.go_on()
+	check(Ui.wanted_scene == "" and store.list().size() == 1
+			and _text(store.load_career("Harbour Herons")) == _text(career),
+			"and no career is begun over another one")
+	screen.back()
+	check(not screen.is_setting_up() and Ui.wanted_scene == "",
+			"Escape leads back to the list of careers")
+	screen.back()
+	check(Ui.wanted_scene == Ui.START, "and from there to the main menu")
+	screen.free()
+	_clean_up()
+
+
+func test_saved_careers_are_listed_and_continued() -> void:
+	var store := _store()
+	var first := _career()
+	_play_to(first, 7)
+	var second := _summer(Career.Stage.NEWCOMERS)
+	second.name = "In the summer"
+	second.half_seconds = 300.0
+	second.level = 4
+	store.save_career(first)
+	store.save_career(second)
+	var screen := _start(store)
+	_check_walkable(screen, "the saved careers")
+	check(not screen.is_setting_up() and screen.rows.size() == 2, "both careers are listed")
+	check(screen.first_focus() is CareerRow and (screen.first_focus() as CareerRow).current,
+			"the focus starts on the one that is chosen")
+	screen.select(NAME)
+	check(screen.current.name == NAME and screen.current.season.day == 7, "one is chosen")
+	check(screen.saved_lines[0] == "Season 1  ·  matchday 8 of 18"
+			and screen.saved_lines.has("Target: %s" % CareerText.lower(first.target["text"])),
+			"and the card says where it stands (%s)" % [screen.saved_lines])
+	screen.select("In the summer")
+	check(screen.saved_lines.has("Summer: newcomers")
+			and screen.saved_lines[-1] == "A half lasts 5:00  ·  computer: expert",
+			"also in the summer, and how it is played (%s)" % [screen.saved_lines])
+	for row in screen.rows:
+		check(row.current == (row.career_name == "In the summer"), "only that one is marked")
+		if row.career_name == "In the summer":
+			check(row.where.text == "Canalside Otters  ·  season 1, summer",
+					"its row says the same (%s)" % row.where.text)
+			Ui.wanted_scene = ""
+			row.pressed.emit()
+	var session := SeasonSession.current as CareerSession
+	check(Ui.wanted_scene == Ui.SEASON_HUB and session != null
+			and session.career.name == "In the summer", "pressing it again goes on with it")
+	check(session != null and session.half_seconds == 300.0 and session.level == 4
+			and session.store == store, "as it was played before")
+	screen.free()
+	_clean_up()
+
+
+func test_a_career_is_deleted_only_after_asking() -> void:
+	var store := _store()
+	var first := _career()
+	var second := _career()
+	second.name = "Another"
+	store.save_career(first)
+	store.save_career(second)
+	var screen := _start(store)
+	screen.select("Another")
+	screen.delete_current()
+	_check_walkable(screen.above(), "the question about deleting")
+	check((screen.above() as QuestionScreen).question == "Delete Another?", "it names the career")
+	_answer(screen, 1)
+	check(store.has("Another") and screen.rows.size() == 2, "kept, it is still there")
+	screen.delete_current()
+	_answer(screen, 0)
+	check(not store.has("Another") and store.has(NAME) and screen.rows.size() == 1
+			and screen.current.name == NAME, "deleted, it is gone and the other one is chosen")
+	_check_walkable(screen, "the list after deleting")
+	screen.delete_current()
+	_answer(screen, 0)
+	check(store.list().is_empty() and screen.is_setting_up(),
+			"after the last one there is only a new career to begin")
+	_check_walkable(screen, "the screen after deleting everything")
+	screen.free()
+	_clean_up()
+
+
+func test_a_file_that_cannot_be_read_does_no_harm() -> void:
+	var store := _store()
+	DirAccess.make_dir_recursive_absolute(FOLDER)
+	var whole := JSON.stringify(_career().to_dict())
+	for part: Array in [["cut.json", whole.left(whole.length() / 2)], ["empty.json", ""]]:
+		var file := FileAccess.open(FOLDER.path_join(part[0]), FileAccess.WRITE)
+		file.store_string(part[1])
+		file.close()
+	var screen := _start(store)
+	_check_walkable(screen, "a folder with nothing but damage")
+	check(screen.is_setting_up(), "damaged files are no careers")
+	screen.free()
+	store.save_career(_career())
+	screen = _start(store)
+	_check_walkable(screen, "a folder with damaged files")
+	check(screen.rows.size() == 1 and screen._unreadable.visible
+			and screen._unreadable.text.begins_with("2 files"),
+			"next to a career, the screen says that there are such files")
+	# The file is lost while the career is on the screen, and lost for good
+	# while it is being played.
+	DirAccess.remove_absolute(FOLDER.path_join("career-canalside-for-ever.json"))
+	screen.go_on()
+	var session := SeasonSession.current as CareerSession
+	check(session != null and session.quick_result() != null and session.problem == ""
+			and store.has(NAME), "a career whose file is gone is written again")
+	screen.free()
+	screen = _start(_same_store())
+	DirAccess.remove_absolute(FOLDER.path_join("career-canalside-for-ever.json"))
+	screen._read.clear()
+	screen.select(NAME)
+	check(screen.current == null and screen.go.disabled, "one that cannot be read is not opened")
+	screen.free()
+	_clean_up()
+
+
+func test_a_career_that_cannot_be_saved_says_so() -> void:
+	var store := _store()
+	var career := _career()
+	# Without a name there is no file to save it in.
+	career.name = ""
+	var session := _session(career, store)
+	var hub := _hub(session)
+	check(not hub.note.text.contains("Not saved"), "before anything is saved, nothing is wrong")
+	hub.play_quick()
+	check(session.problem != "" and hub.note.text == "Not saved: %s" % session.problem,
+			"the hub says that the career was not saved (%s)" % hub.note.text)
+	hub.free()
+	_clean_up()
+
+
+func test_teams_somebody_made_take_part_if_they_keep_to_the_budget() -> void:
+	var database := TeamDatabase.new()
+	var usual := CareerStartScreen.teams_for_a_career(database)
+	check(usual.size() == 16 and CareerStartScreen.left_out(database).is_empty(),
+			"a career has the sixteen teams of the game")
+	var weakest := usual[-1]
+	var made := TeamData.from_dict(weakest.to_dict())
+	made.id = "made-by-hand"
+	made.name = "Made By Hand"
+	made.built_in = false
+	var dream := TeamData.from_dict(weakest.to_dict())
+	dream.id = "dream-team"
+	dream.name = "Dream Team"
+	dream.built_in = false
+	dream.unlimited = true
+	var stand_in := TeamData.from_dict(database.find(OWN).to_dict())
+	stand_in.name = "Stand In"
+	stand_in.built_in = false
+	stand_in.unlimited = true
+	database.teams.append_array([made, dream])
+	database.teams[database.teams.find(database.find(OWN))] = stand_in
+	var teams := CareerStartScreen.teams_for_a_career(database)
+	var ids := {}
+	for team in teams:
+		ids[team.id] = team
+	check(teams.size() == 16 and ids.size() == 16, "there are always sixteen")
+	check(ids.get("made-by-hand") == made and not ids.has(weakest.id),
+			"a team that keeps to the budget takes the place of the weakest")
+	check(not ids.has("dream-team"), "one that does not is left out")
+	check(ids.has(OWN) and ids[OWN].built_in, "and does not keep out the team it stands in for")
+	check(Career.create(teams, "made-by-hand", 1, "Mine") != null, "a career can begin with it")
+	var screen := _start(_store(), database)
+	_check_walkable(screen, "a new career with teams somebody made")
+	check(screen._replace_note.visible and screen._replace_note.text.contains("Dream Team")
+			and screen._replace_note.text.contains("Stand In")
+			and not screen._replace_note.text.contains("Made By Hand"),
+			"the screen says who is left out (%s)" % screen._replace_note.text)
+	screen.free()
+	_clean_up()
+
+
+func test_every_screen_of_a_career_can_be_built_and_walked() -> void:
+	var careers := {"a new career": _career(), "a career in its season": _career(),
+			"a career in its third season": _career(), "a career nobody plays": _career(5, "")}
+	_play_to(careers["a career in its season"], 7)
+	var third: Career = careers["a career in its third season"]
+	for i in 2:
+		_play_to(third)
+		third.finish_summer()
+	_play_to(third, 3)
+	for stage in STEPS:
+		careers["the summer, %s" % Career.stage_title(stage).to_lower()] = _summer(stage)
+	for stage in STEPS:
+		var watched := _career(3, "")
+		_play_to(watched)
+		while watched.due() != stage:
+			watched.advance()
+		careers["a summer nobody plays, %s" % Career.stage_title(stage).to_lower()] = watched
+	for what: String in careers:
+		var career: Career = careers[what]
+		var session := _session(career)
+		var hub := _hub(session)
+		check(hub.sheets.size() == SeasonHubScreen.SHEET_NAMES.size() + 2
+				and hub.bar.tab_count == hub.sheets.size(),
+				"%s: the hub has two sheets more" % what)
+		for sheet in hub.sheets.size():
+			hub.show_sheet(sheet)
+			check(hub.sheets[sheet].visible, "%s: sheet %d opens" % [what, sheet])
+			_check_walkable(hub, "%s, sheet %d" % [what, sheet])
+			if sheet == hub.sheets.size() - 1:
+				var club := hub.extras[1] as CareerClubSheet
+				for i in club.which.labels.size():
+					club.which.step(1)
+					_check_walkable(hub, "%s, list %d" % [what, i])
+		hub.free()
+		if career.due() != Career.Stage.SEASON:
+			var review := session.review()
+			_check_walkable(review, "%s: the screen of the summer" % what)
+			review.free()
+			check(session.is_in_review() == (career.due() != Career.Stage.SUMMARY),
+					"%s: whoever is past the end of the season goes on in the summer" % what)
+		else:
+			check(not session.is_in_review(), "%s: there is no summer to go on with" % what)
+		if career.own_id == "":
+			continue
+		var members := career.squad()
+		var page := CareerPlayerScreen.new(career, members, 2)
+		_check_walkable(page, "%s: the page of a player" % what)
+		for i in members.size():
+			check(page.player() == members[(2 + i) % members.size()]
+					and page.title.text == page.player().data.name, "%s: player %d" % [what, i])
+			page.show_player(page.at + 1)
+		page.free()
+		if career.due() == Career.Stage.OFFERS:
+			var swap := SwapScreen.new(session)
+			_check_walkable(swap, "%s: asking for a player" % what)
+			swap.free()
+
+
+func test_the_hub_says_how_the_target_stands() -> void:
+	var career := _career()
+	var session := _session(career)
+	var hub := _hub(session)
+	var target: String = CareerText.lower(career.target["text"])
+	check(hub.note.visible and hub.note.text.begins_with("Target: %s" % target)
+			and session.course() == 0, "before the first match there is only the target (%s)"
+			% hub.note.text)
+	hub.play_quick()
+	var place := career.season.own_league().position_of(OWN)
+	var wanted: int = career.target["position"]
+	check(hub.note.text.contains("now %s" % Season.ordinal(place))
+			and hub.note.text.contains("on course" if place <= wanted else "short")
+			and session.course() == (1 if place <= wanted else -1),
+			"after it also the place (%s)" % hub.note.text)
+	hub.free()
+	var plain := _hub(SeasonSession.new(career.season))
+	check(not plain.note.visible and plain.extras.is_empty()
+			and plain.sheets.size() == SeasonHubScreen.SHEET_NAMES.size(),
+			"a season that is no career has neither a target nor more sheets")
+	plain.free()
+
+
+func test_the_squad_shows_who_can_do_what() -> void:
+	var career := _career()
+	for i in 2:
+		_play_to(career)
+		career.finish_summer()
+	_play_to(career, 5)
+	var session := _session(career)
+	var hub := _hub(session, 4)
+	var sheet := hub.extras[0] as CareerSquadSheet
+	var members := career.squad()
+	check(sheet.rows.size() == 8 and members.size() == 8, "there are eight players")
+	for place in members.size():
+		var member := members[place]
+		var row := sheet.rows[place]
+		check(row.member == member and row.title.text == member.data.name
+				and row.age.text == str(member.age)
+				and row.figure.text == CareerText.points(member.rating()),
+				"place %d: his name, his age and how good he is" % place)
+		check(row.season.text == CareerSquadRow.tally(member.season_matches, member.season_goals)
+				and row.career.text == CareerSquadRow.tally(member.matches, member.goals)
+				and row.change.text == CareerText.change(member.rating_change()),
+				"place %d: what he has played and how he changed" % place)
+		check((row.tag.text == "new") == (member.joined == career.season.number),
+				"place %d: whether he is new" % place)
+	check(sheet.view.five.size() == 5 and sheet.view.five[0]["keeper"], "five stand on the pitch")
+	sheet.open_player(3)
+	var page := hub.above() as CareerPlayerScreen
+	check(page != null, "a player has a page")
+	page.ensure_built()
+	check(page.title.text == members[3].data.name
+			and page.overall.text == CareerText.points(members[3].rating())
+			and page.ratings.size() == PlayerAttributes.NAMES.size(), "with everything about him")
+	page.back()
+	check(hub.above() == null, "which is left again")
+	hub.free()
+
+
+func test_two_players_change_places() -> void:
+	var store := _store()
+	var career := _career()
+	_play_to(career, 2)
+	var session := _session(career, store)
+	var hub := _hub(session, 4)
+	var sheet := hub.extras[0] as CareerSquadSheet
+	var before := career.squad()
+	sheet.pick(3)
+	check(sheet.picked() == 3 and sheet.rows[3].picked
+			and hub.hint.text.contains(before[3].data.name), "a player is picked")
+	check(sheet.cancel() and sheet.picked() == -1 and not sheet.rows[3].picked
+			and not sheet.cancel(), "Escape lets go of him, and then leaves")
+	sheet.pick(3)
+	sheet.pick(3)
+	check(sheet.picked() == -1 and career.squad() == before, "picked twice, he stays")
+	var bench := 7
+	sheet.pick(3)
+	sheet.pick(bench)
+	var after := career.squad()
+	check(after[3] == before[bench] and after[bench] == before[3] and sheet.picked() == -1
+			and sheet.rows[3].title.text == before[bench].data.name
+			and sheet.view.five[3]["number"] == before[bench].data.number,
+			"two players change places, in the list and on the pitch")
+	var saved := store.load_career(NAME)
+	check(saved != null and _names(saved.squad()) == _names(after), "and it is saved")
+	check(after[1].group() != after[3].group(), "a defender and a forward")
+	sheet.pick(1)
+	sheet.pick(3)
+	check(sheet.rows[1].tag.text == "as DF" and sheet.rows[3].tag.text == "as FW"
+			and not sheet.view.five[1]["in_place"], "who is out of his position is marked")
+	sheet.pick(0)
+	sheet.pick(4)
+	check(career.squad()[0].data.is_keeper() and sheet.warning.visible
+			and sheet.warning.text == CareerSquadSheet.NEEDS_KEEPER,
+			"nobody but a goalkeeper gets into the goal")
+	sheet.pick_best()
+	var best := career.squad()
+	check(best == Development.best_order(best) and not sheet.warning.visible
+			and _names(store.load_career(NAME).squad()) == _names(best),
+			"the best five are lined up at once, and saved")
+	var fixture := career.season.next_fixture()
+	hub.play_quick()
+	check(fixture != null and career.squad()[0].season_matches > 0,
+			"who starts plays, and it counts for him")
+	hub.free()
+	_clean_up()
+
+
+func test_the_club_knows_what_was_won() -> void:
+	var career := _career()
+	for i in 12:
+		_play_to(career)
+		career.finish_summer()
+	_play_to(career, 4)
+	var hub := _hub(_session(career), 5)
+	var sheet := hub.extras[1] as CareerClubSheet
+	var won := career.honours()
+	check(sheet.target_title.text == career.target["text"], "the target is named")
+	check(sheet.honours[0][1].text == str(won["titles"])
+			and sheet.honours[2][1].text == str(won["cups"])
+			and sheet.honours[5][1].text == "%d of 12" % won["targets_met"],
+			"and what was won")
+	var scorers := career.all_time_scorers(10)
+	check(sheet.table.lines.size() == scorers.size()
+			and sheet.table.lines[0]["cells"][1] == scorers[0]["name"]
+			and sheet.table.lines[0]["cells"][3] == str(scorers[0]["goals"]),
+			"the best scorers of all time are listed")
+	sheet.which.step(1)
+	var matches := career.all_time_appearances(10)
+	check(sheet.table.lines.size() == matches.size()
+			and sheet.table.lines[0]["cells"][3] == str(matches[0]["matches"]),
+			"and those with the most matches")
+	sheet.which.step(1)
+	check(sheet.which.text() == "Seasons 3 to 12" and sheet.table.lines.size() == 10
+			and sheet.table.lines[0]["cells"][0] == "12", "then the seasons, the latest first")
+	sheet.which.step(1)
+	check(sheet.which.text() == "Seasons 1 to 2" and sheet.table.lines.size() == 2
+			and sheet.table.lines[1]["cells"][0] == "1"
+			and sheet.table.lines[1]["cells"][1] == CareerText.finish(career.seasons[0]),
+			"back to the first one")
+	hub.free()
+
+
+func test_a_season_and_its_summer_are_played_through_the_screens() -> void:
+	var store := _store()
+	var session := _session(_career(), store)
+	session.save()
+	var career := session.career
+	var hub := _hub(session)
+	var guard := 0
+	while hub.step() != SeasonHubScreen.Step.REVIEW and guard < 60:
+		guard += 1
+		if hub.step() == SeasonHubScreen.Step.PLAY:
+			hub.play_quick()
+			var result := hub.above()
+			check(result is MatchdayResultScreen, "matchday %d has a result" % session.season.day)
+			result.close()
+		else:
+			hub.go_on()
+	check(session.season.day == 18 and career.due() == Career.Stage.SUMMARY,
+			"eighteen matchdays later the season is over")
+	check(_text(store.load_career(NAME)) == _text(career), "saved as it ended")
+	var report := career.season_report()
+	hub.go_on()
+	var end := hub.above() as CareerEndScreen
+	check(end != null, "the end of the season comes first")
+	if end == null:
+		return
+	end.ensure_built()
+	check(end.verdict.text == report["verdict"] and end.champion_text != ""
+			and end.scorers.lines.size() == (report["scorers"] as Array).size(),
+			"with the verdict on the target and the scorers of the team")
+	end.go_on()
+	var summer := end.above() as SummerScreen
+	check(summer != null and career.due() == Career.Stage.DEVELOPMENT, "then the summer")
+	if summer == null:
+		return
+	summer.ensure_built()
+	var pages: Array[Script] = [DevelopmentPage, RetirementsPage, NewcomersPage, OffersPage]
+	var order := career.development_report()
+	var development := summer.sheet as DevelopmentPage
+	for place in order.size():
+		check(development.rows[place].member == order[place]
+				and development.rows[place].change.text
+				== CareerText.change(order[place].rating_change()),
+				"player %d: by how much he changed" % place)
+	for i in pages.size():
+		check(is_instance_of(summer.sheet, pages[i]) and career.due() == STEPS[i + 1]
+				and summer.steps.stage == STEPS[i + 1], "step %d is shown" % i)
+		_check_walkable(summer, "step %d of the summer" % i)
+		check(_text(store.load_career(NAME)) == _text(career), "step %d is saved" % i)
+		check(summer.next.text == ("Start season 2" if i == 3 else "Go on"),
+				"step %d says where it leads" % i)
+		summer.go_on()
+	check(hub.above() == null, "after the last step the hub is there again")
+	check(career.due() == Career.Stage.SEASON and career.season.number == 2
+			and session.season == career.season and session.season.day == 0
+			and session.last_result == null, "with the second season")
+	check(hub.sheet() == SeasonHubScreen.Sheet.OVERVIEW
+			and hub.next_caption.text.begins_with("SEASON 2") and hub.play.text == "Play match",
+			"which can be played")
+	check(_text(store.load_career(NAME)) == _text(career), "and it is saved")
+	hub.play_quick()
+	check(session.season.day == 1 and career.seasons.size() == 1
+			and _text(store.load_career(NAME)) == _text(career), "the next match counts for it")
+	hub.free()
+	_clean_up()
+
+
+func test_a_match_from_the_pitch_counts_for_the_career() -> void:
+	var store := _store()
+	var session := _session(_career(), store)
+	var career := session.career
+	session.half_seconds = 10.0
+	var own_goals := 0
+	var played := 0
+	var starters := career.squad().slice(0, 5)
+	for i in 3:
+		var setup := session.make_setup()
+		check(setup != null and setup.half_seconds == 10.0, "there is a match to play")
+		setup.controls = ["", ""]
+		session.pending = setup
+		var sim := setup.create_sim()
+		var ticks := 0
+		while sim.phase != MatchSim.Phase.FULL_TIME and ticks < 200000:
+			sim.tick()
+			ticks += 1
+		check(sim.phase == MatchSim.Phase.FULL_TIME, "it is played to the end")
+		var result := MatchResult.from_sim(sim, setup)
+		var side := 0 if setup.teams[0].id == OWN else 1
+		var day := session.season.day
+		var fixture := session.season.next_fixture()
+		check(session.record(result, setup), "its result is taken")
+		check(session.season.day == day + 1 and fixture.is_played()
+				and fixture.result.score == result.score, "and stands in the season")
+		played += 1
+		var named := 0
+		for goal: Dictionary in result.goals:
+			if goal["team"] == side and _is_one_of(starters, goal["scorer"]):
+				named += 1
+		own_goals += named
+		var saved := store.load_career(NAME)
+		check(saved != null and saved.season.day == day + 1 and _text(saved) == _text(career),
+				"the career is saved with it, without being asked anything")
+	var counted := 0
+	for member in starters:
+		check(member.season_matches == played and member.matches == played,
+				"%s has played %d matches" % [member.data.name, played])
+		counted += member.season_goals
+	check(counted == own_goals, "and the goals are counted for who scored them (%d of %d)" % [
+			counted, own_goals])
+	for member in career.squad().slice(5):
+		check(member.season_matches == 0, "%s was on the bench" % member.data.name)
+	var hub := _hub(session, 4)
+	check((hub.extras[0] as CareerSquadSheet).rows[0].season.text
+			== CareerSquadRow.tally(played, starters[0].season_goals), "the squad sheet says so")
+	hub.free()
+	_clean_up()
+
+
+func _is_one_of(people: Array, called: String) -> bool:
+	for member: CareerPlayer in people:
+		if member.data.name == called:
+			return true
+	return false
+
+
+func test_the_game_can_be_closed_at_every_step_of_the_summer() -> void:
+	var store := _store()
+	var straight := _career()
+	_play_to(straight)
+	var session := _session(_career(), store)
+	_play_to(session.career)
+	session.save()
+	for i in STEPS.size():
+		# The game is closed, and the career read from its file.
+		session = _session(store.load_career(NAME), store)
+		check(session.career.due() == STEPS[i] and _text(session.career) == _text(straight),
+				"step %d is there again as it was" % i)
+		var start := _start(store)
+		check(start.rows.size() == 1 and start.rows[0].where.text.ends_with("season 1, summer"),
+				"step %d: the list of careers says that it is summer" % i)
+		start.free()
+		var hub := _hub(session)
+		check(hub.step() == SeasonHubScreen.Step.REVIEW and session.is_in_review() == (i > 0),
+				"step %d: the hub leads on into it" % i)
+		check(hub.play.text == ("End of season" if i == 0 else "On with the summer"),
+				"step %d: and says so (%s)" % [i, hub.play.text])
+		hub.go_on()
+		var screen := hub.above()
+		screen.ensure_built()
+		if i == 0:
+			check(screen is CareerEndScreen, "the end of the season is shown")
+			(screen as CareerEndScreen).go_on()
+			var summer := screen.above() as SummerScreen
+			summer.ensure_built()
+			summer.back()
+		else:
+			check(screen is SummerScreen and (screen as SummerScreen).steps.stage == STEPS[i],
+					"step %d is shown" % i)
+			(screen as SummerScreen).go_on()
+			if i < STEPS.size() - 1:
+				screen.back()
+		check(hub.above() == null, "step %d: the summer can be left" % i)
+		straight.advance()
+		check(_text(session.career) == _text(straight),
+				"step %d: what follows is what would have followed anyway" % i)
+		hub.free()
+	var after := store.load_career(NAME)
+	check(after.due() == Career.Stage.SEASON and after.season.number == 2
+			and _text(after) == _text(straight), "the second season begins")
+	_clean_up()
+
+
+func test_the_summer_can_be_finished_at_once_from_every_step() -> void:
+	for i in STEPS.size():
+		var career := _summer(STEPS[i])
+		var straight := _summer(STEPS[i])
+		straight.finish_summer()
+		var session := _session(career)
+		var hub := _hub(session)
+		hub.go_on()
+		var screen := hub.above()
+		screen.ensure_built()
+		if i == 0:
+			(screen as CareerEndScreen).finish.pressed.emit()
+		else:
+			(screen as SummerScreen).finish.pressed.emit()
+		check(hub.above() == null and career.due() == Career.Stage.SEASON
+				and session.season.number == 2 and _text(career) == _text(straight),
+				"from step %d the rest is settled as the career would" % i)
+		hub.free()
+
+
+func test_retirements_are_named() -> void:
+	var career := _summer_with(Career.Stage.RETIREMENTS, func(one: Career) -> bool:
+		return not one.retirements().is_empty() and one.retirements()[0]["team"] == OWN)
+	check(career != null, "in some summer somebody of the team stops")
+	if career == null:
+		return
+	var screen := _summer_screen(_session(career))
+	var page := screen.sheet as RetirementsPage
+	var own := career.open_places()
+	check(page.own_lines.size() == own.size() and page.own_lines[0].begins_with(own[0].data.name),
+			"he is named (%s)" % [page.own_lines])
+	check(page.others.lines.size() == career.retirements().size() - own.size(),
+			"and so are those of the other teams")
+	check(screen.first_focus() == screen.next, "there is nothing to do but to go on")
+	screen.free()
+
+
+func test_a_newcomer_takes_the_place_that_is_chosen() -> void:
+	var store := _store()
+	var career := _summer_with(Career.Stage.NEWCOMERS, func(one: Career) -> bool:
+		return one.open_places().size() == 1)
+	check(career != null, "in some summer one player of the team stops")
+	if career == null:
+		return
+	var session := _session(career, store)
+	var screen := _summer_screen(session)
+	var page := screen.sheet as NewcomersPage
+	var leaving := career.open_places()[0]
+	var follower: CareerPlayer = null
+	for signing in career.suggested_signings():
+		if signing[1] == leaving:
+			follower = signing[0]
+	check(page.rows.size() == career.newcomers().size() and page.rows.size() == 4,
+			"four youngsters would like to join")
+	page.choose(follower)
+	check(page.place_taken() == leaving and page.take.text == "Take %s" % follower.data.name
+			and not page.take.disabled, "the career suggests whose place one takes")
+	check(page.duel.players == [leaving, follower]
+			and page.duel.line("Overall")["values"] == PackedStringArray([
+			CareerText.points(leaving.rating()), CareerText.points(follower.rating())]),
+			"and the two are compared")
+	var stays: CareerPlayer = null
+	for member in career.squad():
+		if member.group() == follower.group() and not member.retiring:
+			stays = member
+	page.instead.step(page._places.find(stays) - page.instead.index)
+	check(page.place_taken() == stays, "another place can be chosen")
+	page.take_current()
+	_check_walkable(screen.above(), "the question whether he may go")
+	_answer(screen, 1)
+	check(career.squad().has(stays) and career.newcomers().has(follower), "asked, he can stay")
+	page.take_current()
+	_answer(screen, 0)
+	check(not career.squad().has(stays) and career.squad().has(follower)
+			and not career.newcomers().has(follower) and page.rows.size() == 3,
+			"or go, and the newcomer has his place")
+	_check_walkable(screen, "the newcomers who are left")
+	check(_text(store.load_career(NAME)) == _text(career), "which is saved at once")
+	check(career.open_places() == [leaving], "the place of the one who stops is still open")
+	page.choose(career.newcomers()[0])
+	screen.go_on()
+	check(career.due() == Career.Stage.OFFERS and career.open_places().is_empty()
+			and career.squad().size() == 8, "and is filled when the summer goes on")
+	screen.free()
+	_clean_up()
+
+
+func test_the_newcomers_page_says_what_the_career_will_do() -> void:
+	var career := _summer_with(Career.Stage.NEWCOMERS, func(one: Career) -> bool:
+		return one.open_places().size() == 1 and one.suggested_signings().size() >= 2)
+	check(career != null, "in some summer more comes than a follower for the one who stops")
+	if career == null:
+		return
+	var plan := career.suggested_signings()
+	for left_to_career: bool in [true, false]:
+		var copy := Career.from_dict(JSON.parse_string(_text(career)))
+		var screen := _summer_screen(_session(copy))
+		var page := screen.sheet as NewcomersPage
+		if not left_to_career:
+			page.rest.step(1)
+		check(page.leaves_to_career() == left_to_career, "the choice is taken")
+		screen.go_on()
+		var there := _names(copy.squad())
+		for signing in plan:
+			var comes: bool = left_to_career or signing[1].retiring
+			check(page.plan_text.text.contains(signing[0].data.name) == comes
+					and there.has(signing[0].data.name) == comes
+					and there.has(signing[1].data.name) != comes,
+					"%s comes for %s, as announced: %s" % [signing[0].data.name,
+					signing[1].data.name, comes])
+		screen.free()
+
+
+func test_a_place_a_newcomer_cannot_take_is_explained() -> void:
+	var is_keeper := func(member: CareerPlayer) -> bool: return member.data.is_keeper()
+	var career := _summer_with(Career.Stage.NEWCOMERS, func(one: Career) -> bool:
+		var others := one.newcomers().size() - one.newcomers().filter(is_keeper).size()
+		return one.open_places().is_empty() and others >= 2)
+	check(career != null, "in some summer nobody stops")
+	if career == null:
+		return
+	var field_players := career.newcomers().filter(func(member: CareerPlayer) -> bool:
+		return not member.data.is_keeper())
+	# There are two goalkeepers in the squad, so one of them has to go first.
+	check(career.sign(field_players[0], career.squad().filter(is_keeper)[0]),
+			"one of two goalkeepers may go")
+	var screen := _summer_screen(_session(career))
+	var page := screen.sheet as NewcomersPage
+	var field_player: CareerPlayer = field_players[1]
+	page.choose(field_player)
+	for i in page._places.size():
+		if page._places[i].data.is_keeper():
+			page.instead.step(i - page.instead.index)
+			break
+	check(page.place_taken().data.is_keeper() and page.take.disabled and page.warning.visible
+			and page.warning.text == "The squad needs a goalkeeper.",
+			"the last goalkeeper cannot be let go for a forward (%s)" % page.warning.text)
+	page.take_current()
+	check(screen.above() == null and career.newcomers().has(field_player), "nor by pressing it")
+	screen.free()
+
+
+func test_offers_are_taken_and_turned_down() -> void:
+	var store := _store()
+	var career := _summer_with(Career.Stage.OFFERS, func(one: Career) -> bool:
+		return one.offers().size() == 2)
+	check(career != null, "in some summer two teams offer a swap")
+	if career == null:
+		return
+	var session := _session(career, store)
+	var screen := _summer_screen(session)
+	var page := screen.sheet as OffersPage
+	var offers := career.offers()
+	check(page.rows.size() == 2 and page.current == offers[0]
+			and page.duel.players == [offers[0].yours, offers[0].theirs],
+			"both are listed, and the first is shown")
+	page.decline_current()
+	check(career.offers() == [offers[1]] and page.rows.size() == 1 and page.current == offers[1]
+			and career.squad().has(offers[0].yours), "turned down, it is gone")
+	_check_walkable(screen, "the offer that is left")
+	page.accept_current()
+	_check_walkable(screen.above(), "the question about a swap")
+	_answer(screen, 1)
+	check(career.squad().has(offers[1].yours), "asked, one can still say no")
+	page.accept_current()
+	_answer(screen, 0)
+	check(career.squad().has(offers[1].theirs) and not career.squad().has(offers[1].yours)
+			and page.rows.is_empty() and not page._form.visible and page._nothing.visible,
+			"or yes, and the players change teams")
+	_check_walkable(screen, "a summer without offers")
+	check(_text(store.load_career(NAME)) == _text(career), "which is saved at once")
+	screen.free()
+	_clean_up()
+
+
+func test_a_player_of_another_team_can_be_asked_for_once() -> void:
+	var store := _store()
+	var career := _summer(Career.Stage.OFFERS)
+	var session := _session(career, store)
+	var screen := _summer_screen(session)
+	var page := screen.sheet as OffersPage
+	var swap := page.ask_for_player()
+	swap.ensure_built()
+	_check_walkable(swap, "asking for a player")
+	var mine := swap.offered()
+	check(mine != null and not swap.rows.is_empty(), "somebody would come for whom one can spare")
+	for row in swap.rows:
+		check(career.swap_problem(mine, row.member) == "" and row.member.group() == mine.group(),
+				"%s would come" % row.member.data.name)
+	var would_come := swap.rows.size()
+	swap.shown.step(1)
+	check(swap.rows.size() > would_come, "the others are shown to those who want to see them")
+	for row in swap.rows:
+		if career.swap_problem(mine, row.member) != "":
+			swap.choose(row.member)
+			break
+	check(swap.warning.visible and swap.ask.disabled, "and why they would not come")
+	_check_walkable(swap, "a player who would not come")
+	swap.team.step(3)
+	var from := career.team_of(swap.rows[0].member)
+	for row in swap.rows:
+		check(career.team_of(row.member) == from, "a single team can be looked at")
+	swap.team.step(-3)
+	swap.shown.step(1)
+	var wanted := swap.rows[0].member
+	var other := career.team_of(wanted)
+	swap.choose(wanted)
+	swap.ask_for_current()
+	_answer(swap, 1)
+	check(career.squad().has(mine) and screen.above() == swap, "asked again, one can say no")
+	swap.ask_for_current()
+	_answer(swap, 0)
+	check(screen.above() == null and career.squad().has(wanted) and career.team_of(mine) == other,
+			"or yes, and the swap is made")
+	check(page.ask.disabled and page._ask_note.text == OffersPage.ASKED_NOTE
+			and page._said.text.contains(wanted.data.name), "it was the only one this summer")
+	_check_walkable(screen, "the offers after a swap")
+	var saved := store.load_career(NAME)
+	check(_text(saved) == _text(career) and not saved.can_ask(), "which is saved with it")
+	screen.go_on()
+	check(career.season.number == 2 and session.season == career.season
+			and career.squad().has(wanted), "and the season starts with him")
+	screen.free()
+	_clean_up()
+
+
+func test_numbers_are_written_as_people_read_them() -> void:
+	check(CareerText.change(0.016) == "+1.6" and CareerText.change(-0.008) == "-0.8"
+			and CareerText.change(0.0001) == CareerText.NO_CHANGE,
+			"a change has a sign and one decimal")
+	check(CareerText.change_colour(0.01) == CareerText.UP
+			and CareerText.change_colour(-0.01) == CareerText.DOWN
+			and CareerText.change_colour(0.0) == UiTheme.DUST, "and a colour")
+	check(CareerText.matches(1) == "1 match" and CareerText.matches(2) == "2 matches"
+			and CareerText.goals(1) == "1 goal" and CareerText.goals(0) == "0 goals",
+			"one is not many")
+	check(CareerText.lower("Stay up") == "stay up" and CareerText.lower("") == "",
+			"a target fits into a sentence")
+	check(CareerText.division(7) == Season.DIVISION_NAMES[-1], "there are two divisions")
+	check(CareerSquadRow.tally(0, 0) == CareerText.NO_CHANGE
+			and CareerSquadRow.tally(12, 3) == "12 · 3", "nothing played is a dash")
+	var member := CareerPlayer.new()
+	member.changes = {"pace": 0.04, "passing": -0.03, "control": 0.001}
+	check(DevelopmentRow.biggest_changes(member) == "Pace +4, Passing -3",
+			"the ratings that changed most are named (%s)"
+			% DevelopmentRow.biggest_changes(member))
+
+
+## Every text on a screen, from top to bottom.
+func _texts(under: Node) -> PackedStringArray:
+	var found := PackedStringArray()
+	for node in under.find_children("*", "", true, false):
+		if node is Label or node is Button:
+			found.append(node.get("text"))
+	return found
+
+
+func test_what_a_player_may_still_become_is_not_told() -> void:
+	var saved := _summer(Career.Stage.OFFERS).to_dict()
+	var told: Array[Array] = []
+	for bright: bool in [true, false]:
+		var career := Career.from_dict(JSON.parse_string(JSON.stringify(saved)))
+		for team in career.teams:
+			for member in career.squad(team.id):
+				member.potential = 0.95 if bright else 0.4
+		var texts: Array[PackedStringArray] = []
+		var session := _session(career)
+		var screens: Array[UiScreen] = [_hub(session, 4), _summer_screen(session),
+				CareerPlayerScreen.new(career, career.squad(), 3), SwapScreen.new(session)]
+		for screen in screens:
+			screen.ensure_built()
+			texts.append(_texts(screen))
+			check(texts[-1].size() > 10, "there are texts to compare")
+			screen.free()
+		told.append(texts)
+	check(told[0] == told[1], "the screens say the same about a talent and about anybody else")
