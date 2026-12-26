@@ -4,10 +4,13 @@ This folder holds the new game. It is a [Godot 4](https://godotengine.org/)
 project written from scratch for Bolzplatz 27; it contains no code and no data
 from the 2006 game.
 
-> **Status:** a first playable prototype. One five-a-side match on a fenced
-> pitch, against the computer or with two players on one machine. The match
-> has a look and a sound of its own, made entirely in code, and menus around
-> it.
+> **Status:** complete for a first release, version 0.1.0. Five-a-side matches
+> in a cage against the computer, with up to four people on one machine, or
+> over the network; a season, a cup, a career, and editors for teams and
+> grounds. Look and sound are made entirely in code.
+
+This page says how the game works and how it is built. To learn how to play
+it, read [the manual](../docs/playing.md).
 
 ## Running it
 
@@ -128,7 +131,7 @@ are bound to in a match.
 play that match, up to four, as they are bound at that moment. In a network
 match those are the people at this machine.
 
-## What is in the prototype
+## What is in a match
 
 - Ball physics of its own: gravity, air drag, spin and curve, bouncing,
   sliding and rolling on grass, goal frame, nets and fence.
@@ -159,10 +162,9 @@ match those are the people at this machine.
   keeps the ball and passes it, shoots when a corner of the goal is open,
   and defends with one player on the ball and a second one between ball and
   goal.
-
 - A look of its own: figures that run, kick, slide, dive, fall and cheer, a
-  cage with turf, goals and a chain-link fence, a neighbourhood around it,
-  and three times of day. See [How it looks](#how-it-looks).
+  cage with turf, goals and a chain-link fence, twelve kinds of places around
+  it, and three times of day. See [How it looks](#how-it-looks).
 
 Not in yet: headers, handball, a referee you can see on the pitch,
 substitutions, and music. There is no offside, as in the original.
