@@ -15,6 +15,9 @@ const PITCH_LAYER := 1
 const SURROUNDINGS_LAYER := 2
 
 var time_of_day := TimeOfDay.DAY
+## False for a cage without floodlight masts. A night match there is lit by
+## lamps that hang over it: warmer, and not as bright.
+var masts := true
 var environment := Environment.new()
 ## The sun, or at night the floodlights.
 var key := DirectionalLight3D.new()
@@ -93,7 +96,20 @@ func lamps() -> float:
 
 ## How much light spills out of the cage from its floodlights, from 0 to 1.
 func floodlights() -> float:
-	return 1.0 if time_of_day == TimeOfDay.NIGHT else 0.0
+	if time_of_day != TimeOfDay.NIGHT:
+		return 0.0
+	return 1.0 if masts else 0.55
+
+
+## Takes the light of a ground: whether it has masts, and the time of day it
+## is usually played at, unless another one is given (as GroundData.Daytime
+## counts it). Without a ground it is the usual one, by day.
+func show_ground(ground: GroundData, time := -1) -> void:
+	masts = ground == null or ground.masts
+	var shown := int(ground.time_of_day) if ground != null else int(TimeOfDay.DAY)
+	if time >= 0 and time <= TimeOfDay.NIGHT:
+		shown = time
+	set_time_of_day(shown as TimeOfDay)
 
 
 func set_time_of_day(time: TimeOfDay) -> void:
@@ -120,6 +136,9 @@ func set_time_of_day(time: TimeOfDay) -> void:
 		TimeOfDay.NIGHT:
 			_light(key, Color(0.9, 0.95, 1.0), 1.25, 56.0, -32.0)
 			_light(fill, Color(0.85, 0.92, 1.0), 0.5, 48.0, 150.0)
+			if not masts:
+				_light(key, Color(1.0, 0.9, 0.74), 1.05, 64.0, -20.0)
+				_light(fill, Color(1.0, 0.92, 0.8), 0.45, 50.0, 150.0)
 			key.light_cull_mask = PITCH_LAYER
 			key.shadow_caster_mask = PITCH_LAYER
 			fill.light_cull_mask = PITCH_LAYER

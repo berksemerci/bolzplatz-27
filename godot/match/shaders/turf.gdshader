@@ -1,8 +1,20 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// The floor of the cage: mown stripes, a little unevenness, worn patches in
-// front of the goals, and the lines, which are drawn here and not as meshes
-// so that they stay crisp at any distance and never flicker.
+// The floor of the cage. What it is made of is `surface`: artificial turf,
+// a meadow, a painted hard court, asphalt or red ash. Its stripes, checks or
+// painted areas, its worn patches and its lines are drawn here and not as
+// meshes, so that they stay crisp at any distance and never flicker.
 shader_type spatial;
+
+const int TURF = 0;
+const int MEADOW = 1;
+const int COURT = 2;
+const int ASPHALT = 3;
+const int ASH = 4;
+
+const int ACROSS = 1;
+const int ALONG = 2;
+const int CHECKS = 3;
+const int AREAS = 4;
 
 uniform vec2 half_size = vec2(20.0, 10.0);
 uniform vec2 penalty_area = vec2(7.0, 5.65);
@@ -10,11 +22,15 @@ uniform float penalty_spot = 6.0;
 uniform float centre_radius = 3.0;
 uniform float corner_radius = 0.8;
 uniform float line_width = 0.12;
+uniform int surface = 0;
+uniform int pattern = 1;
 uniform float stripe_width = 4.0;
-uniform vec3 grass_light : source_color = vec3(0.36, 0.6, 0.28);
-uniform vec3 grass_dark : source_color = vec3(0.31, 0.54, 0.25);
+uniform vec3 colour_a : source_color = vec3(0.36, 0.6, 0.28);
+uniform vec3 colour_b : source_color = vec3(0.31, 0.54, 0.25);
 uniform vec3 worn : source_color = vec3(0.56, 0.52, 0.34);
 uniform vec3 line_colour : source_color = vec3(0.95, 0.95, 0.92);
+// From 0, a new pitch, to 1, one that is worn out. 0.5 is the usual.
+uniform float wear_amount = 0.5;
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 
 varying vec2 ground;
@@ -44,6 +60,13 @@ float lines(vec2 p) {
 	return d;
 }
 
+// Stripes of `stripe_width` along one axis: 0 on one, 1 on the next, with
+// an edge `soft` metres wide between them.
+float stripes(float along, float soft) {
+	float stripe = abs(fract(along / (stripe_width * 2.0)) - 0.5) * 4.0 - 1.0;
+	return smoothstep(-1.0, 1.0, stripe * stripe_width * 0.5 / soft);
+}
+
 void vertex() {
 	ground = VERTEX.xz;
 }
@@ -53,16 +76,70 @@ void fragment() {
 	float pixel = max(max(fwidth(p.x), fwidth(p.y)), 1e-4);
 	float blotch = texture(noise, p / 23.0).r;
 	float grain = texture(noise, p / 2.7 + vec2(0.37, 0.11)).r;
+	float wide = texture(noise, p / 71.0 + vec2(0.13, 0.61)).r;
+	bool painted = surface == COURT || surface == ASPHALT;
 
-	// Mown stripes across the pitch, with soft edges.
-	float stripe = abs(fract((p.x + half_size.x) / (stripe_width * 2.0)) - 0.5) * 4.0 - 1.0;
-	float mown = smoothstep(-1.0, 1.0, stripe * stripe_width * 0.5 / max(pixel, 0.08));
-	vec3 colour = mix(grass_dark, grass_light, mown);
-	colour *= 0.9 + 0.2 * blotch + 0.06 * (grain - 0.5);
+	// Mown grass has soft edges between its stripes, paint has sharp ones.
+	float soft = max(pixel, painted ? 0.012 : (surface == TURF ? 0.08 : 0.45));
+	float first = 1.0;
+	if (pattern == ACROSS) {
+		first = stripes(p.x + half_size.x, soft);
+	} else if (pattern == ALONG) {
+		first = stripes(p.y + half_size.y, soft);
+	} else if (pattern == CHECKS) {
+		float a = stripes(p.x + half_size.x, soft);
+		float b = stripes(p.y + half_size.y, soft);
+		first = a * b + (1.0 - a) * (1.0 - b);
+	} else if (pattern == AREAS) {
+		// The penalty areas, the centre circle and the strip around the pitch.
+		vec2 area = vec2(abs(p.x) - (half_size.x - penalty_area.x * 0.5), p.y);
+		float inside = min(box(area, vec2(penalty_area.x * 0.5, penalty_area.y)),
+				length(p) - centre_radius);
+		inside = min(inside, -box(p, half_size));
+		first = clamp(inside / soft + 0.5, 0.0, 1.0);
+	}
+	vec3 colour = mix(colour_b, colour_a, first);
 
-	// Trodden ground where the goalkeepers stand and around the centre spot.
+	// What the stuff itself looks like.
+	float line_wear = 0.0;
+	if (surface == TURF) {
+		colour *= 0.9 + 0.2 * blotch + 0.06 * (grain - 0.5);
+	} else if (surface == MEADOW) {
+		colour *= 0.84 + 0.2 * blotch + 0.14 * wide + 0.1 * (grain - 0.5);
+		// Patches that have gone yellow, and daisies where nobody treads.
+		colour = mix(colour, colour * vec3(1.18, 1.06, 0.62), smoothstep(0.5, 0.85, wide) * 0.4);
+		float daisy = texture(noise, p / 4.1 + vec2(0.71, 0.29)).r;
+		float meadowed = smoothstep(0.45, 0.7, texture(noise, p / 37.0 + vec2(0.5, 0.2)).r);
+		colour = mix(colour, vec3(0.9, 0.9, 0.78), smoothstep(0.86, 0.95, daisy) * meadowed * 0.7);
+	} else if (surface == COURT) {
+		colour *= 0.95 + 0.07 * wide + 0.04 * (grain - 0.5);
+	} else if (surface == ASPHALT) {
+		float stones = texture(noise, p / 0.9 + vec2(0.23, 0.57)).r;
+		colour *= 0.86 + 0.14 * blotch + 0.1 * wide + 0.16 * (stones - 0.5);
+		// Patches of newer tar, a little darker, and cracks.
+		vec2 cell = floor(p / vec2(3.7, 2.9) + vec2(0.31, 0.77));
+		float patch = textureLod(noise, (cell + 0.5) / 64.0, 0.0).r;
+		colour *= 1.0 - 0.2 * step(0.86, patch);
+		float crack = abs(texture(noise, p / 11.0 + vec2(0.4, 0.9)).r - 0.5);
+		float cracked = smoothstep(0.5, 0.75, texture(noise, p / 29.0).r);
+		colour *= 1.0 - 0.45 * cracked * clamp((0.006 - crack) / 0.004, 0.0, 1.0)
+				* clamp(0.06 / pixel, 0.0, 1.0);
+		line_wear = 0.35 * smoothstep(0.35, 0.8, blotch);
+	} else {
+		float stones = texture(noise, p / 1.1 + vec2(0.23, 0.57)).r;
+		// Damp ground is darker, dust is lighter, and the rake leaves streaks.
+		colour *= 0.82 + 0.16 * blotch + 0.2 * wide + 0.14 * (stones - 0.5);
+		colour *= 1.0 + 0.03 * sin(p.y * 7.0 + blotch * 5.0);
+		line_wear = 0.3 * smoothstep(0.3, 0.8, blotch);
+	}
+
+	// Trodden ground where the goalkeepers stand and around the centre spot,
+	// and on a pitch that is worn out in other places too.
 	vec2 mouth = vec2(abs(p.x) - (half_size.x - 1.2), p.y) / vec2(3.2, 3.6);
 	float wear = exp(-dot(mouth, mouth) * 1.6) + 0.45 * exp(-dot(p, p) / 5.0);
+	wear *= wear_amount * 2.0;
+	float more = max(wear_amount * 2.0 - 1.0, 0.0);
+	wear += more * (0.5 * smoothstep(0.5, 0.9, wide) + 0.5 * exp(-dot(mouth, mouth) * 0.5));
 	wear = smoothstep(0.3, 0.95, wear * (0.55 + 0.9 * blotch) + 0.25 * (grain - 0.5));
 	colour = mix(colour, worn * (0.85 + 0.3 * grain), wear * 0.6);
 
@@ -71,8 +148,8 @@ void fragment() {
 
 	float line = clamp(0.5 - lines(p) / pixel, 0.0, 1.0);
 	// A thin line far away would turn grey: keep some of its strength.
-	line = max(line, 0.0) * (0.92 - 0.25 * wear);
+	line = max(line, 0.0) * (0.92 - 0.25 * wear) * (1.0 - line_wear - 0.5 * more * blotch);
 	ALBEDO = mix(colour, line_colour, line);
-	ROUGHNESS = 1.0;
-	SPECULAR = 0.15;
+	ROUGHNESS = surface == COURT ? 0.75 : 1.0;
+	SPECULAR = surface == COURT ? 0.3 : 0.15;
 }
