@@ -28,7 +28,7 @@ func _init(what := "Sure?", more := "", choices: PackedStringArray = ["Yes", "No
 
 
 func build() -> void:
-	hint.text = "Escape or B: %s" % answers[-1].to_lower()
+	hint.text = "Escape or B: %s" % (answers[-1].left(1).to_lower() + answers[-1].substr(1))
 	var centre := CenterContainer.new()
 	centre.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(centre)
