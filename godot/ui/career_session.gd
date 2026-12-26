@@ -10,15 +10,12 @@ extends SeasonSession
 var career: Career
 ## Where the career is saved, or null for one that is not.
 var store: CareerStore
-## What went wrong when the career was saved last, or "".
-var problem := ""
 
 
 func _init(of: Career = null, kept_in: CareerStore = null) -> void:
 	super(of.season if of != null else null)
 	career = of
 	store = kept_in
-	on_changed = _on_season_changed
 	if career != null:
 		half_seconds = career.half_seconds
 		level = career.level
@@ -55,11 +52,8 @@ func extra_sheets() -> Array[HubSheet]:
 	return [CareerSquadSheet.new(self), CareerClubSheet.new(self)]
 
 
-## The target of the season and how it stands, or that the career could not
-## be saved.
+## The target of the season and how it stands.
 func note() -> String:
-	if problem != "":
-		return "Not saved: %s" % problem
 	if career.target.is_empty():
 		return ""
 	return "Target: %s  ·  %s" % [CareerText.lower(career.target["text"]), CareerText.lower(
@@ -117,13 +111,9 @@ func review() -> UiScreen:
 	return SummerScreen.new(self)
 
 
-func _on_season_changed(_changed: Season) -> void:
-	save()
-
-
 ## Shows the season the career plays now, and saves.
 func _follow() -> void:
 	if season != career.season:
 		season = career.season
 		_forget_last_match()
-	_tell_changed()
+	save()

@@ -188,10 +188,11 @@ func test_a_new_career_is_set_up_and_saved() -> void:
 	screen.name_field.take(" ")
 	Ui.wanted_scene = ""
 	screen.go_on()
-	check(Ui.wanted_scene == "" and screen.name_note.visible and store.list().is_empty(),
+	check(Ui.wanted_scene == "" and screen.hint.text == CareerStartScreen.NO_NAME
+			and store.list().is_empty(),
 			"a career without a name does not begin")
 	screen.name_field.take("  My own name ")
-	check(not screen.name_note.visible, "with one, nothing is wrong")
+	check(screen.hint.text == screen.keys(), "with one, nothing is wrong")
 	screen.half.step(1)
 	screen.level.step(-1)
 	var half: float = QuickMatchScreen.HALF_SECONDS[screen.half.index]
@@ -229,7 +230,7 @@ func test_a_name_belongs_to_one_career() -> void:
 	check(screen.name_field.text == "Harbour Herons 2",
 			"a second career of a team gets a number (%s)" % screen.name_field.text)
 	screen.name_field.take("Harbour Herons")
-	check(screen.name_note.text == CareerStartScreen.NAME_TAKEN, "a name that is taken is named")
+	check(screen.hint.text == CareerStartScreen.NAME_TAKEN, "a name that is taken is named")
 	Ui.wanted_scene = ""
 	screen.go_on()
 	check(Ui.wanted_scene == "" and store.list().size() == 1
@@ -323,10 +324,13 @@ func test_a_file_that_cannot_be_read_does_no_harm() -> void:
 	var screen := _start(store)
 	_check_walkable(screen, "a folder with nothing but damage")
 	check(screen.is_setting_up(), "damaged files are no careers")
+	check(screen.hint.text.begins_with("2 files"),
+			"and the screen says that there are such files (%s)" % screen.hint.text)
 	screen.free()
 	store.save_career(_career())
 	screen = _start(store)
 	_check_walkable(screen, "a folder with damaged files")
+	check(not screen.hint.text.begins_with("2 files"), "which it does in one place")
 	check(screen.rows.size() == 1 and screen._unreadable.visible
 			and screen._unreadable.text.begins_with("2 files"),
 			"next to a career, the screen says that there are such files")
@@ -354,11 +358,40 @@ func test_a_career_that_cannot_be_saved_says_so() -> void:
 	career.name = ""
 	var session := _session(career, store)
 	var hub := _hub(session)
-	check(not hub.note.text.contains("Not saved"), "before anything is saved, nothing is wrong")
+	check(session.problem == "" and hub.hint.text != "",
+			"before anything is saved, nothing is wrong")
 	hub.play_quick()
-	check(session.problem != "" and hub.note.text == "Not saved: %s" % session.problem,
-			"the hub says that the career was not saved (%s)" % hub.note.text)
+	check(session.problem != "" and hub.hint.text == session.problem,
+			"the hub says that the career was not saved (%s)" % hub.hint.text)
+	for sheet in hub.bar.get_child_count():
+		hub.show_sheet(sheet)
+		check(hub.hint.text == session.problem, "on sheet %d too" % sheet)
+	career.name = NAME
+	hub.above().close()
+	hub.play_quick()
+	check(session.problem == "" and hub.hint.text != "" and store.has(NAME),
+			"and not any more once it was saved")
 	hub.free()
+	_clean_up()
+
+
+func test_a_career_that_cannot_be_deleted_is_still_listed() -> void:
+	var store := _store()
+	store.save_career(_career())
+	var screen := _start(store)
+	# On Windows another program that has the file open keeps it there.
+	var other := FileAccess.open(FOLDER.path_join(store.list()[0]["file"]), FileAccess.READ)
+	screen.delete_current()
+	_answer(screen, 0)
+	other.close()
+	if store.has(NAME):
+		check(screen.rows.size() == 1 and screen.hint.text == CareerStartScreen.NOT_DELETED,
+				"what could not be deleted is still there, and the screen says so")
+		screen.delete_current()
+		_answer(screen, 0)
+	check(not store.has(NAME) and screen.is_setting_up()
+			and screen.hint.text != CareerStartScreen.NOT_DELETED, "then it is gone")
+	screen.free()
 	_clean_up()
 
 

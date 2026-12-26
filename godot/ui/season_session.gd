@@ -9,7 +9,7 @@ extends RefCounted
 ## Whoever owns a season makes a session for it and opens the hub:
 ##
 ##   var session := SeasonSession.new(season)
-##   session.on_changed = func(season: Season) -> void: save(season)
+##   session.on_changed = func(season: Season) -> String: return save(season)
 ##   session.on_over = func(season: Season) -> Season: return the_next_one(season)
 ##   session.open()
 ##
@@ -25,8 +25,11 @@ var half_seconds := 150.0
 ## How well the computer plays the other team: a level of MatchSetup.
 var level := 2
 ## Called with the season whenever it has changed: after every matchday, and
-## when a new season has begun. The place to save it.
+## when a new season has begun. The place to save it. It may return a
+## sentence that says what went wrong, which the hub then shows.
 var on_changed := Callable()
+## What went wrong when the season was saved last, or "".
+var problem := ""
 ## Called with the season that is over when the person goes on. Returns the
 ## season that follows, or null if there is none. Without it, the season
 ## makes the next one itself.
@@ -116,7 +119,7 @@ func record(result: MatchResult, setup: MatchSetup = null) -> bool:
 	last_given_up = false
 	last_quick = false
 	season.finish_matchday()
-	_tell_changed()
+	save()
 	return true
 
 
@@ -154,7 +157,7 @@ func go_on() -> bool:
 	if season.awaits_result() or not season.finish_matchday():
 		return false
 	_forget_last_match()
-	_tell_changed()
+	save()
 	return true
 
 
@@ -168,7 +171,7 @@ func advance() -> bool:
 		return false
 	season = next
 	_forget_last_match()
-	_tell_changed()
+	save()
 	return true
 
 
@@ -182,6 +185,13 @@ func extra_sheets() -> Array[HubSheet]:
 ## A line for the hub to show below the table, or "".
 func note() -> String:
 	return ""
+
+
+## Tells whoever owns the season that it has changed, and notes what went
+## wrong with saving it.
+func save() -> void:
+	var said: Variant = on_changed.call(season) if on_changed.is_valid() else null
+	problem = said if said is String else ""
 
 
 ## What the button of the hub is called once the season is over, and the
@@ -208,8 +218,3 @@ func _forget_last_match() -> void:
 	last_result = null
 	last_given_up = false
 	last_quick = false
-
-
-func _tell_changed() -> void:
-	if on_changed.is_valid():
-		on_changed.call(season)

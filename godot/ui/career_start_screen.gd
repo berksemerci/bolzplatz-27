@@ -15,6 +15,7 @@ const HIGH := 820.0
 const NAME_TAKEN := "There is a career of this name already."
 const NO_NAME := "The career needs a name."
 const LEFT_OUT := "Not in a career, where every team keeps to the budget: %s."
+const NOT_DELETED := "The career could not be deleted."
 const PASSED_OVER := "%d file%s in the folder of the careers cannot be read and %s left alone."
 
 ## The name of the career that was chosen last, kept for as long as the game
@@ -28,8 +29,6 @@ var rows: Array[CareerRow] = []
 ## The career that is chosen in the list, or null.
 var current: Career
 var name_field: TextField
-## What is wrong with the name, in red.
-var name_note: Label
 var delete_button: Button
 ## What went wrong when a new career was saved, or "".
 var problem := ""
@@ -37,6 +36,8 @@ var problem := ""
 var _list: VBoxContainer
 var _details: VBoxContainer
 var _unreadable: Label
+## Which teams are not let into a career, or "".
+var _left_out := ""
 ## The careers that have been read for the card, by their names.
 var _read := {}
 ## True as long as the name of the career follows the team that is picked.
@@ -90,12 +91,27 @@ func back() -> void:
 		Ui.go(Ui.START)
 
 
+## Without a career there is no list, and the form has to say which files
+## cannot be read.
+func warning() -> String:
+	return _unreadable.text if careers.passed_over > 0 and rows.is_empty() else ""
+
+
+func keys() -> String:
+	if not is_setting_up():
+		return "Enter or A: go on with it"
+	return "Enter or A: pick the team" if _left_out == "" or is_roomy() else _left_out
+
+
 ## With the name among the lines of the form, the card has room for the five
-## who start only on a high screen.
+## who start only on a high screen. On a low one there is no room below the
+## form either, and which teams are left out is said in the small print.
 func fit() -> void:
 	super()
 	if card != null:
 		show_squad(card, size.y >= HIGH)
+		_replace_note.visible = _left_out != "" and is_roomy()
+		show_hint()
 	for row in rows:
 		row.custom_minimum_size.y = 62.0 if is_roomy() else 54.0
 
@@ -117,7 +133,7 @@ func go_on() -> void:
 	career.level = level.index
 	problem = careers.save_career(career)
 	if problem != "":
-		EditorParts.say(name_note, problem)
+		show_hint(problem)
 		return
 	_open_career(career)
 
@@ -154,11 +170,13 @@ func _open_career(career: Career) -> void:
 func _on_delete_answered(index: int, career_name: String) -> void:
 	if index != 0:
 		return
-	careers.delete_career(career_name)
+	var deleted := careers.delete_career(career_name)
 	_read.erase(career_name)
 	_fill()
 	_show_view(rows.is_empty())
 	Ui.focus(first_focus())
+	if not deleted and careers.has(career_name):
+		show_hint(NOT_DELETED)
 
 
 func _build_buttons() -> void:
@@ -205,17 +223,14 @@ func _build_new_view() -> void:
 	name_field = TextField.new("Name of the career", LONGEST_NAME)
 	name_field.edited.connect(_on_name_edited)
 	var name_row := EditorParts.row("Name", name_field, 60.0)
-	name_note = EditorParts.note()
 	var at := (half.get_parent().get_parent() as Control).get_index()
 	_side.add_child(name_row)
 	_side.move_child(name_row, at)
-	_side.add_child(name_note)
-	_side.move_child(name_note, at + 1)
 	var names := left_out(database)
 	if not names.is_empty():
-		_replace_note.text = LEFT_OUT % ", ".join(names)
-		_replace_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_replace_note.visible = true
+		_left_out = LEFT_OUT % ", ".join(names)
+	_replace_note.text = _left_out
+	_replace_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_suggest_name()
 
 
@@ -288,7 +303,6 @@ func _show_view(setting_up: bool) -> void:
 	delete_button.visible = not setting_up
 	Ui.set_enabled(delete_button, not setting_up)
 	Ui.set_enabled(go, setting_up or current != null)
-	hint.text = "Enter or A: pick the team" if setting_up else "Enter or A: go on with it"
 	_link_focus()
 
 
@@ -304,7 +318,7 @@ func _suggest_name() -> void:
 	var own := chosen_team()
 	if own != null and _name_follows:
 		name_field.text = careers.free_name(own.name)
-		EditorParts.say(name_note, "")
+		show_hint()
 
 
 func _on_name_edited(text: String) -> void:
@@ -320,7 +334,7 @@ func _check_name() -> bool:
 		wrong = NO_NAME
 	elif careers.free_name(wanted) != wanted:
 		wrong = NAME_TAKEN
-	EditorParts.say(name_note, wrong)
+	show_hint(wrong)
 	return wrong == ""
 
 

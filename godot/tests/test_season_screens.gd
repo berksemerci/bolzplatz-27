@@ -56,9 +56,23 @@ func _store() -> SeasonStore:
 
 
 func _clean_up() -> void:
-	SeasonStore.new(STORE_PATH).delete()
-	if DirAccess.dir_exists_absolute(FOLDER):
-		DirAccess.remove_absolute(FOLDER)
+	if not DirAccess.dir_exists_absolute(FOLDER):
+		return
+	for folder in DirAccess.get_directories_at(FOLDER):
+		DirAccess.remove_absolute(FOLDER.path_join(folder))
+	for file in DirAccess.get_files_at(FOLDER):
+		DirAccess.remove_absolute(FOLDER.path_join(file))
+	DirAccess.remove_absolute(FOLDER)
+
+
+## A folder where the draft of the season should go keeps a season from being
+## saved.
+func _block_saving(blocked: bool) -> void:
+	DirAccess.make_dir_recursive_absolute(FOLDER)
+	if blocked:
+		DirAccess.make_dir_absolute(STORE_PATH + SavedFile.DRAFT)
+	else:
+		DirAccess.remove_absolute(STORE_PATH + SavedFile.DRAFT)
 
 
 func _write(text: String) -> void:
@@ -172,6 +186,8 @@ func test_a_damaged_file_is_no_season() -> void:
 	var whole := JSON.stringify({"version": 1, "half_seconds": 150.0,
 			"season": _session(7).season.to_dict()})
 	var texts: Array[String] = ["", "not a season at all", "{", whole.left(whole.length() / 2),
+			whole.replace("\"number\":1", "\"number\":null"),
+			whole.replace("\"rng_seed\":\"", "\"rng_seed\":1e300,\"seed\":\""),
 			"[1, 2, 3]", "{\"version\": 1}", "{\"season\": 5}", "{\"season\": {}}",
 			"{\"season\": {\"divisions\": 7, \"cup\": {}}}",
 			"{\"season\": {\"divisions\": [{}, {}], \"cup\": {}}}",
@@ -200,6 +216,150 @@ func test_a_damaged_file_is_no_season() -> void:
 	_write(whole.replace("\"season\":", "\"level\":99,\"season\":"))
 	check(store.load_season(TeamDatabase.new()) != null
 			and store.level == SeasonStore.HIGHEST_LEVEL, "and one that is too high is the highest")
+	_clean_up()
+
+
+func test_a_season_whose_saving_was_cut_short_is_still_there() -> void:
+	var store := _store()
+	store.save(_session(4).season)
+	DirAccess.rename_absolute(STORE_PATH, STORE_PATH + ".new")
+	check(store.has_file(), "a season of which only the draft is there is there")
+	var read := store.load_season(TeamDatabase.new())
+	check(read != null and read.day == 4 and store.kept_as == "", "and is read from it")
+	check(store.save(_session(5).season) == OK
+			and store.load_season(TeamDatabase.new()).day == 5
+			and DirAccess.get_files_at(FOLDER) == PackedStringArray(["season.json"]),
+			"the next one is saved as usual")
+	_write("{ cut off")
+	var draft := FileAccess.open(STORE_PATH + ".new", FileAccess.WRITE)
+	draft.store_string(JSON.stringify({"season": _session(6).season.to_dict()}))
+	draft.close()
+	read = store.load_season(TeamDatabase.new())
+	check(read != null and read.day == 6, "a draft is read if the file itself is damaged")
+	store.delete()
+	check(not store.has_file(), "and deleting deletes the draft too")
+	_clean_up()
+
+
+## A virus scanner or a backup may have the draft open just when it should
+## take the place of the old file.
+func test_a_season_is_not_lost_while_another_program_holds_the_draft() -> void:
+	var store := _store()
+	store.save(_session(2).season)
+	var draft := FileAccess.open(STORE_PATH + ".new", FileAccess.WRITE)
+	draft.close()
+	var other := FileAccess.open(STORE_PATH + ".new", FileAccess.READ)
+	var error := store.save(_session(3).season)
+	var read := SeasonStore.new(STORE_PATH).load_season(TeamDatabase.new())
+	check(error == OK and read != null and read.day == 3,
+			"the season is saved all the same (%s)" % error_string(error))
+	other.close()
+	check(store.save(_session(4).season) == OK
+			and store.load_season(TeamDatabase.new()).day == 4, "and so is the next one")
+	_clean_up()
+
+
+func test_a_season_that_cannot_be_read_is_kept() -> void:
+	var store := _store()
+	store.save(_session(7).season)
+	var whole := FileAccess.get_file_as_string(STORE_PATH)
+	var newer: Dictionary = JSON.parse_string(whole)
+	newer["version"] = SeasonStore.SAVE_VERSION + 1
+	_write(JSON.stringify(newer))
+	check(store.load_season(TeamDatabase.new()) == null
+			and store.kept_as == "season.damaged.json",
+			"a season of a later version of the game cannot be read")
+	var cut := whole.left(whole.length() - 1)
+	_write(cut)
+	SeasonStartScreen.remembered = {}
+	SeasonSession.current = null
+	var screen := SeasonStartScreen.new()
+	screen.store = SeasonStore.new(STORE_PATH)
+	screen.database = TeamDatabase.new()
+	_check_walkable(screen, "a damaged season")
+	check(screen.is_setting_up()
+			and screen.hint.text == SeasonStartScreen.UNREADABLE % "season.damaged.json",
+			"the screen says so, and where the file goes (%s)" % screen.hint.text)
+	check(FileAccess.get_file_as_string(STORE_PATH) == cut, "looking changes nothing")
+	screen.go_on()
+	screen.free()
+	check(SeasonSession.current != null and SeasonSession.current.season.day == 0
+			and store.load_season(TeamDatabase.new()).day == 0, "a new season begins")
+	check(FileAccess.get_file_as_string(FOLDER + "/season.damaged.json") == cut,
+			"and the damaged one is kept as it was")
+	_write("{")
+	check(store.load_season(TeamDatabase.new()) == null
+			and store.kept_as == "season.damaged-2.json", "the next one gets another name")
+	check(store.save(_season()) == OK
+			and FileAccess.get_file_as_string(FOLDER + "/season.damaged.json") == cut
+			and FileAccess.get_file_as_string(FOLDER + "/season.damaged-2.json") == "{",
+			"so that both are kept")
+	SeasonSession.current = null
+	_clean_up()
+
+
+func test_a_season_that_cannot_be_saved_says_so() -> void:
+	var store := _store()
+	_block_saving(true)
+	SeasonStartScreen.remembered = {}
+	SeasonSession.current = null
+	var screen := SeasonStartScreen.new()
+	screen.store = store
+	screen.database = TeamDatabase.new()
+	screen.ensure_built()
+	check(screen.warning() == "" and screen.hint.text != SeasonStore.NOT_SAVED,
+			"at first nothing is wrong")
+	Ui.wanted_scene = ""
+	screen.go_on()
+	check(SeasonSession.current == null and Ui.wanted_scene == ""
+			and screen.hint.text == SeasonStore.NOT_SAVED,
+			"a season that cannot be saved does not begin (%s)" % screen.hint.text)
+	_block_saving(false)
+	screen.go_on()
+	screen.free()
+	var session := SeasonSession.current
+	check(session != null and Ui.wanted_scene == Ui.SEASON_HUB and session.problem == "",
+			"it begins once it can")
+	var hub := _hub(session)
+	var usual := hub.hint.text
+	check(usual != "" and usual != SeasonStore.NOT_SAVED, "the hub names the keys")
+	_block_saving(true)
+	hub.play_quick()
+	check(session.problem == SeasonStore.NOT_SAVED and hub.hint.text == session.problem,
+			"after a matchday that could not be saved it says so (%s)" % hub.hint.text)
+	for sheet in hub.bar.get_child_count():
+		hub.show_sheet(sheet)
+		check(hub.hint.text == session.problem, "on sheet %d too" % sheet)
+	check(store.load_season(TeamDatabase.new()).day == 0, "what was saved before is still there")
+	_block_saving(false)
+	hub.above().close()
+	hub.play_quick()
+	check(session.problem == "" and not hub.hint.text.contains(SeasonStore.NOT_SAVED)
+			and store.load_season(TeamDatabase.new()).day == 2,
+			"with the next matchday everything is saved")
+	hub.free()
+	SeasonSession.current = null
+	_clean_up()
+
+
+## The teams of a season are kept in its file, where anything can be wrong
+## with them.
+func test_wrong_values_in_the_teams_of_a_season_do_no_harm() -> void:
+	var store := _store()
+	store.save(_session(2).season)
+	var whole := FileAccess.get_file_as_string(STORE_PATH)
+	for key: String in ["role", "number", "look", "name", "attributes"]:
+		for value: Variant in [null, [], {}, "x", true]:
+			var values: Dictionary = JSON.parse_string(whole)
+			values["teams"][3]["team"]["players"][2][key] = value
+			_write(JSON.stringify(values))
+			var season := store.load_season(TeamDatabase.new())
+			if season == null:
+				continue
+			for league in season.divisions:
+				for team in league.teams:
+					check(team.problem() == "", "%s is %s: %s can play (%s)" % [
+							key, value, team.name, team.problem()])
 	_clean_up()
 
 

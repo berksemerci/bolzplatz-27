@@ -216,6 +216,7 @@ func refresh() -> void:
 	play.text = STEP_NAMES[what] if what != Step.REVIEW else session.review_name()
 	quick.visible = what == Step.PLAY
 	Ui.set_enabled(quick, what == Step.PLAY)
+	show_hint()
 	_link_focus()
 	_keep_focus()
 
@@ -472,7 +473,12 @@ func _open_extra() -> HubSheet:
 
 
 ## What the keys do. A sheet the session has added may have keys of its own.
+## If the season could not be saved, that is said here instead, on every sheet.
 func show_hint() -> void:
+	var problem := session.problem if session != null else ""
+	EditorParts.tell(hint, problem, problem != "")
+	if problem != "":
+		return
 	var open_sheet := _open_extra() if bar != null else null
 	if open_sheet != null and open_sheet.hint() != "":
 		hint.text = open_sheet.hint()

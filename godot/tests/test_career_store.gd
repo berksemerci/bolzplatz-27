@@ -227,6 +227,101 @@ func test_a_career_is_deleted_by_its_name() -> void:
 	_empty_folder()
 
 
+func test_a_career_whose_saving_was_cut_short_is_still_there() -> void:
+	var store := _store()
+	var career := _career(3, "Cut short")
+	check(store.save_career(career) == "", "a career is saved")
+	var path := FOLDER.path_join("career-cut-short.json")
+	DirAccess.rename_absolute(path, path + ".new")
+	store = CareerStore.new()
+	store.folder = FOLDER
+	check(store.list().size() == 1 and store.list()[0]["file"] == "career-cut-short.json"
+			and store.list()[0]["saved"] > 0 and store.has("Cut short"),
+			"a career of which only the draft is there is listed")
+	check(_text(store.load_career("Cut short")) == _text(career), "and loaded")
+	check(store.free_name("Cut short") == "Cut short 2", "its name is taken")
+	_play(career, 1)
+	check(store.save_career(career) == "" and _files() == ["career-cut-short.json"]
+			and _text(store.load_career("Cut short")) == _text(career),
+			"it is saved under its own name again (%s)" % [_files()])
+	_write("career-cut-short.json.new", "{".to_ascii_buffer())
+	var other := FileAccess.open(path + ".new", FileAccess.READ)
+	_play(career, 1)
+	check(store.save_career(career) == "" and _text(store.load_career("Cut short"))
+			== _text(career), "and while another program holds the draft")
+	other.close()
+	check(store.delete_career("Cut short") and _files().is_empty() and store.list().is_empty(),
+			"deleting leaves nothing that could come back (%s)" % [_files()])
+	_empty_folder()
+
+
+func test_a_copy_of_a_career_is_a_career_of_its_own() -> void:
+	var store := _store()
+	var career := _career(3, "Twins")
+	store.save_career(career)
+	_write("career-twins - Copy.json", FileAccess.get_file_as_bytes(
+			FOLDER.path_join("career-twins.json")))
+	_play(career, 2)
+	check(store.save_career(career) == "", "the career goes on after it was copied")
+	var names: Array = store.list().map(func(entry: Dictionary) -> String: return entry["name"])
+	names.sort()
+	check(names == ["Twins", "Twins 2"], "both are listed, with names of their own (%s)" % [names])
+	var copy := store.load_career("Twins 2")
+	check(store.load_career("Twins").season.day == 2 and copy != null and copy.season.day == 0,
+			"each is loaded from its own file")
+	_play(copy, 1)
+	check(store.save_career(copy) == "" and _files().size() == 2
+			and store.load_career("Twins").season.day == 2
+			and store.load_career("Twins 2").season.day == 1, "and saved to it")
+	check(store.delete_career("Twins 2") and _files() == ["career-twins.json"],
+			"and deleted with it")
+	_empty_folder()
+
+
+func test_a_career_that_cannot_be_saved_keeps_what_was_there() -> void:
+	var store := _store()
+	var career := _career(3, "Blocked")
+	store.save_career(career)
+	var before := _text(career)
+	var draft := FOLDER.path_join("career-blocked.json" + SavedFile.DRAFT)
+	DirAccess.make_dir_absolute(draft)
+	_play(career, 1)
+	check(store.save_career(career) == "The career could not be saved.", "it says so")
+	check(_text(store.load_career("Blocked")) == before, "the one saved before is still there")
+	DirAccess.remove_absolute(draft)
+	check(store.save_career(career) == "" and _text(store.load_career("Blocked")) == _text(career),
+			"and gives way as soon as it can")
+	_empty_folder()
+
+
+## Values of the wrong kind in the season of a career: it is read or it is
+## passed over, without a word in the log.
+func test_a_career_with_wrong_values_does_no_harm() -> void:
+	var store := _store()
+	var career := _career(9, "Odd")
+	_play(career, 3)
+	store.save_career(career)
+	var whole := _text(career)
+	var read := 0
+	for key: String in ["divisions", "cup", "number", "day", "own_id", "history", "news"]:
+		for value: Variant in [null, 7, "x", [], [null], [{}, {}], {}, {"rounds": 5}, true]:
+			var values: Dictionary = JSON.parse_string(whole)
+			values["season"][key] = value
+			_write("career-odd.json", JSON.stringify(values).to_ascii_buffer())
+			read += store.list().size()
+	for value: Variant in [null, 7, "x", [], [null], {}, true]:
+		var values: Dictionary = JSON.parse_string(whole)
+		values["season"]["divisions"][0]["rounds"][0] = value
+		_write("career-odd.json", JSON.stringify(values).to_ascii_buffer())
+		read += store.list().size()
+		values = JSON.parse_string(whole)
+		values["teams"][0]["team"]["players"][1] = value
+		_write("career-odd.json", JSON.stringify(values).to_ascii_buffer())
+		read += store.list().size()
+	check(read > 0 and read < 63 + 14, "some of them can be read, others cannot (%d)" % read)
+	_empty_folder()
+
+
 func test_a_file_that_is_not_a_career_is_passed_over() -> void:
 	var store := _store()
 	var career := _career(7, "Sound")

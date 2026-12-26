@@ -94,10 +94,8 @@ func decided() -> void:
 
 func refresh() -> void:
 	sheet.refresh()
-	if session.problem != "":
-		hint.text = "Not saved: %s" % session.problem
-	else:
-		hint.text = sheet.hint()
+	var problem := session.problem
+	EditorParts.tell(hint, problem if problem != "" else sheet.hint(), problem != "")
 	link_focus()
 
 

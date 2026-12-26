@@ -10,9 +10,13 @@ extends RefCounted
 ## One store is one file, so keeping more than one season is a matter of
 ## having more than one store, each with a path of its own. A file that is
 ## missing, damaged or from something else is no season: reading it gives
-## null, and nothing is logged.
+## null, and nothing is logged. A file that cannot be read is not lost when a
+## season is saved in its place: it is kept under another name, see
+## `kept_as`. How a file is written, and what is read if that was cut short,
+## is in SavedFile.
 
 const SAVE_VERSION := 1
+const NOT_SAVED := "The season could not be saved."
 const HALF_SECONDS := 150.0
 ## How well the computer plays unless it is told otherwise, and the best it
 ## can play: the levels of MatchSetup.
@@ -33,6 +37,13 @@ var half_seconds := HALF_SECONDS
 ## How well the computer plays against the person, from 0 to HIGHEST_LEVEL.
 ## Read with the season and written with it.
 var level := LEVEL
+## The name under which the file that is there will be kept when a season is
+## saved in its place, because it cannot be read; "" if there is no such file.
+## Set by load_season().
+var kept_as := ""
+
+## The teams for a file that does not hold them itself.
+var _database: TeamDatabase
 
 
 func _init(file_path := "") -> void:
@@ -41,56 +52,42 @@ func _init(file_path := "") -> void:
 
 ## True if there is a file. It may still turn out to hold no season.
 func has_file() -> bool:
-	return FileAccess.file_exists(path)
+	return SavedFile.exists(path)
 
 
 ## The season that was saved, or null if there is none that can be read. The
 ## database is asked for the teams of a file that does not hold them itself.
 func load_season(database: TeamDatabase) -> Season:
-	var values := _read()
-	var saved: Variant = values.get("season")
-	if not saved is Dictionary or not _is_sound(saved):
+	_database = database
+	kept_as = ""
+	var found: Variant = SavedFile.read(path, _season_in)
+	if found == null:
+		if FileAccess.file_exists(path):
+			kept_as = SavedFile.aside(path).get_file()
 		return null
-	var kept := _teams_in(values)
-	var season := Season.from_dict(saved, kept if kept != null else database)
-	if season == null:
-		return null
-	var seconds: Variant = values.get("half_seconds")
-	half_seconds = HALF_SECONDS
-	if (seconds is float or seconds is int) and not is_nan(float(seconds)):
-		half_seconds = clampf(float(seconds), SHORTEST_HALF, LONGEST_HALF)
-	var saved_level: Variant = values.get("level")
-	level = LEVEL
-	if (saved_level is float or saved_level is int) and not is_nan(float(saved_level)):
-		level = clampi(roundi(float(saved_level)), 0, HIGHEST_LEVEL)
-	return season
+	var values: Dictionary = found["values"]
+	half_seconds = clampf(SavedValues.number(values, "half_seconds", HALF_SECONDS),
+			SHORTEST_HALF, LONGEST_HALF)
+	level = clampi(roundi(SavedValues.number(values, "level", LEVEL)), 0, HIGHEST_LEVEL)
+	return found["season"]
 
 
-## Writes the season. The old file stays as it is until the new one has been
-## written whole, so a run that ends in the middle of it loses nothing.
-## Returns OK or what went wrong.
+## Writes the season in place of the one that is there. Returns OK or what
+## went wrong; then the old one is still there.
 func save(season: Season) -> Error:
 	if season == null:
 		return ERR_INVALID_PARAMETER
-	var folder := path.get_base_dir()
-	if not DirAccess.dir_exists_absolute(folder) \
-			and DirAccess.make_dir_recursive_absolute(folder) != OK:
-		return ERR_CANT_CREATE
-	var draft := path + ".new"
-	var file := FileAccess.open(draft, FileAccess.WRITE)
-	if file == null:
-		return FileAccess.get_open_error()
-	file.store_string(JSON.stringify({"version": SAVE_VERSION, "half_seconds": half_seconds,
-			"level": level, "teams": _teams_of(season), "season": season.to_dict()}))
-	file.close()
-	return DirAccess.rename_absolute(draft, path)
+	var text := JSON.stringify({"version": SAVE_VERSION, "half_seconds": half_seconds,
+			"level": level, "teams": _teams_of(season), "season": season.to_dict()})
+	var error := SavedFile.write(path, text, _season_in)
+	if error == OK:
+		kept_as = ""
+	return error
 
 
 ## Forgets the saved season.
 func delete() -> void:
-	for file: String in [path, path + ".new"]:
-		if FileAccess.file_exists(file):
-			DirAccess.remove_absolute(file)
+	SavedFile.delete(path)
 
 
 ## The teams of both divisions, as they are written to the file.
@@ -100,6 +97,22 @@ static func _teams_of(season: Season) -> Array[Dictionary]:
 		for team in league.teams:
 			saved.append({"team": team.to_dict(), "built_in": team.built_in})
 	return saved
+
+
+## The season that the bytes of a file hold, under "season", and everything
+## else the file says under "values"; or null if they hold none.
+func _season_in(bytes: PackedByteArray) -> Variant:
+	var read: Variant = SavedFile.json(bytes)
+	if read == null or SavedValues.whole(read, "version", SAVE_VERSION) > SAVE_VERSION:
+		return null
+	var saved := SavedValues.object(read, "season")
+	if not is_sound(saved):
+		return null
+	var kept := _teams_in(read)
+	if kept == null:
+		kept = _database if _database != null else TeamDatabase.new()
+	var season := Season.from_dict(saved, kept)
+	return {"season": season, "values": read} if season != null else null
 
 
 ## A database of the teams the file holds, or null if it holds none or one of
@@ -119,29 +132,18 @@ static func _teams_in(values: Dictionary) -> TeamDatabase:
 	return database
 
 
-## What the file holds, or an empty dictionary if it is not there or is not
-## what a store writes.
-func _read() -> Dictionary:
-	if not FileAccess.file_exists(path):
-		return {}
-	var bytes := FileAccess.get_file_as_bytes(path)
-	if bytes.is_empty() or not _is_text(bytes):
-		return {}
-	var json := JSON.new()
-	if json.parse(bytes.get_string_from_utf8()) != OK or not json.data is Dictionary:
-		return {}
-	return json.data
-
-
 ## True if what was read is put together the way a saved season is, as far
 ## down as reading it takes for granted: lists where lists are expected and
 ## numbers where numbers are. Whether it makes sense as a season is for the
 ## season to say.
-static func _is_sound(saved: Dictionary) -> bool:
+static func is_sound(saved: Dictionary) -> bool:
 	var leagues: Variant = saved.get("divisions")
 	if not leagues is Array or not saved.get("cup") is Dictionary \
 			or not _is_number_or_missing(saved, "number"):
 		return false
+	for key: String in ["rng_seed", "rng_state"]:
+		if saved.has(key) and not saved[key] is String:
+			return false
 	var competitions: Array = (leagues as Array).duplicate()
 	competitions.append(saved["cup"])
 	for competition: Variant in competitions:
@@ -211,46 +213,5 @@ static func _is_pair(value: Variant, of_numbers: bool) -> bool:
 
 ## True if a value is a number or true or false, or is not there at all.
 static func _is_number_or_missing(values: Dictionary, key: String) -> bool:
-	var value: Variant = values.get(key)
-	return value == null or value is int or value is float or value is bool
-
-
-## True if the bytes are text in UTF-8. The engine reports every byte that
-## is not as an error, so a damaged file is turned away before it gets to
-## see it.
-static func _is_text(bytes: PackedByteArray) -> bool:
-	var count := bytes.size()
-	var i := 0
-	while i < count:
-		var lead := bytes[i]
-		var following := 0
-		var lowest := 0x80
-		var highest := 0xbf
-		if lead == 0:
-			return false
-		elif lead < 0x80:
-			pass
-		elif lead >= 0xc2 and lead < 0xe0:
-			following = 1
-		elif lead >= 0xe0 and lead < 0xf0:
-			following = 2
-			if lead == 0xe0:
-				lowest = 0xa0
-			elif lead == 0xed:
-				highest = 0x9f
-		elif lead >= 0xf0 and lead < 0xf5:
-			following = 3
-			if lead == 0xf0:
-				lowest = 0x90
-			elif lead == 0xf4:
-				highest = 0x8f
-		else:
-			return false
-		for k in following:
-			i += 1
-			if i >= count or bytes[i] < lowest or bytes[i] > highest:
-				return false
-			lowest = 0x80
-			highest = 0xbf
-		i += 1
-	return true
+	var value: Variant = values.get(key, 0)
+	return value is int or value is float or value is bool

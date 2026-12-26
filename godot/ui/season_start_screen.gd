@@ -13,6 +13,7 @@ extends UiScreen
 const CONTINUE := "Continue"
 const BEGIN := "Begin"
 const BEGIN_SURE := "Sure? Replace the saved one"
+const UNREADABLE := "The saved season cannot be read. A new one leaves it as %s."
 
 ## What was chosen the last time, kept for as long as the game runs: the id
 ## of the team and the places of the half length and of the level.
@@ -92,7 +93,8 @@ static func session_for(season: Season, kept_in: SeasonStore) -> SeasonSession:
 	var session := SeasonSession.new(season)
 	session.half_seconds = kept_in.half_seconds
 	session.level = kept_in.level
-	session.on_changed = func(changed: Season) -> void: kept_in.save(changed)
+	session.on_changed = func(changed: Season) -> String:
+		return "" if kept_in.save(changed) == OK else SeasonStore.NOT_SAVED
 	return session
 
 
@@ -136,6 +138,23 @@ func fit() -> void:
 		show_squad(card, is_roomy())
 
 
+## Says in the small print what is wrong, in red: `problem`, or else whatever
+## `warning` has to say about a new season. If nothing is, it names the keys.
+func show_hint(problem := "") -> void:
+	if problem == "" and is_setting_up():
+		problem = warning()
+	EditorParts.tell(hint, problem if problem != "" else keys(), problem != "")
+
+
+## What is wrong with what is saved, or "".
+func warning() -> String:
+	return UNREADABLE % store.kept_as if store.kept_as != "" else ""
+
+
+func keys() -> String:
+	return "Enter or A: pick the team   ·   Escape or B: back" if is_setting_up() else HINT
+
+
 ## True while a new season is being set up, false while the saved one is
 ## shown.
 func is_setting_up() -> bool:
@@ -155,7 +174,8 @@ func chosen_team() -> TeamData:
 
 
 ## Goes on with the saved season, or begins the new one. A new season that
-## takes the place of a saved one is asked for twice.
+## takes the place of a saved one is asked for twice. One that cannot be saved
+## does not begin.
 func go_on() -> void:
 	if not is_setting_up():
 		_open(saved)
@@ -169,9 +189,14 @@ func go_on() -> void:
 	var season := Season.create(entrants, own.id, randi())
 	if season == null:
 		return
+	var before := [store.half_seconds, store.level]
 	store.half_seconds = QuickMatchScreen.HALF_SECONDS[half.index]
 	store.level = level.index
-	store.save(season)
+	if store.save(season) != OK:
+		store.half_seconds = before[0]
+		store.level = before[1]
+		show_hint(SeasonStore.NOT_SAVED)
+		return
 	_open(season)
 
 
@@ -313,7 +338,7 @@ func _show_view(setting_up: bool) -> void:
 	fresh.visible = not setting_up and saved != null
 	Ui.set_enabled(fresh, fresh.visible)
 	go.text = BEGIN if setting_up else CONTINUE
-	hint.text = "Enter or A: pick the team   ·   Escape or B: back" if setting_up else HINT
+	show_hint()
 	_link_focus()
 
 

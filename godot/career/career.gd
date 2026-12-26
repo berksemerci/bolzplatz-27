@@ -571,7 +571,10 @@ static func from_dict(values: Dictionary) -> Career:
 		return null
 	var database := TeamDatabase.new()
 	database.teams = career.teams
-	career.season = Season.from_dict(SavedValues.object(values, "season"), database)
+	var saved_season := SavedValues.object(values, "season")
+	if not SeasonStore.is_sound(saved_season):
+		return null
+	career.season = Season.from_dict(saved_season, database)
 	if career.season == null:
 		return null
 	for league in career.season.divisions:
@@ -590,7 +593,8 @@ static func from_dict(values: Dictionary) -> Career:
 			career.season.day)
 	career._own_tallied = SavedValues.flag(values, "own_tallied")
 	career._asked = SavedValues.flag(values, "asked")
-	career.target = _target_entry(SavedValues.object(values, "target"))
+	if career.own_team() != null:
+		career.target = _target_entry(SavedValues.object(values, "target"))
 	for entry in SavedValues.objects(values, "seasons"):
 		career.seasons.append(_season_entry(entry))
 	for entry in SavedValues.objects(values, "records"):
