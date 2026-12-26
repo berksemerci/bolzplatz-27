@@ -16,8 +16,13 @@ var look := 0
 
 ## One figure for how good he is in his position, from 0 to 1.
 func rating() -> float:
+	return rating_as(role)
+
+
+## The same figure for him in another position.
+func rating_as(position: PlayerSim.Role) -> float:
 	var a := attributes
-	match role:
+	match position:
 		PlayerSim.Role.KEEPER:
 			return a.handling * 0.6 + a.acceleration * 0.15 + a.passing * 0.15 + a.control * 0.1
 		PlayerSim.Role.DEFENDER_LEFT, PlayerSim.Role.DEFENDER_RIGHT:

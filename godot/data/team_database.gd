@@ -70,6 +70,18 @@ const SURNAME_STARTS: Array[String] = [
 const SURNAME_ENDS: Array[String] = [
 	"ek", "an", "ov", "er", "ic", "sen", "mann", "li", "ano", "ez",
 	"ak", "ini", "berg", "sson", "dal", "ura", "oglu", "ou", "esco", "wski"]
+## Names for teams people make are put together too: a corner of the same
+## invented town, and what the people who play there call themselves.
+const TEAM_NAME_STARTS: Array[String] = [
+	"Scrapyard", "Viaduct", "Ferry Lane", "Car Park", "Waterworks", "Back Alley",
+	"Bus Shelter", "Chimney Row", "Quarry Road", "Lighthouse", "Signal Box", "Coal Wharf",
+	"Garage Row", "Clock Tower", "Bridge End", "Sawmill", "Riverbank", "Cinder Path",
+	"Dockside", "Windy Corner", "Southside", "Hilltop", "Lower Meadow", "Fire Station"]
+const TEAM_NAME_ENDS: Array[String] = [
+	"Kettles", "Lampposts", "Dandelions", "Wheelbarrows", "Marbles", "Snails", "Puddles",
+	"Woodlice", "Shoelaces", "Tadpoles", "Moths", "Doorbells", "Gherkins", "Conkers",
+	"Bollards", "Turnips", "Jackdaws", "Newts", "Hubcaps", "Kites", "Pebbles", "Hiccups",
+	"Buckets", "Toads"]
 
 ## Where the teams people make themselves are kept, one file per team.
 var user_folder := "user://teams"
@@ -108,6 +120,10 @@ func load_user_teams() -> void:
 		team.built_in = false
 		if team.problem() != "":
 			continue
+		# A team that spends more than the budget is one without a limit,
+		# whatever its file says.
+		if TeamBudget.problem(team) != "":
+			team.unlimited = true
 		_put(team)
 
 
@@ -148,6 +164,88 @@ func free_id(name: String) -> String:
 		id = "%s-%d" % [base, count]
 		count += 1
 	return id
+
+
+## This name, or this name with a number after it, whichever no team is
+## called yet.
+func free_name(name: String) -> String:
+	var base := name.strip_edges()
+	var last := base.get_slice(" ", base.get_slice_count(" ") - 1)
+	if base.contains(" ") and last.is_valid_int():
+		base = base.left(base.length() - last.length()).strip_edges()
+	var wanted := name.strip_edges()
+	var count := 2
+	while has_name(wanted):
+		wanted = "%s %d" % [base, count]
+		count += 1
+	return wanted
+
+
+## True if a team other than the one with `own_id` is called this, whatever
+## the case of its letters.
+func has_name(name: String, own_id := "") -> bool:
+	var wanted := name.strip_edges().to_lower()
+	for team in teams:
+		if team.id != own_id and team.name.strip_edges().to_lower() == wanted:
+			return true
+	return false
+
+
+## Three letters for the scoreboard that go with this name and that no other
+## team uses, if there are any left. `own_id` is the team that asks.
+func short_name_for(name: String, own_id := "") -> String:
+	var taken := {}
+	for team in teams:
+		if team.id != own_id:
+			taken[team.short_name] = true
+	var candidates := short_names(name)
+	for candidate in candidates:
+		if not taken.has(candidate):
+			return candidate
+	return candidates[0] if not candidates.is_empty() else ""
+
+
+## Ways to shorten a name to three capital letters, the most obvious first:
+## how it begins, the first letters of its words, how its later words begin,
+## and at last two letters and a number.
+static func short_names(name: String) -> Array[String]:
+	var words: Array[String] = []
+	var word := ""
+	for character in name.to_upper() + " ":
+		if character.to_lower() != character or (character >= "0" and character <= "9"):
+			word += character
+		elif word != "":
+			words.append(word)
+			word = ""
+	var found: Array[String] = []
+	if words.is_empty():
+		return found
+	var whole := "".join(words)
+	var tries: Array[String] = [whole.left(3)]
+	if words.size() >= 3:
+		tries.append(words[0][0] + words[1][0] + words[2][0])
+	if words.size() >= 2:
+		tries.append(words[0][0] + words[1].left(2))
+		tries.append(words[0].left(2) + words[1][0])
+	for later in words.slice(1):
+		tries.append(later.left(3))
+	for number in range(2, 10):
+		tries.append(whole.left(2) + str(number))
+	for attempt in tries:
+		if attempt.length() == 3 and not found.has(attempt):
+			found.append(attempt)
+	if found.is_empty():
+		found.append(whole.left(3))
+	return found
+
+
+## The name of the team of the game that has this id, or "" if none has. It
+## is still its name when somebody's own team has taken its place.
+static func built_in_name(id: String) -> String:
+	for row in BUILT_IN:
+		if make_id(row[0]) == id:
+			return row[0]
+	return ""
 
 
 ## Lower-case letters, digits and hyphens: safe as a file name.
@@ -223,6 +321,13 @@ static func make_name(rng: RandomNumberGenerator) -> String:
 			FIRST_NAMES[rng.randi_range(0, FIRST_NAMES.size() - 1)],
 			SURNAME_STARTS[rng.randi_range(0, SURNAME_STARTS.size() - 1)],
 			SURNAME_ENDS[rng.randi_range(0, SURNAME_ENDS.size() - 1)]]
+
+
+## A name for a team somebody makes, put together from two parts.
+static func make_team_name(rng: RandomNumberGenerator) -> String:
+	return "%s %s" % [
+			TEAM_NAME_STARTS[rng.randi_range(0, TEAM_NAME_STARTS.size() - 1)],
+			TEAM_NAME_ENDS[rng.randi_range(0, TEAM_NAME_ENDS.size() - 1)]]
 
 
 func _path(id: String) -> String:

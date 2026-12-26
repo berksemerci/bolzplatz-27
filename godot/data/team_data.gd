@@ -25,6 +25,10 @@ var second_socks := Color(0.94, 0.94, 0.94)
 var players: Array[PlayerData] = []
 ## False for a team somebody made or changed in the editor.
 var built_in := true
+## True for a team that was made without the limit on ratings (see
+## TeamBudget). It can be as good as its maker likes and is left out of
+## competitions.
+var unlimited := false
 
 
 ## The five who play, by role.
@@ -84,7 +88,8 @@ func to_dict() -> Dictionary:
 		"shirt": shirt.to_html(false), "shorts": shorts.to_html(false),
 		"socks": socks.to_html(false), "second_shirt": second_shirt.to_html(false),
 		"second_shorts": second_shorts.to_html(false),
-		"second_socks": second_socks.to_html(false), "players": squad}
+		"second_socks": second_socks.to_html(false), "unlimited": unlimited,
+		"players": squad}
 
 
 static func from_dict(values: Dictionary) -> TeamData:
@@ -99,6 +104,7 @@ static func from_dict(values: Dictionary) -> TeamData:
 	team.second_shirt = _colour(values, "second_shirt", team.second_shirt)
 	team.second_shorts = _colour(values, "second_shorts", team.second_shorts)
 	team.second_socks = _colour(values, "second_socks", team.second_socks)
+	team.unlimited = values.get("unlimited", false) is bool and values.get("unlimited", false)
 	var squad: Variant = values.get("players", [])
 	if squad is Array:
 		for entry: Variant in squad:
