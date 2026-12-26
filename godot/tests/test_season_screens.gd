@@ -431,6 +431,41 @@ func test_the_teams_of_a_season_make_room_for_new_ones() -> void:
 			and without[0].built_in, "and the team of the game plays where it stands in for one")
 
 
+func test_teams_without_a_place_in_the_season_are_named() -> void:
+	var database := TeamDatabase.new()
+	check(SeasonStartScreen.crowded_out(database).is_empty(), "the teams of the game have room")
+	var made: Array[TeamData] = []
+	for i in 21:
+		var team := TeamData.from_dict(database.teams[i % 8].to_dict())
+		team.id = "made-%d" % i
+		team.name = "Made %d" % i
+		team.built_in = false
+		made.append(team)
+	database.teams.append_array(made.slice(0, 16))
+	check(SeasonStartScreen.crowded_out(database).is_empty(), "sixteen of one's own have room")
+	database.teams.append_array(made.slice(16))
+	var chosen := SeasonStartScreen.teams_for_a_season(database)
+	var names := SeasonStartScreen.crowded_out(database)
+	check(names.size() == 5, "of twenty-one, five have not")
+	for team in made:
+		check(chosen.has(team) != names.has(team.name), "%s is one or the other" % team.name)
+	var screen := SeasonStartScreen.new()
+	screen.store = _store()
+	screen.database = database
+	screen.ensure_built()
+	check(screen._absent_note.visible and screen._absent_note.text.contains(names[0])
+			and screen._absent_note.text.ends_with(" and 2 more."),
+			"and the screen says which (%s)" % screen._absent_note.text)
+	check(screen.absent_teams(true) == "No room for %s and 4 more." % names[0],
+			"in a line where there is no more room (%s)" % screen.absent_teams(true))
+	screen.free()
+	check(SeasonStartScreen.name_some(["A"]) == "A" and SeasonStartScreen.name_some(["A", "B"])
+			== "A and B" and SeasonStartScreen.name_some(["A", "B", "C"]) == "A, B and C"
+			and SeasonStartScreen.name_some(["A", "B", "C", "D"]) == "A, B, C and 1 more",
+			"names are listed as people list them")
+	_clean_up()
+
+
 func test_a_saved_season_keeps_its_teams() -> void:
 	var database := TeamDatabase.new()
 	var made := TeamData.from_dict(database.teams[3].to_dict())

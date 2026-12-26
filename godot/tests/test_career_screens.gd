@@ -457,10 +457,30 @@ func test_teams_somebody_made_take_part_if_they_keep_to_the_budget() -> void:
 	check(Career.create(teams, "made-by-hand", 1, "Mine") != null, "a career can begin with it")
 	var screen := _start(_store(), database)
 	_check_walkable(screen, "a new career with teams somebody made")
-	check(screen._replace_note.visible and screen._replace_note.text.contains("Dream Team")
-			and screen._replace_note.text.contains("Stand In")
-			and not screen._replace_note.text.contains("Made By Hand"),
-			"the screen says who is left out (%s)" % screen._replace_note.text)
+	check(screen._absent_note.visible and screen._absent_note.text.contains("Dream Team")
+			and screen._absent_note.text.contains("Stand In")
+			and not screen._absent_note.text.contains("Made By Hand"),
+			"the screen says who is left out (%s)" % screen._absent_note.text)
+	screen.free()
+	_clean_up()
+
+
+func test_a_new_career_says_which_teams_find_no_room() -> void:
+	var database := TeamDatabase.new()
+	for i in 18:
+		var made := TeamData.from_dict(database.teams[8 + i % 8].to_dict())
+		made.id = "made-%d" % i
+		made.name = "Made %d" % i
+		made.built_in = false
+		made.unlimited = i == 0
+		database.teams.append(made)
+	var screen := _start(_store(), database)
+	var names := SeasonStartScreen.crowded_out(database)
+	check(names.size() == 1 and not names.has("Made 0"), "one team too many (%s)" % names)
+	for text: String in [screen._absent_note.text, screen.absent_teams(true)]:
+		check(text.contains(names[0]) and text.contains("Made 0"),
+				"the screen names it, and the one that is over the budget (%s)" % text)
+	check(_texts(screen).has("Career name"), "the name asked for is that of the career")
 	screen.free()
 	_clean_up()
 
