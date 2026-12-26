@@ -617,9 +617,7 @@ gamepad alone or with the mouse.
 `QuestionScreen` asks before something that cannot be undone, `TextField`
 is a line of text that a gamepad can write as well (it opens the
 `KeyboardScreen`), and `PadRepeat` makes a direction held on a gamepad
-count again and again. `PadRepeat.bind_buttons()`, called once at the start,
-lets A choose and B go back in every menu: the engine gives the D-pad and the
-left stick to the menus by itself, but not these two buttons.
+count again and again.
 
 The screens are built in code and live in `ui/`. They all look the way
 `ui/ui_theme.gd` says: it holds the few colours of the game by name and

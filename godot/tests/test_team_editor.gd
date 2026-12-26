@@ -1174,34 +1174,6 @@ func test_a_text_field_takes_what_the_keyboard_on_the_screen_wrote() -> void:
 	locked.free()
 
 
-func test_a_gamepad_chooses_with_a_and_goes_back_with_b() -> void:
-	var presses := {&"ui_accept": JOY_BUTTON_A, &"ui_cancel": JOY_BUTTON_B}
-	var added: Array[Array] = []
-	for action: StringName in presses:
-		var bound := InputEventJoypadButton.new()
-		bound.device = -1
-		bound.button_index = presses[action]
-		if not InputMap.action_has_event(action, bound):
-			added.append([action, bound])
-	PadRepeat.bind_buttons()
-	for action: StringName in presses:
-		var press := InputEventJoypadButton.new()
-		press.device = 2
-		press.button_index = presses[action]
-		press.pressed = true
-		check(press.is_action_pressed(action), "%s answers to its button on any gamepad" % action)
-		press.button_index = JOY_BUTTON_X
-		check(not press.is_action_pressed(action), "and not to another button")
-	var count := InputMap.action_get_events(&"ui_accept").size()
-	PadRepeat.bind_buttons()
-	check(InputMap.action_get_events(&"ui_accept").size() == count,
-			"asked again, nothing is bound twice")
-	var host := FileAccess.get_file_as_string("res://ui/ui_host.gd")
-	check(host.contains("PadRepeat.bind_buttons()"), "the game asks for it when it starts")
-	for pair in added:
-		InputMap.action_erase_event(pair[0], pair[1])
-
-
 func test_a_held_direction_counts_again_and_again() -> void:
 	var repeat := PadRepeat.new()
 	check(repeat.advance(1.0) == 0, "nothing held, nothing repeated")
