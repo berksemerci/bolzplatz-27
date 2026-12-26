@@ -29,7 +29,8 @@ The game opens in its main menu. Arguments after `--` change that:
 | `--seed=N` | Start the match from random seed `N` |
 | `--cup` | With `--match` or `--demo`: the match may not end level, extra time and penalties follow |
 | `--half=N` | With `--match` or `--demo`: a half lasts `N` seconds instead of 150 |
-| `--time=T` | With `--match` or `--demo`: the time of day, `day` (the default), `evening`, or `night` under floodlights |
+| `--ground=ID` | With `--match` or `--demo`: the ground the match is played at, by its id, such as `old-harbour` (the default is the home team's; see [Grounds](#grounds)) |
+| `--time=T` | With `--match` or `--demo`: the time of day, `day`, `evening`, or `night` under floodlights (the default is the time that is usual at the ground) |
 | `--level=N` | With `--match` or `--demo`: how well the computer plays, from `0` (beginner) to `4` (expert); `2` is normal and the default |
 
 ## Controls
@@ -417,6 +418,63 @@ into the folder by hand can be one. It is listed with one's own teams as a
 stand-in and can be changed like any of them; when it is deleted, the team of
 the game is there again.
 
+## Grounds
+
+A match is played at a ground. A ground is how the place looks and nothing
+more: the pitch, the goals and the fence have the same size everywhere,
+because they are part of the simulation, so a match plays the same wherever
+it is played. What a ground has of its own is
+
+- the pitch: artificial turf, a meadow, a hard court, asphalt or red ash, in
+  two colours and a pattern (stripes across or along, checks, or the areas
+  in the second colour), how worn it is, and the colour of its lines;
+- the cage: the colours of the goal frames, the fence posts, the wire and
+  the boards;
+- what stands around it: one of twelve kinds of surroundings (blocks of
+  flats, terraced houses, a park, a harbour, a canal, a works yard, a tram
+  depot, a schoolyard, allotment gardens, an underpass, a rooftop, a market
+  square), what the houses are built of, a colour of paint, a landmark on
+  the skyline (chimneys, a gas holder, a windmill, a crane, a water tower, a
+  clock tower, or none), the kind of trees, how many trees, cars and benches
+  there are, and whether the cage has floodlight masts;
+- the time of day it is usually played at, and a number the details are
+  drawn from: the same number makes the same place on every machine.
+
+Nothing at a ground carries lettering, and none stands for a real place.
+
+Each of the sixteen teams has a home ground, and no two share one: the
+Harbour Herons play on a painted court on the quay, the Allotment Moles on a
+meadow between garden huts, the Rooftop Pigeons on top of a tall house. The
+home grounds were made the way the teams were, as a table in
+`data/ground_database.gd` with a line or two for each: a kind of
+surroundings, a surface and colours that fit the name and the shirts of the
+team. Each was then looked at in the match camera by day, in the evening
+and at night, and the table changed until it held up. A seventeenth ground,
+The Cage, belongs to nobody. It is the place the game always had, and a
+match is played there when a team names no ground or one that is gone, so a
+match always has a ground.
+
+Grounds that people build themselves, in the ground editor, are small JSON
+files in the `grounds` folder of the game's user data and are found when
+the game starts. A file that cannot be read as a ground is passed over. The
+grounds of the game cannot be changed or deleted, and a file with the id of
+one of them is passed over as well; they can be copied, and the copy
+changed.
+
+`GroundData.FIELDS` lists what a ground is made of. Files, checks and the
+editor all go by that list, so a property that is added there is saved,
+checked and offered in the editor without more work. The views take a
+`GroundData`: `PitchView` for the pitch and the cage, `MatchLighting` for
+the time of day, and `StadiumView` for the surroundings, which it leaves to
+one script for each kind in `match/scenery/`. Such a script lays the place
+out with the building blocks of `StadiumView` (rows of houses, trees, lamps,
+benches, cars, patches of other ground) and with those of the other
+sceneries; `match/scenery/ground_scenery.gd` says what it has to keep to.
+Whatever stands around a ground is merged into the same five meshes, so a
+frame takes about 60 draw calls at every ground, and from 75 000 to 145 000
+triangles depending on how much there is to see (most at Parkside, with all
+its trees).
+
 ## Competitions
 
 `competition/` holds leagues, cups and a season made of both. They are plain
@@ -669,6 +727,15 @@ is a line of text that a gamepad can write as well (it opens the
 `KeyboardScreen`), and `PadRepeat` makes a direction held on a gamepad
 count again and again.
 
+The quick match also asks where and when: at the home team's ground, at any
+other or at one that is drawn, and at the time of day that is usual there,
+by day, in the evening or at night. "Grounds" in the main menu lists the
+grounds and opens the ground editor (`ui/ground_editor.gd`) on a new ground,
+on one of the player's own or on a copy of one of the game's. The editor has
+a line for every property of a ground and shows the place beside them as the
+match draws it, from a camera that circles slowly, at any time of day;
+"Random" makes another place in one press.
+
 The screens are built in code and live in `ui/`. They all look the way
 `ui/ui_theme.gd` says: it holds the few colours of the game by name and
 builds the theme (buttons, labels, panels, sliders, tabs and so on) from
@@ -714,13 +781,14 @@ goes with it.
 |---|---|
 | `sim/` | The match simulation: ball, pitch, players, rules, referee, team AI. Plain classes without nodes |
 | `audio/` | The sounds, each made in code, and the volume of the audio buses |
-| `data/` | Teams, players, what is decided before a match and what is left of it afterwards |
-| `game/` | What outlives a scene: the teams and the match to play next |
+| `data/` | Teams, players, grounds, what is decided before a match and what is left of it afterwards |
+| `game/` | What outlives a scene: the teams, the grounds and the match to play next |
 | `competition/` | Leagues, cups, a season of both, and quick results for matches nobody plays |
 | `career/` | One team over many seasons: ages, development, newcomers, swaps, targets, and saved careers |
-| `ui/` | The interface around the match: theme, menus, quick match, season, cup, teams, pause, result, settings, credits |
+| `ui/` | The interface around the match: theme, menus, quick match, season, cup, teams, grounds, pause, result, settings, credits |
 | `art/` | The logo and the icon, as SVG |
 | `match/` | The match scene: drawing, camera, heads-up display, reading the controls |
+| `match/scenery/` | What stands around a ground: one script for each kind of surroundings, and the landmarks |
 | `match/shaders/` | Shaders for the turf, wire, ground, scenery and soft shadows |
 | `input/` | The controls: devices, keys and buttons of each player, their defaults, and saving them |
 | `tests/` | Headless tests and their runner |
