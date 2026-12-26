@@ -165,7 +165,7 @@ func think(sim: MatchSim) -> void:
 		wall = _wall(sim)
 
 	for i in range(first, first + MatchSim.TEAM_SIZE):
-		if sim.seat_of(i) >= 0:
+		if sim.seat_of(i) >= 0 and not _takes_over(sim, i):
 			continue
 		var p := sim.players[i]
 		p.command.clear()
@@ -497,6 +497,15 @@ func _best_pass(sim: MatchSim, p: PlayerSim, under_pressure: bool) -> PlayerSim:
 			best_score = score
 			best = mate
 	return best
+
+
+## True if the computer takes a restart for the person whose turn it is: he
+## has let all the time he had go by. If he kicks in the very same tick, his
+## own kick counts.
+func _takes_over(sim: MatchSim, id: int) -> bool:
+	return sim.phase == MatchSim.Phase.RESTART and sim.restart_ready and sim.restart_taker == id \
+			and sim.restart_seconds_left() <= 0.0 \
+			and sim.players[id].command.action == PlayerCommand.Action.NONE
 
 
 func _take_restart(sim: MatchSim, p: PlayerSim) -> void:

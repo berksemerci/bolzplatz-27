@@ -22,6 +22,9 @@ extends Node3D
 const TAG_HEIGHT := 2.15
 const RESTART_NAMES: Array[String] = [
 	"Kick-off", "Kick-in", "Corner", "Goal kick", "Free kick", "Penalty"]
+## A person who lets a restart wait is told how many seconds he has left once
+## there are no more than this.
+const HURRY_SECONDS := 5
 
 var sim: MatchSim
 ## The match that is played. Set it before the scene enters the tree, or
@@ -109,19 +112,7 @@ func _ready() -> void:
 		setup.time_of_day = _wanted_time
 	_ground = setup.place(grounds)
 	_time_of_day = setup.time_at(_ground) as MatchLighting.TimeOfDay
-	_second_player = setup.is_human(1)
-	for team in 2:
-		_names[team] = setup.teams[team].name
-		var prefix := setup.controls[team]
-		if prefix == "":
-			# The controls nobody holds yet, should a second person join in.
-			prefix = setup.free_slot(team)
-		_add_person(prefix, team, 0)
-	for team in 2:
-		var people := setup.people(team)
-		for seat in range(1, people.size()):
-			_add_person(people[seat], team, seat)
-		_shows_tags = _shows_tags or people.size() > 1
+	_seat_people()
 	_build_world()
 	_start_match()
 	_add_pause()
@@ -248,6 +239,24 @@ func _add_pause() -> void:
 ## True if the match was started from somewhere that waits for its result.
 func _hands_over() -> bool:
 	return _game != null and _game.returns_after_match()
+
+
+## Takes in the people of the setup, and for a team nobody plays the one who
+## may join it on the way.
+func _seat_people() -> void:
+	_second_player = setup.is_human(1)
+	for team in 2:
+		_names[team] = setup.teams[team].name
+		var prefix := setup.controls[team]
+		if prefix == "":
+			# The controls nobody holds yet, should a second person join in.
+			prefix = setup.free_slot(team)
+		_add_person(prefix, team, 0)
+	for team in 2:
+		var people := setup.people(team)
+		for seat in range(1, people.size()):
+			_add_person(people[seat], team, seat)
+		_shows_tags = _shows_tags or people.size() > 1
 
 
 ## Keeps the state before a tick, to draw the frames between two ticks.
@@ -426,4 +435,7 @@ func _update_hud() -> void:
 			else:
 				hint = "%s: pass or shoot to play the %s" % [
 						taker, RESTART_NAMES[sim.restart_type].to_lower()]
+			var seconds := ceili(sim.restart_seconds_left())
+			if seconds <= HURRY_SECONDS:
+				hint += "  ·  the computer takes it in %d" % seconds
 	_hud.show_hint(hint)

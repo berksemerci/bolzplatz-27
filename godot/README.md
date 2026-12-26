@@ -133,6 +133,8 @@ play that match, as they are bound at that moment.
 - A half does not end while a penalty waits to be taken or a shot is on its
   way to the goal, but as soon as that is decided, and three seconds after a
   shot at the latest. The clock stands at 45 or 90 while it waits.
+- A restart waits ten seconds for the person whose turn it is; then the
+  computer takes it for him. The screen counts the last five down.
 - Sound made in code: the ball, the players, the referee's whistle, the
   people around the cage and the town behind it.
 - For a match that somebody has to win: extra time of two short halves, and
@@ -918,7 +920,8 @@ loose ball to the person who can get there first, when one can.
   asks his player for a kick and does not switch, as with one person in a
   team; the switch key always switches.
 - A restart is taken by the person who steers its taker, or by the one the
-  taker went to by the rule above.
+  taker went to by the rule above. If he does not take it within ten
+  seconds, the computer does.
 - When a player is sent off, his person gets the player who can reach the
   ball first among those nobody steers. If there is none, he sits out until
   a team-mate leaves the match and takes that team-mate's player.
@@ -1038,11 +1041,15 @@ and for the sense of every field before anything is done with it, and
 dropped if it does not pass. The match the host proposes arrives as text of
 at most 12000 bytes and is taken apart field by field (`NetOffer.from_bytes`)
 and checked with `TeamData.problem()`; one that cannot be played, or has a
-name with line breaks or the like in it, ends the session. Nothing that arrives is run, loaded as a resource or written to a
-file. A side that sends nothing of use is given up after ten seconds, so
-nothing it sends or keeps back holds the game for ever. No more than 200
+name with line breaks or the like in it, ends the session. Nothing that
+arrives is run, loaded as a resource or written to a file. No more than 200
 packets are read in one frame, and a side that goes on sending more is cut
-off. The tests feed a session cut, flipped and random packets at every stage.
+off. A side that sends nothing of use is given up after ten seconds, and a
+restart it does not take is taken by the computer after ten, so nothing it
+sends or keeps back holds the match for ever. A pause does, for as long as
+the other side wants it: whoever is tired of waiting opens the pause menu and
+leaves. The tests feed a session cut, flipped and random packets at every
+stage.
 
 **In the code.** Everything is in `net/`, as plain classes where it does not
 have to be a screen. `NetSession` is one end of the session: it greets the

@@ -26,6 +26,9 @@ const RESTART_MIN_SECONDS := 1.0
 ## A free kick waits longer, so that the defenders can form a wall.
 const FREE_KICK_MIN_SECONDS := 2.2
 const RESTART_TIMEOUT := 8.0
+## A person has this long to take a restart once it is ready. Then the
+## computer takes it for him, so that nobody can hold a match up for ever.
+const RESTART_PATIENCE := 10.0
 const OUT_SECONDS := 0.9
 ## Pause after a foul, before the players take their places.
 const FOUL_SECONDS := 1.6
@@ -425,6 +428,12 @@ func sent_off_count(team: int) -> int:
 		if players[i].sent_off:
 			count += 1
 	return count
+
+
+## Seconds until the computer takes the restart that is ready for the person
+## whose turn it is.
+func restart_seconds_left() -> float:
+	return maxf(0.0, RESTART_PATIENCE - (phase_time - restart_ready_time))
 
 
 func tick() -> void:
