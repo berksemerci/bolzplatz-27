@@ -178,7 +178,7 @@ func show_result() -> void:
 	screen.result = session.last_result
 	screen.setup = session.last_setup
 	if session.last_given_up:
-		screen.note = SeasonHubScreen.GIVEN_UP_NOTE % Ui.FORFEIT_GOALS
+		screen.note = SeasonHubScreen.GIVEN_UP_NOTE % Ui.defeat_text(session.last_result)
 	elif session.last_quick:
 		screen.note = SeasonHubScreen.QUICK_NOTE
 	open(screen)

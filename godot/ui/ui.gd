@@ -50,6 +50,10 @@ static var went_straight_to_match := false
 ## Whoever waited finds it here and puts null back.
 static var given_up: MatchSetup
 
+## The match that was left last and how it stood, to know what giving it up
+## costs.
+static var _left_setup: MatchSetup
+static var _left_sim: MatchSim
 static var _casual_setup: MatchSetup
 ## Where the match that was started last comes back to.
 static var _return_scene := RESULT
@@ -82,6 +86,8 @@ static func play_match(setup: MatchSetup, return_scene := RESULT, casual := true
 	_casual_setup = setup if casual else null
 	_return_scene = return_scene
 	given_up = null
+	_left_setup = null
+	_left_sim = null
 	wanted_scene = MATCH
 	play(&"kick_off")
 	if host != null:
@@ -102,19 +108,23 @@ static func counts(setup: MatchSetup) -> bool:
 
 ## Leaves a match that is being played without a result. One that counts
 ## leads back to where it was started from and is noted in `given_up`; any
-## other one leads to the first screen.
-static func leave_match(setup: MatchSetup) -> void:
+## other one leads to the first screen. `sim` is the match as it stands.
+static func leave_match(setup: MatchSetup, sim: MatchSim = null) -> void:
 	if counts(setup):
 		given_up = setup
+		_left_setup = setup
+		_left_sim = sim
 		go(_return_scene)
 	else:
 		go(START)
 
 
 ## What a match that was given up counts as: lost by three goals by the team
-## a person played, or by `loser` if that is 0 or 1. Null if nobody played
-## and no loser is named.
-static func forfeit(setup: MatchSetup, loser := -1) -> MatchResult:
+## a person played, or by `loser` if that is 0 or 1. If that team is further
+## behind already, the match counts as it stands: giving up never makes a
+## result better. `sim` is the match that is being played; without it, the one
+## that was left last is asked. Null if nobody played and no loser is named.
+static func forfeit(setup: MatchSetup, loser := -1, sim: MatchSim = null) -> MatchResult:
 	if setup == null or setup.teams.size() < 2:
 		return null
 	if loser < 0:
@@ -124,12 +134,22 @@ static func forfeit(setup: MatchSetup, loser := -1) -> MatchResult:
 				break
 	if loser < 0 or loser > 1:
 		return null
+	if sim == null and setup == _left_setup:
+		sim = _left_sim
+	if sim != null and sim.score[1 - loser] - sim.score[loser] > FORFEIT_GOALS:
+		return MatchResult.from_sim(sim, setup)
 	var result := MatchResult.new()
 	for team in 2:
 		result.team_ids[team] = setup.teams[team].id
 		result.team_names[team] = setup.teams[team].name
 	result.score[1 - loser] = FORFEIT_GOALS
 	return result
+
+
+## The score of a defeat as the team that lost reads it: "0:3".
+static func defeat_text(result: MatchResult) -> String:
+	return "%d:%d" % [mini(result.score[0], result.score[1]),
+			maxi(result.score[0], result.score[1])]
 
 
 ## True if the command line asks to skip the menu: "--demo" for a match the

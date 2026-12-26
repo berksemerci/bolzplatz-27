@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 extends TestCase
 ## The end of a half and of a match: what is still awaited when the time is
-## up, and who goes on to the result and when.
+## up, who goes on to the result and when, and what giving up costs.
 
 const MATCH_SCENE := "res://match/match_scene.gd"
 const GAMEPAD_GUID := "03000000c82d00000161000000010000"
+const OWN := "canalside-otters"
 
 
 ## Stands in for the "Game" singleton while a match is played.
@@ -18,6 +19,12 @@ class FakeGame:
 
 	func finish(result: MatchResult) -> void:
 		results.append(result)
+
+
+## Stands in for the match a pause layer hangs in.
+class FakeMatch:
+	extends Node
+	var sim: MatchSim
 
 
 ## A match in open play with so many seconds left in the half, in which only
@@ -332,6 +339,117 @@ func test_a_press_from_the_match_does_not_leave_the_result() -> void:
 	screen.free()
 
 
+func test_a_match_that_is_over_cannot_be_given_up() -> void:
+	var setup := MatchSetup.friendly(TeamDatabase.new())
+	setup.controls[0] = "p1"
+	var called: Array[String] = []
+	var around := FakeMatch.new()
+	around.sim = setup.create_sim()
+	var layer := PauseLayer.new(setup, Callable(), func() -> void: called.append("on"))
+	around.add_child(layer)
+	for casual: bool in [false, true]:
+		Ui.play_match(setup, Ui.SEASON_HUB if not casual else Ui.RESULT, casual)
+		around.sim.phase = MatchSim.Phase.IN_PLAY
+		var menu := layer.make_menu()
+		check(menu.way_out == "" and menu.forfeits == not casual, "while it is played it can be")
+		menu.free()
+		around.sim.phase = MatchSim.Phase.FULL_TIME
+		menu = layer.make_menu()
+		menu.ensure_built()
+		var texts: Array[String] = []
+		for button: Button in menu.buttons:
+			texts.append(button.text)
+		check(not "\n".join(texts).contains("Give up") and texts[-1] == PauseLayer.TO_RESULT,
+				"after the final whistle the menu leads on to the result: %s" % [texts])
+		var chosen := [0]
+		menu.leave_chosen.connect(func() -> void: chosen[0] += 1)
+		menu.leave.pressed.emit()
+		check(chosen[0] == 1, "and one press is enough")
+		menu.free()
+		Ui.wanted_scene = ""
+		layer._on_leave_chosen()
+		check(called.size() == (2 if casual else 1) and Ui.given_up == null
+				and Ui.wanted_scene == "", "the match keeps its result")
+	var bare := PauseLayer.new(setup)
+	around.add_child(bare)
+	var menu := bare.make_menu()
+	check(menu.way_out == PauseLayer.LEAVE_OVER, "without anybody who waits, one just leaves")
+	menu.free()
+	around.free()
+
+
+func test_giving_up_never_makes_a_result_better() -> void:
+	# The goals of the person's team and of the other one, and what it counts.
+	var cases: Array[Array] = [[[0, 0], [0, 3]], [[4, 0], [0, 3]], [[0, 2], [0, 3]],
+			[[0, 3], [0, 3]], [[2, 5], [0, 3]], [[0, 4], [0, 4]], [[1, 5], [1, 5]],
+			[[0, 6], [0, 6]]]
+	for case in cases:
+		for kind: String in ["season", "career", "cup"]:
+			_give_up(kind, case[0], case[1])
+	SeasonSession.current = null
+	CupSession.current = null
+
+
+## Plays a match of a season, a career or a cup until it stands `score` and
+## gives it up: it has to count as `counted`. Both have the goals of the
+## person's team first.
+func _give_up(kind: String, score: Array, counted: Array) -> void:
+	var what := "%s, given up at %d:%d" % [kind, score[0], score[1]]
+	var teams := SeasonStartScreen.teams_for_a_season(TeamDatabase.new())
+	var session: RefCounted
+	if kind == "cup":
+		var entrants: Array[TeamData] = teams.slice(0, 4)
+		var cup := CupSession.create(entrants, entrants[0].id, 3)
+		cup.play(cup.own_tie(), cup.own_side(cup.own_tie()))
+		session = cup
+	else:
+		var season := SeasonSession.new(Season.create(teams, OWN, 5)) if kind == "season" \
+				else CareerSession.new(Career.create(teams, OWN, 5, "Test"))
+		season.play()
+		session = season
+	var setup: MatchSetup = session.pending
+	var side := 0 if setup.is_human(0) else 1
+	var around := FakeMatch.new()
+	around.sim = setup.create_sim()
+	around.sim.score[side] = score[0]
+	around.sim.score[1 - side] = score[1]
+	for goal: int in score[0] + score[1]:
+		around.sim.goals.append({"minute": goal + 1, "team": side if goal < score[0] else 1 - side,
+				"player": 3 if (side if goal < score[0] else 1 - side) == 0 else 8,
+				"own_goal": false})
+	var layer := PauseLayer.new(setup)
+	around.add_child(layer)
+	var menu := layer.make_menu()
+	menu.ensure_built()
+	check(menu.leave.text == "Give up: lose %d:%d" % [counted[0], counted[1]],
+			"%s: the button says what it costs: %s" % [what, menu.leave.text])
+	menu.free()
+	layer._on_leave_chosen()
+	around.free()
+	var result: MatchResult = session.collect()
+	check(result != null and session.last_given_up and result.score[side] == counted[0]
+			and result.score[1 - side] == counted[1], "%s: it counts %d:%d" % [what, counted[0],
+			counted[1]])
+	if result == null:
+		return
+	check(result.goals.size() == (counted[0] + counted[1] if score == counted
+			and counted[1] > 3 else 0), "%s: and so do its goals" % what)
+	check(Ui.defeat_text(result) == "%d:%d" % [counted[0], counted[1]],
+			"%s: it is put into words the same way" % what)
+	var hub: UiScreen
+	if kind == "cup":
+		hub = CupHubScreen.new()
+	else:
+		hub = SeasonHubScreen.new()
+	hub.set(&"session", session)
+	hub.ensure_built()
+	hub.call(&"show_result")
+	var over := hub.above() as MatchdayResultScreen
+	check(over != null and over.note.contains(" %d:%d " % [counted[0], counted[1]]),
+			"%s: the result says so" % what)
+	hub.free()
+
+
 func test_the_controls_of_a_network_match_are_those_of_this_machine() -> void:
 	var offer := NetOffer.new()
 	var teams := TeamDatabase.new().teams
@@ -356,11 +474,18 @@ func test_the_controls_of_a_network_match_are_those_of_this_machine() -> void:
 	var here: Array[String] = ["p1"]
 	check(scene.people_here() == here, "one person sits here, whichever team he plays: %s" % [
 			scene.people_here()])
-	var layer := NetMatchLayer.new(sessions[1])
+	var layer := NetMatchLayer.new(sessions[1], scene._go_on)
 	scene.add_child(layer)
 	check(layer.players() == here, "and the pause menu has his controls: %s" % [layer.players()])
 	layer.pause()
-	check(layer._menu.players == here and not layer._menu.joining, "and no other, and nobody can join")
+	check(layer._menu.players == here and not layer._menu.joining
+			and layer._menu.way_out == "", "and no other, and nobody can join")
+	layer.resume()
+	sessions[1].finished = true
+	layer.pause()
+	check(layer._menu.way_out == PauseLayer.TO_RESULT, "after the final whistle it leads on")
+	layer._on_leave_chosen()
+	check(scene._wants_on and not layer._menu, "as soon as the other side has seen the end")
 	var bare := NetMatchLayer.new()
 	check(bare.players() == here, "a layer without a match has player 1")
 	bare.free()

@@ -244,7 +244,7 @@ func _start_match() -> void:
 
 ## Adds what stops the match when somebody asks for a pause.
 func _add_pause() -> void:
-	_pause = PauseLayer.new(setup, _start_match)
+	_pause = PauseLayer.new(setup, _start_match, _go_on if _hands_over() else Callable())
 	add_child(_pause)
 
 

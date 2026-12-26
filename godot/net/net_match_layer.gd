@@ -18,6 +18,8 @@ const WAITING := "Waiting for the other side …"
 const ENDED := "The match has ended"
 
 var session: NetSession
+## Called to go on to the result of a match that is over.
+var go_on := Callable()
 ## The line near the top of the screen; empty and hidden most of the time.
 var banner: Label
 
@@ -30,8 +32,9 @@ var _resuming := false
 var _resume_seconds := 0.0
 
 
-func _init(net_session: NetSession = null) -> void:
+func _init(net_session: NetSession = null, go_on_to_result := Callable()) -> void:
 	session = net_session
+	go_on = go_on_to_result
 	layer = 50
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
@@ -120,8 +123,10 @@ func pause() -> void:
 	_menu.restart_allowed = false
 	_menu.joining = false
 	_menu.players = players()
+	if _leads_on():
+		_menu.way_out = PauseLayer.TO_RESULT
 	_menu.closed.connect(resume)
-	_menu.leave_chosen.connect(_leave)
+	_menu.leave_chosen.connect(_on_leave_chosen)
 	add_child(_menu)
 
 
@@ -145,6 +150,20 @@ func resume() -> void:
 	_menu = null
 	_resuming = true
 	_resume_seconds = 0.0
+
+
+## True once the match has reached its last whistle: then there is nothing to
+## give up any more, and the menu leads on to the result.
+func _leads_on() -> bool:
+	return session != null and session.finished and go_on.is_valid()
+
+
+func _on_leave_chosen() -> void:
+	if _leads_on():
+		resume()
+		go_on.call()
+	else:
+		_leave()
 
 
 ## Gives the match up: back to the first screen, without a result.

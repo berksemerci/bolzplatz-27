@@ -615,8 +615,10 @@ place. From there the season is played from one screen with four sheets:
 
 Your match of a matchday is played on the pitch, or it gets a quick result
 like every other match. The pause menu of such a match has no restart, and
-giving the match up counts as a 0:3 defeat; the button says so and asks once
-more. On a matchday without a match of yours, one button plays the others.
+giving the match up counts as a 0:3 defeat, or as the score stands if that is
+worse; the button says so and asks once more. Once the final whistle has gone
+there is nothing left to give up, and the button leads on to the result. On a
+matchday without a match of yours, one button plays the others.
 After the last matchday a screen names the champions, the cup winner, who
 goes up and down and where your team finished, lists the seasons before, and
 leads to the next one.

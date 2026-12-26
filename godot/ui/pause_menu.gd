@@ -9,8 +9,8 @@ signal leave_chosen
 
 const LEAVE := "Give up and leave"
 const LEAVE_SURE := "Sure? Press again to leave"
-const FORFEIT := "Give up: lose 0:%d"
-const FORFEIT_SURE := "Sure? Press again to lose 0:%d"
+const FORFEIT := "Give up: lose %s"
+const FORFEIT_SURE := "Sure? Press again to lose %s"
 
 ## False for a match somebody is waiting for: it cannot be started again.
 var restart_allowed := true
@@ -20,6 +20,11 @@ var players: Array[String] = ["p1", "p2"]
 ## True for a match that counts for something and that a person plays:
 ## giving it up is a defeat, and the button says so.
 var forfeits := false
+## The score it is lost by then, as the one who gives up reads it.
+var forfeit_score := "0:%d" % Ui.FORFEIT_GOALS
+## The name of the way out of a match that is over, or "" while it is played.
+## There is nothing left to give up then, so one press is enough.
+var way_out := ""
 ## False for a match no second player can join or leave.
 var joining := true
 ## Why the match was paused if nobody asked for it, or "".
@@ -53,7 +58,8 @@ func build() -> void:
 		buttons.append(Ui.button("Start again", restart_chosen.emit))
 	buttons.append(Ui.button("Controls", _open_controls))
 	buttons.append(Ui.button("Settings", _open_settings))
-	leave = Ui.button(leave_text(false), _on_leave_pressed, UiTheme.DANGER)
+	leave = Ui.button(leave_text(false), _on_leave_pressed,
+			UiTheme.DANGER if way_out == "" else &"")
 	leave.focus_exited.connect(func() -> void: leave.text = leave_text(false))
 	buttons.append(leave)
 	for button: Button in buttons:
@@ -80,14 +86,16 @@ func _open_settings() -> void:
 
 ## What the button to give up says, before it has been pressed and after.
 func leave_text(sure: bool) -> String:
+	if way_out != "":
+		return way_out
 	if forfeits:
-		return (FORFEIT_SURE if sure else FORFEIT) % Ui.FORFEIT_GOALS
+		return (FORFEIT_SURE if sure else FORFEIT) % forfeit_score
 	return LEAVE_SURE if sure else LEAVE
 
 
 ## Giving up takes two presses, so that it does not happen by mistake.
 func _on_leave_pressed() -> void:
-	if leave.text == leave_text(false):
+	if way_out == "" and leave.text == leave_text(false):
 		leave.text = leave_text(true)
 	else:
 		leave_chosen.emit()

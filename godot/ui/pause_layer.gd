@@ -8,10 +8,16 @@ extends CanvasLayer
 ## The match scene adds one of these and tells it only when to pause without
 ## being asked. The layer keeps running while the rest of the scene is paused.
 
+const TO_RESULT := "On to the result"
+const LEAVE_OVER := "Leave the match"
+
 ## The match that is being played.
 var setup: MatchSetup
 ## Called to start the match again from the kick-off.
 var restart := Callable()
+## Called to go on to the result of a match that is over. Not valid if nobody
+## waits for the result.
+var go_on := Callable()
 
 var _menu: PauseMenu
 ## True from the moment the menu is left until the buttons that left it are
@@ -20,9 +26,11 @@ var _resuming := false
 var _resume_seconds := 0.0
 
 
-func _init(match_setup: MatchSetup = null, restart_match := Callable()) -> void:
+func _init(match_setup: MatchSetup = null, restart_match := Callable(),
+		go_on_to_result := Callable()) -> void:
 	setup = match_setup
 	restart = restart_match
+	go_on = go_on_to_result
 	layer = 50
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
@@ -80,6 +88,12 @@ func players() -> Array[String]:
 	return slots
 
 
+## True once the final whistle of the match has gone.
+func is_over() -> bool:
+	var sim := _sim()
+	return sim != null and sim.phase == MatchSim.Phase.FULL_TIME
+
+
 ## Stops the match and shows the menu. `reason` is the sentence that says why,
 ## if nobody has asked for it.
 func pause(reason := "") -> void:
@@ -95,14 +109,21 @@ func pause(reason := "") -> void:
 	add_child(_menu)
 
 
-## The menu for the match as it stands.
+## The menu for the match as it stands. One that is over cannot be given up
+## any more: the menu leads on to its result instead.
 func make_menu(reason := "") -> PauseMenu:
 	var menu := PauseMenu.new()
 	menu.reason = reason
 	menu.restart_allowed = can_restart()
 	menu.players = players()
 	menu.joining = not Ui.counts(setup)
-	menu.forfeits = Ui.counts(setup) and Ui.forfeit(setup) != null
+	if is_over():
+		menu.way_out = TO_RESULT if go_on.is_valid() else LEAVE_OVER
+	elif Ui.counts(setup):
+		var defeat := Ui.forfeit(setup, -1, _sim())
+		menu.forfeits = defeat != null
+		if defeat != null:
+			menu.forfeit_score = Ui.defeat_text(defeat)
 	return menu
 
 
@@ -123,9 +144,18 @@ func _on_restart_chosen() -> void:
 
 
 ## Gives the match up, without a result: back to the first screen, or for a
-## match that counts, back to whoever waits for it.
+## match that counts, back to whoever waits for it. A match that is over keeps
+## its result.
 func _on_leave_chosen() -> void:
+	if is_over() and go_on.is_valid():
+		go_on.call()
+		return
 	var game := Ui.game()
 	if game != null:
 		game.abandon()
-	Ui.leave_match(setup)
+	Ui.leave_match(setup, _sim())
+
+
+## The match the layer hangs in, or null.
+func _sim() -> MatchSim:
+	return get_parent().get(&"sim") as MatchSim if get_parent() != null else null

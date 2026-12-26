@@ -27,6 +27,9 @@ var _spare_colours: Array[Color] = []
 var _others := 0
 var _frames_after_end := 0
 var _left := false
+## True if the person at this machine has chosen to go on to the result and
+## only the other machine is still waited for.
+var _wants_on := false
 
 
 func _ready() -> void:
@@ -71,6 +74,8 @@ func _physics_process(_delta: float) -> void:
 		_after_tick()
 	if play.session.finished:
 		_frames_after_end += 1
+	if _wants_on and can_hand_over():
+		hand_over()
 
 
 ## True once the match is over and the other machine has had the time to
@@ -106,8 +111,13 @@ func _start_match() -> void:
 
 
 func _add_pause() -> void:
-	_layer = NetMatchLayer.new(play.session)
+	_layer = NetMatchLayer.new(play.session, _go_on)
 	add_child(_layer)
+
+
+## Goes on to the result as soon as the other machine has seen the end too.
+func _go_on() -> void:
+	_wants_on = true
 
 
 ## The result is handed over as in a match somebody is waiting for.

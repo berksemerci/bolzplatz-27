@@ -18,7 +18,7 @@ const STEP_NAMES: PackedStringArray = ["Play match", "Go on", "End of season"]
 const HINT_WIDE := "Page up and down, or LB and RB: other page   ·   Escape or B: back"
 const HINT_NARROW := "Page up/down or LB/RB: other page"
 const QUICK_NOTE := "A quick result: the match was not played on the pitch."
-const GIVEN_UP_NOTE := "The match was given up. It counts as a 0:%d defeat."
+const GIVEN_UP_NOTE := "The match was given up. It counts as a %s defeat."
 
 ## The session that is shown. Set it before the screen is built, or leave it
 ## to the screen to take the one that is open.
@@ -175,7 +175,7 @@ func show_result() -> void:
 	screen.result = session.last_result
 	screen.setup = session.last_setup
 	if session.last_given_up:
-		screen.note = GIVEN_UP_NOTE % Ui.FORFEIT_GOALS
+		screen.note = GIVEN_UP_NOTE % Ui.defeat_text(session.last_result)
 	elif session.last_quick:
 		screen.note = QUICK_NOTE
 	open(screen)
