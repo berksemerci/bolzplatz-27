@@ -111,7 +111,7 @@ func _init() -> void:
 			only.assign(value.split(",", false))
 		elif argument.begins_with("--part="):
 			parts = maxi(1, int(value.get_slice("/", 1)))
-			part = clampi(int(value), 1, parts)
+			part = clampi(int(value.get_slice("/", 0)), 1, parts)
 		elif argument.begins_with("--save="):
 			save_file = value
 		elif argument.begins_with("--load="):
@@ -264,23 +264,35 @@ func _side(sim: MatchSim, player: int, team: int) -> int:
 	return 0 if sim.players[player].team == team else 1
 
 
-## One line of JSON per row: its number and what was counted.
+## A line of JSON that says which matches were played, and one for every row:
+## its number and what was counted.
 func _write_file() -> void:
 	var file := FileAccess.open(save_file, FileAccess.WRITE)
 	if file == null:
 		print("%s could not be written" % save_file)
 		return
+	file.store_line(JSON.stringify({"matches": matches, "part": part, "parts": parts,
+			"half": half_seconds, "only": only}))
 	for i in rows.size():
 		file.store_line(JSON.stringify({"row": i, "counts": rows[i].counts}))
 	file.close()
 
 
+## Adds up the files. One that holds the same matches as another is left out:
+## they would be counted twice, and the errors would look smaller than they
+## are.
 func _read_files() -> void:
+	var read := {}
 	for file_name in load_files:
 		if not FileAccess.file_exists(file_name):
 			print("%s could not be read" % file_name)
 			continue
-		for line in FileAccess.get_file_as_string(file_name).split("\n", false):
+		var lines := FileAccess.get_file_as_string(file_name).split("\n", false)
+		if read.has(lines[0]):
+			print("%s left out: it holds the same matches as %s" % [file_name, read[lines[0]]])
+			continue
+		read[lines[0]] = file_name
+		for line in lines.slice(1):
 			var parsed: Dictionary = JSON.parse_string(line)
 			var counts: Dictionary = parsed["counts"]
 			for counter: String in counts:
