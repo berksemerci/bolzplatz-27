@@ -18,22 +18,34 @@ code nor data.
 - Rules and a referee: kick-off, kick-ins, corners, goal kicks, free kicks
   with a wall, penalties, advantage, yellow and red cards, two halves, and
   for a match that somebody has to win extra time and a penalty shoot-out.
-- A computer opponent that plays as a team, and plays both teams if nobody
-  takes part.
-- One or two people on one machine, on the keyboard or on gamepads.
+- A computer opponent that plays as a team, at five levels, and plays both
+  teams if nobody takes part.
+- Up to four people on one machine, together or against each other, on the
+  keyboard or on gamepads, and a match against somebody on another machine in
+  the same network or at an address.
+- Every key and button of a match can be changed.
 
 ### Around the match
 
 - Sixteen invented teams with eight players each, their own kits and ratings.
-- Leagues, cups and a season of two divisions and a cup, with quick results
-  for the matches nobody plays.
+- A season of two divisions and a cup, with a calendar, tables, scorers and
+  quick results for the matches nobody plays, and a cup of its own for four,
+  eight or sixteen teams.
+- A career: one team over many seasons, with players who grow, slow down and
+  stop, newcomers, swaps with other teams, and a target for every season.
+- A team editor for names, kits, players and their ratings, with a budget
+  that keeps a team of one's own as good as the best team of the game.
+- Seventeen grounds, one for every team and one for everybody, and an editor
+  to build others.
 - A main menu, a quick match, a pause menu, the result with its figures,
-  settings for display and sound, and the credits with all licences.
+  settings for display, sound and controls, and the credits with all
+  licences. All of it works with the keyboard, a gamepad or the mouse alone.
 
 ### Look and sound
 
-- Players, pitch, cage and a neighbourhood around it, at day, in the evening
-  and at night under floodlights, all built in code.
+- Players, pitch, cage and twelve kinds of places around it, from a harbour
+  to a rooftop, by day, in the evening and at night under floodlights, all
+  built in code.
 - Every sound is made in code as well: ball, players, whistle, the people
   around the pitch, the town.
 - A logo and an icon.
