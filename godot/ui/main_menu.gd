@@ -10,6 +10,7 @@ extends UiScreen
 ## where it leads, either the path of a scene or a method of this screen.
 var entries: Array[Array] = [
 	["Quick match", Ui.QUICK_MATCH],
+	["Career", Ui.CAREER],
 	["Network match", NetMenuScreen.SCENE],
 	["Season", Ui.SEASON],
 	["Cup", Ui.CUP],

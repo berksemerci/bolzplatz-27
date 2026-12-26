@@ -106,10 +106,7 @@ func build() -> void:
 	if saved != null:
 		_build_saved_view()
 	_build_new_view()
-	leave = add_footer_button("Back", back)
-	fresh = add_footer_button("New season", show_new_season)
-	go = add_footer_button(CONTINUE, go_on, UiTheme.PRIMARY, true)
-	go.focus_exited.connect(_forget_question)
+	_build_buttons()
 	_show_view(saved == null)
 
 
@@ -178,6 +175,31 @@ func go_on() -> void:
 	_open(season)
 
 
+## Where a season stands, line by line: the matchday, the place in the table,
+## what comes next, and how it is played.
+static func lines_about(season: Season, half_seconds: float, computer: int) -> Array[String]:
+	var lines: Array[String] = []
+	var league := season.own_league()
+	lines.append("Season %d  ·  matchday %d of %d" % [season.number,
+			mini(season.day + 1, season.matchday_count()), season.matchday_count()])
+	if league != null:
+		lines.append("%s in the %s" % [Season.ordinal(league.position_of(season.own_id)),
+				league.name])
+	if season.is_over():
+		lines.append("The season is over: the next one is waiting.")
+	elif season.next_fixture() != null:
+		var fixture := season.next_fixture()
+		lines.append("Next: %s, %s %s" % [season.next_title(),
+				"at home against" if fixture.home == season.own_id else "away at",
+				season.team_name(fixture.opponent_of(season.own_id))])
+	else:
+		lines.append("Next: %s, without a match of your own" % season.next_title())
+	lines.append("A half lasts %s  ·  computer: %s" % [_minutes(half_seconds),
+			QuickMatchScreen.LEVEL_NAMES[clampi(computer, 0,
+			QuickMatchScreen.LEVEL_NAMES.size() - 1)].to_lower()])
+	return lines
+
+
 func _open(season: Season) -> void:
 	session_for(season, store).open()
 
@@ -187,27 +209,16 @@ func _forget_question() -> void:
 		go.text = BEGIN
 
 
+func _build_buttons() -> void:
+	leave = add_footer_button("Back", back)
+	fresh = add_footer_button("New season", show_new_season)
+	go = add_footer_button(CONTINUE, go_on, UiTheme.PRIMARY, true)
+	go.focus_exited.connect(_forget_question)
+
+
 func _build_saved_view() -> void:
 	var own := saved.team(saved.own_id)
-	var league := saved.own_league()
-	saved_lines.append("Season %d  ·  matchday %d of %d" % [saved.number,
-			mini(saved.day + 1, saved.matchday_count()), saved.matchday_count()])
-	if league != null:
-		saved_lines.append("%s in the %s" % [Season.ordinal(league.position_of(saved.own_id)),
-				league.name])
-	if saved.is_over():
-		saved_lines.append("The season is over: the next one is waiting.")
-	elif saved.next_fixture() != null:
-		var fixture := saved.next_fixture()
-		saved_lines.append("Next: %s, %s %s" % [saved.next_title(),
-				"at home against" if fixture.home == saved.own_id else "away at",
-				saved.team_name(fixture.opponent_of(saved.own_id))])
-	else:
-		saved_lines.append("Next: %s, without a match of your own" % saved.next_title())
-	saved_lines.append("A half lasts %s  ·  computer: %s" % [_minutes(store.half_seconds),
-			QuickMatchScreen.LEVEL_NAMES[clampi(store.level, 0,
-			QuickMatchScreen.LEVEL_NAMES.size() - 1)].to_lower()])
-
+	saved_lines = lines_about(saved, store.half_seconds, store.level)
 	var view := Ui.row(20)
 	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(view)
