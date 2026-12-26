@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 class_name SavedValues
 extends RefCounted
-## Reads the values of a saved career. JSON knows one kind of number and a
-## file can hold anything, so every value is asked for by the kind it should
-## be, and one of another kind gives the fallback and no error.
+## Reads the values of a saved file. JSON knows one kind of number and a file
+## can hold anything, so every value is asked for by the kind it should be,
+## and one of another kind gives the fallback and no error.
 
 
 static func whole(values: Dictionary, key: String, fallback := 0) -> int:

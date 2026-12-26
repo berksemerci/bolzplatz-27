@@ -42,13 +42,18 @@ func to_dict() -> Dictionary:
 			"attributes": attributes.to_dict()}
 
 
+## A value that is missing or of the wrong kind is as in a new player.
 static func from_dict(values: Dictionary) -> PlayerData:
 	var player := PlayerData.new()
-	player.name = str(values.get("name", ""))
-	player.number = clampi(int(values.get("number", 1)), 1, 99)
-	player.role = clampi(int(values.get("role", 0)), 0, MatchSim.TEAM_SIZE - 1) as PlayerSim.Role
-	player.look = int(values.get("look", 0))
-	var ratings: Variant = values.get("attributes", {})
-	if ratings is Dictionary:
-		player.attributes = PlayerAttributes.from_dict(ratings)
+	player.name = SavedValues.text(values, "name")
+	player.number = clampi(SavedValues.whole(values, "number", 1), 1, 99)
+	player.role = clampi(SavedValues.whole(values, "role"), 0,
+			MatchSim.TEAM_SIZE - 1) as PlayerSim.Role
+	player.look = SavedValues.whole(values, "look")
+	var saved := SavedValues.object(values, "attributes")
+	var ratings := {}
+	for rating in PlayerAttributes.NAMES:
+		var key := String(rating)
+		ratings[key] = SavedValues.number(saved, key, player.attributes.get(rating))
+	player.attributes = PlayerAttributes.from_dict(ratings)
 	return player

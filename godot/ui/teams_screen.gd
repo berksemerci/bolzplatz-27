@@ -9,9 +9,13 @@ extends UiScreen
 ## A team of one's own that has the id of a team of the game stands in for
 ## it: it is listed with one's own and says whose place it has taken, and
 ## when it is deleted the team of the game is there again.
+##
+## Files in the folder for teams that hold no team one could play with are
+## named below one's own, with what is wrong with them.
 
 const OWN := "Your team"
 const OF_THE_GAME := "Team of the game"
+const OPEN_HINT := "Enter or A: open"
 
 ## The id of the team that was chosen last, kept for as long as the game runs.
 static var remembered := ""
@@ -28,6 +32,8 @@ var copy_button: Button
 var delete_button: Button
 var leave: Button
 var new_button: Button
+## Which files are left out of the list, and why.
+var refused: Label
 
 var _list: VBoxContainer
 ## When the mouse was moved last, in milliseconds since the start.
@@ -43,7 +49,6 @@ func build() -> void:
 	if database == null:
 		database = Ui.teams()
 	add_child(PadRepeat.new())
-	hint.text = "Enter or A: open"
 	var halves := Ui.row(24)
 	halves.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(halves)
@@ -99,6 +104,7 @@ func select(id: String) -> void:
 	card.show_team(team, KitPalette.kit_of(team), describe(team))
 	open_button.text = "Change" if is_own(team) else "Look at"
 	Ui.set_enabled(delete_button, is_own(team))
+	EditorParts.tell(hint, OPEN_HINT)
 
 
 ## True for a team somebody made.
@@ -195,6 +201,8 @@ func _fill() -> void:
 		elif team.unlimited:
 			note = "no limit"
 		_add_row(team, note)
+	refused = EditorParts.refused_note(database.refused)
+	_list.add_child(refused)
 	var caption := Ui.label(Ui.caps("Teams of the game"), UiTheme.CAPTION)
 	caption.custom_minimum_size.y = 30.0
 	caption.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
@@ -247,9 +255,11 @@ func _on_editor_closed(editor: TeamEditorScreen) -> void:
 func _on_delete_answered(index: int, id: String) -> void:
 	if index != 0:
 		return
-	database.delete_user_team(id)
+	var problem := database.delete_user_team(id)
 	_fill()
 	Ui.focus(first_focus())
+	if problem != "":
+		EditorParts.tell(hint, problem, true)
 
 
 ## Up and down walk through the list and on to the buttons along the bottom;

@@ -13,6 +13,32 @@ func _empty_test_folder() -> void:
 	DirAccess.remove_absolute(TEST_FOLDER)
 
 
+## A database that reads the folder of these tests.
+func _database() -> TeamDatabase:
+	var database := TeamDatabase.new()
+	database.user_folder = TEST_FOLDER
+	database.load_user_teams()
+	return database
+
+
+func _own_team(name: String, id := "") -> TeamData:
+	var team := TeamData.from_dict(TeamDatabase.built_in_teams()[5].to_dict())
+	team.name = name
+	team.id = id if id != "" else TeamDatabase.make_id(name)
+	return team
+
+
+func _write(file: String, text: String) -> void:
+	DirAccess.make_dir_recursive_absolute(TEST_FOLDER)
+	var opened := FileAccess.open(TEST_FOLDER.path_join(file), FileAccess.WRITE)
+	opened.store_string(text)
+	opened.close()
+
+
+func _files() -> Array:
+	return Array(DirAccess.get_files_at(TEST_FOLDER))
+
+
 func test_the_game_comes_with_sixteen_complete_teams() -> void:
 	var teams := TeamDatabase.built_in_teams()
 	check(teams.size() == 16, "there are sixteen teams")
@@ -127,4 +153,158 @@ func test_teams_people_make_are_saved_and_found_again() -> void:
 	other.delete_user_team(team.id)
 	check(other.teams.size() == 16, "deleted teams are gone")
 	check(other.find(changed.id).name == "Harbour Herons", "and the original is back")
+	_empty_test_folder()
+
+
+func test_a_team_stays_in_the_file_it_came_from() -> void:
+	_empty_test_folder()
+	_write("From a Friend.JSON", JSON.stringify(_own_team("Cool Team").to_dict()))
+	var database := _database()
+	var team := database.find("cool-team")
+	check(team != null, "a file may have any name")
+	team = TeamData.from_dict(team.to_dict())
+	team.name = "Cooler Team"
+	check(database.save_user_team(team) == "" and _files() == ["From a Friend.JSON"],
+			"the team is saved to the file it came from (%s)" % [_files()])
+	database = _database()
+	check(database.find("cool-team").name == "Cooler Team" and database.teams.size() == 17,
+			"and is there as it was saved when the game starts the next time")
+	check(database.delete_user_team("cool-team") == "" and _files().is_empty()
+			and database.find("cool-team") == null, "deleting it deletes that file")
+	check(_database().teams.size() == 16, "for good")
+	_empty_test_folder()
+
+
+func test_two_files_with_the_same_id_are_two_teams() -> void:
+	_empty_test_folder()
+	_write("a copy.json", JSON.stringify(_own_team("The Copy", "twins").to_dict()))
+	_write("another.json", JSON.stringify(_own_team("Another", "twins").to_dict()))
+	_write("twins.json", JSON.stringify(_own_team("Twins").to_dict()))
+	_write("harbour.json", JSON.stringify(_own_team("Mine", "harbour-herons").to_dict()))
+	_write("harbour too.json", JSON.stringify(_own_team("Mine Too", "harbour-herons").to_dict()))
+	var database := _database()
+	check(database.teams.size() == 20 and database.refused.is_empty(),
+			"none of them is lost (%d teams)" % database.teams.size())
+	check(database.find("twins").name == "Twins", "the file named after the id keeps it")
+	check(database.find("twins-2").name == "The Copy" and database.find("twins-3").name
+			== "Another", "the others get a number")
+	check(database.find("harbour-herons").name == "Mine Too"
+			and database.find("harbour-herons-2").name == "Mine",
+			"without such a file the first one keeps it, in place of the team of the game")
+	check(_files().size() == 5, "reading changes no file")
+	var copy := database.find("twins-2")
+	check(database.save_user_team(copy) == "" and _files().size() == 5
+			and _database().find("twins-2").name == "The Copy", "a copy is saved to its own file")
+	check(database.delete_user_team("twins") == "" and not _files().has("twins.json")
+			and _files().size() == 4, "deleting one leaves the others alone")
+	check(_database().find("twins").name == "Another", "of which one gets the id that is free")
+	_empty_test_folder()
+
+
+func test_what_cannot_be_used_is_named_and_left_alone() -> void:
+	_empty_test_folder()
+	var text := JSON.stringify(_own_team("Cut Off").to_dict())
+	var twice := _own_team("Twice Seven").to_dict()
+	twice["players"][3]["number"] = twice["players"][4]["number"]
+	var contents := {"cut-off.json": text.left(300), "empty.json": "", "list.json": "[1, 2]",
+			"few.json": "{\"id\": \"few\", \"name\": \"Few\"}", "no-id.json": "{\"name\": \"Few\"}",
+			"twice.json": JSON.stringify(twice), "notes.txt": "Buy a ball."}
+	for file: String in contents:
+		_write(file, contents[file])
+	var database := _database()
+	check(database.teams.size() == 16, "none of them is a team")
+	var reasons := {}
+	for entry in database.refused:
+		reasons[entry["file"]] = entry["reason"]
+	check(reasons.size() == 6 and not reasons.has("notes.txt"),
+			"all that should be teams are named (%s)" % [reasons])
+	check(reasons.get("cut-off.json") == SavedFolder.UNREADABLE
+			and reasons.get("empty.json") == SavedFolder.UNREADABLE
+			and reasons.get("list.json") == SavedFolder.UNREADABLE, "some cannot be read")
+	check(reasons.get("few.json") == "The team needs at least 5 players."
+			and reasons.get("no-id.json") == "The team needs an id."
+			and str(reasons.get("twice.json")).contains("number"), "the others say what is wrong")
+	check(database.save_user_team(_own_team("Cut Off")) == "", "a team of that name can be made")
+	var kept := true
+	for file: String in contents:
+		kept = kept and FileAccess.get_file_as_string(TEST_FOLDER.path_join(file)) == contents[file]
+	check(kept and _files().size() == 8 and _files().has("cut-off-2.json"),
+			"and no file is written over (%s)" % [_files()])
+	check(database.delete_user_team("cut-off") == "" and _files().has("cut-off.json")
+			and _files().size() == 7, "nor deleted with it")
+	_empty_test_folder()
+
+
+## Windows has no files with the names of its old devices, and other systems
+## have none with names that are too long.
+func test_any_name_can_be_saved() -> void:
+	_empty_test_folder()
+	var names := ["Con", "PRN", "Aux", "nul", "Com1", "com9", "LPT1", "lpt9", "Con.",
+			"a".repeat(300), "?!", "名前", "Team", "Console"]
+	var database := _database()
+	for name: String in names:
+		var team := _own_team(name, database.free_id(name))
+		check(database.save_user_team(team) == "", "a team can be called '%s'" % name.left(20))
+	check(_files().size() == names.size(), "every one has its file (%s)" % [_files()])
+	for file: String in _files():
+		check(not SavedFolder.RESERVED.has(file.get_basename().to_lower()),
+				"%s is a name for a file anywhere" % file)
+	database = _database()
+	check(database.teams.size() == 16 + names.size() and database.refused.is_empty(),
+			"all are there when the game starts the next time")
+	var found := {}
+	for team in database.teams:
+		found[team.name] = true
+	check(names.all(func(name: String) -> bool: return found.has(name)), "with their names")
+	_empty_test_folder()
+
+
+## Whatever stands in a file, there is never a team that breaks a match.
+func test_values_of_the_wrong_kind_never_make_a_broken_team() -> void:
+	var usual: Dictionary = JSON.parse_string(
+			JSON.stringify(TeamDatabase.built_in_teams()[5].to_dict()))
+	var wrong: Array = [null, true, "seven", [], [1], {}, {"a": 1}, -5, 1.0e300, INF]
+	for key: String in usual:
+		for value: Variant in wrong:
+			_check_team(usual, func(values: Dictionary) -> void: values[key] = value,
+					"%s is %s" % [key, value])
+	for key: String in usual["players"][2]:
+		for value: Variant in wrong:
+			_check_team(usual, func(values: Dictionary) -> void:
+					values["players"][2][key] = value, "%s of a player is %s" % [key, value])
+	for rating in PlayerAttributes.NAMES:
+		for value: Variant in wrong:
+			_check_team(usual, func(values: Dictionary) -> void:
+					values["players"][2]["attributes"][String(rating)] = value,
+					"%s is %s" % [rating, value])
+	for value: Variant in wrong:
+		_check_team(usual, func(values: Dictionary) -> void: values["players"][2] = value,
+				"a player is %s" % [value])
+	var team := TeamData.from_dict(usual)
+	team.players[4] = null
+	check(team.problem() == "One of the players is missing.", "a player who is missing is noticed")
+
+
+func _check_team(usual: Dictionary, change: Callable, what: String) -> void:
+	var values: Dictionary = usual.duplicate(true)
+	change.call(values)
+	var team := TeamData.from_dict(values)
+	check(team != null and not team.players.has(null) and team.players.all(
+			func(player: PlayerData) -> bool: return player.attributes != null),
+			"%s: nobody is missing" % what)
+	if team.problem() == "":
+		check(TeamData.from_dict(team.to_dict()).to_dict() == team.to_dict(),
+				"%s: the team can be saved and read again" % what)
+
+
+func test_a_team_that_cannot_be_deleted_is_still_there() -> void:
+	_empty_test_folder()
+	var database := _database()
+	check(database.save_user_team(_own_team("Stuck")) == "", "a team is saved")
+	# On Windows another program that has the file open keeps it there.
+	var other := FileAccess.open(TEST_FOLDER.path_join("stuck.json"), FileAccess.READ)
+	var said := database.delete_user_team("stuck")
+	other.close()
+	check((said == "") == (database.find("stuck") == null), "what is said is what happened")
+	check(said == "" or said == "The team could not be deleted.", "in a sentence (%s)" % said)
 	_empty_test_folder()

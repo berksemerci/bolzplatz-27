@@ -663,6 +663,48 @@ func test_the_list_tells_the_teams_apart() -> void:
 	_remove_folder()
 
 
+func test_the_list_names_the_files_it_leaves_out() -> void:
+	var database := _database()
+	var teams := _teams_screen(database)
+	check(not teams.refused.visible, "usually there are none")
+	teams.free()
+	DirAccess.make_dir_recursive_absolute(FOLDER)
+	for index in 6:
+		var file := FileAccess.open(FOLDER.path_join("broken-%d.json" % index), FileAccess.WRITE)
+		file.store_string("{")
+		file.close()
+	database.load_user_teams()
+	teams = _teams_screen(database)
+	var lines := teams.refused.text.split("\n")
+	check(teams.refused.visible and lines[0] == "broken-0.json is left out. The file cannot be read.",
+			"a file that is no team is named, with the reason (%s)" % lines[0])
+	check(lines.size() == EditorParts.MOST_REFUSED + 1 and lines[-1] == "2 more files are left out.",
+			"many of them are counted (%s)" % lines[-1])
+	_check_keyboard(teams, "the list with files left out")
+	teams.free()
+	_remove_folder()
+
+
+func test_a_team_that_cannot_be_deleted_is_said() -> void:
+	var database := _database()
+	var own := TeamDraft.fresh(database, 12)
+	own.set_name("Viaduct Moths")
+	own.save()
+	var teams := _teams_screen(database)
+	# On Windows another program that has the file open keeps it there.
+	var other := FileAccess.open(FOLDER.path_join("viaduct-moths.json"), FileAccess.READ)
+	teams._on_delete_answered(0, "viaduct-moths")
+	other.close()
+	var is_there := database.find("viaduct-moths") != null
+	check(is_there == (teams.hint.text == "The team could not be deleted.")
+			and is_there == (teams.rows[0].team.id == "viaduct-moths"),
+			"the screen says so if the team is still there (%s)" % teams.hint.text)
+	teams.select(teams.rows[2].team.id)
+	check(teams.hint.text == TeamsScreen.OPEN_HINT, "until another team is chosen")
+	teams.free()
+	_remove_folder()
+
+
 func test_the_list_shows_a_new_team_at_once() -> void:
 	var database := _database()
 	var teams := _teams_screen(database)

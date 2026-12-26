@@ -63,10 +63,14 @@ func kit(second := false) -> Array[Color]:
 
 ## What is wrong with this team, or "" if it can play.
 func problem() -> String:
-	if id == "" or name.strip_edges() == "":
+	if name.strip_edges() == "":
 		return "The team needs a name."
+	if id == "":
+		return "The team needs an id."
 	if players.size() < MatchSim.TEAM_SIZE:
 		return "The team needs at least %d players." % MatchSim.TEAM_SIZE
+	if players.has(null):
+		return "One of the players is missing."
 	if not players[0].is_keeper():
 		return "The first player has to be a goalkeeper."
 	var numbers := {}
@@ -95,25 +99,23 @@ func to_dict() -> Dictionary:
 		"players": squad}
 
 
+## A value that is missing or of the wrong kind is as in a new team.
 static func from_dict(values: Dictionary) -> TeamData:
 	var team := TeamData.new()
-	team.id = str(values.get("id", ""))
-	team.name = str(values.get("name", ""))
-	team.short_name = str(values.get("short_name", "")).to_upper().left(3)
-	team.home = str(values.get("home", ""))
-	team.ground = str(values.get("ground", ""))
+	team.id = SavedValues.text(values, "id")
+	team.name = SavedValues.text(values, "name")
+	team.short_name = SavedValues.text(values, "short_name").to_upper().left(3)
+	team.home = SavedValues.text(values, "home")
+	team.ground = SavedValues.text(values, "ground")
 	team.shirt = _colour(values, "shirt", team.shirt)
 	team.shorts = _colour(values, "shorts", team.shorts)
 	team.socks = _colour(values, "socks", team.socks)
 	team.second_shirt = _colour(values, "second_shirt", team.second_shirt)
 	team.second_shorts = _colour(values, "second_shorts", team.second_shorts)
 	team.second_socks = _colour(values, "second_socks", team.second_socks)
-	team.unlimited = values.get("unlimited", false) is bool and values.get("unlimited", false)
-	var squad: Variant = values.get("players", [])
-	if squad is Array:
-		for entry: Variant in squad:
-			if entry is Dictionary:
-				team.players.append(PlayerData.from_dict(entry))
+	team.unlimited = SavedValues.flag(values, "unlimited")
+	for entry in SavedValues.objects(values, "players"):
+		team.players.append(PlayerData.from_dict(entry))
 	return team
 
 

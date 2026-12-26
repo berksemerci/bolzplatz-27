@@ -5,6 +5,8 @@ extends RefCounted
 
 const BUTTON_STATES: Array[StringName] = [
 	&"normal", &"hover", &"focus", &"pressed", &"hover_pressed", &"disabled"]
+## The most files that are named one by one where some are left out.
+const MOST_REFUSED := 4
 const ICON_STATES: Array[StringName] = [
 	&"icon_normal_color", &"icon_hover_color", &"icon_focus_color", &"icon_pressed_color",
 	&"icon_hover_pressed_color", &"icon_disabled_color"]
@@ -82,6 +84,30 @@ static func note() -> Label:
 static func say(label: Label, text: String) -> void:
 	label.text = text
 	label.visible = text != ""
+
+
+## Writes a line of small print that is always there, in red if it says what is
+## wrong.
+static func tell(label: Label, text: String, wrong := false) -> void:
+	label.text = text
+	if wrong:
+		label.add_theme_color_override(&"font_color", UiTheme.BRICK.lightened(0.3))
+	else:
+		label.remove_theme_color_override(&"font_color")
+
+
+## A note that names the files a database of teams or grounds has passed over
+## and says why, for the list of them; hidden if there are none.
+static func refused_note(refused: Array[Dictionary]) -> Label:
+	var lines := PackedStringArray()
+	for entry in refused.slice(0, MOST_REFUSED):
+		lines.append("%s is left out. %s" % [entry["file"], entry["reason"]])
+	var more := refused.size() - MOST_REFUSED
+	if more > 0:
+		lines.append("%d more %s left out." % [more, "file is" if more == 1 else "files are"])
+	var label := note()
+	say(label, "\n".join(lines))
+	return label
 
 
 ## Makes a control show what it shows without letting anybody change it,

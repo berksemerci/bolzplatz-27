@@ -112,8 +112,19 @@ const BUILT_IN: Array[Dictionary] = [
 ]
 
 ## Where the grounds people build themselves are kept, one file per ground.
-var user_folder := "user://grounds"
+var user_folder: String:
+	get:
+		return _folder.path
+	set(value):
+		_folder.path = value
 var grounds: Array[GroundData] = []
+## The files of that folder that were passed over the last time it was read:
+## for each its name ("file") and a sentence that says why ("reason").
+var refused: Array[Dictionary]:
+	get:
+		return _folder.refused
+
+var _folder := SavedFolder.new("ground", "user://grounds")
 
 
 func _init() -> void:
@@ -149,27 +160,11 @@ func home_of(team: TeamData) -> GroundData:
 
 ## Reads the grounds people built themselves and adds them to the list. A
 ## file that cannot be read as a ground, or that has the id of a ground of the
-## game, is passed over: the grounds of the game stay as they are.
+## game, is passed over (see `refused`): the grounds of the game stay as they
+## are.
 func load_user_grounds() -> void:
 	grounds = built_in_grounds()
-	var folder := DirAccess.open(user_folder)
-	if folder == null:
-		return
-	var files := folder.get_files()
-	files.sort()
-	for file in files:
-		if not file.ends_with(".json"):
-			continue
-		var json := JSON.new()
-		if json.parse(FileAccess.get_file_as_string(user_folder.path_join(file))) != OK:
-			continue
-		var parsed: Variant = json.data
-		if not parsed is Dictionary:
-			continue
-		var ground := GroundData.from_dict(parsed)
-		ground.built_in = false
-		if ground.problem() != "" or is_of_the_game(ground.id):
-			continue
+	for ground: GroundData in _folder.read_all(_read_ground, is_of_the_game):
 		_put(ground)
 
 
@@ -190,24 +185,20 @@ func save_user_ground(ground: GroundData) -> String:
 		return problem
 	if is_of_the_game(ground.id):
 		return "The grounds of the game cannot be changed. Copy it first."
-	if DirAccess.make_dir_recursive_absolute(user_folder) != OK:
-		return "The folder for grounds could not be made."
-	var file := FileAccess.open(_path(ground.id), FileAccess.WRITE)
-	if file == null:
+	if _folder.save(ground.id, ground.to_dict()) != OK:
 		return "The ground could not be saved."
-	file.store_string(JSON.stringify(ground.to_dict(), "\t"))
-	file.close()
 	ground.built_in = false
 	_put(ground)
 	return ""
 
 
 ## Removes a ground somebody built. Teams that were at home there play at
-## the ground that belongs to nobody from then on (see `home_of`).
-func delete_user_ground(id: String) -> void:
-	if not is_of_the_game(id) and FileAccess.file_exists(_path(id)):
-		DirAccess.remove_absolute(_path(id))
+## the ground that belongs to nobody from then on (see `home_of`). Returns
+## what went wrong, or "".
+func delete_user_ground(id: String) -> String:
+	var error := _folder.delete(id)
 	load_user_grounds()
+	return "" if error == OK else "The ground could not be deleted."
 
 
 ## An id for a new ground with this name that no ground has yet.
@@ -239,8 +230,14 @@ static func built_in_grounds() -> Array[GroundData]:
 	return result
 
 
-func _path(id: String) -> String:
-	return user_folder.path_join(make_id(id) + ".json")
+## The ground a file holds, or what is wrong with it.
+static func _read_ground(values: Dictionary) -> Variant:
+	var ground := GroundData.from_dict(values)
+	ground.built_in = false
+	if is_of_the_game(ground.id):
+		return "A ground of the game has this id."
+	var problem := ground.problem()
+	return problem if problem != "" else ground
 
 
 func _put(ground: GroundData) -> void:

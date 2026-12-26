@@ -372,6 +372,35 @@ func test_a_damaged_file_costs_only_its_own_ground() -> void:
 	check(harbour.name == "Old Harbour" and harbour.built_in
 			and harbour.looks_like(GroundDatabase.built_in_grounds()[0]),
 			"a file cannot take the place of a ground of the game")
+	var reasons := {}
+	for entry in database.refused:
+		reasons[entry["file"]] = entry["reason"]
+	check(reasons.size() == 5 and reasons.get("broken.json") == SavedFolder.UNREADABLE
+			and reasons.get("old-harbour.json") == "A ground of the game has this id."
+			and reasons.get("nameless.json") == GroundData.from_dict({"id": "nameless"}).problem(),
+			"what is passed over is named, with the reason (%s)" % [reasons])
+	_empty_test_folder()
+
+
+func test_a_ground_stays_in_the_file_it_came_from() -> void:
+	_empty_test_folder()
+	_write("from a friend.json", JSON.stringify(_own_ground("Tin Yard").to_dict()))
+	_write("second.json", JSON.stringify(_own_ground("Tin Yard").to_dict()))
+	var database := _database()
+	check(database.grounds.size() == 19 and database.find("tin-yard-2") != null,
+			"two files with the same id are two grounds")
+	var ground := database.find("tin-yard").copy()
+	ground.name = "Iron Yard"
+	check(database.save_user_ground(ground) == ""
+			and DirAccess.get_files_at(TEST_FOLDER).size() == 2
+			and _database().find("tin-yard").name == "Iron Yard",
+			"a ground is saved to the file it came from")
+	check(database.delete_user_ground("tin-yard") == ""
+			and DirAccess.get_files_at(TEST_FOLDER) == PackedStringArray(["second.json"]),
+			"and deleted with it, and with no other")
+	var con := _own_ground("Con")
+	check(database.save_user_ground(con) == "" and _database().find("con") != null,
+			"a ground can have a name that Windows has no files for")
 	_empty_test_folder()
 
 

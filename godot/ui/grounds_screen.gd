@@ -5,7 +5,8 @@ extends UiScreen
 ## that come with the game. The ground whose line has the focus is seen in a
 ## live view beside the list, and the buttons under the view act on it. A
 ## ground of the game can only be copied; a copy, like a new ground, is the
-## player's own and opens in the editor.
+## player's own and opens in the editor. Files in the folder for grounds that
+## hold none are named below the player's own, with what is wrong with them.
 
 const DELETE := "Delete"
 const DELETE_SURE := "Sure? Press again"
@@ -27,6 +28,8 @@ var copy: Button
 var delete: Button
 var leave: Button
 var create: Button
+## Which files are left out of the list, and why.
+var refused: Label
 
 var _list: VBoxContainer
 
@@ -119,10 +122,12 @@ func delete_picked() -> void:
 	if picked == null or GroundDatabase.is_of_the_game(picked.id):
 		return
 	var place := entries.find(entry_of(picked.id))
-	grounds.delete_user_ground(picked.id)
+	var problem := grounds.delete_user_ground(picked.id)
 	_fill_list("")
 	_pick(entries[clampi(place, 0, entries.size() - 1)].ground)
 	Ui.focus(first_focus())
+	if problem != "":
+		EditorParts.tell(hint, problem, true)
 
 
 func _open_editor(ground: GroundData, saved: bool) -> void:
@@ -172,6 +177,9 @@ func _fill_list(id: String) -> void:
 		_list.remove_child(entry)
 		entry.queue_free()
 	entries.clear()
+	if refused != null:
+		_list.remove_child(refused)
+		refused.queue_free()
 	var own: Array[GroundData] = []
 	var of_the_game: Array[GroundData] = []
 	for ground in grounds.grounds:
@@ -185,6 +193,9 @@ func _fill_list(id: String) -> void:
 		entry.chosen.connect(_on_entry_chosen)
 		_list.add_child(entry)
 		entries.append(entry)
+	refused = EditorParts.refused_note(grounds.refused)
+	_list.add_child(refused)
+	_list.move_child(refused, own.size())
 	_link_focus()
 	var found := entry_of(id)
 	if found == null:
@@ -205,6 +216,7 @@ func _pick(ground: GroundData) -> void:
 	Ui.set_enabled(edit, own)
 	Ui.set_enabled(delete, own)
 	delete.text = DELETE
+	EditorParts.tell(hint, HINT)
 	# Left of the buttons lies the line they act on.
 	Ui.link(edit, SIDE_LEFT, entry_of(ground.id))
 

@@ -85,8 +85,19 @@ const TEAM_NAME_ENDS: Array[String] = [
 	"Buckets", "Toads"]
 
 ## Where the teams people make themselves are kept, one file per team.
-var user_folder := "user://teams"
+var user_folder: String:
+	get:
+		return _folder.path
+	set(value):
+		_folder.path = value
 var teams: Array[TeamData] = []
+## The files of that folder that were passed over the last time it was read:
+## for each its name ("file") and a sentence that says why ("reason").
+var refused: Array[Dictionary]:
+	get:
+		return _folder.refused
+
+var _folder := SavedFolder.new("team", "user://teams")
 
 
 func _init() -> void:
@@ -102,29 +113,12 @@ func find(id: String) -> TeamData:
 
 
 ## Reads the teams people made themselves and adds them to the list. A team
-## with the id of one that comes with the game takes its place.
+## with the id of one that comes with the game takes its place. A file with a
+## team that cannot play is passed over, see `refused`.
 func load_user_teams() -> void:
 	teams = built_in_teams()
-	var folder := DirAccess.open(user_folder)
-	if folder == null:
-		return
-	var files := folder.get_files()
-	files.sort()
-	for file in files:
-		if not file.ends_with(".json"):
-			continue
-		var parsed: Variant = JSON.parse_string(
-				FileAccess.get_file_as_string(user_folder.path_join(file)))
-		if not parsed is Dictionary:
-			continue
-		var team := TeamData.from_dict(parsed)
-		team.built_in = false
-		if team.problem() != "":
-			continue
-		# A team that spends more than the budget is one without a limit,
-		# whatever its file says.
-		if TeamBudget.problem(team) != "":
-			team.unlimited = true
+	for team: TeamData in _folder.read_all(_read_team,
+			func(id: String) -> bool: return built_in_name(id) != ""):
 		_put(team)
 
 
@@ -134,24 +128,19 @@ func save_user_team(team: TeamData) -> String:
 	var problem := team.problem()
 	if problem != "":
 		return problem
-	if DirAccess.make_dir_recursive_absolute(user_folder) != OK:
-		return "The folder for teams could not be made."
-	var file := FileAccess.open(_path(team.id), FileAccess.WRITE)
-	if file == null:
+	if _folder.save(team.id, team.to_dict()) != OK:
 		return "The team could not be saved."
-	file.store_string(JSON.stringify(team.to_dict(), "\t"))
-	file.close()
 	team.built_in = false
 	_put(team)
 	return ""
 
 
 ## Removes a team somebody made. One that replaced a team of the game gives
-## way to the original again.
-func delete_user_team(id: String) -> void:
-	if FileAccess.file_exists(_path(id)):
-		DirAccess.remove_absolute(_path(id))
+## way to the original again. Returns what went wrong, or "".
+func delete_user_team(id: String) -> String:
+	var error := _folder.delete(id)
 	load_user_teams()
+	return "" if error == OK else "The team could not be deleted."
 
 
 ## An id for a new team with this name that no team has yet.
@@ -332,8 +321,18 @@ static func make_team_name(rng: RandomNumberGenerator) -> String:
 			TEAM_NAME_ENDS[rng.randi_range(0, TEAM_NAME_ENDS.size() - 1)]]
 
 
-func _path(id: String) -> String:
-	return user_folder.path_join(make_id(id) + ".json")
+## The team a file holds, or what is wrong with it.
+static func _read_team(values: Dictionary) -> Variant:
+	var team := TeamData.from_dict(values)
+	team.built_in = false
+	var problem := team.problem()
+	if problem != "":
+		return problem
+	# A team that spends more than the budget is one without a limit,
+	# whatever its file says.
+	if TeamBudget.problem(team) != "":
+		team.unlimited = true
+	return team
 
 
 func _put(team: TeamData) -> void:

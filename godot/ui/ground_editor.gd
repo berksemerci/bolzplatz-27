@@ -227,10 +227,13 @@ func save_ground() -> bool:
 	return true
 
 
-## Removes the ground from the database, if it is there, and leaves.
+## Removes the ground from the database, if it is there, and leaves. Stays,
+## and says so, if that cannot be done.
 func delete_ground() -> void:
-	if _kept != null:
-		grounds.delete_user_ground(_kept.id)
+	var problem := grounds.delete_user_ground(_kept.id) if _kept != null else ""
+	if problem != "":
+		_say(problem, true)
+		return
 	close()
 
 
