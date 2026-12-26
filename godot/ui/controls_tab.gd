@@ -163,6 +163,9 @@ func _init(from: ControlScheme = null) -> void:
 	scheme.bindings_changed.connect(_show_bindings)
 	scheme.devices_changed.connect(_on_devices_changed)
 	scheme.settings_changed.connect(_show_settings)
+	for changed: Signal in [scheme.bindings_changed, scheme.devices_changed,
+			scheme.settings_changed]:
+		changed.connect(_show_problem)
 	scheme.rebinding_finished.connect(_on_rebinding_finished)
 	visibility_changed.connect(_on_visibility_changed)
 
@@ -370,7 +373,7 @@ func _build() -> void:
 	add_child(prompt)
 	_message_timer = Timer.new()
 	_message_timer.one_shot = true
-	_message_timer.timeout.connect(_give_hint_back)
+	_message_timer.timeout.connect(_show_problem)
 	add_child(_message_timer)
 
 	var names := PackedStringArray()
@@ -886,15 +889,30 @@ func _say(text: String) -> void:
 	message = text
 	if not is_instance_valid(_hint):
 		return
-	if not _hint_borrowed:
-		_hint_borrowed = true
-		_hint_text = _hint.text
-	_hint.text = text
-	_hint.add_theme_color_override(&"font_color", UiTheme.CHALK)
+	_borrow_hint(text, UiTheme.CHALK)
 	if is_inside_tree():
 		_hint.modulate = UiTheme.SIGNAL
 		create_tween().tween_property(_hint, ^"modulate", Color.WHITE, 0.8)
 		_message_timer.start(MESSAGE_SECONDS)
+
+
+## As long as the controls cannot be read or saved, the small print says so
+## whenever the tab has nothing else to say.
+func _show_problem() -> void:
+	if not is_instance_valid(_hint) or not _message_timer.is_stopped() \
+			or (is_inside_tree() and not is_visible_in_tree()):
+		return
+	_give_hint_back()
+	if scheme.problem != "":
+		_borrow_hint(scheme.problem, UiTheme.BRICK.lightened(0.3))
+
+
+func _borrow_hint(text: String, colour: Color) -> void:
+	if not _hint_borrowed:
+		_hint_borrowed = true
+		_hint_text = _hint.text
+	_hint.text = text
+	_hint.add_theme_color_override(&"font_color", colour)
 
 
 func _give_hint_back() -> void:
@@ -907,5 +925,7 @@ func _give_hint_back() -> void:
 
 
 func _on_visibility_changed() -> void:
-	if not is_visible_in_tree():
+	if is_visible_in_tree():
+		_show_problem()
+	else:
 		_give_hint_back()

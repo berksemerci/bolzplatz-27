@@ -202,6 +202,24 @@ func test_a_damaged_line_costs_only_its_own_setting() -> void:
 	_remove_settings_file()
 
 
+func test_settings_outlive_a_write_that_was_cut_short() -> void:
+	var settings := _settings()
+	settings.set_value("display", "ui_scale", 1.25)
+	check(settings.save_file() == OK, "the settings are saved")
+	DirAccess.rename_absolute(SETTINGS_PATH, SETTINGS_PATH + ".new")
+	var file := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
+	file.close()
+	var again := GameSettings.new()
+	again.path = SETTINGS_PATH
+	again.load_file()
+	check(is_equal_approx(again.value("display", "ui_scale"), 1.25),
+			"they are read from the draft if the file itself is empty")
+	DirAccess.remove_absolute(SETTINGS_PATH)
+	check(again.save_file() == OK and not FileAccess.file_exists(SETTINGS_PATH + ".new"),
+			"and the next write tidies up")
+	_remove_settings_file()
+
+
 func test_values_that_make_no_sense_are_not_taken() -> void:
 	var settings := _settings()
 	var file := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
@@ -557,6 +575,40 @@ func test_the_list_of_grounds_tells_the_games_from_ones_own() -> void:
 	editor.close()
 	check(screen.above() == null and screen.entries.size() == 18,
 			"leaving the editor without saving keeps nothing")
+	screen.free()
+	_empty_grounds_folder()
+
+
+func test_the_list_of_grounds_names_what_it_leaves_out() -> void:
+	var grounds := _grounds()
+	var own := GroundEditor.copy_of(grounds.find("canalside"), grounds)
+	grounds.save_user_ground(own)
+	var file := FileAccess.open(GROUNDS_FOLDER.path_join("broken.json"), FileAccess.WRITE)
+	file.store_string("{")
+	file.close()
+	grounds.load_user_grounds()
+	var screen := GroundsScreen.new()
+	screen.grounds = grounds
+	screen.teams = TeamDatabase.new()
+	screen.ensure_built()
+	check(screen.refused.visible
+			and screen.refused.text == "broken.json is left out. The file cannot be read."
+			and screen.refused.get_index() == 1, "below one's own (%s)" % screen.refused.text)
+	# On Windows another program that has the file open keeps it there.
+	var other := FileAccess.open(GROUNDS_FOLDER.path_join("canalside-2.json"), FileAccess.READ)
+	screen.delete.pressed.emit()
+	screen.delete.pressed.emit()
+	var is_there := grounds.find("canalside-2") != null
+	check(is_there == (screen.hint.text == "The ground could not be deleted.")
+			and is_there == (screen.entries.size() == 18),
+			"a ground that cannot be deleted is still there, and that is said (%s)"
+			% screen.hint.text)
+	if is_there:
+		var editor := _editor(grounds, grounds.find("canalside-2"))
+		editor.delete_ground()
+		check(editor.message.text == "The ground could not be deleted.", "in the editor too")
+		editor.free()
+	other.close()
 	screen.free()
 	_empty_grounds_folder()
 

@@ -852,6 +852,32 @@ func test_the_pause_knows_who_plays() -> void:
 	_done([around, bare])
 
 
+func test_the_tab_says_what_is_wrong_with_the_file() -> void:
+	var scheme := _scheme()
+	var file := FileAccess.open(CONTROLS_FILE, FileAccess.WRITE)
+	file.store_string("{ cut off")
+	file.close()
+	scheme.load_from(CONTROLS_FILE)
+	var kept_as := SavedFile.aside(CONTROLS_FILE)
+	var screen := _settings_screen(scheme)
+	var tab := _tab_of(screen)
+	var usual := screen.hint.text
+	tab._show_problem()
+	check(screen.hint.text == ControlScheme.UNREADABLE % kept_as.get_file(),
+			"the small print says that the controls could not be read (%s)" % screen.hint.text)
+	tab.rumble.button_pressed = false
+	check(screen.hint.text == usual, "after the first change it names the keys again")
+	DirAccess.make_dir_absolute(CONTROLS_FILE + SavedFile.DRAFT)
+	tab.dead_zone.value_changed.emit(0.4)
+	check(screen.hint.text == ControlScheme.NOT_SAVED,
+			"a change that cannot be saved is said (%s)" % screen.hint.text)
+	DirAccess.remove_absolute(CONTROLS_FILE + SavedFile.DRAFT)
+	tab.dead_zone.value_changed.emit(0.3)
+	check(screen.hint.text == usual, "until one can")
+	DirAccess.remove_absolute(kept_as)
+	_done([screen])
+
+
 func test_nothing_is_written_to_the_files_of_the_game() -> void:
 	var before := _game_files_state()
 	var scheme := _scheme()

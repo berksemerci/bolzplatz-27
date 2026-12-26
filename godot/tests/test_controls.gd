@@ -1243,6 +1243,49 @@ func test_a_file_that_cannot_be_read_gives_the_controls_of_the_start() -> void:
 	_remove_test_file()
 
 
+func test_a_file_that_cannot_be_read_is_said_and_kept() -> void:
+	var kept_as := SavedFile.aside(TEST_FILE)
+	check(kept_as.get_file() == "test_controls.damaged.json", "nothing is left of earlier tests")
+	var scheme := ControlScheme.new()
+	_remove_test_file()
+	check(not scheme.load_from(TEST_FILE) and scheme.problem == "",
+			"that there is no file yet is no problem")
+	var cut := JSON.stringify(scheme.to_dict()).left(200)
+	_write_test_file(cut)
+	scheme.load_from(TEST_FILE)
+	check(scheme.problem == ControlScheme.UNREADABLE % kept_as.get_file(),
+			"a file that cannot be read is one (%s)" % scheme.problem)
+	scheme.set_rumble_enabled(false)
+	check(scheme.problem == "" and FileAccess.get_file_as_string(kept_as) == cut,
+			"with the first change it is kept under another name")
+	var again := ControlScheme.new()
+	check(again.load_from(TEST_FILE) and not again.is_rumble_enabled() and again.problem == "",
+			"and the change is saved in its place")
+	DirAccess.remove_absolute(kept_as)
+	_remove_test_file()
+
+
+func test_controls_that_cannot_be_saved_say_so() -> void:
+	var scheme := ControlScheme.new()
+	_remove_test_file()
+	scheme.load_from(TEST_FILE)
+	scheme.set_stick_dead_zone("p1", 0.4)
+	# A folder where the draft should go keeps it from being written.
+	DirAccess.make_dir_absolute(TEST_FILE + SavedFile.DRAFT)
+	scheme.set_rumble_enabled(false)
+	check(scheme.problem == ControlScheme.NOT_SAVED and not scheme.is_rumble_enabled(),
+			"a change that cannot be saved counts all the same, but the scheme knows")
+	var again := ControlScheme.new()
+	check(again.load_from(TEST_FILE) and again.is_rumble_enabled()
+			and is_equal_approx(again.stick_dead_zone("p1"), 0.4),
+			"what was saved before is still there")
+	DirAccess.remove_absolute(TEST_FILE + SavedFile.DRAFT)
+	scheme.set_stick_dead_zone("p1", 0.3)
+	check(scheme.problem == "" and again.load_from(TEST_FILE) and not again.is_rumble_enabled(),
+			"the next change saves everything")
+	_remove_test_file()
+
+
 func test_a_file_that_is_partly_wrong_keeps_what_makes_sense() -> void:
 	var fresh := ControlScheme.new().to_dict()
 	var data := ControlScheme.new().to_dict()

@@ -112,17 +112,23 @@ func load_file() -> void:
 				_values[name] = fitted
 
 
-## Writes the file. Returns OK or what went wrong.
+## Writes the file (see SavedFile). Returns OK or what went wrong.
 func save_file() -> Error:
 	var file := ConfigFile.new()
 	for name: String in _declared:
 		var parts := name.split("/")
 		file.set_value(parts[0], parts[1], value(parts[0], parts[1]))
-	return file.save(path)
+	return SavedFile.write(path, file.encode_to_text(), _lines_in)
 
 
 func _name(section: String, key: String) -> String:
 	return "%s/%s" % [section, key]
+
+
+## The text in the bytes of a file, line by line, or null if they are none.
+static func _lines_in(bytes: PackedByteArray) -> Variant:
+	return null if bytes.is_empty() or bytes.has(0) \
+			else bytes.get_string_from_utf8().split("\n")
 
 
 ## What the file says: for each "section/key" the value that stands after its
@@ -130,16 +136,14 @@ func _name(section: String, key: String) -> String:
 ## for a file that is missing or is no text at all.
 func _read() -> Dictionary:
 	var found := {}
-	if not FileAccess.file_exists(path):
-		return found
-	var bytes := FileAccess.get_file_as_bytes(path)
-	if bytes.has(0):
+	var lines: Variant = SavedFile.read(path, _lines_in)
+	if lines == null:
 		return found
 	var entry := RegEx.create_from_string("^([A-Za-z0-9_.-]+)\\s*=(.*)$")
 	var texts := {}
 	var section := ""
 	var open := ""
-	for line in bytes.get_string_from_utf8().split("\n"):
+	for line: String in lines:
 		var trimmed := line.strip_edges()
 		var found_entry := entry.search(trimmed)
 		if trimmed.begins_with("[") and trimmed.ends_with("]"):

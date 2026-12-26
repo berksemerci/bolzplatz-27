@@ -128,6 +128,8 @@ const KEYBOARD_IDS: Array[String] = ["none", "first", "second"]
 ## An action cannot have more inputs of one kind than this in a saved file.
 const MAX_INPUTS := 4
 const MAX_FILE_BYTES := 65536
+const UNREADABLE := "The saved controls cannot be read. A change leaves them as %s."
+const NOT_SAVED := "The controls could not be saved."
 
 
 ## What an attempt to bind an input led to.
@@ -172,6 +174,9 @@ class Slot:
 
 ## Where changes are saved, or "" to save nothing. load_from() sets it.
 var save_path := ""
+## A sentence for the player about the file of the controls if it could not be
+## read or written the last time, or "".
+var problem := ""
 
 ## The keys of the two layouts: for each action a list of inputs.
 var _keys: Array[Dictionary] = []
@@ -769,19 +774,25 @@ func apply() -> void:
 ## Reads the saved controls from a file and saves later changes there. A
 ## file that is missing, damaged or of another version leaves everything as
 ## it is at the start; a part of the file that makes no sense leaves that
-## part so. Returns true if the file was read.
+## part so. Returns true if the file was read. If one is there that cannot be
+## read, `problem` says so; it is kept under another name when the controls
+## are saved the next time (see SavedFile).
 func load_from(path: String) -> bool:
 	save_path = path
 	_rebind_slot = ""
 	_rebind_action = ""
 	_set_defaults()
-	var read := _read(_read_file(path))
+	var found: Variant = SavedFile.read(path, _values_in) if path != "" else null
+	if found != null:
+		_read(found)
+	problem = UNREADABLE % SavedFile.aside(path).get_file() \
+			if found == null and FileAccess.file_exists(path) else ""
 	_assign_gamepads()
 	apply()
 	bindings_changed.emit()
 	devices_changed.emit()
 	settings_changed.emit()
-	return read
+	return found != null
 
 
 ## Writes the controls to `save_path`. Every function that changes something
@@ -789,13 +800,9 @@ func load_from(path: String) -> bool:
 func save() -> Error:
 	if save_path == "":
 		return OK
-	var file := FileAccess.open(save_path, FileAccess.WRITE)
-	if file == null:
-		push_warning("The controls could not be saved to %s." % save_path)
-		return FileAccess.get_open_error()
-	file.store_string(JSON.stringify(to_dict(), "\t"))
-	file.close()
-	return OK
+	var error := SavedFile.write(save_path, JSON.stringify(to_dict(), "\t"), _values_in)
+	problem = "" if error == OK else NOT_SAVED
+	return error
 
 
 ## Everything that is saved, as it goes into the file.
@@ -1031,33 +1038,23 @@ func _group_text(up: String, left: String, down: String, right: String,
 	return " ".join(parts) if ControlInput.is_key(up) else ", ".join(parts)
 
 
-## The content of the file as a dictionary, or an empty one if there is no
-## file or it cannot be understood.
-func _read_file(path: String) -> Dictionary:
-	if path == "" or not FileAccess.file_exists(path):
-		return {}
-	var file := FileAccess.open(path, FileAccess.READ)
-	if file == null or file.get_length() > MAX_FILE_BYTES:
-		return {}
-	var bytes := file.get_buffer(file.get_length())
-	file.close()
-	# The file is written in plain ASCII. Anything else in it is damage, and
-	# turning it into text would only log errors.
+## What the bytes of a file say, or null if they are not controls of this
+## version.
+static func _values_in(bytes: PackedByteArray) -> Variant:
+	if bytes.size() > MAX_FILE_BYTES:
+		return null
+	# The file is written in plain ASCII. Anything else in it is damage.
 	for byte in bytes:
-		if byte == 0 or byte > 127:
-			return {}
-	var json := JSON.new()
-	if json.parse(bytes.get_string_from_ascii()) != OK or not json.data is Dictionary:
-		return {}
-	return json.data
+		if byte > 127:
+			return null
+	var values: Variant = SavedFile.json(bytes)
+	if values == null or SavedValues.whole(values, "version", -1) != VERSION:
+		return null
+	return values
 
 
-## Takes over what a saved file says, as far as it makes sense. Returns
-## false if it is not a file of this version.
-func _read(data: Dictionary) -> bool:
-	var version: Variant = data.get("version")
-	if not (version is float or version is int) or version != VERSION:
-		return false
+## Takes over what a saved file says, as far as it makes sense.
+func _read(data: Dictionary) -> void:
 	if data.get("rumble") is bool:
 		_rumble = data["rumble"]
 	var keyboards: Variant = data.get("keyboards")
@@ -1080,7 +1077,6 @@ func _read(data: Dictionary) -> bool:
 			s.keyboard = NO_KEYBOARD
 		elif s.keyboard != NO_KEYBOARD:
 			held[s.keyboard] = true
-	return true
 
 
 func _read_slot(s: Slot, entry: Dictionary) -> void:
