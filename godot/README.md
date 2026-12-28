@@ -132,7 +132,8 @@ match those are the people at this machine.
 
 - Ball physics of its own: gravity, air drag, spin and curve, bouncing,
   sliding and rolling on grass, goal frame, nets and fence.
-- Players with limited acceleration and turning, sprint and stamina.
+- Players with limited acceleration and turning, sprint and stamina, who tire
+  over a match.
 - Dribbling by touches: the ball is free between two touches and can be lost.
 - Passes that are weighted for the distance, shots with an error that grows
   with power, with the shooter's speed and with an opponent close by.
@@ -175,12 +176,12 @@ has on average:
 
 | | Per match |
 |---|---|
-| Goals | 3.1 |
+| Goals | 3.0 |
 | Shots | 21, of which 14 % are goals |
-| Passes | 189, of which 88 % arrive |
-| Time a team keeps the ball | 4.2 seconds at a time |
-| Fouls | 4.5 |
-| Yellow cards | 1.2 |
+| Passes | 183, of which 89 % arrive |
+| Time a team keeps the ball | 4.3 seconds at a time |
+| Fouls | 4.3 |
+| Yellow cards | 1.6 |
 
 Three out of four penalties are scored (74 % of 300).
 
@@ -201,6 +202,58 @@ teams at the other ends is the same match turned by half a circle.
 
 These figures describe the computer against itself at its normal level.
 [Difficulty](#difficulty) has the other levels.
+
+### What the ratings are worth
+
+Each of the seven ratings of a player changes what its name says:
+
+- **Pace** is his top speed, and the quicker of two men wins a duel a little
+  more often.
+- **Acceleration** is how fast he gets there, which decides who is first at a
+  loose ball.
+- **Control** is how hard a ball he can bring down, and how well he shields it
+  in a duel.
+- **Passing** is how exactly and how firmly he passes.
+- **Shooting** is how close to where he aims a shot goes, and how hard it is.
+- **Stamina** is how long he can sprint, and how much running costs him over
+  the match: as he tires, he no longer recovers all his speed. After a match
+  he is still as fast as 86 % of what he was with a stamina of 0.3, and as
+  98 % with one of 0.9.
+- **Handling** is how soon a goalkeeper reacts, how seldom a shot slips past
+  his hands and how hard a shot he can hold.
+
+What that comes to was measured in matches between two teams that are alike,
+all ratings at 0.6, except that one of them has one rating of all its players
+at 0.3 or at 0.9. The table has the goals that team wins or loses by per
+match, over 120 matches each, and what the rating does to its play:
+
+| Rating | At 0.3 | At 0.9 | Shows in | At 0.3 | At 0.9 |
+|---|---|---|---|---|---|
+| Pace | −0.44 | +0.13 | Shots | 8.0 | 11.3 |
+| Acceleration | −0.12 | +0.33 | Shots | 9.5 | 10.3 |
+| Control | −0.19 | +0.04 | Duels won | 48 % | 52 % |
+| Passing | −0.34 | +0.18 | Passes that arrive | 87 % | 90 % |
+| Shooting | −0.09 | +0.52 | Shots that go in | 11 % | 19 % |
+| Stamina | −0.23 | +0.13 | Shots | 8.1 | 10.2 |
+| Handling | −0.23 | +0.45 | Shots saved | 59 % | 78 % |
+
+The goals are only known to within about 0.15 either way (the standard
+error), so the order of the ratings in this table means little; that each of
+them helps is plain from both columns.
+
+All together they are meant to tell a good team from a poor one without
+settling the match beforehand. The best team of the game, rated 0.22 above
+the worst, was to beat it in 65 to 75 % of their matches: over 600 of them
+it won 72 %, drew 18 % and lost 10 %, with 2.2 goals to 0.8. Two neighbours
+in the ranking are as good as level.
+
+`tools/ratings_report.gd` plays such matches and prints these figures and
+more; `tests/test_ratings.gd` puts each rating to the test in the situation it
+is made for:
+
+```
+godot --headless --path . --script res://tools/ratings_report.gd -- 120
+```
 
 ## Difficulty
 
