@@ -110,6 +110,10 @@ vec3 mirror(vec3 normal, vec3 view, mat4 to_world, float roughness, float open) 
 vec3 without_sun(vec3 colour, vec3 light, vec3 place) {
 	vec2 away = place.xz / flood_reach;
 	float spill = flood * 0.9 * exp(-dot(away, away) * 2.2);
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	// This renderer draws the dark parts of a picture much darker.
+	light = light * 0.7 + vec3(0.055, 0.075, 0.12);
+#endif
 	return colour * light * night_strength
 			+ colour * min(dull(light) * 6.0, 1.0) * flood_light * spill * 0.2;
 }
