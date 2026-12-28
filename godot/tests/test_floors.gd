@@ -4,15 +4,16 @@ extends TestCase
 ## floor has its pictures, and the shaders count floors and lines as the data
 ## of a ground does.
 
-const TURF := "res://match/shaders/turf.gdshader"
+const TURF := "res://match/shaders/artificial_turf.gdshader"
+const FIELD := "res://match/shaders/turf.gdshader"
 const EARTH := "res://match/shaders/earth.gdshader"
 const ASPHALT := "res://match/shaders/asphalt.gdshader"
 const LINES := "res://match/shaders/pitch_lines.gdshaderinc"
 const SHADERS := {
 	GroundData.PitchSurface.TURF: TURF,
-	GroundData.PitchSurface.MEADOW: TURF,
-	GroundData.PitchSurface.COURT: TURF,
-	GroundData.PitchSurface.ASH: TURF,
+	GroundData.PitchSurface.MEADOW: FIELD,
+	GroundData.PitchSurface.COURT: FIELD,
+	GroundData.PitchSurface.ASH: FIELD,
 	GroundData.PitchSurface.EARTH: EARTH,
 	GroundData.PitchSurface.LEVELLED: EARTH,
 	GroundData.PitchSurface.PACKED: EARTH,
@@ -79,9 +80,13 @@ func test_the_shaders_count_as_the_ground_does() -> void:
 	var earth := FileAccess.get_file_as_string(EARTH)
 	for key: String in ["EARTH", "LEVELLED", "PACKED"]:
 		check(earth.contains("const int %s = %d;" % [key, GroundData.PitchSurface[key]]), key)
+	var field := FileAccess.get_file_as_string(FIELD)
+	for key: String in ["MEADOW", "COURT", "ASH"]:
+		check(field.contains("const int %s = %d;" % [key, GroundData.PitchSurface[key]]), key)
 	var turf := FileAccess.get_file_as_string(TURF)
-	for key: String in ["TURF", "MEADOW", "COURT", "ASH"]:
-		check(turf.contains("const int %s = %d;" % [key, GroundData.PitchSurface[key]]), key)
+	for key: String in ["ACROSS", "ALONG", "CHECKS", "AREAS"]:
+		var line := "const int %s = %d;" % [key, GroundData.Pattern[key]]
+		check(turf.contains(line) and field.contains(line), key)
 	var lines := FileAccess.get_file_as_string(LINES)
 	var names := {"PAINTED": "PAINT", "SCRAPED": "SCRAPED", "ROPED": "ROPE", "CHALKED": "CHALK"}
 	for key: String in names:
