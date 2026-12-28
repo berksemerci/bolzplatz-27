@@ -11,6 +11,7 @@ shader_type spatial;
 #include "pitch_lines.gdshaderinc"
 
 #define COLOUR_KEPT 0.55
+#define LOW_SUN vec3(1.0)
 #include "low_sun.gdshaderinc"
 
 // As GroundData.PitchSurface counts them.
@@ -53,6 +54,37 @@ uniform sampler2D made_normal : hint_normal, repeat_enable, filter_linear_mipmap
 
 varying vec2 ground;
 
+// The earth under a rake that was pulled beside itself again and again.
+struct Pull {
+	vec3 stuff;
+	vec3 bent;
+	float shade;
+};
+
+Pull pull_of_rake(vec2 p, vec2 dx, vec2 dy, float slant, float other) {
+	vec2 side = vec2(cos(slant), sin(slant));
+	vec2 way = vec2(-side.y, side.x);
+	vec2 q = vec2(dot(p, side), dot(p, way));
+	// The way back beside the way there.
+	float u = (q.x + 0.34 * sin(q.y * 0.33 + 1.0) + 0.09 * sin(q.y * 0.83 + q.x * 0.3)) / PULL.y;
+	float number = floor(u);
+	float back = mod(number, 2.0) * 2.0 - 1.0;
+	float chance = textureLod(noise, vec2(number * 0.371 + 0.09, 0.61 + other), 0.0).r;
+	vec2 uv = vec2(q.y * back / PULL.x + chance * 7.0, u);
+	vec2 uv_dx = vec2(dot(dx, way) * back / PULL.x, dot(dx, side) / PULL.y);
+	vec2 uv_dy = vec2(dot(dy, way) * back / PULL.x, dot(dy, side) / PULL.y);
+	Pull pull;
+	pull.stuff = textureGrad(made_surface, uv, uv_dx, uv_dy).rgb;
+	vec3 bent = direction(textureGrad(made_normal, uv, uv_dx, uv_dy).rg);
+	// The arm that pulls it tires: the furrows fade out, and begin again.
+	float hard = smoothstep(0.30, 0.70, texture(noise, vec2(number * 0.37 + other, q.y / 110.0)).r);
+	pull.stuff.rb = mix(vec2(0.5), pull.stuff.rb, 0.35 + 0.65 * hard);
+	vec2 slope = (way * bent.x * back - side * bent.y) * (0.25 + 0.75 * hard);
+	pull.bent = vec3(slope.x, -slope.y, bent.z);
+	pull.shade = 1.0 + back * 0.022 + (chance - 0.5) * 0.04;
+	return pull;
+}
+
 void vertex() {
 	ground = VERTEX.xz;
 	upright = MODELVIEW_NORMAL_MATRIX * NORMAL;
@@ -83,6 +115,8 @@ void fragment() {
 		stuff = texture(made_surface, p / TILE).rgb;
 		vec3 again = texture(made_surface, vec2(p.y, -p.x) / (TILE * 2.7) + 0.31).rgb;
 		cracks = stuff.g;
+		// The cracks of the larger picture would be far too wide.
+		again.rb = mix(again.rb, vec2(0.5), smoothstep(0.03, 0.2, again.g));
 		stuff = vec3(stuff.r + (again.r - 0.5) * 0.5, 0.0, stuff.b + (again.b - 0.5) * 0.4);
 		near = direction(texture(made_normal, p / TILE).rg);
 		// One lap of the roller beside the other.
@@ -98,27 +132,20 @@ void fragment() {
 		near = texture(earth_normal, p / TILE).rgb * 2.0 - 1.0;
 	}
 	if (surface == LEVELLED) {
-		// Pull beside pull, the way back beside the way there.
-		float u = (p.x + 0.30 * sin(p.y * 0.21 + 1.0) + 0.07 * sin(p.y * 0.83 + p.x * 0.3)) / PULL.y;
-		float number = floor(u);
-		float back = mod(number, 2.0) * 2.0 - 1.0;
-		float chance = textureLod(noise, vec2(number * 0.371 + 0.09, 0.61), 0.0).r;
-		vec2 uv = vec2(p.y * back / PULL.x + chance * 7.0, u);
-		vec2 uv_dx = vec2(dx.y * back / PULL.x, dx.x / PULL.y);
-		vec2 uv_dy = vec2(dy.y * back / PULL.x, dy.x / PULL.y);
-		vec3 raked = textureGrad(made_surface, uv, uv_dx, uv_dy).rgb;
-		raked.r += (stuff.r - 0.5) * 0.35;
-		vec3 bent = direction(textureGrad(made_normal, uv, uv_dx, uv_dy).rg);
-		bent = vec3(-bent.y, -bent.x * back, bent.z);
-		// The arm that pulls it tires, and leans in again.
-		float hard = smoothstep(0.2, 0.75, texture(noise, vec2(number * 0.37, p.y / 90.0)).r);
-		bent.xy *= 0.35 + 0.75 * hard;
-		raked.r = mix(0.5, raked.r, 0.55 + 0.5 * hard);
+		// Most of it was raked to and fro, and some of it again at a slant.
+		Pull straight = pull_of_rake(p, dx, dy, 0.05, 0.0);
+		Pull slanted = pull_of_rake(p, dx, dy, 0.60, 0.43);
+		float over = smoothstep(0.50, 0.66, texture(noise, p / 170.0 + vec2(0.17, 0.52)).r);
+		vec3 raked = mix(straight.stuff, slanted.stuff, over);
+		vec3 bent = mix(straight.bent, slanted.bent, over);
+		raked.r += (stuff.r - 0.5) * 0.25;
 		// Feet have trodden it flat where the game goes on.
 		float flat_again = smoothstep(0.25, 0.75, marks.r + (stuff.b - 0.5) * 0.35);
 		stuff = mix(raked, stuff, flat_again * 0.85);
 		near = mix(bent, direction(near.xy * 0.5 + 0.5), flat_again * 0.85);
-		strip = mix(1.0 + back * 0.055 + (chance - 0.5) * 0.10, 1.0, flat_again);
+		strip = mix(mix(straight.shade, slanted.shade, over), 1.0, flat_again);
+		// Turned over all alike: what was damp has dried.
+		marks.b *= 0.35;
 	}
 
 	vec3 dry = as_light(colour_a);
@@ -142,7 +169,7 @@ void fragment() {
 	// Stones are greyer than the earth they lie in.
 	colour = mix(colour, vec3(dot(colour, vec3(0.3, 0.6, 0.1))) * vec3(1.12, 1.06, 0.98),
 			stuff.g * 0.7);
-	colour *= 1.0 - 0.62 * cracks;
+	colour *= 1.0 - 0.72 * cracks;
 
 	// Weeds grow in the hollows between the clods first.
 	float grown = marks.g * (1.5 - 0.7 * wear_amount);

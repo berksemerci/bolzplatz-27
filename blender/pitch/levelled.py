@@ -31,7 +31,7 @@ OUT = os.path.join(ROOT, "godot", "art", "models", "pitch")
 # One pull of the rake: how long and how wide, in metres and in pixels.
 PULL = (3.2, 1.6)
 PULL_SIZE = (1024, 512)
-TEETH = 19
+TEETH = 53
 TILE = 3.0
 SIZE = 1024
 # The whole floor in metres, and in pixels.
@@ -66,12 +66,12 @@ def raked():
     furrow = 1.0 - kit.smoothstep(0.0, 0.72, tooth)
     heaped = kit.smoothstep(0.62, 0.95, tooth)
     deep = 0.12 + 1.15 * kit.smoothstep(0.22, 0.8, pressed)
-    height = (wide - 0.5) * 0.010 + (clods - 0.5) * 0.0052 + (grit - 0.5) * 0.0016
-    height += deep * (heaped * 0.0030 - furrow * 0.0052)
+    height = (wide - 0.5) * 0.010 + (clods - 0.5) * 0.0034 + (grit - 0.5) * 0.0016
+    height += deep * (heaped * 0.0004 - furrow * 0.0008)
     # Loose earth runs out past the last tooth on either side.
     side = np.minimum(y, PULL[1] - y)
     spill = np.exp(-(side / 0.055) ** 2) * (0.3 + 1.1 * kit.clouds(shape, 46, 6, 1.6))
-    height += spill * 0.013
+    height += spill * 0.003
     lumps, size, _ = _crumbs(shape, (62, 124), 5.0, 0.46, 7)
     lumps = lumps * np.clip(0.35 + spill + heaped * 0.5, 0.0, 1.0)
     height += lumps * size * 0.016
@@ -82,10 +82,11 @@ def raked():
     height = height * (1.0 - 0.7 * (stones > 0)) + stones * size * 0.05
     kit.save(os.path.join(OUT, "raked_normal.webp"), kit.normal_map(height, 1.0 / metre), 84)
 
-    stands = kit.normalised(height - kit.blur(height, 14.0), 2.4)
+    # On a scale of its own: stretched, even shallow furrows would look deep.
+    stands = np.clip(0.5 + (height - kit.blur(height, 14.0)) / 0.012, 0.0, 1.0)
     tone = 0.5 + (stands - 0.5) * 0.15 + (clods - 0.5) * 0.07 + (grit - 0.5) * 0.07
     # What the teeth turn up is damper than what has lain in the sun.
-    tone += deep * (heaped * 0.026 - furrow * 0.050) + spill * 0.03 + lumps * 0.04
+    tone += deep * (heaped * 0.009 - furrow * 0.018) + spill * 0.010 + lumps * 0.03
     mask = kit.smoothstep(0.0, 0.25, stones)
     shade = rng.uniform(0.44, 0.66, 450)[owner]
     tone = tone * (1.0 - mask) + mask * (shade + (grit - 0.5) * 0.1)
@@ -112,14 +113,16 @@ def rolled():
     gap = second - near
     gap = gap[(rows + warp_y.astype(int)) % SIZE, (columns + warp.astype(int)) % SIZE]
     opened = kit.smoothstep(0.50, 0.72, kit.clouds(shape, 240, 29, 1.6))
-    crack = (1.0 - kit.smoothstep(0.008, 0.030, gap)) * opened
+    crack = (1.0 - kit.smoothstep(0.006, 0.024, gap)) * opened
     crack *= 0.45 + 0.8 * kit.clouds(shape, 40, 30, 1.3)
-    crack = np.clip(kit.blur(crack, 0.5) * 1.3, 0.0, 1.0)
+    # Its sides are rounded, and darker than the bright wall is wide: a sharp
+    # one that catches the sun looks like a ridge.
+    crack = np.clip(kit.blur(crack, 0.6) * 1.35, 0.0, 1.0)
     height = (wide - 0.5) * 0.006 + (grit - 0.5) * 0.0011 + (pores - 0.5) * 0.0018
-    height += pressed_in * 0.0007 - crack * 0.0045
+    height += pressed_in * 0.0007 - kit.blur(crack, 0.8) * 0.0016
     kit.save(os.path.join(OUT, "rolled_normal.webp"), kit.normal_map(height, TILE / SIZE), 82)
     tone = 0.5 + (grit - 0.5) * 0.10 + (pores - 0.5) * 0.08 + (wide - 0.5) * 0.06
-    tone += pressed_in * shade
+    tone += pressed_in * shade - crack * 0.17
     stands = kit.normalised(pores * 0.6 + grit * 0.4 + pressed_in * 0.15, 2.2)
     kit.save(os.path.join(OUT, "rolled_surface.webp"), np.stack([tone, crack, stands], -1), 84)
 

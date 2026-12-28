@@ -10,6 +10,8 @@ shader_type spatial;
 #include "pitch_lines.gdshaderinc"
 
 #define COLOUR_KEPT 0.25
+// Next to a red sky grey would look violet: a warm sun without blue in it.
+#define LOW_SUN vec3(0.90, 1.18, 0.88)
 #include "low_sun.gdshaderinc"
 
 const float TILE = 2.0;
@@ -144,7 +146,7 @@ void fragment() {
 		colour = mix(colour, as_light(moss_colour) * (0.5 + 0.8 * stuff.b), green * 0.8);
 	}
 	ROUGHNESS = clamp(0.93 - 0.4 * tar - (1.0 - age) * 0.12 + 0.1 * bare, 0.3, 1.0);
-	SPECULAR = 0.35;
+	SPECULAR = 0.15;
 	rope_at = vec4(99.0, 0.0, 1.0, 0.0);
 	roped = 0.0;
 	if (line_kind == ROPED) {
