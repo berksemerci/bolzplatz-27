@@ -110,7 +110,7 @@ def build_head(number):
         inside = (np.linalg.norm(q, axis=1) < H.EYE_RADIUS + .0006) & (q[:, 2] < .0125)
         top, bottom = h.lids(np.abs(c[:, 0]) - h.eye[0])
         off = np.maximum(q[:, 1] - top, bottom - q[:, 1])
-        return (inside & (off > .0016)) | (c[:, 1] < 1.385)
+        return (inside & (off > .0016)) | (c[:, 1] + .42 * (c[:, 2] + .020) < 1.435)
 
     drop_faces(low, hidden)
     drop_crumbs(low, 400)

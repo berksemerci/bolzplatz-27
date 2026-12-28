@@ -143,7 +143,9 @@ def weights(part, rest):
         out.take(_pair('FOOT', left), 1 - toes)
         out.take(_pair('TOES', left), toes)
     elif part == 'neck':
-        up = smoothstep(1.415, 1.545, y - .25 * np.minimum(0, z + .02))
+        # What the collar hides stays with the shirt, or it comes through it
+        # when the player leans over.
+        up = smoothstep(1.470, 1.575, y + .42 * (z + .020))
         out.take('CHEST', np.maximum(0, 1 - 2 * up))
         out.take('NECK', 1 - np.maximum(0, 1 - 2 * up) - np.maximum(0, 2 * up - 1))
         out.take('HEAD', np.maximum(0, 2 * up - 1))
