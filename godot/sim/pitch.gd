@@ -29,6 +29,9 @@ var run_off := 3.0
 var fence_height := 4.0
 ## False if nothing keeps the ball from rolling away.
 var fenced := true
+## What stands around an open pitch and stops a ball that got away: the space
+## each of them takes up.
+var walls: Array[AABB] = []
 ## True if two rubbish bins stand where a goal has its posts. Such a goal has
 ## neither a crossbar nor a net: the referee has to imagine the bar, as high
 ## as that of a real goal.
@@ -51,6 +54,9 @@ func rebuild_colliders() -> void:
 			_add_goal(side)
 	if fenced:
 		_add_fence()
+	else:
+		for wall in walls:
+			colliders.append(SimCollider.box(wall.position, wall.end, 0.35, 0.5, &"wall"))
 
 
 ## True if `p` is close enough to a goal or the fence to hit one of them.

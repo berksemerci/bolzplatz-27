@@ -387,6 +387,8 @@ func _play_hit(tag: StringName, where: Vector3, speed: float) -> void:
 			if _is_shot_on_its_way() and speed > HARD_SHOT_SPEED:
 				_play_flat(SoundBank.CROWD_OOH, AudioSettings.CROWD, OOH_GAIN * _reaction(speed),
 						1.0, 0.15)
+		&"wall":
+			_play_at(SoundBank.BALL_BODY, where, _loudness(speed, LOUD_FENCE_SPEED))
 		&"fence":
 			_play_at(SoundBank.FENCE, where, _loudness(speed, LOUD_FENCE_SPEED))
 		&"body":

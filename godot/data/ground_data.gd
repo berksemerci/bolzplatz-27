@@ -30,6 +30,9 @@ enum Daytime { DAY, EVENING, NIGHT }
 ## colour, an amount from little to much, a switch, or a whole number.
 enum Kind { CHOICE, COLOUR, AMOUNT, SWITCH, NUMBER }
 
+## The fences of the back gardens behind an empty lot (blender/lot/layout.py).
+const LOT_GARDENS := AABB(Vector3(-29.6, 0.0, -26.0), Vector3(50.2, 1.7, 0.4))
+
 const SURFACE_KEYS: PackedStringArray = ["turf", "meadow", "court", "asphalt", "ash", "earth"]
 const SURFACE_NAMES: PackedStringArray = [
 	"Artificial turf", "Meadow", "Hard court", "Asphalt", "Red ash", "Bare earth"]
@@ -192,6 +195,9 @@ var details := 27
 func lay_out(pitch: Pitch) -> void:
 	pitch.bins = goals == Goals.BINS
 	pitch.fenced = enclosure == Enclosure.CAGE
+	pitch.walls.clear()
+	if setting == Setting.LOT:
+		pitch.walls.append(LOT_GARDENS)
 	pitch.surface = Surface.earth() if surface == PitchSurface.EARTH else Surface.grass()
 	pitch.rebuild_colliders()
 

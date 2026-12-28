@@ -782,6 +782,7 @@ func test_bins_are_drawn_where_they_stand() -> void:
 	pitch.bins = true
 	pitch.fenced = false
 	pitch.rebuild_colliders()
+	check(pitch.colliders.size() == 4, "four bins and nothing else")
 	var view := PitchView.new()
 	view.build(pitch)
 	check(view.nets == null and view.fence == null and view.fence_wire == null,

@@ -38,7 +38,7 @@ func test_a_ground_lays_out_the_pitch_of_its_match() -> void:
 	var pitch := _lot()
 	check(pitch.bins and not pitch.fenced and pitch.surface.name == "earth",
 			"the empty lot has bins, no fence and bare earth")
-	check(pitch.colliders.size() == 4, "nothing stands on it but four bins (%d)"
+	check(pitch.colliders.size() == 5, "nothing stands there but four bins and the gardens (%d)"
 			% pitch.colliders.size())
 	var usual := Pitch.new()
 	GroundDatabase.new().find("old-harbour").lay_out(usual)
@@ -68,6 +68,12 @@ func test_nothing_stops_the_ball() -> void:
 	ball.velocity = Vector3(2.0, 3.0, 16.0)
 	_run(ball, pitch, 3.0)
 	check(ball.position.z > 18.0, "the ball rolls away (%.1f m)" % ball.position.z)
+	ball = Ball.new()
+	ball.position = Vector3(0.0, 0.5, -8.0)
+	ball.velocity = Vector3(2.0, 1.0, -24.0)
+	_run(ball, pitch, 6.0)
+	check(ball.position.z > -25.6 and ball.last_hit_tag == &"wall",
+			"only the gardens behind stop it (%.1f m)" % ball.position.z)
 	ball = Ball.new()
 	ball.position = Vector3(0.0, 0.5, 8.0)
 	ball.velocity = Vector3(2.0, 3.0, 16.0)
