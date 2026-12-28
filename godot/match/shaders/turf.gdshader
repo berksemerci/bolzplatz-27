@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The floor of the cage. What it is made of is `surface`: artificial turf,
-// a meadow, a painted hard court, asphalt or red ash. Its stripes, checks or
-// painted areas, its worn patches and its lines are drawn here and not as
+// a meadow, a painted hard court or red ash. Its stripes, checks or painted
+// areas, its worn patches and its lines are drawn here and not as
 // meshes, so that they stay crisp at any distance and never flicker. A court
 // takes its grain and the marks of its years from pictures (blender/pitch).
 shader_type spatial;
@@ -12,7 +12,6 @@ shader_type spatial;
 const int TURF = 0;
 const int MEADOW = 1;
 const int COURT = 2;
-const int ASPHALT = 3;
 const int ASH = 4;
 
 const int ACROSS = 1;
@@ -61,10 +60,9 @@ void fragment() {
 	float blotch = texture(noise, p / 23.0).r;
 	float grain = texture(noise, p / 2.7 + vec2(0.37, 0.11)).r;
 	float wide = texture(noise, p / 71.0 + vec2(0.13, 0.61)).r;
-	bool painted = surface == COURT || surface == ASPHALT;
 
 	// Mown grass has soft edges between its stripes, paint has sharp ones.
-	float soft = max(pixel, painted ? 0.012 : (surface == TURF ? 0.08 : 0.45));
+	float soft = max(pixel, surface == COURT ? 0.012 : (surface == TURF ? 0.08 : 0.45));
 	float first = 1.0;
 	if (pattern == ACROSS) {
 		first = stripes(p.x + half_size.x, soft);
@@ -109,18 +107,6 @@ void fragment() {
 	} else if (surface == COURT) {
 		float tone = stuff.r * 2.0;
 		colour *= tone * tone;
-	} else if (surface == ASPHALT) {
-		float stones = texture(noise, p / 0.9 + vec2(0.23, 0.57)).r;
-		colour *= 0.86 + 0.14 * blotch + 0.1 * wide + 0.16 * (stones - 0.5);
-		// Patches of newer tar, a little darker, and cracks.
-		vec2 cell = floor(p / vec2(3.7, 2.9) + vec2(0.31, 0.77));
-		float patch = textureLod(noise, (cell + 0.5) / 64.0, 0.0).r;
-		colour *= 1.0 - 0.2 * step(0.86, patch);
-		float crack = abs(texture(noise, p / 11.0 + vec2(0.4, 0.9)).r - 0.5);
-		float cracked = smoothstep(0.5, 0.75, texture(noise, p / 29.0).r);
-		colour *= 1.0 - 0.45 * cracked * clamp((0.006 - crack) / 0.004, 0.0, 1.0)
-				* clamp(0.06 / pixel, 0.0, 1.0);
-		line_wear = 0.35 * smoothstep(0.35, 0.8, blotch);
 	} else {
 		float stones = texture(noise, p / 1.1 + vec2(0.23, 0.57)).r;
 		// Damp ground is darker, dust is lighter, and the rake leaves streaks.
@@ -151,15 +137,32 @@ void fragment() {
 	// The strip between the lines and the fence is a shade darker.
 	colour *= mix(1.0, surface == COURT ? 0.95 : 0.86, smoothstep(0.0, 0.4, box(p, half_size)));
 
-	float line = clamp(0.5 - lines(p) / pixel, 0.0, 1.0);
-	// A thin line far away would turn grey: keep some of its strength.
-	line = max(line, 0.0) * (0.92 - 0.25 * wear) * (1.0 - line_wear - 0.5 * more * blotch);
+	Rope rope;
 	vec3 paint = as_light(line_colour);
-	if (surface == COURT) {
-		line *= 1.0 - 0.75 * wear;
-		paint *= 0.72 + 0.4 * stuff.r;
+	if (line_kind == PAINTED) {
+		float line = clamp(0.5 - lines(p) / pixel, 0.0, 1.0);
+		// A thin line far away would turn grey: keep some of its strength.
+		line = max(line, 0.0) * (0.92 - 0.25 * wear) * (1.0 - line_wear - 0.5 * more * blotch);
+		if (surface == COURT) {
+			line *= 1.0 - 0.75 * wear;
+			paint *= 0.72 + 0.4 * stuff.r;
+		}
+		colour = mix(colour, paint, line);
+	} else if (line_kind == CHALKED) {
+		float chalk = chalk_left(by_hand(p, dFdx(p), dFdy(p)).r, wear, stuff.b);
+		colour = mix(colour, paint * (0.86 + 0.28 * stuff.r), chalk * 0.93);
+	} else if (line_kind == ROPED) {
+		rope = laid_rope(p, dFdx(p), dFdy(p), pixel);
+	} else if (surface == COURT) {
+		// Scratched with a piece of brick.
+		float brick = by_hand(p, dFdx(p), dFdy(p)).g * smoothstep(0.1, 0.55, stuff.b + 0.12);
+		colour = mix(colour, as_light(brick_colour) * (0.75 + 0.5 * stuff.r), brick * 0.85);
+	} else {
+		// Scraped with a heel down to what lies under the grass.
+		vec2 slip = vec2(blotch, grain) - 0.5;
+		float scraped = clamp(0.5 - lines(p + slip * 0.06) / max(pixel, 0.03), 0.0, 1.0);
+		colour = mix(colour, mix(bare, paint, 0.5) * (0.85 + 0.3 * grain), scraped * 0.85);
 	}
-	colour = mix(colour, paint, line);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.15;
 	if (surface == COURT) {
@@ -168,6 +171,13 @@ void fragment() {
 		colour *= 1.0 - 0.7 * marks.b * (0.4 + wear_amount);
 		ROUGHNESS = clamp(mix(stuff.g, 0.95, max(wear, dirt)), 0.3, 1.0);
 		SPECULAR = 0.45;
+	}
+	if (line_kind == ROPED) {
+		colour = under_rope(colour, rope, as_light(rope_colour));
+		vec3 flat_ground = surface == COURT ? direction(texture(court_normal, p / court_tile).rg)
+				: vec3(0.0, 0.0, 1.0);
+		NORMAL_MAP = bent_by_rope(flat_ground, rope) * 0.5 + 0.5;
+		ROUGHNESS = mix(ROUGHNESS, 1.0, rope.cover);
 	}
 	ALBEDO = as_colour(colour);
 	AO = texture(floor_light, on_floor).r;

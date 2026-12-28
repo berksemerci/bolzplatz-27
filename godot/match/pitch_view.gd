@@ -15,6 +15,7 @@ extends Node3D
 
 const TURF_SHADER := preload("res://match/shaders/turf.gdshader")
 const EARTH_SHADER := preload("res://match/shaders/earth.gdshader")
+const ASPHALT_SHADER := preload("res://match/shaders/asphalt.gdshader")
 const WIRE_SHADER := preload("res://match/shaders/wire.gdshader")
 const FLOOR_LIGHT := preload("res://art/models/pitch/floor_light.webp")
 const COURT_SURFACE := preload("res://art/models/pitch/court_surface.webp")
@@ -24,6 +25,8 @@ const EARTH_SURFACE := preload("res://art/models/pitch/earth_surface.webp")
 const EARTH_NORMAL := preload("res://art/models/pitch/earth_normal.webp")
 const EARTH_RELIEF := preload("res://art/models/pitch/earth_relief.webp")
 const EARTH_MARKS := preload("res://art/models/pitch/earth_marks.webp")
+## Where the pictures are that only some floors and lines need.
+const PICTURES := "res://art/models/pitch/%s.webp"
 
 const LINE_WIDTH := 0.12
 const NET := Color(0.93, 0.92, 0.88)
@@ -134,11 +137,12 @@ static func worn_colour(ground: GroundData) -> Color:
 			return WORN_MEADOW
 		GroundData.PitchSurface.COURT:
 			return ground.colour.lerp(WORN_COURT, 0.65)
-		GroundData.PitchSurface.ASPHALT:
+		GroundData.PitchSurface.ASPHALT, GroundData.PitchSurface.PATCHED:
 			return ground.colour.lerp(WORN_ASPHALT, 0.5)
 		GroundData.PitchSurface.ASH:
 			return ground.colour.lerp(WORN_ASH, 0.55)
-		GroundData.PitchSurface.EARTH:
+		GroundData.PitchSurface.EARTH, GroundData.PitchSurface.LEVELLED, \
+				GroundData.PitchSurface.PACKED:
 			return ground.colour
 	return WORN_TURF
 
@@ -147,8 +151,12 @@ func _build_floor(pitch: Pitch) -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(pitch.half_length + pitch.run_off, pitch.half_width + pitch.run_off) * 2.0
 	var material := ShaderMaterial.new()
-	var earth := _look.surface == GroundData.PitchSurface.EARTH
-	material.shader = EARTH_SHADER if earth else TURF_SHADER
+	if _look.is_earth():
+		_dress_earth(material, pitch)
+	elif _look.surface in [GroundData.PitchSurface.ASPHALT, GroundData.PitchSurface.PATCHED]:
+		_dress_asphalt(material, pitch)
+	else:
+		_dress_turf(material)
 	material.set_shader_parameter("half_size", Vector2(pitch.half_length, pitch.half_width))
 	material.set_shader_parameter("penalty_area",
 			Vector2(pitch.penalty_area_depth, pitch.penalty_area_half_width))
@@ -164,21 +172,66 @@ func _build_floor(pitch: Pitch) -> void:
 	# The boards and the goals keep some of the sky from the floor.
 	if pitch.fenced:
 		material.set_shader_parameter("floor_light", FLOOR_LIGHT)
-	if earth:
-		material.set_shader_parameter("frayed", not pitch.fenced)
-		material.set_shader_parameter("earth_surface", EARTH_SURFACE)
-		material.set_shader_parameter("earth_normal", EARTH_NORMAL)
-		material.set_shader_parameter("earth_relief", EARTH_RELIEF)
-		material.set_shader_parameter("earth_marks", EARTH_MARKS)
+	material.set_shader_parameter("line_kind", int(_look.lines))
+	if _look.lines == GroundData.Lines.ROPE:
+		material.set_shader_parameter("rope_surface", _picture("rope_surface"))
+		material.set_shader_parameter("rope_normal", _picture("rope_normal"))
 	else:
-		material.set_shader_parameter("surface", int(_look.surface))
-		material.set_shader_parameter("pattern", int(_look.pattern))
-		material.set_shader_parameter("stripe_width", _look.stripe_width)
-		material.set_shader_parameter("worn", worn_colour(_look))
-		material.set_shader_parameter("court_surface", COURT_SURFACE)
-		material.set_shader_parameter("court_normal", COURT_NORMAL)
-		material.set_shader_parameter("court_marks", COURT_MARKS)
+		material.set_shader_parameter("line_looks", _picture("line_looks"))
 	turf = _show("Turf", plane, material, false)
+
+
+## Earth as it was found, raked, or rolled.
+func _dress_earth(material: ShaderMaterial, pitch: Pitch) -> void:
+	material.shader = EARTH_SHADER
+	material.set_shader_parameter("surface", int(_look.surface))
+	material.set_shader_parameter("frayed", not pitch.fenced)
+	material.set_shader_parameter("earth_surface", EARTH_SURFACE)
+	material.set_shader_parameter("earth_normal", EARTH_NORMAL)
+	match _look.surface:
+		GroundData.PitchSurface.LEVELLED:
+			material.set_shader_parameter("made_surface", _picture("raked_surface"))
+			material.set_shader_parameter("made_normal", _picture("raked_normal"))
+			material.set_shader_parameter("earth_marks", _picture("levelled_marks"))
+		GroundData.PitchSurface.PACKED:
+			material.set_shader_parameter("made_surface", _picture("rolled_surface"))
+			material.set_shader_parameter("made_normal", _picture("rolled_normal"))
+			material.set_shader_parameter("earth_marks", _picture("packed_marks"))
+		_:
+			material.set_shader_parameter("earth_relief", EARTH_RELIEF)
+			material.set_shader_parameter("earth_marks", EARTH_MARKS)
+
+
+## New asphalt, or old asphalt that was mended.
+func _dress_asphalt(material: ShaderMaterial, pitch: Pitch) -> void:
+	var patched := _look.surface == GroundData.PitchSurface.PATCHED
+	material.shader = ASPHALT_SHADER
+	material.set_shader_parameter("patched", patched)
+	material.set_shader_parameter("open_edge", not pitch.fenced)
+	material.set_shader_parameter("worn", worn_colour(_look))
+	material.set_shader_parameter("asphalt_surface", _picture("asphalt_surface"))
+	material.set_shader_parameter("asphalt_normal", _picture("asphalt_normal"))
+	material.set_shader_parameter("marks_picture",
+			_picture("patched_marks") if patched else COURT_MARKS)
+	if patched:
+		material.set_shader_parameter("relief", _picture("patched_relief"))
+
+
+## Turf, a meadow, ash or a hard court.
+func _dress_turf(material: ShaderMaterial) -> void:
+	material.shader = TURF_SHADER
+	material.set_shader_parameter("surface", int(_look.surface))
+	material.set_shader_parameter("pattern", int(_look.pattern))
+	material.set_shader_parameter("stripe_width", _look.stripe_width)
+	material.set_shader_parameter("worn", worn_colour(_look))
+	material.set_shader_parameter("court_surface", COURT_SURFACE)
+	material.set_shader_parameter("court_normal", COURT_NORMAL)
+	material.set_shader_parameter("court_marks", COURT_MARKS)
+
+
+## A picture of the pitch, read when a ground needs it.
+static func _picture(part: String) -> Texture2D:
+	return load(PICTURES % part)
 
 
 func _build_goals(pitch: Pitch) -> void:
