@@ -2,7 +2,8 @@
 // The floor of the cage. What it is made of is `surface`: artificial turf,
 // a meadow, a painted hard court, asphalt or red ash. Its stripes, checks or
 // painted areas, its worn patches and its lines are drawn here and not as
-// meshes, so that they stay crisp at any distance and never flicker.
+// meshes, so that they stay crisp at any distance and never flicker. A court
+// takes its grain and the marks of its years from pictures (blender/pitch).
 shader_type spatial;
 
 const int TURF = 0;
@@ -32,6 +33,17 @@ uniform vec3 line_colour : source_color = vec3(0.95, 0.95, 0.92);
 // From 0, a new pitch, to 1, one that is worn out. 0.5 is the usual.
 uniform float wear_amount = 0.5;
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
+// Half the size of the whole floor, up to the fence.
+uniform vec2 floor_half = vec2(23.0, 13.0);
+// How much of the sky each spot of the floor sees.
+uniform sampler2D floor_light : repeat_disable, filter_linear;
+// The grain of a court, `court_tile` metres wide. Red: tone, green:
+// roughness, blue: how high the grain stands.
+uniform float court_tile = 2.4;
+uniform sampler2D court_surface : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D court_normal : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+// The whole floor. Red: how worn it is, green: dirt and scuffs, blue: cracks.
+uniform sampler2D court_marks : repeat_disable, filter_linear_mipmap_anisotropic;
 
 varying vec2 ground;
 
@@ -102,6 +114,16 @@ void fragment() {
 
 	// What the stuff itself looks like.
 	float line_wear = 0.0;
+	vec2 on_floor = p / (floor_half * 2.0) + 0.5;
+	vec3 stuff = vec3(0.5, 1.0, 0.5);
+	vec3 marks = vec3(0.0);
+	if (surface == COURT) {
+		stuff = texture(court_surface, p / court_tile).rgb;
+		// Again, larger and turned, so that nobody sees it repeat.
+		stuff += (texture(court_surface, vec2(p.y, -p.x) / (court_tile * 3.7)).rgb - 0.5) * 0.45;
+		marks = texture(court_marks, on_floor).rgb;
+		NORMAL_MAP = texture(court_normal, p / court_tile).rgb;
+	}
 	if (surface == TURF) {
 		colour *= 0.9 + 0.2 * blotch + 0.06 * (grain - 0.5);
 	} else if (surface == MEADOW) {
@@ -112,7 +134,8 @@ void fragment() {
 		float meadowed = smoothstep(0.45, 0.7, texture(noise, p / 37.0 + vec2(0.5, 0.2)).r);
 		colour = mix(colour, vec3(0.9, 0.9, 0.78), smoothstep(0.86, 0.95, daisy) * meadowed * 0.7);
 	} else if (surface == COURT) {
-		colour *= 0.95 + 0.07 * wide + 0.04 * (grain - 0.5);
+		float tone = stuff.r * 2.0;
+		colour *= tone * tone;
 	} else if (surface == ASPHALT) {
 		float stones = texture(noise, p / 0.9 + vec2(0.23, 0.57)).r;
 		colour *= 0.86 + 0.14 * blotch + 0.1 * wide + 0.16 * (stones - 0.5);
@@ -141,15 +164,39 @@ void fragment() {
 	float more = max(wear_amount * 2.0 - 1.0, 0.0);
 	wear += more * (0.5 * smoothstep(0.5, 0.9, wide) + 0.5 * exp(-dot(mouth, mouth) * 0.5));
 	wear = smoothstep(0.3, 0.95, wear * (0.55 + 0.9 * blotch) + 0.25 * (grain - 0.5));
-	colour = mix(colour, worn * (0.85 + 0.3 * grain), wear * 0.6);
+	if (surface == COURT) {
+		// Paint goes first where the grain stands high.
+		float gone = marks.r * (0.35 + 1.3 * wear_amount) + (stuff.b - 0.5) * 0.7;
+		wear = smoothstep(0.52, 0.66, gone);
+		float thin = smoothstep(0.1, 0.55, gone);
+		colour = mix(colour, mix(colour, worn, 0.35), thin * 0.5);
+		colour = mix(colour, worn * worn * 1.25 * stuff.r * 2.0, wear * 0.8);
+	} else {
+		colour = mix(colour, worn * (0.85 + 0.3 * grain), wear * 0.6);
+	}
 
 	// The strip between the lines and the fence is a shade darker.
-	colour *= mix(1.0, 0.86, smoothstep(0.0, 0.4, box(p, half_size)));
+	colour *= mix(1.0, surface == COURT ? 0.95 : 0.86, smoothstep(0.0, 0.4, box(p, half_size)));
 
 	float line = clamp(0.5 - lines(p) / pixel, 0.0, 1.0);
 	// A thin line far away would turn grey: keep some of its strength.
 	line = max(line, 0.0) * (0.92 - 0.25 * wear) * (1.0 - line_wear - 0.5 * more * blotch);
-	ALBEDO = mix(colour, line_colour, line);
-	ROUGHNESS = surface == COURT ? 0.75 : 1.0;
-	SPECULAR = surface == COURT ? 0.3 : 0.15;
+	vec3 paint = line_colour;
+	if (surface == COURT) {
+		line *= 1.0 - 0.75 * wear;
+		paint *= 0.72 + 0.4 * stuff.r;
+	}
+	colour = mix(colour, paint, line);
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.15;
+	if (surface == COURT) {
+		float dirt = marks.g * (0.25 + 0.75 * min(wear_amount * 1.6, 1.0));
+		colour = mix(colour, vec3(0.105, 0.095, 0.08), dirt * 0.62);
+		colour *= 1.0 - 0.7 * marks.b * (0.4 + wear_amount);
+		ROUGHNESS = clamp(mix(stuff.g, 0.95, max(wear, dirt)), 0.3, 1.0);
+		SPECULAR = 0.45;
+	}
+	ALBEDO = colour;
+	AO = texture(floor_light, on_floor).r;
+	AO_LIGHT_AFFECT = 0.15;
 }

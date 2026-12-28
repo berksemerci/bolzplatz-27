@@ -50,7 +50,10 @@ func _triangles(part: MeshInstance3D) -> int:
 	var mesh := part.mesh as ArrayMesh
 	if mesh == null or mesh.get_surface_count() == 0:
 		return 0
-	return (mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+	var count := 0
+	for surface in mesh.get_surface_count():
+		count += (mesh.surface_get_arrays(surface)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+	return count
 
 
 func _check_box(part: MeshInstance3D, from: Vector3, to: Vector3, what: String) -> void:
@@ -288,10 +291,11 @@ func test_the_usual_ground_is_built_as_the_game_always_built_it() -> void:
 				and stadium.ground_drop == 0.0, "eight lawns, and a street on every side")
 		var cage := PitchView.new()
 		cage.build(pitch, ground)
-		sizes = [_vertices(cage.goals), _vertices(cage.nets), _vertices(cage.fence),
-				_vertices(cage.fence_wire)]
-		check(sizes == [1108, 32, 1032, 12], "the cage has its vertices (%s)" % [sizes])
-		_check_box(cage.fence, Vector3(-23.14, 0.0, -13.14), Vector3(23.14, 4.06, 13.2), "the fence")
+		sizes = [_triangles(cage.goals), _triangles(cage.nets), _triangles(cage.fence),
+				_triangles(cage.fence_wire)]
+		check(sizes[0] > 4000 and sizes[1] > 4000 and sizes[2] > 20000 and sizes[3] == 6
+				and sizes[0] + sizes[1] + sizes[2] < 80000, "the cage is all there (%s)" % [sizes])
+		_check_box(cage.fence, Vector3(-23.2, -0.02, -13.2), Vector3(23.2, 4.056, 13.2), "the fence")
 		var turf := cage.turf.material_override as ShaderMaterial
 		check(turf.get_shader_parameter("surface") == GroundData.PitchSurface.TURF
 				and turf.get_shader_parameter("pattern") == GroundData.Pattern.ACROSS

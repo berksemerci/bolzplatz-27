@@ -4,9 +4,16 @@ extends Camera3D
 ## Television-style camera on the near touchline. It follows the ball without
 ## jerks, looks a little ahead of where the ball is going, and draws back
 ## when the ball is fast or high, so that the play around it stays in view.
+## As with a long lens, what is far behind the pitch and what is close to the
+## camera is a little out of focus.
 
-const HEIGHT := 11.0
-const DISTANCE := 11.0
+const HEIGHT := 7.6
+const DISTANCE := 10.5
+## The far touchline is still sharp; the blur grows from this many metres
+## behind it over so many more.
+const FAR_BLUR_START := 7.0
+const FAR_BLUR_GROWS := 34.0
+const BLUR := 0.055
 ## Seconds the camera takes to catch up with the ball.
 const FOLLOW_SECONDS := 0.5
 ## How far ahead of the ball it looks: seconds of the ball's flight, and the
@@ -35,9 +42,14 @@ var _lift := 0.0
 
 
 func _init() -> void:
-	fov = 39.0
+	fov = 36.0
 	near = 0.5
-	far = 400.0
+	far = 600.0
+	var lens := CameraAttributesPractical.new()
+	lens.dof_blur_far_enabled = true
+	lens.dof_blur_far_transition = FAR_BLUR_GROWS
+	lens.dof_blur_amount = BLUR
+	attributes = lens
 
 
 ## Jumps to the ball without smoothing.
@@ -93,4 +105,6 @@ func _place(pitch: Pitch) -> void:
 	var back := 1.0 + _draw_back
 	var eye := Vector3(focus.x, HEIGHT * back,
 			pitch.half_width + DISTANCE * back + focus.z * 0.5)
-	look_at_from_position(eye, Vector3(focus.x, 0.5 + _lift, focus.z), Vector3.UP)
+	look_at_from_position(eye, Vector3(focus.x, 0.9 + _lift, focus.z), Vector3.UP)
+	(attributes as CameraAttributesPractical).dof_blur_far_distance = \
+			eye.z + pitch.half_width + FAR_BLUR_START

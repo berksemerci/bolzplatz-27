@@ -62,6 +62,7 @@ var _camera := CameraRig.new()
 var _hud := MatchHud.new()
 var _lighting := MatchLighting.new()
 var _stadium := StadiumView.new()
+var _pitch_view := PitchView.new()
 var _time_of_day := MatchLighting.TimeOfDay.DAY
 ## The ground the match is played at.
 var _ground: GroundData
@@ -148,8 +149,20 @@ func _physics_process(_delta: float) -> void:
 		if sim.has_person(input.team, input.seat):
 			input.apply(sim)
 	_remember()
+	var flight := sim.ball.velocity
 	sim.tick()
+	_move_net(flight)
 	_after_tick()
+
+
+## Lets the net give way if the ball, which had the velocity `flight` before
+## this tick, was stopped by it.
+func _move_net(flight: Vector3) -> void:
+	var at := sim.ball.position
+	if absf(at.x) > sim.pitch.half_length and absf(at.z) < sim.pitch.goal_half_width + 0.2 \
+			and at.y < sim.pitch.goal_height + 0.3 \
+			and flight.length() - sim.ball.velocity.length() > 2.0:
+		_pitch_view.strike_net(at, flight)
 
 
 ## Shows and sounds what happened in the tick that was just played.
@@ -194,9 +207,8 @@ func _build_world() -> void:
 	var pitch := Pitch.new()
 	add_child(_stadium)
 	_stadium.build(pitch, _ground)
-	var pitch_view := PitchView.new()
-	add_child(pitch_view)
-	pitch_view.build(pitch, _ground)
+	add_child(_pitch_view)
+	_pitch_view.build(pitch, _ground)
 	_lighting.masts = _ground.masts
 	set_time_of_day(_time_of_day)
 	add_child(_ball_view)

@@ -1,0 +1,123 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+class_name CageParts
+extends RefCounted
+## The parts of the cage and of the goals that were modelled in Blender
+## (blender/pitch/cage.py), painted in the colours of a ground and put
+## together into one mesh. Its surfaces are what the parts are made of.
+##
+## The models carry codes instead of colours: red for the paint of the fence,
+## green for that of the boards, blue for the second paint of the place,
+## white for that of the goals and black for what is not painted.
+
+const MODEL := preload("res://art/models/pitch/cage.glb")
+const PAINTED_SHADER := preload("res://match/shaders/painted.gdshader")
+
+const STEEL := "steel"
+const PLANKS := "planks"
+const CONCRETE := "concrete"
+## The colours of what is not painted.
+const ZINC := Color(0.62, 0.63, 0.63)
+const STONE := Color(0.66, 0.64, 0.6)
+
+const SURFACES := {
+	STEEL: preload("res://art/models/pitch/steel_surface.webp"),
+	PLANKS: preload("res://art/models/pitch/planks_surface.webp"),
+	CONCRETE: preload("res://art/models/pitch/concrete_surface.webp"),
+}
+const NORMALS := {
+	STEEL: preload("res://art/models/pitch/steel_normal.webp"),
+	PLANKS: preload("res://art/models/pitch/planks_normal.webp"),
+	CONCRETE: preload("res://art/models/pitch/concrete_normal.webp"),
+}
+## What shows where the paint is gone: rust, grey wood and stone.
+const UNDER := {
+	STEEL: Color(0.42, 0.25, 0.16),
+	PLANKS: Color(0.56, 0.5, 0.43),
+	CONCRETE: STONE,
+}
+
+static var _models := {}
+
+## The paints of a ground, for each code.
+var _fence: Color
+var _board: Color
+var _accent: Color
+var _goal: Color
+var _tools := {}
+var _painted := {}
+
+
+func _init(ground: GroundData) -> void:
+	_fence = ground.fence_colour
+	_board = ground.board_colour
+	_accent = ground.accent
+	_goal = ground.goal_colour
+
+
+## One of the modelled parts as it is, by the name it has in the model.
+static func model(part: String) -> Mesh:
+	if _models.is_empty():
+		var scene := MODEL.instantiate()
+		for node in scene.find_children("*", "MeshInstance3D", true, false):
+			_models[str(node.name)] = (node as MeshInstance3D).mesh
+		scene.free()
+	return _models[part]
+
+
+## Adds a part at `at`.
+func add(part: String, at: Transform3D) -> void:
+	if not _painted.has(part):
+		_painted[part] = _paint(model(part))
+	var mesh: ArrayMesh = _painted[part]
+	for surface in mesh.get_surface_count():
+		var stuff := mesh.surface_get_name(surface)
+		if not _tools.has(stuff):
+			_tools[stuff] = SurfaceTool.new()
+		(_tools[stuff] as SurfaceTool).append_from(mesh, surface, at)
+
+
+## Everything that was added, as one mesh with its materials.
+func commit() -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	for stuff: String in _tools:
+		(_tools[stuff] as SurfaceTool).commit(mesh)
+		mesh.surface_set_name(mesh.get_surface_count() - 1, stuff)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, material(stuff))
+	return mesh
+
+
+## The material of painted steel, painted planks or bare concrete. The
+## colour of the paint comes from the vertices.
+static func material(stuff: String) -> ShaderMaterial:
+	var made := ShaderMaterial.new()
+	made.shader = PAINTED_SHADER
+	made.set_shader_parameter("surface", SURFACES[stuff])
+	made.set_shader_parameter("normals", NORMALS[stuff])
+	made.set_shader_parameter("under", UNDER[stuff])
+	return made
+
+
+## A copy of a part with colours in place of the codes.
+func _paint(part: Mesh) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	for surface in part.get_surface_count():
+		var stuff := part.surface_get_material(surface).resource_name
+		var arrays := part.surface_get_arrays(surface)
+		var colours: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		for i in colours.size():
+			colours[i] = _colour_of(colours[i], stuff)
+		arrays[Mesh.ARRAY_COLOR] = colours
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		mesh.surface_set_name(surface, stuff)
+	return mesh
+
+
+func _colour_of(code: Color, stuff: String) -> Color:
+	var paint := STONE if stuff == CONCRETE else ZINC
+	if code.r > 0.5:
+		paint = _goal if code.g > 0.5 else _fence
+	elif code.g > 0.5:
+		paint = _board
+	elif code.b > 0.5:
+		paint = _accent
+	return Color(paint, code.a)

@@ -3,18 +3,22 @@ class_name PitchView
 extends Node3D
 ## Draws the floor of the cage with its lines, the goals and the fence from
 ## the dimensions in a `Pitch`, so that what is seen is where the simulation
-## has its obstacles, and in the materials and colours of a ground. Meshes,
-## textures and shaders are all made in code.
+## has its obstacles, and in the materials and colours of a ground. The goals,
+## the nets and the fence are put together from parts modelled in Blender
+## (see CageParts); the lines and what lies under them are drawn by a shader.
 ##
 ## The side of the fence nearest to the camera is cut down to its kerb, so
 ## that the camera can look in.
 
 const TURF_SHADER := preload("res://match/shaders/turf.gdshader")
 const WIRE_SHADER := preload("res://match/shaders/wire.gdshader")
+const FLOOR_LIGHT := preload("res://art/models/pitch/floor_light.webp")
+const COURT_SURFACE := preload("res://art/models/pitch/court_surface.webp")
+const COURT_NORMAL := preload("res://art/models/pitch/court_normal.webp")
+const COURT_MARKS := preload("res://art/models/pitch/court_marks.webp")
 
 const LINE_WIDTH := 0.12
-const NET := Color(0.97, 0.97, 0.97)
-const KERB := Color(0.7, 0.69, 0.66)
+const NET := Color(0.93, 0.92, 0.88)
 ## What shows where a pitch is worn: the sand under artificial turf, earth,
 ## bare concrete, grit and dust.
 const WORN_TURF := Color(0.56, 0.52, 0.34)
@@ -26,9 +30,14 @@ const WORN_ASH := Color(0.84, 0.74, 0.62)
 const BOARD_HEIGHT := 0.5
 const BOARD_THICKNESS := 0.05
 const KERB_HEIGHT := 0.14
-const POST_SIZE := 0.09
-## Most metres between two fence posts.
-const POST_SPACING := 3.3
+## Length of the modelled parts of the fence and of the kerb. They are
+## stretched a little to fill a side.
+const BAY := 3.3
+const KERBSTONE := 1.0
+## How long a net swings after a ball has struck it, in seconds, and how far
+## it gives way at most, in metres.
+const NET_SWING := 0.9
+const NET_GIVE := 0.42
 
 ## The parts, for whoever wants to look at them or hide one.
 var turf: MeshInstance3D
@@ -39,6 +48,10 @@ var fence_wire: MeshInstance3D
 
 ## The ground whose pitch and cage are drawn.
 var _look: GroundData
+var _net_material: ShaderMaterial
+var _struck := Vector3.ZERO
+var _swing := 0.0
+var _swing_push := Vector3.ZERO
 
 
 ## Builds the pitch and the cage of a ground, or of the usual one if none is
@@ -51,6 +64,26 @@ func build(pitch: Pitch, ground: GroundData = null) -> void:
 	_build_turf(pitch)
 	_build_goals(pitch)
 	_build_fence(pitch)
+
+
+func _process(delta: float) -> void:
+	if _swing <= 0.0:
+		return
+	_swing = maxf(0.0, _swing - delta / NET_SWING)
+	# Out at once, then back and forth less and less.
+	var time := (1.0 - _swing) * NET_SWING
+	var give := cos(time * 13.0) * _swing * _swing if time > 0.12 else time / 0.12 * 0.5
+	_net_material.set_shader_parameter("push", _swing_push * give)
+
+
+## Lets the nets give way where a ball with this velocity has struck them.
+func strike_net(at: Vector3, velocity: Vector3) -> void:
+	if _net_material == null or velocity.length() < 1.0:
+		return
+	_struck = at
+	_swing = 1.0
+	_swing_push = velocity.normalized() * minf(NET_GIVE, velocity.length() * 0.022)
+	_net_material.set_shader_parameter("struck_at", _struck)
 
 
 ## A square grey texture of random values that repeats without a seam.
@@ -110,86 +143,65 @@ func _build_turf(pitch: Pitch) -> void:
 	material.set_shader_parameter("line_colour", _look.line_colour)
 	material.set_shader_parameter("wear_amount", _look.wear)
 	material.set_shader_parameter("noise", noise_texture(64, 27))
+	material.set_shader_parameter("floor_half", plane.size * 0.5)
+	material.set_shader_parameter("floor_light", FLOOR_LIGHT)
+	material.set_shader_parameter("court_surface", COURT_SURFACE)
+	material.set_shader_parameter("court_normal", COURT_NORMAL)
+	material.set_shader_parameter("court_marks", COURT_MARKS)
 	turf = _show("Turf", plane, material, false)
 
 
 func _build_goals(pitch: Pitch) -> void:
-	var frame := MeshBuilder.new()
-	var net := MeshBuilder.new()
-	var paint := _look.goal_colour
-	var radius := pitch.post_radius
-	var thin := radius * 0.6
-	var post_z := pitch.goal_half_width + radius
-	var bar_y := pitch.goal_height + radius
+	var parts := CageParts.new(_look)
+	var netting := SurfaceTool.new()
 	for side: float in [-1.0, 1.0]:
-		var line := side * pitch.half_length
-		var back := side * (pitch.half_length + pitch.goal_depth)
-		for z_sign: float in [-1.0, 1.0]:
-			var z := z_sign * post_z
-			frame.bar(Vector3(line, 0.0, z), Vector3(line, bar_y, z), radius, paint, 10)
-			frame.bar(Vector3(back, 0.0, z), Vector3(back, bar_y, z), thin, paint, 6)
-			frame.bar(Vector3(line, bar_y, z), Vector3(back, bar_y, z), thin, paint, 6)
-			frame.bar(Vector3(line, thin, z), Vector3(back, thin, z), thin, paint, 6)
-			frame.ellipsoid(Vector3(line, bar_y, z), Vector3.ONE * radius, 10, 4, paint)
-			_net_panel(net, Vector3(line, 0.0, z), Vector3(back, 0.0, z), Vector3.UP * bar_y)
-		frame.bar(Vector3(line, bar_y, -post_z), Vector3(line, bar_y, post_z), radius, paint, 10)
-		frame.bar(Vector3(back, bar_y, -post_z), Vector3(back, bar_y, post_z), thin, paint, 6)
-		frame.bar(Vector3(back, thin, -post_z), Vector3(back, thin, post_z), thin, paint, 6)
-		_net_panel(net, Vector3(back, 0.0, -post_z), Vector3(back, 0.0, post_z), Vector3.UP * bar_y)
-		_net_panel(net, Vector3(line, bar_y, -post_z), Vector3(line, bar_y, post_z),
-				Vector3(back - line, 0.0, 0.0))
-	goals = _show("Goals", frame.commit(), solid_material(0.45), true)
-	nets = _show("Nets", net.commit(), _wire_material(NET, 0.13, 0.016, 0.95, false, 0), false)
+		var at := Transform3D(Basis(Vector3.UP, 0.0 if side > 0.0 else PI),
+				Vector3(side * pitch.half_length, 0.0, 0.0))
+		parts.add("Goal", at)
+		netting.append_from(CageParts.model("Net"), 0, at)
+	goals = _show("Goals", parts.commit(), null, true)
+	_net_material = _wire_material(NET, 0.105, 0.0085, 0.95, false, 0)
+	nets = _show("Nets", netting.commit(), _net_material, false)
 
 
 func _build_fence(pitch: Pitch) -> void:
-	var solid := MeshBuilder.new()
+	var parts := CageParts.new(_look)
 	var wire := MeshBuilder.new()
-	var steel := _look.fence_colour
 	var x := pitch.half_length + pitch.run_off
 	var z := pitch.half_width + pitch.run_off
-	var top := pitch.fence_height
+	# The corners of the far side and of the two ends, from left to right for
+	# somebody who stands in the cage.
 	var corners: Array[Vector3] = [
-		Vector3(-x, 0.0, -z), Vector3(x, 0.0, -z), Vector3(x, 0.0, z), Vector3(-x, 0.0, z)]
-	for i in 4:
+		Vector3(-x, 0.0, z), Vector3(-x, 0.0, -z), Vector3(x, 0.0, -z), Vector3(x, 0.0, z)]
+	for i in 3:
 		var from := corners[i]
-		var to := corners[(i + 1) % 4]
-		var along := (to - from).normalized()
+		var to := corners[i + 1]
+		var length := from.distance_to(to)
+		var along := (to - from) / length
 		# Points away from the pitch.
 		var out := Vector3(along.z, 0.0, -along.x)
-		if from.z > 0.0 and to.z > 0.0:
-			solid.box_between(from, to + out * Pitch.FENCE_THICKNESS
-					+ Vector3.UP * KERB_HEIGHT, KERB)
-			continue
-		var board := out * BOARD_THICKNESS
-		solid.box_between(from, to + board + Vector3.UP * BOARD_HEIGHT, _look.board_colour,
-				_look.accent)
-		var wire_from := from + board * 0.5 + Vector3.UP * BOARD_HEIGHT
-		var length := from.distance_to(to)
-		wire.quad(wire_from, wire_from + along * length,
-				wire_from + along * length + Vector3.UP * (top - BOARD_HEIGHT),
-				wire_from + Vector3.UP * (top - BOARD_HEIGHT), _look.wire_colour,
-				Vector2(0.0, 0.0), Vector2(length, 0.0), Vector2(length, top - BOARD_HEIGHT),
-				Vector2(0.0, top - BOARD_HEIGHT))
-		var post_offset := out * (BOARD_THICKNESS + POST_SIZE * 0.5)
-		var posts := maxi(1, ceili(length / POST_SPACING))
-		for j in posts + 1:
-			var foot := from.lerp(to, float(j) / posts) + post_offset
-			solid.box(foot + Vector3.UP * (top * 0.5 + 0.03),
-					Vector3(POST_SIZE, top + 0.06, POST_SIZE), steel)
-		for height: float in [top, top * 0.5]:
-			solid.box_between(from + post_offset + Vector3.UP * (height - 0.03) - out * 0.025,
-					to + post_offset + Vector3.UP * (height + 0.03) + out * 0.025, steel)
-	fence = _show("Fence", solid.commit(), solid_material(0.7), true)
+		var turn := Basis(along, Vector3.UP, -out)
+		var bays := maxi(1, roundi(length / BAY))
+		var stretch := Basis.from_scale(Vector3(length / (bays * BAY), 1.0, 1.0))
+		for j in bays:
+			var foot := from + along * (length * j / bays)
+			parts.add("Bay", Transform3D(turn * stretch, foot))
+		parts.add("BraceFirst", Transform3D(turn * stretch, from))
+		parts.add("BraceLast", Transform3D(turn * stretch, to - along * (length / bays)))
+		if i != 1:
+			parts.add("End", Transform3D(turn, from if i == 0 else to))
+		var wire_from := from + out * BOARD_THICKNESS * 0.5 + Vector3.UP * BOARD_HEIGHT
+		var rise := Vector3.UP * (pitch.fence_height - BOARD_HEIGHT)
+		wire.quad(wire_from, wire_from + along * length, wire_from + along * length + rise,
+				wire_from + rise, _look.wire_colour, Vector2.ZERO, Vector2(length, 0.0),
+				Vector2(length, rise.y), Vector2(0.0, rise.y))
+	var stones := maxi(1, roundi(x * 2.0 / KERBSTONE))
+	var fit := Basis(Vector3.UP, PI) * Basis.from_scale(Vector3(x * 2.0 / stones, 1.0, 1.0))
+	for i in stones:
+		parts.add("Kerb", Transform3D(fit, Vector3(x - x * 2.0 * i / stones, 0.0, z)))
+	fence = _show("Fence", parts.commit(), null, true)
 	fence_wire = _show("FenceWire", wire.commit(),
-			_wire_material(_look.wire_colour, 0.11, 0.011, 0.85, true, -1), false)
-
-
-## A see-through wall of netting from `from` to `to`, `rise` high or deep.
-func _net_panel(builder: MeshBuilder, from: Vector3, to: Vector3, rise: Vector3) -> void:
-	var size := Vector2(from.distance_to(to), rise.length())
-	builder.quad(from, to, to + rise, from + rise, NET,
-			Vector2.ZERO, Vector2(size.x, 0.0), size, Vector2(0.0, size.y))
+			_wire_material(_look.wire_colour, 0.075, 0.0065, 0.9, true, -1), false)
 
 
 func _wire_material(colour: Color, cell: float, thickness: float, opacity: float,

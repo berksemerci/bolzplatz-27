@@ -1,0 +1,20 @@
+# The cage, the goals and the ball
+
+Models and textures of what stands on every ground, made for Bolzplatz 27
+with the Blender scripts in `blender/pitch/`. Licence: CC BY-SA 4.0 (see
+[LICENSE-ASSETS.md](../../../../LICENSE-ASSETS.md)).
+
+| File | What it is | Made by |
+|---|---|---|
+| `cage.glb` | The parts of the fence, the kerb, a goal and its net | `cage.py` |
+| `floor_light.webp` | How much of the sky each spot of the floor sees | `cage.py` |
+| `ball.glb`, `ball_colour.webp`, `ball_normal.webp` | The ball | `ball.py` |
+| `court_surface.webp`, `court_normal.webp` | The grain of a painted hard court | `court.py` |
+| `court_marks.webp` | Wear, dirt and cracks of a whole court | `court.py` |
+| `steel_surface.webp`, `steel_normal.webp` | Painted steel | `materials.py` |
+| `planks_surface.webp`, `planks_normal.webp` | Painted planks | `materials.py` |
+| `concrete_surface.webp`, `concrete_normal.webp` | Cast concrete | `materials.py` |
+
+To make one again, run its script from the root of the repository:
+
+    blender -b --factory-startup -P blender/pitch/cage.py

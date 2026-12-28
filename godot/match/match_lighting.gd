@@ -40,8 +40,11 @@ func _init() -> void:
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	environment.tonemap_white = 5.0
+	environment.tonemap_mode = Environment.TONE_MAPPER_AGX
+	environment.tonemap_agx_white = 8.0
+	environment.tonemap_agx_contrast = 1.35
+	environment.adjustment_enabled = true
+	environment.adjustment_saturation = 1.12
 	environment.glow_enabled = true
 	environment.glow_intensity = 0.55
 	environment.glow_bloom = 0.03
@@ -122,13 +125,13 @@ func set_time_of_day(time: TimeOfDay) -> void:
 	moon.visible = false
 	match time:
 		TimeOfDay.DAY:
-			_light(key, Color(1.0, 0.95, 0.86), 1.3, 50.0, -38.0)
-			_light(fill, Color(0.75, 0.85, 1.0), 0.22, 35.0, 150.0)
-			_air(Color(0.2, 0.42, 0.8), Color(0.66, 0.8, 0.93), Color(0.62, 0.7, 0.8), 0.62,
+			_light(key, Color(1.0, 0.91, 0.78), 2.5, 40.0, -58.0)
+			_light(fill, Color(0.75, 0.85, 1.0), 0.18, 35.0, 120.0)
+			_air(Color(0.2, 0.42, 0.8), Color(0.66, 0.8, 0.93), Color(0.62, 0.72, 0.86), 0.95,
 					Color(0.72, 0.8, 0.88), 0.0007)
 			environment.tonemap_exposure = 1.0
 		TimeOfDay.EVENING:
-			_light(key, Color(1.0, 0.66, 0.4), 1.35, 20.0, -62.0)
+			_light(key, Color(1.0, 0.62, 0.36), 2.4, 16.0, -70.0)
 			_light(fill, Color(0.5, 0.55, 0.9), 0.3, 40.0, 140.0)
 			_air(Color(0.2, 0.26, 0.52), Color(0.98, 0.62, 0.42), Color(0.6, 0.52, 0.68), 0.5,
 					Color(0.85, 0.62, 0.52), 0.0012)
