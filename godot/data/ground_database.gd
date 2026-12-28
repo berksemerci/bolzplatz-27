@@ -5,7 +5,7 @@ extends RefCounted
 ## ones people have built themselves.
 ##
 ## The game comes with a home ground for each of its sixteen teams and with
-## one that belongs to nobody. They are invented, as the teams and their town
+## two that belong to nobody. They are invented, as the teams and their town
 ## are, and are made here from a short table, so they are the same on every
 ## machine and in every saved game.
 
@@ -109,6 +109,11 @@ const BUILT_IN: Array[Dictionary] = [
 			"board_colour": "1e2024", "accent": "c7f000", "trees": 0.1, "cars": 0.8,
 			"benches": 0.2, "time_of_day": "night", "details": 105},
 	{"name": "The Cage"},
+	{"name": "The Empty Lot", "setting": "lot", "houses": "brick", "surface": "earth",
+			"colour": "8f7657", "second_colour": "7a6248", "pattern": "plain", "wear": 0.7,
+			"line_colour": "d8c49a", "goals": "bins", "enclosure": "open",
+			"accent": "4d8080", "trees": 0.5, "cars": 0.4, "benches": 0.0,
+			"masts": false, "details": 112},
 ]
 
 ## Where the grounds people build themselves are kept, one file per ground.

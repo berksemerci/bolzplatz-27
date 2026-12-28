@@ -515,7 +515,7 @@ func test_the_list_of_grounds_tells_the_games_from_ones_own() -> void:
 	screen.grounds = grounds
 	screen.teams = TeamDatabase.new()
 	screen.ensure_built()
-	check(screen.entries.size() == 18 and screen.entries[0].ground == own,
+	check(screen.entries.size() == 19 and screen.entries[0].ground == own,
 			"every ground has a line, the player's own first")
 	check(screen.picked == own and screen.first_focus() == screen.entries[0],
 			"the first one is picked, and the focus starts there")
@@ -538,7 +538,7 @@ func test_the_list_of_grounds_tells_the_games_from_ones_own() -> void:
 	screen.edit_picked()
 	check(screen.above() == null, "there is no editing it")
 	screen.delete_picked()
-	check(grounds.find("old-harbour") != null and screen.entries.size() == 18, "nor deleting it")
+	check(grounds.find("old-harbour") != null and screen.entries.size() == 19, "nor deleting it")
 
 	screen.copy_picked()
 	var editor := screen.above() as GroundEditor
@@ -551,7 +551,7 @@ func test_the_list_of_grounds_tells_the_games_from_ones_own() -> void:
 			"the copy is not kept before it is saved")
 	check(editor.save_ground() and grounds.find("old-harbour-2") != null, "saving keeps it")
 	editor.close()
-	check(screen.above() == null and screen.entries.size() == 19
+	check(screen.above() == null and screen.entries.size() == 20
 			and screen.picked.id == "old-harbour-2",
 			"back in the list the copy has its line and is picked")
 
@@ -559,7 +559,7 @@ func test_the_list_of_grounds_tells_the_games_from_ones_own() -> void:
 	check(grounds.find("old-harbour-2") != null and screen.delete.text == GroundsScreen.DELETE_SURE,
 			"deleting asks once more")
 	screen.delete.pressed.emit()
-	check(grounds.find("old-harbour-2") == null and screen.entries.size() == 18
+	check(grounds.find("old-harbour-2") == null and screen.entries.size() == 19
 			and not FileAccess.file_exists(GROUNDS_FOLDER.path_join("old-harbour-2.json")),
 			"and the second press deletes the ground with its file")
 	check(screen.picked != null and screen.entry_of(screen.picked.id) != null
@@ -573,7 +573,7 @@ func test_the_list_of_grounds_tells_the_games_from_ones_own() -> void:
 			and editor.ground.problem() == "" and grounds.find(editor.ground.id) == null,
 			"on the place the game always had, under a name and an id nobody has")
 	editor.close()
-	check(screen.above() == null and screen.entries.size() == 18,
+	check(screen.above() == null and screen.entries.size() == 19,
 			"leaving the editor without saving keeps nothing")
 	screen.free()
 	_empty_grounds_folder()
@@ -600,7 +600,7 @@ func test_the_list_of_grounds_names_what_it_leaves_out() -> void:
 	screen.delete.pressed.emit()
 	var is_there := grounds.find("canalside-2") != null
 	check(is_there == (screen.hint.text == "The ground could not be deleted.")
-			and is_there == (screen.entries.size() == 18),
+			and is_there == (screen.entries.size() == 19),
 			"a ground that cannot be deleted is still there, and that is said (%s)"
 			% screen.hint.text)
 	if is_there:
@@ -743,7 +743,7 @@ func test_the_ground_editor_saves_and_deletes() -> void:
 	var left := [0]
 	editor.closed.connect(func() -> void: left[0] += 1)
 	_name_ground(editor, "   ")
-	check(not editor.save_ground() and editor.message.text != "" and grounds.grounds.size() == 17,
+	check(not editor.save_ground() and editor.message.text != "" and grounds.grounds.size() == 18,
 			"a ground without a name is not saved, and the editor says why")
 	_name_ground(editor, "Tin Yard")
 	(editor.fields["setting"] as UiChooser).step(1)
@@ -767,13 +767,13 @@ func test_the_ground_editor_saves_and_deletes() -> void:
 	_name_ground(editor, "Tin Yard Two")
 	check(editor.save_ground() and grounds.find("tin-yard").name == "Tin Yard Two"
 			and grounds.find("tin-yard").surface == editor.ground.surface
-			and grounds.grounds.size() == 18, "a ground keeps its id whatever it is called later")
+			and grounds.grounds.size() == 19, "a ground keeps its id whatever it is called later")
 	editor.back()
 	check(left[0] == 2, "what is saved can be left at once")
 
 	var second := _editor(grounds)
 	_name_ground(second, "Tin Yard")
-	check(second.save_ground() and second.ground.id == "tin-yard-2" and grounds.grounds.size() == 19,
+	check(second.save_ground() and second.ground.id == "tin-yard-2" and grounds.grounds.size() == 20,
 			"saving a new ground never writes over another one")
 	var saved := _editor(grounds, grounds.find("tin-yard-2"))
 	check(saved.is_kept() and not saved.is_changed() and saved.ground != grounds.find("tin-yard-2")

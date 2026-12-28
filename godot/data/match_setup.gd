@@ -106,6 +106,8 @@ func free_slot(team: int) -> String:
 ## five who play for each team.
 func create_sim() -> MatchSim:
 	var sim := MatchSim.new(seed_value if seed_value >= 0 else randi())
+	if ground != null:
+		ground.lay_out(sim.pitch)
 	sim.half_seconds = half_seconds
 	sim.needs_winner = needs_winner
 	sim.extra_half_seconds = half_seconds / 3.0

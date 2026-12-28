@@ -207,6 +207,8 @@ static func scenery_for(setting: int) -> GroundScenery:
 			return RooftopScenery.new()
 		GroundData.Setting.MARKET:
 			return MarketScenery.new()
+		GroundData.Setting.LOT:
+			return LotScenery.new()
 	return FlatsScenery.new()
 
 

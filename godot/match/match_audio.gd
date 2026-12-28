@@ -24,7 +24,7 @@ const FLAT_VOICES := 5
 const SAME_SOUND_GAP := 0.06
 ## Sounds that take longer than that before they may start again.
 const LONGER_GAPS: Dictionary[StringName, float] = {
-	SoundBank.NET: 0.5, SoundBank.FENCE: 0.15, SoundBank.POST: 0.1, SoundBank.SLIDE: 0.2,
+	SoundBank.NET: 0.5, SoundBank.FENCE: 0.15, SoundBank.POST: 0.1, SoundBank.BIN: 0.12, SoundBank.SLIDE: 0.2,
 	SoundBank.WHISTLE_SHORT: 0.4, SoundBank.WHISTLE_LONG: 0.8,
 	SoundBank.CROWD_CHEER: 2.0, SoundBank.CROWD_OOH: 1.2, SoundBank.CROWD_APPLAUSE: 1.5}
 ## A sound quieter than this is not worth a voice.
@@ -379,6 +379,11 @@ func _play_hit(tag: StringName, where: Vector3, speed: float) -> void:
 		&"post", &"crossbar":
 			_play_at(SoundBank.POST, where, _loudness(speed, LOUD_FRAME_SPEED),
 					CROSSBAR_PITCH if tag == &"crossbar" else 1.0)
+			if _is_shot_on_its_way() and speed > HARD_SHOT_SPEED:
+				_play_flat(SoundBank.CROWD_OOH, AudioSettings.CROWD, OOH_GAIN * _reaction(speed),
+						1.0, 0.15)
+		&"bin":
+			_play_at(SoundBank.BIN, where, _loudness(speed, LOUD_FRAME_SPEED))
 			if _is_shot_on_its_way() and speed > HARD_SHOT_SPEED:
 				_play_flat(SoundBank.CROWD_OOH, AudioSettings.CROWD, OOH_GAIN * _reaction(speed),
 						1.0, 0.15)

@@ -8,6 +8,9 @@ extends RefCounted
 
 const NET_THICKNESS := 0.08
 const FENCE_THICKNESS := 0.2
+## A rubbish bin that stands in for a post.
+const BIN_RADIUS := 0.24
+const BIN_HEIGHT := 0.74
 
 var half_length := 20.0
 var half_width := 10.0
@@ -20,9 +23,16 @@ var penalty_area_half_width := 5.65
 ## Distance of the penalty spot from the goal line.
 var penalty_spot_distance := 6.0
 var centre_circle_radius := 3.0
-## Distance from the lines to the surrounding fence.
+## Distance from the lines to the surrounding fence, or to where the players
+## turn back if there is none.
 var run_off := 3.0
 var fence_height := 4.0
+## False if nothing keeps the ball from rolling away.
+var fenced := true
+## True if two rubbish bins stand where a goal has its posts. Such a goal has
+## neither a crossbar nor a net: the referee has to imagine the bar, as high
+## as that of a real goal.
+var bins := false
 var surface := Surface.grass()
 var colliders: Array[SimCollider] = []
 
@@ -34,9 +44,13 @@ func _init() -> void:
 ## Call after changing any dimension.
 func rebuild_colliders() -> void:
 	colliders.clear()
-	_add_goal(-1.0)
-	_add_goal(1.0)
-	_add_fence()
+	for side: float in [-1.0, 1.0]:
+		if bins:
+			_add_bins(side)
+		else:
+			_add_goal(side)
+	if fenced:
+		_add_fence()
 
 
 ## True if `p` is close enough to a goal or the fence to hit one of them.
@@ -86,6 +100,18 @@ func clamp_inside_lines(p: Vector3, margin: float) -> Vector3:
 	var limit_x := half_length - margin
 	var limit_z := half_width - margin
 	return Vector3(clampf(p.x, -limit_x, limit_x), p.y, clampf(p.z, -limit_z, limit_z))
+
+
+## Where the middle of a bin is, on the goal line.
+func bin_place(side: float, z_sign: float) -> Vector3:
+	return Vector3(side * half_length, 0.0, z_sign * (goal_half_width + BIN_RADIUS))
+
+
+func _add_bins(side: float) -> void:
+	for z_sign: float in [-1.0, 1.0]:
+		var foot := bin_place(side, z_sign)
+		colliders.append(SimCollider.capsule(foot,
+				foot + Vector3.UP * (BIN_HEIGHT - BIN_RADIUS), BIN_RADIUS, 0.4, 0.4, &"bin"))
 
 
 func _add_goal(side: float) -> void:

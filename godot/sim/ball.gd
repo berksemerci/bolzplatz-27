@@ -22,6 +22,10 @@ const MAX_STEP_DISTANCE := 0.05
 ## A ball landing slower than this stays on the ground.
 const REST_BOUNCE_SPEED := 0.4
 const REST_SPEED := 0.05
+## A ball slower than this lies still in a hollow of bumpy ground instead of
+## being turned aside, and one that climbs faster than HOP_SPEED takes off.
+const BUMP_SPEED := 0.8
+const HOP_SPEED := 0.55
 const SLIP_EPSILON := 0.02
 
 const CROSS_SECTION := PI * RADIUS * RADIUS
@@ -96,7 +100,8 @@ func _substep(h: float, pitch: Pitch, extra: Array[SimCollider]) -> void:
 		position.y = RADIUS
 		if velocity.y < 0.0:
 			var landing_speed := -velocity.y
-			_impact(Vector3.UP, pitch.surface.restitution, pitch.surface.friction)
+			_impact(pitch.surface.normal_at(position), pitch.surface.restitution,
+					pitch.surface.friction)
 			if velocity.y < REST_BOUNCE_SPEED:
 				velocity.y = 0.0
 			elif landing_speed > 1.0:
@@ -135,12 +140,24 @@ func _ground_motion(h: float, surface: Surface) -> void:
 			velocity *= new_speed / speed
 		spin.x = velocity.z / RADIUS
 		spin.z = -velocity.x / RADIUS
+	if surface.bumps > 0.0 and velocity.length_squared() > BUMP_SPEED * BUMP_SPEED:
+		_roll_over_bumps(h, surface)
 	# Spin about the vertical axis makes a rolling ball curve, and dies quickly.
 	velocity += Vector3(0.0, spin.y, 0.0).cross(velocity) * (MAGNUS_K * h)
 	spin.y *= maxf(0.0, 1.0 - SPIN_DECAY_PIVOT * h)
 	if velocity.length_squared() < REST_SPEED * REST_SPEED and slip_speed <= SLIP_EPSILON:
 		velocity = Vector3.ZERO
 		spin = Vector3.ZERO
+
+
+## Bumpy ground turns a rolling ball aside, and lifts one that is fast.
+func _roll_over_bumps(h: float, surface: Surface) -> void:
+	var up := surface.normal_at(position)
+	velocity.x += up.x * GRAVITY * h
+	velocity.z += up.z * GRAVITY * h
+	var climb := -(velocity.x * up.x + velocity.z * up.z)
+	if climb > HOP_SPEED:
+		velocity.y = climb
 
 
 func _collide(c: SimCollider) -> void:

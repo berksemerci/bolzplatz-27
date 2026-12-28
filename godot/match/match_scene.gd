@@ -248,6 +248,7 @@ func set_time_of_day(time: MatchLighting.TimeOfDay) -> void:
 
 func _start_match() -> void:
 	sim = setup.create_sim()
+	_ground.lay_out(sim.pitch)
 	sim.set_human(1, _second_player)
 	_remember()
 	_camera.snap_to(sim.ball.position, sim.pitch)

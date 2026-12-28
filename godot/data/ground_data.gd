@@ -1,18 +1,25 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 class_name GroundData
 extends RefCounted
-## A ground: what the place a match is played at looks like. The pitch, its
-## goals and its fence have the same size everywhere (see Pitch); a ground
-## says what they are made of, what stands around the cage and in what light
-## it is usually seen. Nothing in here changes how a match is played.
+## A ground: what the place a match is played at looks like. The pitch and
+## its goals have the same size everywhere (see Pitch); a ground says what they
+## are made of, what stands around them and in what light it is usually seen.
+##
+## Three things change how a match is played, for both teams alike: bare earth
+## under the ball, rubbish bins for goals, and no fence. `lay_out` tells the
+## pitch of a match about them.
 ##
 ## A new GroundData is the ground the game has always had: striped turf in a
 ## grey cage between blocks of flats.
 
-enum PitchSurface { TURF, MEADOW, COURT, ASPHALT, ASH }
+enum PitchSurface { TURF, MEADOW, COURT, ASPHALT, ASH, EARTH }
 enum Pattern { PLAIN, ACROSS, ALONG, CHECKS, AREAS }
+## What the goals are: steel frames with nets, or two rubbish bins each.
+enum Goals { STEEL, BINS }
+## What keeps the ball in: the cage, or nothing at all.
+enum Enclosure { CAGE, OPEN }
 enum Setting { FLATS, TERRACES, PARK, HARBOUR, CANAL, YARD, DEPOT, SCHOOL, GARDENS, UNDERPASS,
-		ROOFTOP, MARKET }
+		ROOFTOP, MARKET, LOT }
 enum Houses { PASTEL, BRICK, CONCRETE, WARM, BRIGHT, WHITE }
 enum Landmark { NONE, CHIMNEYS, GAS_HOLDER, WINDMILL, CRANE, WATER_TOWER, CLOCK_TOWER }
 enum Trees { GREEN, AUTUMN, BLOSSOM, FIRS }
@@ -23,18 +30,22 @@ enum Daytime { DAY, EVENING, NIGHT }
 ## colour, an amount from little to much, a switch, or a whole number.
 enum Kind { CHOICE, COLOUR, AMOUNT, SWITCH, NUMBER }
 
-const SURFACE_KEYS: PackedStringArray = ["turf", "meadow", "court", "asphalt", "ash"]
+const SURFACE_KEYS: PackedStringArray = ["turf", "meadow", "court", "asphalt", "ash", "earth"]
 const SURFACE_NAMES: PackedStringArray = [
-	"Artificial turf", "Meadow", "Hard court", "Asphalt", "Red ash"]
+	"Artificial turf", "Meadow", "Hard court", "Asphalt", "Red ash", "Bare earth"]
+const GOALS_KEYS: PackedStringArray = ["steel", "bins"]
+const GOALS_NAMES: PackedStringArray = ["Steel with nets", "Rubbish bins"]
+const ENCLOSURE_KEYS: PackedStringArray = ["cage", "open"]
+const ENCLOSURE_NAMES: PackedStringArray = ["Cage", "None"]
 const PATTERN_KEYS: PackedStringArray = ["plain", "across", "along", "checks", "areas"]
 const PATTERN_NAMES: PackedStringArray = [
 	"Plain", "Stripes across", "Stripes along", "Checks", "Painted areas"]
 const SETTING_KEYS: PackedStringArray = [
 	"flats", "terraces", "park", "harbour", "canal", "yard", "depot", "school", "gardens",
-	"underpass", "rooftop", "market"]
+	"underpass", "rooftop", "market", "lot"]
 const SETTING_NAMES: PackedStringArray = [
 	"Blocks of flats", "Terraced houses", "Park", "Harbour", "Canal", "Works yard",
-	"Tram depot", "Schoolyard", "Allotments", "Underpass", "Rooftop", "Market square"]
+	"Tram depot", "Schoolyard", "Allotments", "Underpass", "Rooftop", "Market square", "Empty lot"]
 const HOUSES_KEYS: PackedStringArray = ["pastel", "brick", "concrete", "warm", "bright", "white"]
 const HOUSES_NAMES: PackedStringArray = [
 	"Pastel", "Brick", "Concrete", "Warm", "Bright", "Whitewashed"]
@@ -67,7 +78,11 @@ const FIELDS: Array[Dictionary] = [
 	{"key": "wear", "label": "Wear", "group": "Pitch", "kind": Kind.AMOUNT,
 			"low": 0.0, "high": 1.0, "step": 0.05},
 	{"key": "line_colour", "label": "Lines", "group": "Pitch", "kind": Kind.COLOUR},
-	{"key": "goal_colour", "label": "Goals", "group": "Cage", "kind": Kind.COLOUR},
+	{"key": "goals", "label": "Goals", "group": "Cage", "kind": Kind.CHOICE,
+			"keys": GOALS_KEYS, "names": GOALS_NAMES},
+	{"key": "enclosure", "label": "Fence", "group": "Cage", "kind": Kind.CHOICE,
+			"keys": ENCLOSURE_KEYS, "names": ENCLOSURE_NAMES},
+	{"key": "goal_colour", "label": "Paint of the goals", "group": "Cage", "kind": Kind.COLOUR},
 	{"key": "fence_colour", "label": "Fence posts", "group": "Cage", "kind": Kind.COLOUR},
 	{"key": "wire_colour", "label": "Fence wire", "group": "Cage", "kind": Kind.COLOUR},
 	{"key": "board_colour", "label": "Boards", "group": "Cage", "kind": Kind.COLOUR},
@@ -118,6 +133,7 @@ const SURFACE_LOOKS := {
 			["bdb9ac", "2e6da4"]],
 	PitchSurface.ASPHALT: [["3b3e45", "5a5e66"], ["5a5e66", "3b3e45"], ["33404a", "5a5e66"]],
 	PitchSurface.ASH: [["a8553a", "8f4a36"], ["c9a35a", "9a7a52"], ["9a7a52", "8f4a36"]],
+	PitchSurface.EARTH: [["8f7657", "7a6248"], ["9a7a52", "7a6248"], ["7f6a55", "6b5847"]],
 }
 
 ## A key that never changes, used in saved games and file names.
@@ -139,6 +155,8 @@ var stripe_width := 4.0
 var wear := 0.5
 var line_colour := Color(0.95, 0.95, 0.92)
 
+var goals := Goals.STEEL
+var enclosure := Enclosure.CAGE
 var goal_colour := Color(0.96, 0.96, 0.95)
 ## Posts and rails of the fence.
 var fence_colour := Color(0.2, 0.25, 0.27)
@@ -167,6 +185,15 @@ var masts := true
 var time_of_day := Daytime.DAY
 ## Decides the details: which house is how tall, where the cars stand.
 var details := 27
+
+
+## Makes the pitch of a match what this ground has: its goals, its fence and
+## what the ball bounces on.
+func lay_out(pitch: Pitch) -> void:
+	pitch.bins = goals == Goals.BINS
+	pitch.fenced = enclosure == Enclosure.CAGE
+	pitch.surface = Surface.earth() if surface == PitchSurface.EARTH else Surface.grass()
+	pitch.rebuild_colliders()
 
 
 ## What is wrong with this ground, or "" if a match can be played at it.
@@ -258,13 +285,16 @@ func randomise(rng: RandomNumberGenerator) -> void:
 	var wires: Array[Color] = [wire_colour_default(), Color("8b8f94"), Color("b8c4cc"),
 			Color("4c8c5a")]
 	wire_colour = _pick(rng, wires)
-	var goals: Array[Color] = [Color("f5f5f2"), Color("f5f5f2"), Color("ffd84a"),
+	var paints: Array[Color] = [Color("f5f5f2"), Color("f5f5f2"), Color("ffd84a"),
 			Color("d42a3c"), Color("b8c4cc")]
-	goal_colour = _pick(rng, goals)
+	goal_colour = _pick(rng, paints)
 	var boards: Array[Color] = [Color("d4ccbd"), Color("8b8f94"), Color("2e6b4f"),
 			Color("1f4f82"), Color("b5402d"), Color("f2b705"), Color("9a7a52")]
 	board_colour = _pick(rng, boards)
 	setting = rng.randi_range(0, SETTING_KEYS.size() - 1) as Setting
+	var simple := surface == PitchSurface.EARTH or setting == Setting.LOT
+	goals = Goals.BINS if simple and rng.randf() < 0.6 else Goals.STEEL
+	enclosure = Enclosure.OPEN if simple and rng.randf() < 0.6 else Enclosure.CAGE
 	houses = rng.randi_range(0, HOUSES_KEYS.size() - 1) as Houses
 	accent = PALETTE[rng.randi_range(10, PALETTE.size() - 1)]
 	landmark = Landmark.NONE
