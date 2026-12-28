@@ -409,20 +409,38 @@ func test_ball_shadow_lies_on_the_ground_under_the_ball() -> void:
 
 func test_figure_has_the_size_of_a_player() -> void:
 	var view := _figure(false)
-	var box := view.figure_mesh().get_aabb()
+	var box := AABB()
+	for mesh in view.figure_meshes():
+		box = box.merge(mesh.get_aabb()) if box.has_volume() else mesh.get_aabb()
 	check_between(box.end.y, 1.72, 1.95, "height")
 	check_between(box.position.y, -0.005, 0.02, "soles on the ground")
-	check_between(box.size.x, 0.45, 0.75, "width across the shoulders")
+	var across := view.joint_position(B.ARM_R) - view.joint_position(B.ARM_L)
+	check_between(across.length(), 0.3, 0.45, "from shoulder to shoulder")
 	var plain := PlayerView.new()
 	plain.setup(Color(0.8, 0.1, 0.1), Color.WHITE, 3)
-	check(view.figure_mesh().get_faces().size() > plain.figure_mesh().get_faces().size(),
-			"the number on the back is part of the figure")
+	check(view.kit_setting("number") != null and plain.kit_setting("number") == null,
+			"only a player who has a number shows one")
 	var keeper := _figure(true)
-	check(keeper.figure_mesh().get_faces().size() != plain.figure_mesh().get_faces().size(),
+	check(keeper.figure_meshes()[0] != plain.figure_meshes()[0],
 			"a goalkeeper is built differently")
 	view.free()
 	plain.free()
 	keeper.free()
+
+
+func test_every_look_has_a_figure() -> void:
+	var triangles := 0
+	for look in PlayerLook.COUNT:
+		var view := PlayerView.new()
+		view.setup(Color(0.8, 0.1, 0.1), Color.WHITE, look, 7, look % 2 == 0)
+		var count := 0
+		for mesh in view.figure_meshes():
+			check(mesh != null and mesh.get_surface_count() == 1, "look %d is drawn" % look)
+			count += mesh.get_faces().size() / 3
+		check(view.figure_meshes().size() <= 3, "look %d takes three meshes at most" % look)
+		triangles = maxi(triangles, count)
+		view.free()
+	check(triangles <= 22000, "no figure is too heavy (%d triangles)" % triangles)
 
 
 func test_standing_player_has_both_feet_on_the_ground() -> void:

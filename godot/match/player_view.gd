@@ -12,13 +12,17 @@ extends Node3D
 ## placed by their feet and hands; everything else is turned joint by joint.
 
 const B = PlayerMesh.Bone
+const H = PlayerMesh.Helper
 
 const SKIN_TONES: Array[Color] = [
-	Color(0.94, 0.77, 0.64), Color(0.84, 0.63, 0.47), Color(0.64, 0.45, 0.32),
-	Color(0.43, 0.3, 0.21), Color(0.9, 0.71, 0.56)]
+	Color(0.87, 0.68, 0.57), Color(0.78, 0.57, 0.43), Color(0.6, 0.42, 0.3),
+	Color(0.4, 0.27, 0.19), Color(0.83, 0.62, 0.48)]
 const HAIR_COLOURS: Array[Color] = [
 	Color(0.13, 0.1, 0.08), Color(0.32, 0.21, 0.11), Color(0.78, 0.62, 0.32),
 	Color(0.06, 0.06, 0.07), Color(0.5, 0.27, 0.13)]
+const EYE_COLOURS: Array[Color] = [
+	Color(0.32, 0.2, 0.12), Color(0.36, 0.45, 0.52), Color(0.24, 0.14, 0.08),
+	Color(0.2, 0.12, 0.08), Color(0.38, 0.4, 0.26)]
 const BOOT_COLOURS: Array[Color] = [
 	Color(0.1, 0.1, 0.12), Color(0.93, 0.93, 0.9), Color(0.95, 0.5, 0.1),
 	Color(0.12, 0.12, 0.14), Color(0.2, 0.75, 0.7)]
@@ -26,7 +30,7 @@ const GLOVES := Color(0.95, 0.95, 0.93)
 
 ## Height of the hip joints of a player who stands, with knees not quite
 ## straight.
-const STAND_HIP := 0.905
+const STAND_HIP := 0.914
 ## The pelvis turns about a point this far above the hip joints.
 const PELVIS_RISE := 0.04
 ## Half the distance between the feet of a player who stands.
@@ -75,6 +79,7 @@ class Pose:
 	var head := Quaternion.IDENTITY
 	var arm: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]
 	var elbow: Array[float] = [0.0, 0.0]
+	var hand: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]
 	var leg: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]
 	var knee: Array[float] = [0.0, 0.0]
 	var foot: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]
@@ -87,12 +92,12 @@ class Pose:
 		for side in 2:
 			arm[side] = arm[side].slerp(to.arm[side], weight)
 			elbow[side] = lerpf(elbow[side], to.elbow[side], weight)
+			hand[side] = hand[side].slerp(to.hand[side], weight)
 			leg[side] = leg[side].slerp(to.leg[side], weight)
 			knee[side] = lerpf(knee[side], to.knee[side], weight)
 			foot[side] = foot[side].slerp(to.foot[side], weight)
 
 
-static var _figure_material: StandardMaterial3D
 static var _shadow_material: ShaderMaterial
 static var _shadow_mesh: PlaneMesh
 static var _marker_mesh: ArrayMesh
@@ -105,6 +110,10 @@ var stride_duty := 0.6
 
 var _skeleton := Skeleton3D.new()
 var _body := MeshInstance3D.new()
+var _head := MeshInstance3D.new()
+var _hair: MeshInstance3D
+var _has_tail := false
+var _tail_swing := Vector3.ZERO
 var _marker := MeshInstance3D.new()
 var _shadow := MeshInstance3D.new()
 var _keeper := false
@@ -159,27 +168,27 @@ func setup(shirt: Color, shorts: Color, variant: int, number := 0, keeper := fal
 	_kicking_side = 0 if variant % 4 == 3 else 1
 	_offset = variant * 1.7
 	stride_phase = fposmod(variant * 0.37, 1.0)
-	var trim := Color(0.96, 0.96, 0.94) if shirt.get_luminance() < 0.55 else Color(0.1, 0.1, 0.14)
-	var look := {
-		"shirt": shirt, "shorts": shorts, "socks": socks if socks.a > 0.0 else shirt,
-		"trim": trim, "skin": SKIN_TONES[variant % SKIN_TONES.size()],
-		"hair": HAIR_COLOURS[(variant * 3 + 1) % HAIR_COLOURS.size()],
-		"hair_style": (variant * 5 + 2) % PlayerMesh.Hair.COUNT,
-		"boots": BOOT_COLOURS[(variant * 2 + 3) % BOOT_COLOURS.size()],
-		"gloves": GLOVES, "number": number, "keeper": keeper}
-
-	for bone in B.COUNT:
-		_skeleton.add_bone(B.keys()[bone])
+	for bone in int(H.END):
+		_skeleton.add_bone(PlayerMesh.bone_name(bone))
 		var rest := Transform3D(Basis.IDENTITY, PlayerMesh.joint(bone))
 		_skeleton.set_bone_rest(bone, rest)
 		_skeleton.set_bone_pose(bone, rest)
 	add_child(_skeleton)
-	_body.mesh = PlayerMesh.build(look)
-	_body.material_override = _shared_figure_material()
-	_body.custom_aabb = AABB(Vector3(-1.6, -0.3, -1.6), Vector3(3.2, 2.9, 3.2))
-	_skeleton.add_child(_body)
-	_body.skeleton = NodePath("..")
-	_body.skin = _skeleton.create_skin_from_rest_transforms()
+	_hang(_body, PlayerMesh.body(PlayerLook.is_woman(variant), keeper), _body_colours(shirt,
+			shorts, socks if socks.a > 0.0 else shirt, variant, number))
+	var face := PlayerLook.face(variant)
+	var head := PlayerMesh.head_material(face)
+	head.set_shader_parameter("skin", PlayerLook.skin(variant))
+	head.set_shader_parameter("hair", PlayerLook.hair(variant))
+	head.set_shader_parameter("iris", PlayerLook.eyes(variant))
+	_hang(_head, PlayerMesh.head(face), head)
+	var style := PlayerLook.hair_style(variant)
+	if style != PlayerMesh.Hair.BALD:
+		var hair := PlayerMesh.hair_material(style)
+		hair.set_shader_parameter("hair", PlayerLook.hair(variant))
+		_hair = MeshInstance3D.new()
+		_hang(_hair, PlayerMesh.hair(style), hair)
+		_has_tail = style == PlayerMesh.Hair.LONG
 
 	_shadow.mesh = _shared_shadow_mesh()
 	_shadow.material_override = _shared_shadow_material()
@@ -193,6 +202,40 @@ func setup(shirt: Color, shorts: Color, variant: int, number := 0, keeper := fal
 	add_child(_marker)
 	_stand(_up)
 	_apply(_up)
+
+
+## Hangs a part of the figure on the bones.
+func _hang(part: MeshInstance3D, mesh: Mesh, material: Material) -> void:
+	part.mesh = mesh
+	part.material_override = material
+	part.custom_aabb = AABB(Vector3(-1.6, -0.3, -1.6), Vector3(3.2, 2.9, 3.2))
+	part.skin = PlayerMesh.skin()
+	_skeleton.add_child(part)
+	part.skeleton = NodePath("..")
+
+
+## The material of the body in the colours of a kit. Stripes and number take
+## a colour that can be told from the cloth they are on.
+func _body_colours(shirt: Color, shorts: Color, socks: Color, variant: int,
+		number: int) -> ShaderMaterial:
+	var light := Color(0.96, 0.96, 0.94)
+	var dark := Color(0.1, 0.1, 0.14)
+	var trim := light if shirt.get_luminance() < 0.55 else dark
+	var boots := PlayerLook.boots(variant)
+	var material := PlayerMesh.body_material()
+	var colours := {
+		"shirt": shirt, "shirt_trim": trim, "number_colour": trim, "shorts": shorts,
+		"shorts_trim": shirt if TeamData.colour_distance(shirt, shorts) > 0.35 else trim,
+		"socks": socks, "socks_trim": light if socks.get_luminance() < 0.55 else dark,
+		"skin": PlayerLook.skin(variant), "boots": boots,
+		"boots_trim": light if boots.get_luminance() < 0.4 else dark, "gloves": GLOVES}
+	for key: String in colours:
+		material.set_shader_parameter(key, colours[key])
+	if number > 0:
+		var shown := clampi(number, 1, 99)
+		material.set_shader_parameter("number",
+				Vector2(floorf(shown / 10.0) if shown > 9 else -1.0, shown % 10))
+	return material
 
 
 ## Shows or hides the ring that marks a player controlled by a human.
@@ -256,9 +299,18 @@ func joint_position(bone: int) -> Vector3:
 	return transform * _skeleton.get_bone_pose_position(bone)
 
 
-## The mesh of the figure, for whoever wants to measure it.
-func figure_mesh() -> ArrayMesh:
-	return _body.mesh as ArrayMesh
+## The meshes the figure is made of, for whoever wants to measure it.
+func figure_meshes() -> Array[Mesh]:
+	var meshes: Array[Mesh] = []
+	for part: Node in _skeleton.get_children():
+		meshes.append((part as MeshInstance3D).mesh)
+	return meshes
+
+
+## A colour of his kit, or the digits of his number (tens, ones), by its name
+## in player.gdshader.
+func kit_setting(setting: String) -> Variant:
+	return (_body.material_override as ShaderMaterial).get_shader_parameter(setting)
 
 
 ## Call every frame with where the player is drawn and which way he faces.
@@ -274,9 +326,21 @@ func show_player(at: Vector3, heading: Vector3, p: PlayerSim, delta: float) -> v
 		_up.blend(_down, down)
 		_keep_above_ground(_up)
 	_apply(_up)
+	if _has_tail:
+		_swing_tail(p, delta)
 	_shadow.position = Vector3(_up.hips.x, 0.012, _up.hips.z)
 	var spread := lerpf(1.0, 1.5, down)
 	_shadow.scale = Vector3(spread, 1.0, spread)
+
+
+## A pony tail streams back with speed and sways with every step.
+func _swing_tail(p: PlayerSim, delta: float) -> void:
+	var speed := minf(p.velocity.length(), 8.0)
+	var wanted := -(basis.inverse() * p.velocity).limit_length(8.0) * 0.011
+	wanted.x += 0.006 * speed * sin(TAU * stride_phase)
+	wanted.y += 0.004 * speed * (1.0 + sin(2.0 * TAU * stride_phase))
+	_tail_swing = _tail_swing.lerp(wanted, 1.0 - exp(-9.0 * delta))
+	(_hair.material_override as ShaderMaterial).set_shader_parameter("swing", _tail_swing)
 
 
 # --- what he is doing -----------------------------------------------------------
@@ -422,7 +486,7 @@ func _pose_upright(p: PlayerSim, heading: Vector3, delta: float) -> void:
 		_up.leg[side] = (_hips_basis.inverse() * _ik_upper).get_rotation_quaternion()
 		_up.knee[side] = _ik_bend
 		var shin := _ik_upper * Basis(Vector3.RIGHT, _ik_bend)
-		var flat := Basis(Vector3.UP, -outward * 0.12) * Basis(Vector3.RIGHT, _path_pitch)
+		var flat := Basis(Vector3.UP, -outward * lerpf(0.24, 0.06, moving)) * Basis(Vector3.RIGHT, _path_pitch)
 		_up.foot[side] = (shin.inverse() * flat).get_rotation_quaternion()
 		_knee_at[side] = _ik_mid
 
@@ -430,19 +494,27 @@ func _pose_upright(p: PlayerSim, heading: Vector3, delta: float) -> void:
 		var swing := -beat if side == 0 else beat
 		var pump := lerpf(0.32, 0.85, run) * moving * (1.0 - 0.45 * _tired)
 		_up.arm[side] = Quaternion.from_euler(Vector3(swing * pump - 0.12 * run, 0.0,
-				outward * (0.1 + 0.06 * run)))
-		_up.elbow[side] = 0.14 + lerpf(0.2, 1.4, run) * moving + swing * 0.25 * run
+				outward * (0.13 + 0.03 * run)))
+		_up.elbow[side] = 0.26 + lerpf(0.1, 1.28, run) * moving + swing * 0.25 * run
+		# Loose wrists: they hang in a little and trail behind the swing.
+		var trail := sin(TAU * stride_phase) * (-1.0 if side == 0 else 1.0)
+		_up.hand[side] = Quaternion.from_euler(Vector3(0.12 + 0.16 * trail * moving, 0.0,
+				-outward * (0.14 + 0.1 * run)))
 
 	for side in 2:
 		var outward := -1.0 if side == 0 else 1.0
 		if alert > 0.0:
 			_turn_arm(side, 0.5, outward * 0.55, 0.95, alert)
+			_up.hand[side] = _up.hand[side].slerp(
+					Quaternion.from_euler(Vector3(0.1, outward * 0.5, outward * 0.25)), alert)
 		if spent > 0.0:
 			# Hands on his knees.
 			_reach_arm(side, _knee_at[side] + Vector3(outward * 0.02, 0.07, -0.05),
 					Vector3(outward, 0.3, 0.6), spent)
 		if cheer > 0.0:
 			var wave := sin(_time * 11.0 + side * 1.3) * 0.18
+			_up.hand[side] = _up.hand[side].slerp(
+					Quaternion.from_euler(Vector3(0.0, 0.0, outward * (0.25 + wave))), cheer)
 			if _cheer_big:
 				_turn_arm(side, 2.75 + wave, outward * 0.42, 0.25, cheer)
 			elif side == _kicking_side:
@@ -450,6 +522,8 @@ func _pose_upright(p: PlayerSim, heading: Vector3, delta: float) -> void:
 		if _hold > 0.0:
 			_reach_arm(side, Vector3(outward * 0.12, 1.1, -0.34), Vector3(outward, -0.6, 0.5),
 					_hold)
+			_up.hand[side] = _up.hand[side].slerp(
+					Quaternion.from_euler(Vector3(0.15, 0.0, -outward * 0.2)), _hold)
 	if kick > 0.0 or _wind_up > 0.0:
 		_pose_kick(kick)
 	if _throw_time >= 0.0:
@@ -573,6 +647,8 @@ func _pose_slide() -> void:
 	_down.elbow[1 - lead] = 0.15
 	_down.arm[lead] = Quaternion.from_euler(Vector3(0.5, 0.0, m * 0.7))
 	_down.elbow[lead] = 0.6
+	_down.hand[lead] = Quaternion.from_euler(Vector3(0.0, 0.0, m * 0.3))
+	_lay_hand(1 - lead, Vector3(-m * 0.5, 0.0, 0.8))
 
 
 ## A goalkeeper throws himself to one side, arms first, and lands on it.
@@ -598,6 +674,7 @@ func _pose_dive(p: PlayerSim) -> void:
 		_down.arm[side] = Quaternion.from_euler(
 				Vector3(lerpf(0.4, 2.95, stretch), 0.0, outward * closing))
 		_down.elbow[side] = lerpf(0.9, 0.12, stretch)
+		_down.hand[side] = Quaternion.from_euler(Vector3(0.0, 0.0, outward * 0.25))
 	_down.leg[low] = Quaternion.from_euler(Vector3(0.1, 0.0, 0.0))
 	_down.knee[low] = -0.18
 	_down.leg[1 - low] = Quaternion.from_euler(Vector3(0.55 * stretch, 0.0, 0.0))
@@ -616,6 +693,7 @@ func _pose_fall() -> void:
 		var outward := -1.0 if side == 0 else 1.0
 		_reach_down(side, Vector3(outward * 0.24, HAND_CLEARANCE, -1.04 + 0.08 * side),
 				Vector3(outward, -0.9, 0.3))
+		_lay_hand(side, Vector3(-outward * 0.25, 0.0, -1.0))
 		_down.leg[side] = Quaternion.from_euler(Vector3(0.02 + 0.1 * side, 0.0, outward * 0.12))
 		_down.knee[side] = -0.2 - 0.35 * side
 		_down.foot[side] = Quaternion.from_euler(Vector3(-0.7, 0.0, 0.0))
@@ -632,6 +710,20 @@ func _reach_down(side: int, target: Vector3, elbow_towards: Vector3) -> void:
 			PlayerMesh.FOREARM + PlayerMesh.HAND)
 	_down.arm[side] = (chest.inverse() * _ik_upper * HALF_TURN).get_rotation_quaternion()
 	_down.elbow[side] = -_ik_bend
+
+
+## Turns a hand of the pose until its palm is on the ground with the fingers
+## towards `fingers`, as far as a wrist can.
+func _lay_hand(side: int, fingers: Vector3) -> void:
+	var outward := -1.0 if side == 0 else 1.0
+	var forearm := Basis(_down.hips_turn) * Basis(_down.chest) * Basis(_down.arm[side]) \
+			* Basis(Vector3.RIGHT, _down.elbow[side])
+	var up_hand := -fingers.normalized()
+	var across := Vector3.UP * outward
+	var wanted := (forearm.inverse() * Basis(across, up_hand, across.cross(up_hand))) \
+			.get_rotation_quaternion()
+	var angle := wanted.get_angle()
+	_down.hand[side] = Quaternion.IDENTITY.slerp(wanted, minf(1.0, 1.35 / maxf(angle, 0.01)))
 
 
 ## Bends arms and legs and, where that is not enough, raises the whole
@@ -682,6 +774,7 @@ func _stand(pose: Pose) -> void:
 	for side in 2:
 		pose.arm[side] = Quaternion.IDENTITY
 		pose.elbow[side] = 0.0
+		pose.hand[side] = Quaternion.IDENTITY
 		pose.leg[side] = Quaternion.IDENTITY
 		pose.knee[side] = 0.0
 		pose.foot[side] = Quaternion.IDENTITY
@@ -694,7 +787,10 @@ func _apply(pose: Pose) -> void:
 	_skeleton.set_bone_pose(B.HIPS, hips)
 	_skeleton.set_bone_pose(B.CHEST, chest)
 	_skeleton.set_bone_pose(B.HEAD, head)
+	_skeleton.set_bone_pose(H.WAIST, _halfway(hips.basis, chest))
+	_skeleton.set_bone_pose(H.NECK, _halfway(chest.basis, head))
 	for side in 2:
+		var outward := -1.0 if side == 0 else 1.0
 		var arm_bone: int = B.ARM_L + side * 2
 		var arm := chest * Transform3D(Basis(pose.arm[side]),
 				PlayerMesh.joint(arm_bone) - PlayerMesh.CHEST_AT)
@@ -702,6 +798,14 @@ func _apply(pose: Pose) -> void:
 				Vector3(0.0, -PlayerMesh.UPPER_ARM, 0.0))
 		_skeleton.set_bone_pose(arm_bone, arm)
 		_skeleton.set_bone_pose(arm_bone + 1, forearm)
+		# The mesh is bound with the arms held out: the shoulder goes half the
+		# way the arm has come from there.
+		var unbound := Transform3D(arm.basis * PlayerMesh.arm_bind(outward).inverse(), arm.origin)
+		_skeleton.set_bone_pose(H.SHOULDER_L + side, _halfway(chest.basis, unbound))
+		_skeleton.set_bone_pose(H.ELBOW_L + side, _halfway(arm.basis, forearm))
+		_skeleton.set_bone_pose(H.HAND_L + side,
+				forearm * Transform3D(Basis(pose.hand[side]),
+				Vector3(0.0, -PlayerMesh.FOREARM, 0.0)))
 		_hand[side] = forearm * Vector3(0.0, -PlayerMesh.FOREARM - PlayerMesh.HAND, 0.0)
 
 		var leg_bone: int = B.THIGH_L + side * 3
@@ -714,7 +818,21 @@ func _apply(pose: Pose) -> void:
 		_skeleton.set_bone_pose(leg_bone, thigh)
 		_skeleton.set_bone_pose(leg_bone + 1, shin)
 		_skeleton.set_bone_pose(leg_bone + 2, foot)
+		_skeleton.set_bone_pose(H.GROIN_L + side, _halfway(hips.basis, thigh))
+		_skeleton.set_bone_pose(H.KNEE_L + side, _halfway(thigh.basis, shin))
+		# With the heel off the ground the toes stay flat on it.
+		var toe_bend := clampf(asin(clampf(foot.basis.z.y, -1.0, 1.0)), -0.1, 0.75)
+		toe_bend *= smoothstep(0.34, 0.2, foot.origin.y) * maxf(foot.basis.y.y, 0.0)
+		_skeleton.set_bone_pose(H.TOES_L + side, foot * Transform3D(
+				Basis(Vector3.RIGHT, toe_bend),
+				PlayerMesh.TOES * Vector3(outward, 1.0, 1.0)))
 		_ankle[side] = foot.origin
+
+
+## A part in the joint of `part`, turned half the way from `from` to it.
+static func _halfway(from: Basis, part: Transform3D) -> Transform3D:
+	return Transform3D(Basis(from.get_rotation_quaternion().slerp(
+			part.basis.get_rotation_quaternion(), 0.5)), part.origin)
 
 
 ## Bends a limb of two parts so that it reaches from `root` to `target` with
@@ -751,15 +869,6 @@ func _key(time: float, times: Array[float], values: Array[float]) -> float:
 
 
 # --- shared resources -------------------------------------------------------------
-
-static func _shared_figure_material() -> StandardMaterial3D:
-	if _figure_material == null:
-		_figure_material = PitchView.solid_material(0.72)
-		_figure_material.rim_enabled = true
-		_figure_material.rim = 0.25
-		_figure_material.rim_tint = 0.6
-	return _figure_material
-
 
 static func _shared_shadow_mesh() -> PlaneMesh:
 	if _shadow_mesh == null:
