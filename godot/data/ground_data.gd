@@ -88,9 +88,9 @@ const SEEDS := 999
 
 ## Everything that makes a ground, in the order an editor shows it: the name
 ## of the property, what a person reads, the part of the place it belongs to
-## ("Pitch", "Cage", "Around" or "Light"), its kind, and for a choice the
-## values as they are written in a file ("keys") and as they are read
-## ("names"), for an amount or a number its range.
+## ("Pitch", "Cage", "Around", "Light" or the stands), its kind, and for a
+## choice the values as they are written in a file ("keys") and as they are
+## read ("names"), for an amount or a number its range.
 const FIELDS: Array[Dictionary] = [
 	{"key": "surface", "label": "Surface", "group": "Pitch", "kind": Kind.CHOICE,
 			"keys": SURFACE_KEYS, "names": SURFACE_NAMES},
@@ -132,6 +132,20 @@ const FIELDS: Array[Dictionary] = [
 	{"key": "benches", "label": "Benches and bicycles", "group": "Around", "kind": Kind.AMOUNT,
 			"low": 0.0, "high": 1.0, "step": 0.05},
 	{"key": "masts", "label": "Floodlight masts", "group": "Around", "kind": Kind.SWITCH},
+	{"key": "side_benches", "label": "Benches at the pitch", "group": "Stands on an empty lot",
+			"kind": Kind.NUMBER, "low": 0, "high": 3},
+	{"key": "stand_north", "label": "North stand", "group": "Stands on an empty lot",
+			"kind": Kind.NUMBER, "low": 0, "high": 3},
+	{"key": "stand_east", "label": "East stand", "group": "Stands on an empty lot",
+			"kind": Kind.NUMBER, "low": 0, "high": 3},
+	{"key": "stand_south", "label": "South stand", "group": "Stands on an empty lot",
+			"kind": Kind.NUMBER, "low": 0, "high": 3},
+	{"key": "stand_west", "label": "West stand", "group": "Stands on an empty lot",
+			"kind": Kind.NUMBER, "low": 0, "high": 3},
+	{"key": "kiosk", "label": "Kiosk", "group": "Stands on an empty lot",
+			"kind": Kind.NUMBER, "low": 0, "high": 3},
+	{"key": "adverts", "label": "Advertising boards", "group": "Stands on an empty lot",
+			"kind": Kind.NUMBER, "low": 0, "high": 4},
 	{"key": "time_of_day", "label": "Usually played by", "group": "Light", "kind": Kind.CHOICE,
 			"keys": TIME_KEYS, "names": TIME_NAMES},
 	{"key": "details", "label": "Details", "group": "Light", "kind": Kind.NUMBER,
@@ -216,6 +230,17 @@ var benches := 0.5
 ## True if a floodlight mast stands at every corner of the cage.
 var masts := true
 
+## What has been built for those who watch, see Seating: how many steps of
+## benches, how many tiers the stand on each side has, which kiosk there is
+## and how many advertising boards. Only an empty lot has room for them.
+var side_benches := 0
+var stand_north := 0
+var stand_east := 0
+var stand_south := 0
+var stand_west := 0
+var kiosk := 0
+var adverts := 0
+
 ## The time of day the ground is usually played at.
 var time_of_day := Daytime.DAY
 ## Decides the details: which house is how tall, where the cars stand.
@@ -234,6 +259,7 @@ func lay_out(pitch: Pitch) -> void:
 	pitch.walls.clear()
 	if setting == Setting.LOT and enclosure != Enclosure.CAGE:
 		pitch.walls.append(LOT_GARDENS)
+	pitch.walls.append_array(Seating.walls(self))
 	match surface:
 		PitchSurface.EARTH:
 			pitch.surface = Surface.earth()
@@ -387,6 +413,9 @@ func randomise(rng: RandomNumberGenerator) -> void:
 	time_of_day = times[rng.randi_range(0, times.size() - 1)] as Daytime
 	masts = time_of_day == Daytime.NIGHT or rng.randf() < 0.7
 	details = rng.randi_range(1, SEEDS)
+	for entry in FIELDS:
+		if entry["group"] == "Stands on an empty lot":
+			set(entry["key"], rng.randi_range(0, entry["high"]) if setting == Setting.LOT else 0)
 
 
 func to_dict() -> Dictionary:

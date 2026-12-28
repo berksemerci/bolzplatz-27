@@ -63,6 +63,8 @@ var _hud := MatchHud.new()
 var _lighting := MatchLighting.new()
 var _stadium := StadiumView.new()
 var _pitch_view := PitchView.new()
+var _stands := StandsView.new()
+var _spectators := SpectatorsView.new()
 var _time_of_day := MatchLighting.TimeOfDay.DAY
 ## The ground the match is played at.
 var _ground: GroundData
@@ -172,6 +174,7 @@ func _after_tick() -> void:
 		_on_event(event)
 		_animate(event)
 		_audio.handle_event(event, sim)
+		_spectators.handle_event(event, sim)
 
 
 func _process(delta: float) -> void:
@@ -199,6 +202,7 @@ func _process(delta: float) -> void:
 	_camera.follow(ball_position, sim.pitch, delta)
 	_update_hud()
 	_audio.update(sim, delta)
+	_spectators.update(ball_position, delta)
 
 
 func _build_world() -> void:
@@ -210,10 +214,15 @@ func _build_world() -> void:
 	_stadium.build(pitch, _ground)
 	add_child(_pitch_view)
 	_pitch_view.build(pitch, _ground)
+	var kits := setup.kits()
+	var shirts: Array[Color] = [kits[0]["shirt"], kits[1]["shirt"]]
+	add_child(_stands)
+	_stands.build(_ground, true)
+	add_child(_spectators)
+	_spectators.build(_ground, setup.crowd, shirts, true)
 	_lighting.masts = _ground.masts
 	set_time_of_day(_time_of_day)
 	add_child(_ball_view)
-	var kits := setup.kits()
 	for team in 2:
 		var five := setup.teams[team].line_up()
 		for role in MatchSim.TEAM_SIZE:
@@ -233,7 +242,6 @@ func _build_world() -> void:
 	_camera.make_current()
 	add_child(_hud)
 	var short_names: Array[String] = [setup.teams[0].short_name, setup.teams[1].short_name]
-	var shirts: Array[Color] = [kits[0]["shirt"], kits[1]["shirt"]]
 	_hud.set_teams(short_names, shirts)
 	add_child(_audio)
 
@@ -242,7 +250,8 @@ func _build_world() -> void:
 func set_time_of_day(time: MatchLighting.TimeOfDay) -> void:
 	_time_of_day = time
 	_lighting.set_time_of_day(time)
-	_stadium.set_lights(_lighting.lamps(), _lighting.floodlights())
+	for place: Node3D in [_stadium, _stands, _spectators]:
+		place.call(&"set_lights", _lighting.lamps(), _lighting.floodlights())
 	# The birds are heard while there is daylight.
 	_audio.daytime = time != MatchLighting.TimeOfDay.NIGHT
 

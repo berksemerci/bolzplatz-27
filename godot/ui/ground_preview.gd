@@ -34,10 +34,15 @@ const WALK := 0.7
 ## The most pixels the picture is drawn with along its longer side.
 const MOST_PIXELS := 1600
 ## The parts of a ground (the groups of GroundData.FIELDS) that the pitch
-## and its cage are built from; the surroundings are built from the others.
+## and its cage are built from. The stands are built from the group below,
+## the surroundings from the others.
 const CAGE_GROUPS: PackedStringArray = ["Pitch", "Cage"]
+## The part that is built for those who watch.
+const STANDS_GROUP := "Stands on an empty lot"
 ## The properties that change the light and nothing that is built.
 const LIGHT_KEYS: PackedStringArray = ["time_of_day"]
+
+enum Part { CAGE, AROUND, STANDS }
 
 ## How often a ground was asked for, and how often something was built.
 var requests := 0
@@ -55,14 +60,19 @@ var camera := Camera3D.new()
 var lighting := MatchLighting.new()
 var stadium := StadiumView.new()
 var pitch_view := PitchView.new()
+var stands := StandsView.new()
+var spectators := SpectatorsView.new()
+## The colours the spectators wear: those of the home and the away team.
+var shirts: Array[Color] = [Color("1f6fb2"), Color("d4ccbd")]
 
 var _pitch := Pitch.new()
 ## The ground and the time of day asked for last.
 var _wanted: GroundData
 var _time := -1
-## The grounds whose cage and whose surroundings are built, or null.
+## The grounds whose cage, surroundings and stands are built, or null.
 var _cage_of: GroundData
 var _around_of: GroundData
+var _stands_of: GroundData
 var _pending := false
 ## Where the camera has been sent and where it comes from, how far it has got
 ## on the way (0 to 1), and whether it is to circle again.
@@ -89,6 +99,8 @@ func _init() -> void:
 	viewport.add_child(lighting)
 	viewport.add_child(stadium)
 	viewport.add_child(pitch_view)
+	viewport.add_child(stands)
+	viewport.add_child(spectators)
 	camera.far = 600.0
 	camera.near = 1.0
 	viewport.add_child(camera)
@@ -182,13 +194,13 @@ func _refresh(at_once: bool) -> void:
 		_pending = false
 		return
 	var first := _cage_of == null
-	if first or _differs(_cage_of, _wanted, true):
+	if first or _differs(_cage_of, _wanted, Part.CAGE):
 		_wanted.lay_out(_pitch)
 		pitch_view.build(_pitch, _wanted)
 		_cage_of = _wanted
 		builds += 1
 	var waits := false
-	if _around_of == null or _differs(_around_of, _wanted, false):
+	if _around_of == null or _differs(_around_of, _wanted, Part.AROUND):
 		var now := Time.get_ticks_msec()
 		if at_once or now - _built_at >= int(REST * 1000.0):
 			stadium.build(_pitch, _wanted)
@@ -197,21 +209,35 @@ func _refresh(at_once: bool) -> void:
 			builds += 1
 		else:
 			waits = true
+	if _stands_of == null or _differs(_stands_of, _wanted, Part.STANDS):
+		stands.build(_wanted, false)
+		spectators.build(_wanted, -1, shirts, false)
+		_stands_of = _wanted
+		builds += int(Seating.is_open(_wanted))
+	stadium.clear_away(Seating.is_built_up(_wanted))
 	lighting.show_ground(_wanted, _time)
-	stadium.set_lights(lighting.lamps(), lighting.floodlights())
+	for place: Node3D in [stadium, stands, spectators]:
+		place.call(&"set_lights", lighting.lamps(), lighting.floodlights())
 	_pending = waits
 	if first:
 		queue_redraw()
 
 
-## True if the two grounds differ in what the cage is built from, or with
-## `cage` false in what the surroundings are built from.
-func _differs(shown: GroundData, wanted: GroundData, cage: bool) -> bool:
+## True if the two grounds differ in what this part is built from.
+func _differs(shown: GroundData, wanted: GroundData, part: Part) -> bool:
 	for key in shown.differences(wanted):
 		if LIGHT_KEYS.has(key):
 			continue
-		# The boards of the cage are edged in the paint of the place.
-		if CAGE_GROUPS.has(GroundData.field(key).get("group", "")) == cage or key == "accent":
+		var group: String = GroundData.field(key).get("group", "")
+		var of := Part.AROUND
+		if CAGE_GROUPS.has(group):
+			of = Part.CAGE
+		elif group == STANDS_GROUP:
+			of = Part.STANDS
+		# The boards of the cage are edged in the paint of the place, the
+		# stands are painted like the boards, and only an empty lot has any.
+		if of == part or (key == "accent" and part != Part.AROUND) \
+				or (part == Part.STANDS and key in ["board_colour", "setting", "details"]):
 			return true
 	return false
 

@@ -176,6 +176,7 @@ func build(pitch: Pitch, ground_data: GroundData = null) -> void:
 	houses = _show("Houses", house_builder.commit(), scenery, false)
 	props = _show("Props", prop_builder.commit(), scenery, true)
 	leaves = _show("Leaves", leaf_builder.commit(), _material(FOLIAGE_SHADER), true)
+	clear_away(Seating.is_built_up(place))
 	_pool_material.shader = GLOW_SHADER
 	pools = _show("Pools", pool_builder.commit(), _pool_material, false)
 	set_lights(0.0, 0.0)
@@ -223,6 +224,13 @@ func set_lights(lamps: float, flood: float) -> void:
 		pools.visible = lamps > 0.3
 	if models != null:
 		models.set_lights(lamps, flood)
+
+
+## Takes away what lies about where something has been built, or brings it
+## back.
+func clear_away(gone: bool) -> void:
+	if models is LotModels:
+		(models as LotModels).clear_away(gone)
 
 
 ## True if nothing of the surroundings stands at this point of the ground,

@@ -35,6 +35,9 @@ var title := "Friendly"
 var needs_winner := false
 ## Where the match is played, or null for the home team's ground.
 var ground: GroundData
+## How many people watch, or -1 for as many as the ground has room for (see
+## Seating.capacity).
+var crowd := -1
 ## The time of day as GroundData.Daytime counts it, or -1 for the time the
 ## ground is usually played at.
 var time_of_day := -1
