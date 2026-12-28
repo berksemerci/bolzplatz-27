@@ -229,6 +229,28 @@ func test_every_ground_keeps_out_of_the_cage_and_out_of_the_camera() -> void:
 	view.free()
 
 
+func test_an_empty_lot_leaves_room_to_build() -> void:
+	var view := StadiumView.new()
+	var ground := GroundDatabase.new().find("the-empty-lot").copy("", "Full Lot")
+	ground.trees = 1.0
+	ground.cars = 1.0
+	ground.benches = 1.0
+	view.build(Pitch.new(), ground)
+	var tallest := 0.0
+	for points in view.models.standing():
+		for point in points:
+			if absf(point.x) < 34.0 and point.z > -24.0 and point.z < 19.0:
+				tallest = maxf(tallest, point.y)
+	check(tallest > 0.2 and tallest < 1.0,
+			"nothing but junk lies where boards and stands will be (%.2f m)" % tallest)
+	var lot := view.models as LotModels
+	var clutter := lot.get_node("Clutter") as Node3D
+	check(clutter.visible, "the junk is there at first")
+	lot.clear_away()
+	check(not clutter.visible, "and can be cleared away")
+	view.free()
+
+
 func test_a_ground_gives_the_pitch_and_the_cage_their_colours() -> void:
 	var pitch := Pitch.new()
 	var usual := GroundData.new()

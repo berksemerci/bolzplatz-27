@@ -6,8 +6,11 @@
 // UV2 x: 1.004 + how much light of the sky reaches the card, 1 - y: the sun
 shader_type spatial;
 render_mode ambient_light_disabled, cull_disabled, depth_prepass_alpha;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+render_mode fog_disabled;
+#endif
 
-#include "colour_space.gdshaderinc"
+#include "air.gdshaderinc"
 
 uniform sampler2D twigs : source_color, filter_linear_mipmap, repeat_disable;
 // Which twig: -1 for what the mesh says, else a tile of the picture.
@@ -46,13 +49,15 @@ void fragment() {
 	ALPHA = clamp((twig.a - 0.42) / max(fwidth(twig.a), 0.0001) + 0.5, 0.0, 1.0);
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	vec3 leaf = as_light(twig.rgb) * leaf_paint * 0.85;
-	ALBEDO = as_colour(leaf);
+	float lost = haze(VERTEX);
+	ALBEDO = as_colour(leaf * (1.0 - lost));
 	NORMAL = normalize(looks);
 	ROUGHNESS = 0.6;
 	vec2 away = place.xz / flood_reach;
 	float spill = flood * 0.18 * exp(-dot(away, away) * 2.2);
-	EMISSION = as_colour(leaf * (vec3(0.05, 0.075, 0.13) * night_strength * open.x
-			+ spill * open.x * vec3(2.4, 2.8, 3.2)));
+	vec3 glow = leaf * (vec3(0.05, 0.075, 0.13) * night_strength * open.x
+			+ spill * open.x * vec3(2.4, 2.8, 3.2));
+	EMISSION = through_air(glow, leaf * open.y * step(night_strength, 0.01), lost);
 }
 
 void light() {

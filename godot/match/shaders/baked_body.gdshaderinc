@@ -53,7 +53,8 @@ void fragment() {
 	baked *= mix(0.55, 1.0, surface.b);
 
 	NORMAL = normal;
-	ALBEDO = as_colour(seen);
+	float lost = haze(VERTEX);
+	ALBEDO = as_colour(seen * (1.0 - lost));
 	ROUGHNESS = roughness;
 	vec3 glow = mirror(normal, VIEW, INV_VIEW_MATRIX, roughness, open)
 			+ without_sun(seen, baked, place);
@@ -63,5 +64,5 @@ void fragment() {
 	} else if (by == LAMP) {
 		glow += as_light(lamp_light) * step(0.3, lamps) * 6.0;
 	}
-	EMISSION = on_top(glow, by_day(seen, baked));
+	EMISSION = through_air(glow, by_day(seen, baked), lost);
 }

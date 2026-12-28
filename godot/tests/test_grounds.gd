@@ -230,8 +230,8 @@ func test_every_ground_is_built_without_a_window() -> void:
 				_vertices(stadium.leaves), _vertices(stadium.pools)]
 		built[str(sizes)] = true
 		var made := stadium.models != null
-		check(made == (ground.setting == GroundData.Setting.HARBOUR),
-				"%s has models made in Blender if it is a harbour" % ground.name)
+		check(made == [GroundData.Setting.HARBOUR, GroundData.Setting.LOT].has(ground.setting),
+				"%s has models made in Blender if it is a harbour or an empty lot" % ground.name)
 		check(made or (sizes[0] > 2000 and sizes[1] > 2000),
 				"%s has houses and things around it (%s vertices)" % [ground.name, sizes])
 		check(stadium.get_child_count() == (6 if made else 5),

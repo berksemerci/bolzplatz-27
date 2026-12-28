@@ -28,7 +28,7 @@ func build(view: StadiumView) -> void:
 	view.island_floor = StadiumView.Floor.HARD
 	view.island_colour = APRON
 	view.streets = [false, false, false, false]
-	view.add_models()
+	view.add_models(HarbourModels.new())
 
 
 # --- for every place by the water ---------------------------------------------------------
