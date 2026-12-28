@@ -191,7 +191,7 @@ func test_hard_shot_strays_further_than_a_soft_one() -> void:
 	print("    shots from 12 m stray %.2f m if they are soft and %.2f m if they are hard"
 			% [soft, hard])
 	check(soft > 0.1, "even a soft shot does not always go where he aims (%.2f m)" % soft)
-	# Measured: 0.63 m and 1.33 m.
+	# Measured: 0.60 m and 1.27 m.
 	check(hard > soft * 1.4,
 			"a hard shot strays clearly further (%.2f m against %.2f m)" % [hard, soft])
 
@@ -201,7 +201,7 @@ func test_shot_under_pressure_strays_further() -> void:
 	var marked := _shot_spread(0.6, 0.6, true)
 	print("    shots from 12 m stray %.2f m if he is free and %.2f m if he is marked"
 			% [free, marked])
-	# Measured: 1.03 m and 1.56 m.
+	# Measured: 0.98 m and 1.49 m.
 	check(marked > free * 1.15,
 			"with an opponent at his back a shot strays further (%.2f m against %.2f m)"
 			% [marked, free])
@@ -212,7 +212,7 @@ func test_poor_shooter_strays_further_than_a_good_one() -> void:
 	var poor := _shot_spread(0.6, 0.2, false)
 	print("    shots from 12 m stray %.2f m from a good shooter and %.2f m from a poor one"
 			% [good, poor])
-	# Measured: 0.81 m and 1.33 m.
+	# Measured: 0.74 m and 1.32 m.
 	check(poor > good * 1.25,
 			"a poor shooter's shots stray further (%.2f m against %.2f m)" % [poor, good])
 
@@ -258,7 +258,7 @@ func test_goalkeeper_is_beaten_at_the_post_rather_than_where_he_stands() -> void
 	# Measured: all 40. He has no time to get there.
 	check(hard >= straight + 8,
 			"the same shot at the post beats him far more often (%d against %d)" % [hard, straight])
-	# Measured: 1.
+	# Measured: 2.
 	check(soft + 6 <= hard,
 			"a soft shot at the post beats him less often than a hard one (%d against %d)"
 			% [soft, hard])
@@ -332,7 +332,7 @@ func test_shots_from_close_in_score_more_often() -> void:
 	var far := _goals_from(14.0)
 	print("    of %d shots at the corner %d go in from 7 m and %d from 14 m"
 			% [SHOTS_AT_GOAL, close, far])
-	# Measured: 23 and none.
+	# Measured: 26 and none.
 	check(close >= far + 6,
 			"the same shot scores clearly more often from 7 m than from 14 m (%d against %d)"
 			% [close, far])

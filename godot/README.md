@@ -132,7 +132,8 @@ match those are the people at this machine.
 
 - Ball physics of its own: gravity, air drag, spin and curve, bouncing,
   sliding and rolling on grass, goal frame, nets and fence.
-- Players with limited acceleration and turning, sprint and stamina.
+- Players with limited acceleration and turning, sprint and stamina, who tire
+  over a match.
 - Dribbling by touches: the ball is free between two touches and can be lost.
 - Passes that are weighted for the distance, shots with an error that grows
   with power, with the shooter's speed and with an opponent close by.
@@ -175,12 +176,12 @@ has on average:
 
 | | Per match |
 |---|---|
-| Goals | 3.1 |
+| Goals | 3.0 |
 | Shots | 21, of which 14 % are goals |
-| Passes | 189, of which 88 % arrive |
-| Time a team keeps the ball | 4.2 seconds at a time |
-| Fouls | 4.5 |
-| Yellow cards | 1.2 |
+| Passes | 183, of which 89 % arrive |
+| Time a team keeps the ball | 4.3 seconds at a time |
+| Fouls | 4.3 |
+| Yellow cards | 1.6 |
 
 Three out of four penalties are scored (74 % of 300).
 
@@ -201,6 +202,58 @@ teams at the other ends is the same match turned by half a circle.
 
 These figures describe the computer against itself at its normal level.
 [Difficulty](#difficulty) has the other levels.
+
+### What the ratings are worth
+
+Each of the seven ratings of a player changes what its name says:
+
+- **Pace** is his top speed, and the quicker of two men wins a duel a little
+  more often.
+- **Acceleration** is how fast he gets there, which decides who is first at a
+  loose ball.
+- **Control** is how hard a ball he can bring down, and how well he shields it
+  in a duel.
+- **Passing** is how exactly and how firmly he passes.
+- **Shooting** is how close to where he aims a shot goes, and how hard it is.
+- **Stamina** is how long he can sprint, and how much running costs him over
+  the match: as he tires, he no longer recovers all his speed. After a match
+  he is still as fast as 86 % of what he was with a stamina of 0.3, and as
+  98 % with one of 0.9.
+- **Handling** is how soon a goalkeeper reacts, how seldom a shot slips past
+  his hands and how hard a shot he can hold.
+
+What that comes to was measured in matches between two teams that are alike,
+all ratings at 0.6, except that one of them has one rating of all its players
+at 0.3 or at 0.9. The table has the goals that team wins or loses by per
+match, over 120 matches each, and what the rating does to its play:
+
+| Rating | At 0.3 | At 0.9 | Shows in | At 0.3 | At 0.9 |
+|---|---|---|---|---|---|
+| Pace | −0.44 | +0.13 | Shots | 8.0 | 11.3 |
+| Acceleration | −0.12 | +0.33 | Shots | 9.5 | 10.3 |
+| Control | −0.19 | +0.04 | Duels won | 48 % | 52 % |
+| Passing | −0.34 | +0.18 | Passes that arrive | 87 % | 90 % |
+| Shooting | −0.09 | +0.52 | Shots that go in | 11 % | 19 % |
+| Stamina | −0.23 | +0.13 | Shots | 8.1 | 10.2 |
+| Handling | −0.23 | +0.45 | Shots saved | 59 % | 78 % |
+
+The goals are only known to within about 0.15 either way (the standard
+error), so the order of the ratings in this table means little; that each of
+them helps is plain from both columns.
+
+All together they are meant to tell a good team from a poor one without
+settling the match beforehand. The best team of the game, rated 0.22 above
+the worst, was to beat it in 65 to 75 % of their matches: over 600 of them
+it won 72 %, drew 18 % and lost 10 %, with 2.2 goals to 0.8. Two neighbours
+in the ranking are as good as level.
+
+`tools/ratings_report.gd` plays such matches and prints these figures and
+more; `tests/test_ratings.gd` puts each rating to the test in the situation it
+is made for:
+
+```
+godot --headless --path . --script res://tools/ratings_report.gd -- 120
+```
 
 ## Difficulty
 
@@ -242,40 +295,40 @@ level in the row, minus those of the level in the column:
 
 | | Beginner | Easy | Normal | Hard | Expert |
 |---|---|---|---|---|---|
-| **Beginner** | | −2.27 | −3.61 | −5.04 | −7.96 |
-| **Easy** | +2.27 | | −1.31 | −2.44 | −3.75 |
-| **Normal** | +3.61 | +1.31 | | −1.00 | −1.94 |
-| **Hard** | +5.04 | +2.44 | +1.00 | | −1.09 |
-| **Expert** | +7.96 | +3.75 | +1.94 | +1.09 | |
+| **Beginner** | | −2.30 | −4.08 | −5.38 | −8.26 |
+| **Easy** | +2.30 | | −1.60 | −2.50 | −4.39 |
+| **Normal** | +4.08 | +1.60 | | −1.04 | −2.15 |
+| **Hard** | +5.38 | +2.50 | +1.04 | | −0.89 |
+| **Expert** | +8.26 | +4.39 | +2.15 | +0.89 | |
 
 The same matches for the higher level of each pairing, with the standard
 error of the difference:
 
 | Pairing | Won | Drawn | Lost | Goals per match | Difference | Shots per match |
 |---|---|---|---|---|---|---|
-| Easy – Beginner | 65 | 9 | 6 | 3.60 : 1.33 | +2.27 ± 0.22 | 16.9 : 8.6 |
-| Normal – Beginner | 77 | 3 | 0 | 4.44 : 0.82 | +3.61 ± 0.20 | 19.5 : 7.0 |
-| Hard – Beginner | 80 | 0 | 0 | 5.64 : 0.60 | +5.04 ± 0.22 | 22.9 : 6.0 |
-| Expert – Beginner | 80 | 0 | 0 | 8.26 : 0.30 | +7.96 ± 0.27 | 36.5 : 2.8 |
-| Normal – Easy | 56 | 13 | 11 | 2.51 : 1.20 | +1.31 ± 0.18 | 13.2 : 8.3 |
-| Hard – Easy | 70 | 4 | 6 | 3.17 : 0.74 | +2.44 ± 0.20 | 17.1 : 6.4 |
-| Expert – Easy | 75 | 4 | 1 | 4.08 : 0.33 | +3.75 ± 0.23 | 22.5 : 4.4 |
-| Hard – Normal | 47 | 22 | 11 | 2.08 : 1.08 | +1.00 ± 0.18 | 14.8 : 8.4 |
-| Expert – Normal | 63 | 12 | 5 | 2.48 : 0.54 | +1.94 ± 0.20 | 18.9 : 5.4 |
-| Expert – Hard | 51 | 18 | 11 | 1.84 : 0.75 | +1.09 ± 0.18 | 14.2 : 8.2 |
+| Easy – Beginner | 70 | 6 | 4 | 3.74 : 1.44 | +2.30 ± 0.19 | 16.6 : 8.7 |
+| Normal – Beginner | 78 | 1 | 1 | 4.76 : 0.69 | +4.08 ± 0.24 | 21.0 : 6.1 |
+| Hard – Beginner | 80 | 0 | 0 | 5.80 : 0.42 | +5.38 ± 0.22 | 24.1 : 4.7 |
+| Expert – Beginner | 80 | 0 | 0 | 8.41 : 0.15 | +8.26 ± 0.27 | 37.7 : 2.3 |
+| Normal – Easy | 57 | 13 | 10 | 2.74 : 1.14 | +1.60 ± 0.21 | 12.5 : 7.0 |
+| Hard – Easy | 75 | 5 | 0 | 3.11 : 0.61 | +2.50 ± 0.16 | 15.7 : 5.5 |
+| Expert – Easy | 78 | 2 | 0 | 4.66 : 0.28 | +4.39 ± 0.23 | 21.6 : 3.7 |
+| Hard – Normal | 50 | 15 | 15 | 2.04 : 1.00 | +1.04 ± 0.20 | 13.8 : 7.5 |
+| Expert – Normal | 70 | 5 | 5 | 2.64 : 0.49 | +2.15 ± 0.20 | 18.1 : 4.9 |
+| Expert – Hard | 47 | 15 | 18 | 1.55 : 0.66 | +0.89 ± 0.18 | 14.0 : 6.5 |
 
 And how each level played, per match, over its matches against the four
 others:
 
 | | Beginner | Easy | Normal | Hard | Expert |
 |---|---|---|---|---|---|
-| Goals scored | 0.8 | 1.5 | 2.1 | 2.9 | 4.2 |
-| Goals conceded | 5.5 | 2.8 | 1.6 | 1.1 | 0.5 |
-| Shots | 6 | 9 | 12 | 16 | 23 |
-| Passes | 72 | 75 | 91 | 82 | 67 |
-| Passes that arrive | 81 % | 85 % | 88 % | 91 % | 95 % |
-| Share of the ball | 42 % | 44 % | 50 % | 54 % | 61 % |
-| Kick-ins given away | 2.7 | 3.1 | 2.4 | 2.6 | 2.7 |
+| Goals scored | 0.7 | 1.4 | 2.2 | 2.9 | 4.3 |
+| Goals conceded | 5.7 | 3.0 | 1.6 | 0.9 | 0.4 |
+| Shots | 5 | 8 | 11 | 15 | 23 |
+| Passes | 71 | 75 | 91 | 81 | 65 |
+| Passes that arrive | 82 % | 87 % | 88 % | 92 % | 95 % |
+| Share of the ball | 41 % | 43 % | 50 % | 54 % | 61 % |
+| Kick-ins given away | 3.0 | 3.1 | 2.6 | 2.5 | 2.7 |
 
 `tools/difficulty_report.gd` plays these matches and prints the tables:
 
@@ -541,7 +594,7 @@ makes a result from the ratings of the two teams instead, drawn so that it
 looks like one the simulation would have given them:
 
 - Each team gets fifteen chances, each a goal with the same probability. On
-  average a team scores `1.37 * exp(2.44 * lead - lead * lead)` goals, where
+  average a team scores `1.39 * exp(2.34 * lead - 0.9 * lead * lead)` goals, where
   `lead` is its rating minus the rating of its opponent.
 - Every goal has a minute and a scorer from the five who play: nearly
   always a forward, and of two forwards the better shot a little more often.
@@ -560,28 +613,28 @@ of the goal difference.
 
 | Gap in rating | | Goals | Won | Drawn | Lost | Spread |
 |---|---|---|---|---|---|---|
-| 0.00 | real | 1.37 : 1.39 | 38 % | 24 % | 38 % | 1.70 |
-| | quick | 1.39 : 1.35 | 37 % | 27 % | 36 % | 1.57 |
-| 0.05 | real | 1.55 : 1.22 | 45 % | 25 % | 30 % | 1.52 |
-| | quick | 1.56 : 1.21 | 46 % | 25 % | 29 % | 1.58 |
-| 0.10 | real | 1.73 : 1.06 | 52 % | 28 % | 20 % | 1.60 |
-| | quick | 1.70 : 1.07 | 53 % | 24 % | 23 % | 1.57 |
-| 0.15 | real | 1.97 : 0.91 | 63 % | 25 % | 13 % | 1.58 |
-| | quick | 1.93 : 0.93 | 62 % | 22 % | 17 % | 1.59 |
-| 0.20 | real | 2.07 : 0.87 | 66 % | 19 % | 15 % | 1.64 |
-| | quick | 2.14 : 0.82 | 69 % | 19 % | 12 % | 1.62 |
-| 0.30 | real | 2.49 : 0.62 | 79 % | 14 % | 7 % | 1.73 |
-| | quick | 2.61 : 0.61 | 82 % | 12 % | 6 % | 1.65 |
-| 0.40 | real | 3.18 : 0.41 | 91 % | 8 % | 1 % | 1.70 |
-| | quick | 3.09 : 0.44 | 90 % | 7 % | 2 % | 1.70 |
+| 0.00 | real | 1.40 : 1.40 | 37 % | 26 % | 37 % | 1.54 |
+| | quick | 1.41 : 1.38 | 38 % | 26 % | 36 % | 1.59 |
+| 0.05 | real | 1.61 : 1.23 | 45 % | 28 % | 27 % | 1.56 |
+| | quick | 1.57 : 1.23 | 46 % | 25 % | 29 % | 1.60 |
+| 0.10 | real | 1.75 : 1.12 | 50 % | 24 % | 26 % | 1.62 |
+| | quick | 1.72 : 1.11 | 52 % | 24 % | 23 % | 1.59 |
+| 0.15 | real | 1.94 : 0.91 | 63 % | 21 % | 15 % | 1.48 |
+| | quick | 1.92 : 0.96 | 61 % | 22 % | 17 % | 1.62 |
+| 0.20 | real | 2.02 : 0.80 | 69 % | 19 % | 13 % | 1.56 |
+| | quick | 2.14 : 0.84 | 68 % | 19 % | 13 % | 1.63 |
+| 0.30 | real | 2.62 : 0.65 | 79 % | 14 % | 7 % | 1.75 |
+| | quick | 2.58 : 0.63 | 81 % | 13 % | 6 % | 1.65 |
+| 0.40 | real | 3.05 : 0.49 | 89 % | 8 % | 3 % | 1.78 |
+| | quick | 3.07 : 0.47 | 90 % | 7 % | 3 % | 1.69 |
 
 The teams of the game are rated from 0.52 to 0.73: in the first season two
 teams of one division are at most 0.11 apart, the best and the worst of the
 cup 0.22. The mean of 300 matches is only known to within about 0.2 goals,
 and a share of them to within about 6 points. The quick results differ from
-the real ones by at most 0.12 goals and 4 points in any row. A hundred more
+the real ones by at most 0.12 goals and 3 points in any row. A hundred more
 matches per gap, played after the constants were fitted, are matched as
-well as a hundred matches can tell: to within 0.23 goals and 6 points.
+well as a hundred matches can tell: to within 0.24 goals and 10 points.
 
 `tools/quick_match_report.gd` plays such matches and prints this table and
 more: shots, passes, fouls, cards, who scores and when. It takes about an
@@ -719,9 +772,9 @@ teams as a season starts:
 
 "Spread" is the standard deviation. In no season of any career was a team
 rated below 0.41 or above 0.80, and the best and the worst were between
-0.118 and 0.355 apart. In the fifty seasons of a career 9.8 different teams
-win the title (7 to 13), the most successful 16.4 times (8 to 25), and 15.7
-of the sixteen play in the first division (14 to 16). The team that rises
+0.118 and 0.355 apart. In the fifty seasons of a career 9.9 different teams
+win the title (7 to 14), the most successful 16.7 times (12 to 26), and 15.9
+of the sixteen play in the first division (15 to 16). The team that rises
 most gains 0.12 within ten seasons, the one that falls most loses 0.13.
 Ratings ten seasons apart go together with r = 0.80, those of the first and
 the fiftieth season with r = 0.40. The five who start are 26.7 years old on
@@ -730,8 +783,8 @@ years, and a team takes 0.68 of the 2.59 newcomers who come. The best player
 of all careers was rated 0.92.
 
 A team of your own that is left to the career, with its best five each
-summer, plays 48 % of its seasons in the first division and wins the title
-in 7.5 % (32 careers, each team twice); it is offered a swap every summer,
+summer, plays 49 % of its seasons in the first division and wins the title
+in 6.1 % (32 careers, each team twice); it is offered a swap every summer,
 1.5 on average, and meets its target in 60 % of its seasons (16 careers of
 25 seasons).
 

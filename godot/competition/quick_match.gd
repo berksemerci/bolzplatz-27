@@ -8,7 +8,7 @@ extends RefCounted
 ## Neither team is at an advantage for being at home: the simulation gives
 ## none either.
 ##
-## The constants were fitted on 25 December 2026 to 2100 real matches, the
+## The constants were fitted on 28 December 2026 to 2100 real matches, the
 ## computer against itself over 2 x 150 s: 300 for each of seven gaps in
 ## rating, played by tools/quick_match_report.gd between the teams of the
 ## game and, for the two widest gaps, copies of them moved apart. What the
@@ -17,31 +17,31 @@ extends RefCounted
 ##
 ##          real matches                      quick results
 ##   gap    goals        won drawn lost spread   goals        won drawn lost spread
-##   0.00   1.37 : 1.39  38 %  24 %  38 %  1.70   1.39 : 1.35  37 %  27 %  36 %  1.57
-##   0.05   1.55 : 1.22  45 %  25 %  30 %  1.52   1.56 : 1.21  46 %  25 %  29 %  1.58
-##   0.10   1.73 : 1.06  52 %  28 %  20 %  1.60   1.70 : 1.07  53 %  24 %  23 %  1.57
-##   0.15   1.97 : 0.91  63 %  25 %  13 %  1.58   1.93 : 0.93  62 %  22 %  17 %  1.59
-##   0.20   2.07 : 0.87  66 %  19 %  15 %  1.64   2.14 : 0.82  69 %  19 %  12 %  1.62
-##   0.30   2.49 : 0.62  79 %  14 %   7 %  1.73   2.61 : 0.61  82 %  12 %   6 %  1.65
-##   0.40   3.18 : 0.41  91 %   8 %   1 %  1.70   3.09 : 0.44  90 %   7 %   2 %  1.70
+##   0.00   1.40 : 1.40  37 %  26 %  37 %  1.54   1.41 : 1.38  38 %  26 %  36 %  1.59
+##   0.05   1.61 : 1.23  45 %  28 %  27 %  1.56   1.57 : 1.23  46 %  25 %  29 %  1.60
+##   0.10   1.75 : 1.12  50 %  24 %  26 %  1.62   1.72 : 1.11  52 %  24 %  23 %  1.59
+##   0.15   1.94 : 0.91  63 %  21 %  15 %  1.48   1.92 : 0.96  61 %  22 %  17 %  1.62
+##   0.20   2.02 : 0.80  69 %  19 %  13 %  1.56   2.14 : 0.84  68 %  19 %  13 %  1.63
+##   0.30   2.62 : 0.65  79 %  14 %   7 %  1.75   2.58 : 0.63  81 %  13 %   6 %  1.65
+##   0.40   3.05 : 0.49  89 %   8 %   3 %  1.78   3.07 : 0.47  90 %   7 %   3 %  1.69
 ##
 ## "Spread" is the standard deviation of the goal difference. The mean of
 ## 300 matches is known to about 0.1 goals and a share to about 3 points.
 ## Another 100 matches per gap, played after the fit, gave the same picture:
-## none of their rows is further than 0.23 goals or 6 points from the quick
+## none of their rows is further than 0.24 goals or 10 points from the quick
 ## results.
 ##
-## In the 2100 matches a team had 10.6 shots, 94 passes and 2.2 fouls
-## against an equal one, 30 % of the fouls were shown a yellow card and 2 %
-## a red one, forwards scored 98 % of the goals, and 0.7 % were own goals.
+## In the 2100 matches a team had 10.0 shots, 93 passes and 2.2 fouls
+## against an equal one, 31 % of the fouls were shown a yellow card and 2 %
+## a red one, forwards scored 97 % of the goals, and 0.6 % were own goals.
 
 ## Goals a team scores on average against one that is as good as itself.
-const GOALS_LEVEL := 1.37
+const GOALS_LEVEL := 1.39
 ## How the goals of a team grow with its lead in rating and shrink with its
 ## deficit, and how much fewer both teams score the wider the gap is: the
 ## goals are GOALS_LEVEL * exp(GOALS_SLOPE * lead - GOALS_BEND * lead * lead).
-const GOALS_SLOPE := 2.44
-const GOALS_BEND := 1.0
+const GOALS_SLOPE := 2.34
+const GOALS_BEND := 0.9
 ## The chances a team gets in a match. Each one is a goal with the same
 ## probability, which makes the goals scatter a little less than pure chance
 ## would, as they do in the simulation.
@@ -51,28 +51,28 @@ const MAX_GAP := 0.45
 ## Shots of a team against one that is as good, and how fast they grow
 ## compared to its goals: a team that scores twice as much does not shoot
 ## twice as often.
-const SHOTS_LEVEL := 10.5
-const SHOTS_POWER := 0.55
+const SHOTS_LEVEL := 10.0
+const SHOTS_POWER := 0.48
 ## Passes of a team, whoever it plays, and how far they scatter from match to
 ## match.
-const PASSES_LEVEL := 94.0
+const PASSES_LEVEL := 93.0
 const PASSES_SPREAD := 15.0
 ## Share of the ball a team gains for every point of rating it is ahead, and
 ## how far the share scatters from match to match.
 const POSSESSION_SLOPE := 0.15
-const POSSESSION_SPREAD := 0.053
+const POSSESSION_SPREAD := 0.054
 ## Fouls of a team against one that is as good, how they change with its
 ## lead in rating (the weaker team fouls more), and the share of the fouls
 ## that are shown a yellow or a red card.
 const FOULS_LEVEL := 2.24
-const FOULS_SLOPE := -0.27
-const YELLOW_SHARE := 0.30
+const FOULS_SLOPE := -0.23
+const YELLOW_SHARE := 0.31
 const RED_SHARE := 0.021
 ## Share of the goals that a player puts into his own net.
-const OWN_GOAL_SHARE := 0.007
+const OWN_GOAL_SHARE := 0.006
 ## How likely a player of each role is to score a goal of his team, before
 ## his shooting counts: forwards score nearly all of them, goalkeepers none.
-const SCORER_WEIGHTS: Array[float] = [0.0, 0.018, 0.018, 1.0, 1.0]
+const SCORER_WEIGHTS: Array[float] = [0.0, 0.026, 0.026, 1.0, 1.0]
 ## Chance that a penalty in a shoot-out is scored: what the simulation gives
 ## for a penalty in a match.
 const PENALTY_SCORED := 0.74

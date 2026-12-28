@@ -74,7 +74,10 @@ func test_exhausted_player_cannot_sprint() -> void:
 	p.stamina = 0.0
 	p.command.move = Vector3(1.0, 0.0, 0.0)
 	p.command.sprint = true
-	for i in 240:
+	var fastest := 0.0
+	for i in 600:
 		p.step(DT)
-	check(p.velocity.length() <= p.speed_limit(false) + 1e-3,
-			"an exhausted player only jogs (%.2f m/s)" % p.velocity.length())
+		fastest = maxf(fastest, p.velocity.length())
+	# While he jogs he recovers just enough for a stride or two of more.
+	check(fastest <= p.speed_limit(false) * 1.1,
+			"an exhausted player only jogs (%.2f of %.2f m/s)" % [fastest, p.speed_limit(false)])

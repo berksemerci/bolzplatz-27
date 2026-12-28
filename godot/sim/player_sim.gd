@@ -16,6 +16,8 @@ const TOP_SPEED_ACCELERATION := 1.5
 ## Radians per second.
 const TURN_RATE := 12.0
 const STAMINA_RECOVERY_SECONDS := 45.0
+## Nobody gets so tired in a match that his stamina no longer recovers to this.
+const LEAST_STRENGTH := 0.2
 ## How far in front of the body centre the feet meet the ball.
 const FOOT_OFFSET := 0.3
 const FOOT_REACH := 0.65
@@ -43,6 +45,9 @@ var velocity := Vector3.ZERO
 var heading := Vector3.RIGHT
 ## From 0 (exhausted) to 1 (fresh).
 var stamina := 1.0
+## As far as his stamina recovers with rest. It falls as he runs through a
+## match, and nothing brings it back.
+var strength := 1.0
 var command := PlayerCommand.new()
 ## Velocity the player was steering towards in the last step.
 var desired_velocity := Vector3.ZERO
@@ -102,8 +107,13 @@ func is_busy() -> bool:
 
 ## Current speed limit: sprint or jog, lowered by tiredness.
 func speed_limit(sprinting: bool) -> float:
-	var top := attributes.top_speed() * (0.8 + 0.2 * stamina)
+	var top := attributes.top_speed() * freshness()
 	return top if sprinting else top * JOG_FACTOR
+
+
+## What tiredness leaves him of his speed and of his acceleration.
+func freshness() -> float:
+	return 0.8 + 0.2 * stamina
 
 
 func request_action(action: PlayerCommand.Action, power: float, aim: Vector3,
@@ -204,8 +214,8 @@ func step(dt: float) -> void:
 	var speeding_up := desired_velocity.length() > speed and change.dot(velocity) >= 0.0
 	var acceleration := DECELERATION
 	if speeding_up:
-		acceleration = lerpf(attributes.start_acceleration(), TOP_SPEED_ACCELERATION,
-				clampf(speed / attributes.top_speed(), 0.0, 1.0))
+		acceleration = lerpf(attributes.start_acceleration() * freshness(),
+				TOP_SPEED_ACCELERATION, clampf(speed / attributes.top_speed(), 0.0, 1.0))
 	velocity += change.limit_length(acceleration * dt)
 	position += velocity * dt
 	speed = velocity.length()
@@ -226,7 +236,14 @@ func step(dt: float) -> void:
 	else:
 		var rest := 1.0 if speed < 1.0 else 0.4
 		stamina += rest * dt / STAMINA_RECOVERY_SECONDS
-	stamina = clampf(stamina, 0.0, 1.0)
+	stamina = clampf(stamina, 0.0, strength)
+
+
+## Makes him feel his legs after `share` of a match, more so the faster he
+## ran in it.
+func tire(share: float) -> void:
+	var effort := velocity.length() / attributes.top_speed()
+	strength = maxf(LEAST_STRENGTH, strength - share * effort * attributes.match_fatigue())
 
 
 func turn_towards(direction: Vector3, max_angle: float) -> void:
