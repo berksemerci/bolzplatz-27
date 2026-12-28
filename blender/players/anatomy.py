@@ -11,7 +11,7 @@ mesh is bound in, which leaves the armpit open for the shirt.
 """
 import numpy as np
 
-from fields import Field, bump, capsule, ellipsoid, noise, smax, smoothstep, tube, turn
+from fields import Field, bump, capsule, ellipsoid, noise, smoothstep, tube, turn
 
 HIPS = np.array([0.0, 0.96, 0.0])
 CHEST = np.array([0.0, 1.12, 0.0])

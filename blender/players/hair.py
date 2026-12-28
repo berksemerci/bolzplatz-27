@@ -100,6 +100,20 @@ def hairline(q, front, temple, side, neck):
     return y - line - .0042 * uneven * (a < 1.02)
 
 
+def as_channel(m):
+    """How far inside the hairline a point is, for a vertex colour: two
+    centimetres to either side of one half."""
+    return np.clip(.5 + m / .04, 0, 1)
+
+
+def fringe(v):
+    """The same for the skin of the forehead: small hairs grow a little way out
+    of every hairline, the shader draws them. Not beside the ears."""
+    a = np.arctan2(np.abs(v[:, 0]), v[:, 2] + .015)
+    m = hairline(v, .064, .003, -.010, -.036)
+    return as_channel(np.where(v[:, 1] > MIDDLE, m, -.02) - .03 * smoothstep(.92, 1.06, a))
+
+
 def undercoat(head, area, thick, shade=.55, streaks=0.0):
     """The short, dark layer below the locks, as a shell on the scalp."""
     g = Field([0, MIDDLE - .10, -.125], [.1, 1.800, .13], .0016, True)
@@ -327,10 +341,10 @@ def beard_area(x, y, z):
                       [.030, .012, -.018, -.036, -.044, -.0475])
     cheek = smoothstep(.0035, -.0035, y - upper) * smoothstep(.002, .010, z) * (ax > .024)
     chin = smoothstep(-.066, -.072, y) * (ax < .034) * smoothstep(.01, .03, z)
-    moustache = (smoothstep(-.0370, -.0400, y - .10 * np.maximum(0, ax - .016))
+    moustache = (smoothstep(-.0368, -.0402, y + .32 * np.maximum(0, ax - .012))
                  * smoothstep(-.0480, -.0462, y + .20 * ax) * smoothstep(.036, .030, ax)
                  * np.maximum(.55, smoothstep(.0010, .0030, ax)) * (z > .05))
-    bridge = (smoothstep(.0245, .0275, ax) * smoothstep(-.040, -.046, y) * (ax < .05) * (z > .045))
+    bridge = (smoothstep(.0240, .0285, ax) * smoothstep(-.043, -.050, y) * (ax < .05) * (z > .045))
     around_lips = 1 - smoothstep(1.12, .94, np.sqrt((ax / .0268) ** 2
                                                     + ((y + .0570) / .0128) ** 2)) * (z > .05)
     throat = smoothstep(-.017, -.007, y + .0635 + .54 * z) * smoothstep(-.006, .012, z)

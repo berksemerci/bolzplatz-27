@@ -15,17 +15,17 @@ glove   strap and pads          latex of the palm       uneven wear
 """
 import os
 
-import bpy
 import numpy as np
 
 import anatomy as A
 import clothes as C
 import gear as G
 import glb
-from bake import (carry, cloth_places, corners, halve, in_draw_order, join, lay_out, mirrored,
+from bake import (carry, cloth_places, corners, in_draw_order, join, lay_out, mirrored,
                   pack, raster, reduce, shape_maps, spread, unfold, unwrap, write_webp)
-from fields import bump, noise, smoothstep
-from scene import (OUT, clear, drop_faces, faces_of, load, mesh_object, place, positions, save, triangulate)
+from fields import noise, smoothstep
+from scene import (OUT, clear, drop_faces, faces_of, load, mesh_object, place, positions,
+                   save)
 from skinning import weights
 
 SIZE = 2048
@@ -37,8 +37,8 @@ PAIRED = ('arm', 'leg', 'sock', 'boot', 'glove')
 OUTFIELD = ('jersey', 'collar', 'shorts', 'arm', 'leg', 'sock', 'boot')
 KEEPER = ('jersey_long', 'collar', 'shorts', 'glove', 'leg', 'sock', 'boot')
 
-TRIANGLES = {'jersey': 3600, 'jersey_long': 4400, 'shorts': 2000, 'collar': 420, 'arm': 1050,
-             'leg': 420, 'sock': 560, 'boot': 1250, 'glove': 1050}
+TRIANGLES = {'jersey': 3100, 'jersey_long': 3500, 'shorts': 2000, 'collar': 420, 'arm': 1050,
+             'leg': 420, 'sock': 720, 'boot': 1250, 'glove': 1050}
 ROOM = {'jersey': 1.0, 'jersey_long': .78, 'shorts': .80, 'collar': 1.1, 'arm': 1.05, 'leg': .85,
         'sock': .95, 'boot': 1.45, 'glove': .95}
 REACH = {'jersey': .010, 'jersey_long': .010, 'shorts': .006, 'collar': .003, 'arm': .003,
@@ -87,6 +87,8 @@ def _keep(name):
             .6 * smoothstep(end - .05, end - .02, -A.arm_in(v)[:, 1]) * (C.armhole(v) > 0)])
     if name == 'shorts':
         return lambda v: .7 * smoothstep(C.SHORTS_HEM + .025, C.SHORTS_HEM + .012, v[:, 1])
+    if name == 'sock':
+        return lambda v: .8 * smoothstep(G.SOCK_TOP - .024, G.SOCK_TOP - .012, v[:, 1])
     return None
 
 
@@ -176,7 +178,8 @@ def paint_mask(name, p):
         panel = np.maximum(panel, (y - 1.315) * .3)
         red = np.maximum(_within(panel) * (1 - sleeve),
                          _within(end - (.043 if long else .019) - along) * sleeve)
-        green = np.maximum.reduce([_line(C.armhole(p)) * (y > 1.1), _line(panel) * (1 - sleeve) * (y < 1.312),
+        green = np.maximum.reduce([_line(C.armhole(p)) * (y > 1.1),
+                                   _line(panel) * (1 - sleeve) * (y < 1.312),
                                    .6 * _line(y - C.HEM - .0180, .0003) * (1 - sleeve),
                                    .6 * _line(along - end + .0165, .0003) * sleeve])
     elif name == 'shorts':
@@ -271,24 +274,27 @@ def build():
             o.hide_render = key.split(' ')[0] not in which
 
     maps = []
-    for which, parts in ((OUTFIELD, OUTFIELD), (KEEPER, ('jersey_long', 'glove'))):
+    # A glove is not shaded by the sleeve that ends in its cuff.
+    for which, parts in ((OUTFIELD, OUTFIELD), (KEEPER, ('jersey_long',)), (('glove',),) * 2):
         shown(which)
         maps.append(shape_maps([(low[n], [high[n]]) for n in parts], SIZE, REACH))
-    first = maps[0]
     mask = np.zeros((SIZE, SIZE, 3), np.float32)
     covered = np.zeros((SIZE, SIZE), bool)
-    late = np.zeros((SIZE, SIZE), bool)
+    own = np.zeros((SIZE, SIZE, 1), np.float32)
     for name in names:
         place_, there = raster(low[name], SIZE, rest[name])
         there &= ~covered
         mask[there] = paint_mask(name, place_[there].astype(float))
         covered |= there
-        if name in ('jersey_long', 'glove'):
-            late |= there
-    shape = np.dstack([first[0][..., :2], first[1][..., :1]])
-    other = np.dstack([maps[1][0][..., :2], maps[1][1][..., :1]])
-    grown = spread(late[..., None].astype(np.float32), covered, 8)[..., 0] > .5
-    shape[grown] = other[grown]
+        for i, late in ((1, 'jersey_long'), (2, 'glove')):
+            if name == late:
+                own[there] = i
+    # Each part takes its place, and the rim around it, from its own pass.
+    shapes = [np.dstack([n[..., :2], s[..., :1]]) for n, s in maps]
+    own = spread(own, covered, 8)[..., 0]
+    shape = shapes[0]
+    for i in (1, 2):
+        shape[own == i] = shapes[i][own == i]
     write_webp(os.path.join(OUT, 'body_shape.webp'), shape, 88)
     write_webp(os.path.join(OUT, 'body_mask.webp'), spread(mask, covered), 90)
 
@@ -310,6 +316,11 @@ def _tucked(name, p):
     if name == 'leg':
         k = 1 - .16 * smoothstep(C.SHORTS_HEM - .008, C.SHORTS_HEM + .026, p[:, 1])
         middle = np.array([A.HIP[0], 0, 0])
+        p = middle + (p - middle) * np.stack([k, 1 + 0 * k, k], 1)
+        # And where it goes into the sock.
+        k = 1 - .12 * smoothstep(G.SOCK_TOP + .006, G.SOCK_TOP - .010, p[:, 1])
+        near = np.abs(p[:, 1] - G.SOCK_TOP) < .02
+        middle = np.array([p[near, 0].mean(), 0, p[near, 2].mean()])
         return middle + (p - middle) * np.stack([k, 1 + 0 * k, k], 1)
     if name == 'arm':
         q = p - A.SHOULDER

@@ -12,8 +12,8 @@ import bpy
 import numpy as np
 
 import anatomy as A
-from fields import Field, bump, capsule, ellipsoid, noise, smoothstep
-from scene import evaluated, faces_of, load, mesh_object, place, positions, save, subdivide
+from fields import Field, bump, capsule, ellipsoid, smoothstep
+from scene import faces_of, load, mesh_object, place, positions, save, subdivide
 
 HEM = .825
 SHORTS_TOP, SHORTS_HEM = 1.005, .585
@@ -276,7 +276,7 @@ def settled(name, rounds=4):
         # The neck goes under the collar.
         r = np.hypot(q[:, 0], q[:, 2] + .020)
         up = smoothstep(NECK - .026, NECK - .003, rest[:, 1] + (rest[:, 2] + .020) * .42)
-        m = 1 + up * (r < .13) * (.0685 / np.maximum(r, .05) - 1)
+        m = 1 + up * (r < .13) * (.0705 / np.maximum(r, .05) - 1)
         q[:, 0] *= m
         q[:, 2] = -.020 + (q[:, 2] + .020) * m
         if name == 'jersey_long':

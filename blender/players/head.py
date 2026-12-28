@@ -49,6 +49,7 @@ class Head:
         self.p = person
         self.field = None
         self.bare = None
+        self.eye = EYE + [*person['eyes'], 0]
 
     # --- shapes that both the sculpting and the painting need ---
 
@@ -66,7 +67,9 @@ class Head:
     def brow_line(self, u):
         """Height of an eyebrow from its inner (0) to its outer end (1)."""
         up, arch = self.p['brows'][:2]
-        return (.0204 + up + (.0042 + arch) * np.sin(np.clip(u / .66, 0, 1) * 1.45)
+        relaxed = self.p['relaxed'] * (1 - np.clip(u / .45, 0, 1)) ** 2
+        return (.0204 + up + relaxed + self.p['eyes'][1]
+                + (.0042 + arch) * np.sin(np.clip(u / .66, 0, 1) * 1.45)
                 - .0044 * np.clip((u - .62) / .38, 0, 1) ** 1.5)
 
     def brow_width(self, u):
@@ -83,13 +86,15 @@ class Head:
         e = np.where(z > 0, square, 2.0)
         r = (np.abs(x / w) ** e + np.abs(z / depth) ** e + 1e-9) ** (1 / e)
         away = np.sqrt(x * x + z * z) + 1e-6
-        return np.maximum((r - 1) * away / np.maximum(r, .2), y - .054)
+        # Above the brow it runs out into the round of the skull.
+        return smax((r - 1) * away / np.maximum(r, .2), y - .070, .050)
 
     def sculpt(self, cell=.0009):
         p = self.p
         g = self.field = Field([0, 1.36, -.125], [.1, 1.785, .13], cell, True)
         woman, chin, lips = p['woman'], p['chin_up'], p['lips']
         slim, wing, tip_up, tip_out = p['nose']
+        age, folds = p['age'], .5 + .9 * p['age']
 
         def at(q):
             """A place on the head; the lower face moves up with the chin."""
@@ -126,7 +131,7 @@ class Head:
         # The masses: face, the plane under the chin, skull, neck.
         g.d = self._face(*g.grid()).astype(F32)
         g.clip(lambda x, y, z: ((-.0635 + chin - .54 * z) - (y - MIDDLE)) * .87 + 0 * x, .016)
-        lump([0, .0290, -.0120], [.0728, .0868, .0928], .022)
+        lump([0, .0290, -.0120], [.0728, .0868, .0928], .024)
         g.add(capsule([0, MIDDLE - .045, -.026], [0, MIDDLE - .235, -.036], *p['neck']), .020)
 
         # Nose.
@@ -142,6 +147,8 @@ class Head:
             [.0130, -.0200, .0925, -.0002], [.0165, -.0235, .0885, -.0009],
             [.0170, -.0305, .0870, -.0010], [.0145, -.0350, .0885, -.0005])], .0024)
 
+        line([[0, .0060, .0860, .0026 * p['hump']], [0, -.0010, .0890, .0026 * p['hump']]], .0075)
+
         # Brow ridge, cheekbones, temples, cheeks, the corner of the jaw.
         line([[*q[:3], q[3] * p['brow_ridge']] for q in (
             [.0080, .0200, .0830, .0008], [.0200, .0225, .0820, .0020],
@@ -155,7 +162,7 @@ class Head:
 
         # Around the mouth, the lips, the chin.
         brush([0, -.0520, .0880], [.0230, .0170, .018], .0024)
-        line([[*q[:3], q[3] * (1 - .6 * woman)] for q in (
+        line([[*q[:3], q[3] * (1 - .6 * woman) * folds * 1.6] for q in (
             [.0190, -.0285, .0860, -.0004], [.0250, -.0390, .0820, -.0008],
             [.0300, -.0500, .0760, -.0002])], .0042)
         deep = p['philtrum']
@@ -173,7 +180,15 @@ class Head:
         brush(mouth([.0276, -.0552, .0785]), [.0040, .0045, .006], -.0010)
         line([[0, -.0745, .0865, -.0016], [.0160, -.0725, .0820, -.0007]], .0060)
         brush([0, -.0960, .0840], [.0150 * (1 - .2 * woman), .0110, .014],
-              .0026 * (1 - .35 * woman))
+              .0026 * (1 - .35 * woman) + p['chin'])
+        if p['cleft']:
+            line([[0, -.0900, .0850, -.0011], [0, -.1010, .0830, -.0009]], .0024)
+        if age:
+            for y in (.0400, .0490, .0570):
+                line([[a, y + .0015 * np.cos(a * 90), .0800 - 9 * a * a, -.0011 * age]
+                      for a in (0, .010, .020, .029)], .0016)
+            line([[a, -.0100 - 3 * (a - .030) ** 2, .0780 - 7 * (a - .012) ** 2, -.0014 * age]
+                  for a in (.017, .025, .033, .042)], .0022)
 
         # The muscles of the neck, the throat.
         k = p['neck'][0] / .047
@@ -202,7 +217,7 @@ class Head:
 
     def _eye(self, g, at, brush, lump, line):
         p = self.p
-        ex, ey, ez = EYE
+        ex, ey, ez = self.eye
         r = EYE_RADIUS
         woman = p['woman']
         brush([ex - .005, ey + .0065, .0800], [.0160, .0080, .014], -.0042 * (1 - .25 * woman))
@@ -226,7 +241,7 @@ class Head:
         gap = np.maximum(np.maximum(q - top, bottom - q), np.abs(x - ex + .0002) - .0146)
         gap = np.maximum(gap, (ez - .004) - z)
         g.d[w] = smax(g.d[w], -gap.astype(F32), .0012)
-        g.cut(ellipsoid(at(EYE), [r + .00015] * 3), .0003)
+        g.cut(ellipsoid(at(self.eye), [r + .00015] * 3), .0003)
         lump([ex - .0140, ey - .0013, ez + .0058], [.0022, .0018, .0026], .0012, None, .004)
 
     def _ear(self, g, at):
@@ -278,9 +293,11 @@ class Head:
         c = _mix(c, [1.03, 1.02, .95], .5 * smoothstep(.02, .05, y))
         # Eyelids and the shade below the eyes.
         c = _mix(c, [.86, .72, .72],
-                 .42 * np.exp(-((ax - .031) / .017) ** 2 - ((y - .008) / .0095) ** 2) * front)
+                 .42 * front * np.exp(-((ax - self.eye[0]) / .017) ** 2
+                                      - ((y - .004 - self.eye[1]) / .0095) ** 2))
         c = _mix(c, [.90, .76, .76],
-                 .22 * np.exp(-((ax - .028) / .012) ** 2 - ((y + .009) / .005) ** 2) * front)
+                 .22 * front * np.exp(-((ax - self.eye[0] + .003) / .012) ** 2
+                                      - ((y + .013 - self.eye[1]) / .005) ** 2))
         # A shaved beard.
         shaved = (p['stubble']
                   * smoothstep(-.034, -.058, y - p['chin_up'] + .30 * np.maximum(0, .062 - z)
@@ -340,13 +357,13 @@ class Head:
         return c, hair * (1 - on_lips)
 
     def _paint_lids(self, c, ax, y, z, front):
-        top, bottom = self.lids(ax - EYE[0])
-        q = y - EYE[1]
-        near = (np.abs(ax - EYE[0]) < .0150) * front
+        top, bottom = self.lids(ax - self.eye[0])
+        q = y - self.eye[1]
+        near = (np.abs(ax - self.eye[0]) < .0150) * front
         c = _mix(c, [.55, .30, .28], near * np.exp(-((q - bottom + .0002) / .0007) ** 2) * .7)
         line = .0009 + .0003 * self.p['lipstick']
         c = _mix(c, [.16, .09, .08], near * np.exp(-((q - top - .0002) / line) ** 2) * .85)
-        corner = np.sqrt((ax - EYE[0] + .0140) ** 2 + (q + .0013) ** 2)
+        corner = np.sqrt((ax - self.eye[0] + .0140) ** 2 + (q + .0013) ** 2)
         return _mix(c, [.95, .45, .42], smoothstep(.0040, .0015, corner) * front * .8)
 
     # --- single hairs: (root, middle, tip, thickness) ---------------------------------
@@ -396,7 +413,7 @@ class Head:
                 t = unit(np.array([1, 0, -a / z])) * .00026
                 o = len(v)
                 for q in (root - t, root + t, tip):
-                    q = q + EYE + UP
+                    q = q + self.eye + UP
                     v.append([q[0] * s, q[1], q[2]])
                 f.append((o, o + 1, o + 2) if s > 0 else (o + 1, o, o + 2))
         return np.array(v), np.array(f)
@@ -422,7 +439,7 @@ def strands(hairs, steps=4):
     return np.array(v), np.array(f)
 
 
-def eyeballs(rows=9, columns=16):
+def eyeballs(eye, rows=9, columns=16):
     """Both eyes: (vertices, normals, places on the eye, faces). The place is
     counted from the middle of the pupil, in metres, for the shader to draw
     the iris."""
@@ -443,7 +460,7 @@ def eyeballs(rows=9, columns=16):
         wrong = np.einsum('ij,ij->i', np.cross(b - a, c - a), a + b + c) < 0
         tri[wrong] = tri[wrong][:, ::-1]
         bulge = .0007 * smoothstep(.0062, 0, np.hypot(q[:, 0], q[:, 1]) * EYE_RADIUS)
-        p = q * EYE_RADIUS + EYE * [s, 1, 1] + UP
+        p = q * EYE_RADIUS + eye * [s, 1, 1] + UP
         p[:, 2] += bulge
         v.append(p)
         n.append(q)

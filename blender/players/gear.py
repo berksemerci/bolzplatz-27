@@ -23,12 +23,12 @@ def collar(cell=0.0011):
     a = np.arctan2(x, z + .020)
     front = np.cos(a)
     r = np.sqrt(x * x + ((z + .020) * .96) ** 2)
-    middle = .0650 + .0030 * smoothstep(.2, 1, front) + .52 * np.maximum(0, 1.482 - q)
-    u = np.maximum(0, np.abs(r - middle) - .0011)
-    v = np.maximum(0, np.maximum(q - 1.4830, 1.4590 - q))
-    g.d = (np.sqrt(u * u + v * v) - .0019).astype(F32)
+    middle = .0615 + .0030 * smoothstep(.2, 1, front) + .70 * np.maximum(0, 1.484 - q)
+    u = np.maximum(0, np.abs(r - middle) - .0006)
+    v = np.maximum(0, np.maximum(q - 1.4830, 1.4650 - q))
+    g.d = (np.sqrt(u * u + v * v) - .0015).astype(F32)
     # The seam where it is sewn to the shirt.
-    g.d += (.0008 * bump(q - 1.4625, .0009)).astype(F32)
+    g.d += (.0008 * bump(q - 1.4665, .0009)).astype(F32)
     return g
 
 

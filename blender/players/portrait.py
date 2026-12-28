@@ -19,8 +19,9 @@ import anatomy as A
 import glb
 import hair as R
 import head as H
-from bake import (bake, corners, halve, image, in_draw_order, join, lay_out, cloth_places, pack, pixels, reduce, shape_maps, to_srgb, unfold,
-                  unwrap, write_webp)
+from bake import (bake, corners, halve, image, in_draw_order, join,
+                  lay_out, loops, cloth_places, pack, pixels, reduce, shape_maps, to_srgb, unfold, unwrap,
+                  write_webp)
 from fields import smoothstep
 from people import PEOPLE
 from scene import (OUT, clear, drop_crumbs, drop_faces, evaluated, faces_of, load, mesh_object,
@@ -29,9 +30,9 @@ from skinning import INDEX, weights
 
 SIZE = 1024
 SKIN, EYE, LASH = 4 / 15, 7 / 15, 8 / 15
-HEAD_TRIANGLES = 3800
+HEAD_TRIANGLES = 4000
 LARGER = 1.13
-HAIR_TRIANGLES = {'short': 2600, 'cropped': 1500, 'curls': 4600, 'bun': 3200, 'long': 3400}
+HAIR_TRIANGLES = {'short': 2600, 'cropped': 1500, 'curls': 4600, 'bun': 2500, 'long': 2600}
 
 
 def _side(q):
@@ -44,7 +45,8 @@ def _keep(v):
     return np.clip(np.exp(-((ax - .0315) / .018) ** 2 - ((y - .004) / .011) ** 2) * (z > .05)
                    + .8 * np.exp(-(ax / .029) ** 2 - ((y + .056) / .013) ** 2) * (z > .05)
                    + .7 * np.exp(-(ax / .019) ** 2 - ((y + .026) / .016) ** 2) * (z > .06)
-                   + .25 * (ax > .069) * (np.abs(y) < .04) + .40 * (y > .055), 0, 1)
+                   + .25 * (ax > .069) * (np.abs(y) < .04) + .40 * (y > .055)
+                   + .45 * (z > .0) * (y > -.115) * (y < -.050 - .3 * np.maximum(0, .05 - z)), 0, 1)
 
 
 def _pieces(c, n):
@@ -104,9 +106,9 @@ def build_head(number):
 
     def hidden(c, _):
         # What is inside the eye socket, and below the collar.
-        q = c - H.UP - H.EYE * np.c_[np.sign(c[:, 0]), np.ones((len(c), 2))]
+        q = c - H.UP - h.eye * np.c_[np.sign(c[:, 0]), np.ones((len(c), 2))]
         inside = (np.linalg.norm(q, axis=1) < H.EYE_RADIUS + .0006) & (q[:, 2] < .0125)
-        top, bottom = h.lids(np.abs(c[:, 0]) - H.EYE[0])
+        top, bottom = h.lids(np.abs(c[:, 0]) - h.eye[0])
         off = np.maximum(q[:, 1] - top, bottom - q[:, 1])
         return (inside & (off > .0016)) | (c[:, 1] < 1.385)
 
@@ -143,7 +145,8 @@ def build_head(number):
 
     shape = np.dstack([normal[..., :2], shade[..., :1]])
     write_webp(os.path.join(OUT, 'head_%d_shape.webp' % number), halve(shape, SIZE), 88)
-    both = np.dstack([halve(pixels(skin)[..., :3], SIZE), 1 - .95 * halve(pixels(cover)[..., :1], SIZE)])
+    both = np.dstack([halve(pixels(skin)[..., :3], SIZE),
+                      1 - .95 * halve(pixels(cover)[..., :1], SIZE)])
     both[..., :3] = to_srgb(np.clip(both[..., :3], 0, 1))
     write_webp(os.path.join(OUT, 'head_%d_skin.webp' % number), both, 86)
 
@@ -151,8 +154,9 @@ def build_head(number):
     metres, turned = cloth_places(low)
     colour = np.zeros((len(turned), 4))
     colour[:, 0], colour[:, 2] = SKIN, turned
+    colour[:, 1] = R.fringe(positions(low))[loops(low)[1]]
     parts = [corners(low, dict(bones=bones, weights=share), dict(uv2=metres, colour=colour))]
-    ev, en, place, ef = H.eyeballs()
+    ev, en, place, ef = H.eyeballs(h.eye)
     parts.append((_loose(ev, en, place, EYE), ef))
     for lower in (False, True):
         lv, lf = h.lashes(lower)
@@ -243,5 +247,14 @@ def build_hair(style):
     q = positions(low)
     # The tail swings a little: how far each point may go.
     swing = smoothstep(1.64, 1.49, q[:, 1]) * (q[:, 2] < -.09) if tail else np.zeros(n)
-    colour = np.c_[swing, np.zeros((n, 2)), np.ones(n)]
-    _write('hair_' + style, [corners(low, dict(bones=bones, weights=share, colour=colour))])
+    # How far inside the hairline: there the shader lets the hair thin out.
+    inside = R.as_channel(R.AREA[style](q))
+    inside = np.maximum(inside, smoothstep(.004, .010, scalp.at(q)))
+    if style == 'curls':
+        # Curls hang over their hairline at the sides.
+        inside = np.maximum(inside, np.abs(np.arctan2(q[:, 0], q[:, 2] + .015)) > .8)
+    colour = np.c_[swing, inside, np.zeros(n), np.ones(n)]
+    across = np.arctan2(q[:, 0], q[:, 2] + .015) * .075
+    place = np.c_[across, q[:, 1] - H.MIDDLE]
+    _write('hair_' + style, [corners(low, dict(bones=bones, weights=share, colour=colour,
+                                                  uv2=place))])
