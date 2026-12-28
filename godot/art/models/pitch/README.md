@@ -7,10 +7,13 @@ with the Blender scripts in `blender/pitch/`. Licence: CC BY-SA 4.0 (see
 | File | What it is | Made by |
 |---|---|---|
 | `cage.glb` | The parts of the fence, the kerb, a goal and its net | `cage.py` |
+| `bins.glb` | Two rubbish bins, for a goal on an empty lot | `bins.py` |
 | `floor_light.webp` | How much of the sky each spot of the floor sees | `cage.py` |
 | `ball.glb`, `ball_colour.webp`, `ball_normal.webp` | The ball | `ball.py` |
 | `court_surface.webp`, `court_normal.webp` | The grain of a painted hard court | `court.py` |
 | `court_marks.webp` | Wear, dirt and cracks of a whole court | `court.py` |
+| `earth_surface.webp`, `earth_normal.webp` | Bare earth from close by | `earth.py` |
+| `earth_relief.webp`, `earth_marks.webp` | Ruts, dust, weeds and damp of a whole floor of earth | `earth.py` |
 | `steel_surface.webp`, `steel_normal.webp` | Painted steel | `materials.py` |
 | `planks_surface.webp`, `planks_normal.webp` | Painted planks | `materials.py` |
 | `concrete_surface.webp`, `concrete_normal.webp` | Cast concrete | `materials.py` |

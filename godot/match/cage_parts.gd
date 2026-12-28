@@ -2,14 +2,17 @@
 class_name CageParts
 extends RefCounted
 ## The parts of the cage and of the goals that were modelled in Blender
-## (blender/pitch/cage.py), painted in the colours of a ground and put
+## (blender/pitch/cage.py and bins.py), painted in the colours of a ground and put
 ## together into one mesh. Its surfaces are what the parts are made of.
 ##
 ## The models carry codes instead of colours: red for the paint of the fence,
 ## green for that of the boards, blue for the second paint of the place,
 ## white for that of the goals and black for what is not painted.
 
-const MODEL := preload("res://art/models/pitch/cage.glb")
+const MODELS: Array[PackedScene] = [
+	preload("res://art/models/pitch/cage.glb"),
+	preload("res://art/models/pitch/bins.glb"),
+]
 const PAINTED_SHADER := preload("res://match/shaders/painted.gdshader")
 
 const STEEL := "steel"
@@ -59,10 +62,11 @@ func _init(ground: GroundData) -> void:
 ## One of the modelled parts as it is, by the name it has in the model.
 static func model(part: String) -> Mesh:
 	if _models.is_empty():
-		var scene := MODEL.instantiate()
-		for node in scene.find_children("*", "MeshInstance3D", true, false):
-			_models[str(node.name)] = (node as MeshInstance3D).mesh
-		scene.free()
+		for file in MODELS:
+			var scene := file.instantiate()
+			for node in scene.find_children("*", "MeshInstance3D", true, false):
+				_models[str(node.name)] = (node as MeshInstance3D).mesh
+			scene.free()
 	return _models[part]
 
 

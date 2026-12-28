@@ -147,6 +147,7 @@ func _refresh(at_once: bool) -> void:
 		return
 	var first := _cage_of == null
 	if first or _differs(_cage_of, _wanted, true):
+		_wanted.lay_out(_pitch)
 		pitch_view.build(_pitch, _wanted)
 		_cage_of = _wanted
 		builds += 1

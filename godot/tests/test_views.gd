@@ -753,3 +753,29 @@ func _inside_one(boxes: Array[SimCollider], point: Vector3, margin: float) -> bo
 func _degrees_off_axis(camera: Camera3D, point: Vector3) -> Vector2:
 	var local := camera.basis.inverse() * (point - camera.position)
 	return Vector2(rad_to_deg(atan2(local.x, -local.z)), rad_to_deg(atan2(local.y, -local.z)))
+
+
+func test_bins_are_drawn_where_they_stand() -> void:
+	var pitch := Pitch.new()
+	pitch.bins = true
+	pitch.fenced = false
+	pitch.rebuild_colliders()
+	var view := PitchView.new()
+	view.build(pitch)
+	check(view.nets == null and view.fence == null and view.fence_wire == null,
+			"an open pitch with bins has neither nets nor a fence")
+	view.strike_net(Vector3(20.0, 1.0, 0.0), Vector3(20.0, 0.0, 0.0))
+	for collider in pitch.colliders:
+		var tallest := 0.0
+		var widest := 0.0
+		for vertex in _vertices(view.goals):
+			var away := Vector2(vertex.x - collider.a.x, vertex.z - collider.a.z).length()
+			if away < 1.0:
+				tallest = maxf(tallest, vertex.y)
+				widest = maxf(widest, away)
+		check_near(tallest, Pitch.BIN_HEIGHT, 0.04, "how high a bin is drawn")
+		check_near(widest, Pitch.BIN_RADIUS, 0.04, "and how wide, with its handles")
+	var usual := Pitch.new()
+	view.build(usual)
+	check(view.nets != null and view.fence != null, "building again brings goals and fence back")
+	view.free()

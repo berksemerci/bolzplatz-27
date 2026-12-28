@@ -7,15 +7,23 @@ extends Node3D
 ## the nets and the fence are put together from parts modelled in Blender
 ## (see CageParts); the lines and what lies under them are drawn by a shader.
 ##
+## Without a fence nothing stands around the pitch, and two bins take the
+## place of a goal where the `Pitch` says so.
+##
 ## The side of the fence nearest to the camera is cut down to its kerb, so
 ## that the camera can look in.
 
 const TURF_SHADER := preload("res://match/shaders/turf.gdshader")
+const EARTH_SHADER := preload("res://match/shaders/earth.gdshader")
 const WIRE_SHADER := preload("res://match/shaders/wire.gdshader")
 const FLOOR_LIGHT := preload("res://art/models/pitch/floor_light.webp")
 const COURT_SURFACE := preload("res://art/models/pitch/court_surface.webp")
 const COURT_NORMAL := preload("res://art/models/pitch/court_normal.webp")
 const COURT_MARKS := preload("res://art/models/pitch/court_marks.webp")
+const EARTH_SURFACE := preload("res://art/models/pitch/earth_surface.webp")
+const EARTH_NORMAL := preload("res://art/models/pitch/earth_normal.webp")
+const EARTH_RELIEF := preload("res://art/models/pitch/earth_relief.webp")
+const EARTH_MARKS := preload("res://art/models/pitch/earth_marks.webp")
 
 const LINE_WIDTH := 0.12
 const NET := Color(0.93, 0.92, 0.88)
@@ -39,7 +47,8 @@ const KERBSTONE := 1.0
 const NET_SWING := 0.9
 const NET_GIVE := 0.42
 
-## The parts, for whoever wants to look at them or hide one.
+## The parts, for whoever wants to look at them or hide one. Goals of bins
+## have no nets, and an open pitch has no fence: those are null.
 var turf: MeshInstance3D
 var goals: MeshInstance3D
 var nets: MeshInstance3D
@@ -60,10 +69,19 @@ func build(pitch: Pitch, ground: GroundData = null) -> void:
 	for part in get_children():
 		remove_child(part)
 		part.free()
+	nets = null
+	fence = null
+	fence_wire = null
+	_net_material = null
+	_swing = 0.0
 	_look = ground if ground != null else GroundData.new()
-	_build_turf(pitch)
-	_build_goals(pitch)
-	_build_fence(pitch)
+	_build_floor(pitch)
+	if pitch.bins:
+		_build_bins(pitch)
+	else:
+		_build_goals(pitch)
+	if pitch.fenced:
+		_build_fence(pitch)
 
 
 func _process(delta: float) -> void:
@@ -120,34 +138,46 @@ static func worn_colour(ground: GroundData) -> Color:
 			return ground.colour.lerp(WORN_ASPHALT, 0.5)
 		GroundData.PitchSurface.ASH:
 			return ground.colour.lerp(WORN_ASH, 0.55)
+		GroundData.PitchSurface.EARTH:
+			return ground.colour
 	return WORN_TURF
 
 
-func _build_turf(pitch: Pitch) -> void:
+func _build_floor(pitch: Pitch) -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(pitch.half_length + pitch.run_off, pitch.half_width + pitch.run_off) * 2.0
 	var material := ShaderMaterial.new()
-	material.shader = TURF_SHADER
+	var earth := _look.surface == GroundData.PitchSurface.EARTH
+	material.shader = EARTH_SHADER if earth else TURF_SHADER
 	material.set_shader_parameter("half_size", Vector2(pitch.half_length, pitch.half_width))
 	material.set_shader_parameter("penalty_area",
 			Vector2(pitch.penalty_area_depth, pitch.penalty_area_half_width))
 	material.set_shader_parameter("penalty_spot", pitch.penalty_spot_distance)
 	material.set_shader_parameter("centre_radius", pitch.centre_circle_radius)
 	material.set_shader_parameter("line_width", LINE_WIDTH)
-	material.set_shader_parameter("surface", int(_look.surface))
-	material.set_shader_parameter("pattern", int(_look.pattern))
-	material.set_shader_parameter("stripe_width", _look.stripe_width)
 	material.set_shader_parameter("colour_a", _look.colour)
 	material.set_shader_parameter("colour_b", _look.second_colour)
-	material.set_shader_parameter("worn", worn_colour(_look))
 	material.set_shader_parameter("line_colour", _look.line_colour)
 	material.set_shader_parameter("wear_amount", _look.wear)
 	material.set_shader_parameter("noise", noise_texture(64, 27))
 	material.set_shader_parameter("floor_half", plane.size * 0.5)
-	material.set_shader_parameter("floor_light", FLOOR_LIGHT)
-	material.set_shader_parameter("court_surface", COURT_SURFACE)
-	material.set_shader_parameter("court_normal", COURT_NORMAL)
-	material.set_shader_parameter("court_marks", COURT_MARKS)
+	# The boards and the goals keep some of the sky from the floor.
+	if pitch.fenced:
+		material.set_shader_parameter("floor_light", FLOOR_LIGHT)
+	if earth:
+		material.set_shader_parameter("frayed", not pitch.fenced)
+		material.set_shader_parameter("earth_surface", EARTH_SURFACE)
+		material.set_shader_parameter("earth_normal", EARTH_NORMAL)
+		material.set_shader_parameter("earth_relief", EARTH_RELIEF)
+		material.set_shader_parameter("earth_marks", EARTH_MARKS)
+	else:
+		material.set_shader_parameter("surface", int(_look.surface))
+		material.set_shader_parameter("pattern", int(_look.pattern))
+		material.set_shader_parameter("stripe_width", _look.stripe_width)
+		material.set_shader_parameter("worn", worn_colour(_look))
+		material.set_shader_parameter("court_surface", COURT_SURFACE)
+		material.set_shader_parameter("court_normal", COURT_NORMAL)
+		material.set_shader_parameter("court_marks", COURT_MARKS)
 	turf = _show("Turf", plane, material, false)
 
 
@@ -162,6 +192,19 @@ func _build_goals(pitch: Pitch) -> void:
 	goals = _show("Goals", parts.commit(), null, true)
 	_net_material = _wire_material(NET, 0.105, 0.0085, 0.95, false, 0)
 	nets = _show("Nets", netting.commit(), _net_material, false)
+
+
+## Two bins for each goal: one bare and one painted, and each of them turned
+## another way, so that no two look alike.
+func _build_bins(pitch: Pitch) -> void:
+	var parts := CageParts.new(_look)
+	var count := 0
+	for side: float in [-1.0, 1.0]:
+		for z_sign: float in [-1.0, 1.0]:
+			parts.add("BinPlain" if side * z_sign > 0.0 else "BinPainted",
+					Transform3D(Basis(Vector3.UP, 0.7 + count * 1.9), pitch.bin_place(side, z_sign)))
+			count += 1
+	goals = _show("Goals", parts.commit(), null, true)
 
 
 func _build_fence(pitch: Pitch) -> void:

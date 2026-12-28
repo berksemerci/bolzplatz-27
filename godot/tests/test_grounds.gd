@@ -222,6 +222,7 @@ func test_every_ground_is_built_without_a_window() -> void:
 	var lighting := MatchLighting.new()
 	var built := {}
 	for ground in GroundDatabase.built_in_grounds():
+		ground.lay_out(pitch)
 		stadium.build(pitch, ground)
 		cage.build(pitch, ground)
 		lighting.show_ground(ground)
@@ -233,8 +234,12 @@ func test_every_ground_is_built_without_a_window() -> void:
 				"%s has models made in Blender if it is a harbour" % ground.name)
 		check(made or (sizes[0] > 2000 and sizes[1] > 2000),
 				"%s has houses and things around it (%s vertices)" % [ground.name, sizes])
-		check(stadium.get_child_count() == (6 if made else 5) and cage.get_child_count() == 5,
-				"%s is drawn with five meshes around the cage and five for it" % ground.name)
+		check(stadium.get_child_count() == (6 if made else 5),
+				"%s is drawn with five meshes around the cage" % ground.name)
+		var parts := 5 - (1 if pitch.bins else 0) - (0 if pitch.fenced else 2)
+		check(cage.get_child_count() == parts and (cage.nets == null) == pitch.bins
+				and (cage.fence == null) != pitch.fenced,
+				"and what is on its pitch with %d" % parts)
 		var triangles := _triangles(stadium.houses) + _triangles(stadium.props) \
 				+ _triangles(stadium.leaves) + _triangles(stadium.pools)
 		check(triangles <= 36000, "%s is not heavy (%d triangles)" % [ground.name, triangles])

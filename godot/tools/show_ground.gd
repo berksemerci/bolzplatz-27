@@ -64,6 +64,7 @@ func _run() -> void:
 	if _wanted["time"] != "":
 		time = int(MatchLighting.time_from_name(_wanted["time"]))
 	var pitch := Pitch.new()
+	ground.lay_out(pitch)
 	var lighting := MatchLighting.new()
 	root.add_child(lighting)
 	lighting.show_ground(ground, time)

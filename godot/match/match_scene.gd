@@ -206,6 +206,7 @@ func _build_world() -> void:
 	add_child(_lighting)
 	var pitch := Pitch.new()
 	add_child(_stadium)
+	_ground.lay_out(pitch)
 	_stadium.build(pitch, _ground)
 	add_child(_pitch_view)
 	_pitch_view.build(pitch, _ground)
