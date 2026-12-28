@@ -4,6 +4,8 @@
 // say how the paint lies and where it has come off.
 shader_type spatial;
 
+#include "colour_space.gdshaderinc"
+
 // Red: tone, where 0.5 leaves the colour as it is. Green: roughness. Blue:
 // where there is still paint.
 uniform sampler2D surface : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -12,20 +14,16 @@ uniform vec3 under : source_color = vec3(0.42, 0.25, 0.16);
 
 varying vec3 paint;
 
-vec3 to_linear(vec3 c) {
-	return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThan(c, vec3(0.04045)));
-}
-
 void vertex() {
-	paint = to_linear(COLOR.rgb);
+	paint = written_to_light(COLOR.rgb);
 }
 
 void fragment() {
 	vec3 look = texture(surface, UV).rgb;
-	vec3 colour = mix(under, paint, look.b);
+	vec3 colour = mix(as_light(under), paint, look.b);
 	// A tone is written as it looks: squared, it is light.
 	float tone = look.r * 2.0;
-	ALBEDO = colour * tone * tone * mix(0.75, 1.0, COLOR.a);
+	ALBEDO = as_colour(colour * tone * tone * mix(0.75, 1.0, COLOR.a));
 	ROUGHNESS = look.g;
 	SPECULAR = 0.4;
 	NORMAL_MAP = texture(normals, UV).rgb;

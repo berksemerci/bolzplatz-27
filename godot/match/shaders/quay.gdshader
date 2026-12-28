@@ -26,9 +26,10 @@ void fragment() {
 	int by = code / 16;
 	vec3 paint = look.rgb * look.rgb;
 	if (by >= 1 && by <= 6) {
-		paint *= paints[by - 1];
+		paint *= as_light(paints[by - 1]);
 	}
 	vec4 colour = texture(colour_tiles, vec3(UV, float(material)));
+	colour.rgb = as_light(colour.rgb);
 	vec4 surface = texture(surface_tiles, vec3(UV, float(material)));
 	float takes = clamp((colour.a * 255.0 - 12.0) / 243.0, 0.0, 1.0);
 	vec3 seen = colour.rgb * mix(vec3(1.0), paint, takes);
@@ -45,7 +46,8 @@ void fragment() {
 	float deep = 1.0 - surface.b;
 	float low = clamp(deep * 1.6 + (1.0 - takes) * 0.5, 0.0, 1.0);
 	// Paving far away repeats; the wear breaks that up.
-	seen *= mix(0.8, 1.12, texture(colour_tiles, vec3(place.xz * 0.021, 0.0)).g * 2.6);
+	seen *= mix(0.8, 1.12, as_light(texture(colour_tiles,
+			vec3(place.xz * 0.021, 0.0)).rgb).g * 2.6);
 	float sand = smoothstep(0.35, 0.65, worn.b * (0.55 + low));
 	seen = mix(seen, vec3(0.36, 0.29, 0.2) * (0.8 + 0.5 * colour.g), sand * 0.8);
 	float green = smoothstep(0.35, 0.6, worn.g * (0.5 + low));
@@ -69,8 +71,8 @@ void fragment() {
 	baked *= mix(0.55, 1.0, mix(surface.b, 1.0, under_water));
 
 	NORMAL = normal;
-	ALBEDO = seen;
+	ALBEDO = as_colour(seen);
 	ROUGHNESS = roughness;
-	EMISSION = mirror(normal, VIEW, INV_VIEW_MATRIX, roughness, open)
-			+ without_sun(seen, baked, place);
+	EMISSION = on_top(mirror(normal, VIEW, INV_VIEW_MATRIX, roughness, open)
+			+ without_sun(seen, baked, place), by_day(seen, baked));
 }

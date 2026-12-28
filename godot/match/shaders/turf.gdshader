@@ -6,6 +6,8 @@
 // takes its grain and the marks of its years from pictures (blender/pitch).
 shader_type spatial;
 
+#include "colour_space.gdshaderinc"
+
 const int TURF = 0;
 const int MEADOW = 1;
 const int COURT = 2;
@@ -110,7 +112,8 @@ void fragment() {
 		inside = min(inside, -box(p, half_size));
 		first = clamp(inside / soft + 0.5, 0.0, 1.0);
 	}
-	vec3 colour = mix(colour_b, colour_a, first);
+	vec3 bare = as_light(worn);
+	vec3 colour = mix(as_light(colour_b), as_light(colour_a), first);
 
 	// What the stuff itself looks like.
 	float line_wear = 0.0;
@@ -169,10 +172,10 @@ void fragment() {
 		float gone = marks.r * (0.35 + 1.3 * wear_amount) + (stuff.b - 0.5) * 0.7;
 		wear = smoothstep(0.52, 0.66, gone);
 		float thin = smoothstep(0.1, 0.55, gone);
-		colour = mix(colour, mix(colour, worn, 0.35), thin * 0.5);
-		colour = mix(colour, worn * worn * 1.25 * stuff.r * 2.0, wear * 0.8);
+		colour = mix(colour, mix(colour, bare, 0.35), thin * 0.5);
+		colour = mix(colour, bare * bare * 1.25 * stuff.r * 2.0, wear * 0.8);
 	} else {
-		colour = mix(colour, worn * (0.85 + 0.3 * grain), wear * 0.6);
+		colour = mix(colour, bare * (0.85 + 0.3 * grain), wear * 0.6);
 	}
 
 	// The strip between the lines and the fence is a shade darker.
@@ -181,7 +184,7 @@ void fragment() {
 	float line = clamp(0.5 - lines(p) / pixel, 0.0, 1.0);
 	// A thin line far away would turn grey: keep some of its strength.
 	line = max(line, 0.0) * (0.92 - 0.25 * wear) * (1.0 - line_wear - 0.5 * more * blotch);
-	vec3 paint = line_colour;
+	vec3 paint = as_light(line_colour);
 	if (surface == COURT) {
 		line *= 1.0 - 0.75 * wear;
 		paint *= 0.72 + 0.4 * stuff.r;
@@ -196,7 +199,7 @@ void fragment() {
 		ROUGHNESS = clamp(mix(stuff.g, 0.95, max(wear, dirt)), 0.3, 1.0);
 		SPECULAR = 0.45;
 	}
-	ALBEDO = colour;
+	ALBEDO = as_colour(colour);
 	AO = texture(floor_light, on_floor).r;
 	AO_LIGHT_AFFECT = 0.15;
 }

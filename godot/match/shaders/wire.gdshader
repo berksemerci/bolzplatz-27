@@ -3,6 +3,8 @@
 // pixel, so that it fades to an even veil far away and does not shimmer.
 // UV is in metres. A net gives way where a ball has struck it.
 shader_type spatial;
+
+#include "colour_space.gdshaderinc"
 render_mode blend_mix, cull_disabled, shadows_disabled;
 
 uniform vec3 colour : source_color = vec3(0.9, 0.9, 0.9);
@@ -59,7 +61,9 @@ void fragment() {
 	// Strands lie over and under each other, and twine has a twist.
 	float crossing = grid.x * grid.y * seen;
 	float twist = 0.5 + 0.5 * sin((on_x ? p.y : p.x) * cell / thickness * 2.4 + side * 1.6);
-	ALBEDO = colour * 0.8 * (1.0 - 0.25 * crossing) * mix(1.0, 0.8 + 0.2 * twist, seen);
+	vec3 strand = as_light(colour) * 0.8 * (1.0 - 0.25 * crossing)
+			* mix(1.0, 0.8 + 0.2 * twist, seen);
+	ALBEDO = as_colour(strand);
 	ROUGHNESS = 0.55;
 	SPECULAR = shine;
 }

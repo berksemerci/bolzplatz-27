@@ -20,6 +20,11 @@ const SKIES: Array[Texture2D] = [
 	preload("res://art/sky/night.webp"),
 ]
 
+## The renderer for browsers adds light up in written colours, where twice
+## the light is far less than twice the number. So much of the energy of a
+## light looks about the same there.
+const BROWSER_ENERGY := 0.36
+
 var time_of_day := TimeOfDay.DAY
 ## False for a cage without floodlight masts. A night match there is lit by
 ## lamps that hang over it: warmer, and not as bright.
@@ -140,14 +145,12 @@ func set_time_of_day(time: TimeOfDay) -> void:
 		TimeOfDay.DAY:
 			_light(key, Color(1.0, 0.91, 0.78), 2.3, 40.0, -58.0)
 			_light(fill, Color(0.75, 0.85, 1.0), 0.18, 35.0, 120.0)
-			_air(Color(0.62, 0.72, 0.86), 0.95,
-					Color(0.72, 0.8, 0.88), 0.0007)
+			_air(Color(0.62, 0.72, 0.86), 0.95, Color(0.72, 0.8, 0.88), 0.0007)
 			environment.tonemap_exposure = 1.0
 		TimeOfDay.EVENING:
 			_light(key, Color(1.0, 0.7, 0.45), 2.9, 16.0, -70.0)
-			_light(fill, Color(0.6, 0.68, 0.95), 0.25, 40.0, 120.0)
-			_air(Color(0.6, 0.62, 0.78), 0.8,
-					Color(0.85, 0.62, 0.52), 0.0012)
+			_light(fill, Color(0.75, 0.72, 0.85), 0.2, 40.0, 120.0)
+			_air(Color(0.74, 0.66, 0.66), 0.75, Color(0.85, 0.62, 0.52), 0.0012)
 			environment.tonemap_exposure = 1.0
 		TimeOfDay.NIGHT:
 			_light(key, Color(0.9, 0.95, 1.0), 1.25, 56.0, -32.0)
@@ -160,15 +163,14 @@ func set_time_of_day(time: TimeOfDay) -> void:
 			fill.light_cull_mask = PITCH_LAYER
 			moon.visible = true
 			moon.light_energy = 0.7
-			_air(Color(0.2, 0.25, 0.42), 0.5,
-					Color(0.05, 0.07, 0.13), 0.002)
+			_air(Color(0.2, 0.25, 0.42), 0.5, Color(0.05, 0.07, 0.13), 0.002)
 			environment.tonemap_exposure = 1.0
 
 
 func _light(light: DirectionalLight3D, colour: Color, energy: float, elevation: float,
 		bearing: float) -> void:
 	light.light_color = colour
-	light.light_energy = energy
+	light.light_energy = energy * (BROWSER_ENERGY if in_browser_renderer() else 1.0)
 	_aim(light, elevation, bearing)
 
 

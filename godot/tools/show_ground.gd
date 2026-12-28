@@ -4,12 +4,10 @@ extends SceneTree
 ##
 ##     godot --path godot --resolution 1280x720 --script res://tools/show_ground.gd -- \
 ##         [ground=old-harbour] [time=day] [to=user://] [views=match,eye]
-##         [bare] [plain] [set=trees:1.0,cars:1.0]
+##         [bare] [set=trees:1.0,cars:1.0]
 ##
 ## `views` picks from the groups below, or single pictures by name. `bare`
-## leaves the pitch and the cage out. `plain` keeps the light of the match as
-## it is; otherwise the sky of godot/art/sky/ and the light it was made for
-## are used.
+## leaves the pitch and the cage out.
 
 ## Name, where the camera stands, what it looks at, its angle of view.
 const VIEWS := {
@@ -69,8 +67,6 @@ func _run() -> void:
 	var lighting := MatchLighting.new()
 	root.add_child(lighting)
 	lighting.show_ground(ground, time)
-	if not _flags.has("plain"):
-		_light(lighting, time)
 	var stadium := StadiumView.new()
 	root.add_child(stadium)
 	var began := Time.get_ticks_msec()
@@ -105,36 +101,3 @@ func _run() -> void:
 					RenderingServer.get_rendering_info(
 					RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
 	quit()
-
-
-## The light the places made in Blender were baked for.
-func _light(lighting: MatchLighting, time: int) -> void:
-	var air := lighting.environment
-	air.tonemap_mode = Environment.TONE_MAPPER_AGX
-	air.tonemap_exposure = 1.0
-	air.tonemap_agx_white = 8.0
-	air.tonemap_agx_contrast = 1.35
-	air.adjustment_enabled = true
-	air.adjustment_saturation = 1.12
-	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
-		# Without glow this renderer cuts light off at white.
-		air.glow_enabled = true
-		air.glow_intensity = 0.05
-	var names: PackedStringArray = ["day", "evening", "night"]
-	var path := "res://art/sky/%s.webp" % names[time]
-	if ResourceLoader.exists(path):
-		var panorama := PanoramaSkyMaterial.new()
-		panorama.panorama = load(path)
-		air.sky.sky_material = panorama
-	match time:
-		MatchLighting.TimeOfDay.DAY:
-			lighting.key.light_color = Color(1.0, 0.91, 0.78)
-			lighting.key.light_energy = 2.3
-			lighting.key.rotation_degrees = Vector3(-40.0, -58.0, 0.0)
-			lighting.fill.light_energy = 0.18
-			air.ambient_light_color = Color(0.62, 0.72, 0.86)
-			air.ambient_light_energy = 0.95
-		MatchLighting.TimeOfDay.EVENING:
-			lighting.key.light_color = Color(1.0, 0.7, 0.45)
-			lighting.key.light_energy = 2.9
-			lighting.key.rotation_degrees = Vector3(-16.0, -70.0, 0.0)

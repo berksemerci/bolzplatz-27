@@ -7,6 +7,8 @@
 shader_type spatial;
 render_mode ambient_light_disabled, cull_disabled, depth_prepass_alpha;
 
+#include "colour_space.gdshaderinc"
+
 uniform sampler2D twigs : source_color, filter_linear_mipmap, repeat_disable;
 // Which twig: -1 for what the mesh says, else a tile of the picture.
 uniform int tile = -1;
@@ -43,24 +45,25 @@ void fragment() {
 	vec4 twig = texture(twigs, UV);
 	ALPHA = clamp((twig.a - 0.42) / max(fwidth(twig.a), 0.0001) + 0.5, 0.0, 1.0);
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
-	ALBEDO = twig.rgb * leaf_paint * 0.85;
+	vec3 leaf = as_light(twig.rgb) * leaf_paint * 0.85;
+	ALBEDO = as_colour(leaf);
 	NORMAL = normalize(looks);
 	ROUGHNESS = 0.6;
 	vec2 away = place.xz / flood_reach;
 	float spill = flood * 0.18 * exp(-dot(away, away) * 2.2);
-	EMISSION = ALBEDO * (vec3(0.05, 0.075, 0.13) * night_strength * open.x
-			+ spill * open.x * vec3(2.4, 2.8, 3.2));
+	EMISSION = as_colour(leaf * (vec3(0.05, 0.075, 0.13) * night_strength * open.x
+			+ spill * open.x * vec3(2.4, 2.8, 3.2)));
 }
 
 void light() {
 	if (!(LIGHT_IS_DIRECTIONAL && SPECULAR_AMOUNT < 0.01)) {
-		vec3 power = LIGHT_COLOR / PI;
+		vec3 power = LIGHT_COLOR * FULL_POWER / PI;
 		float meets = dot(NORMAL, LIGHT);
 		// Light goes round a crown and through its leaves.
 		float round_it = clamp((meets + 0.35) / 1.35, 0.0, 1.0);
 		float through = pow(clamp(-dot(VIEW, LIGHT) * 0.5 + 0.5, 0.0, 1.0), 3.0) * 0.3;
 		float seen = mix(0.35, 1.0, ATTENUATION) * open.y;
-		DIFFUSE_LIGHT += power * (round_it * seen + through * seen * 0.6)
-				+ open.x * shade_colour * dot(power, vec3(0.2126, 0.7152, 0.0722));
+		DIFFUSE_LIGHT += as_colour(power * (round_it * seen + through * seen * 0.6)
+				+ open.x * shade_colour * dot(power, vec3(0.2126, 0.7152, 0.0722)));
 	}
 }

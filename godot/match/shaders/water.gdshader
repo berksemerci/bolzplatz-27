@@ -5,6 +5,8 @@
 shader_type spatial;
 render_mode ambient_light_disabled, depth_draw_always, shadows_disabled;
 
+#include "colour_space.gdshaderinc"
+
 uniform sampler2D before : hint_screen_texture, filter_linear, repeat_disable;
 // Waves that repeat: RG their slopes, B foam.
 uniform sampler2D waves : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -41,26 +43,29 @@ void fragment() {
 	float away = length(CAMERA_POSITION_WORLD - place);
 	vec2 push = vec2(lean.x * 0.16, lean.y * 0.3 + 0.004) * clamp(26.0 / away, 0.15, 1.2);
 	vec2 screen = clamp(SCREEN_UV + push, vec2(0.002), vec2(0.998));
-	vec3 mirrored = texture(before, screen).rgb;
+	vec3 mirrored = as_light(texture(before, screen).rgb);
 	float foam = smoothstep(0.86, 1.0, near_wall)
 			* smoothstep(0.45, 0.75, texture(waves, place.xz / 1.7 + lean * 0.4).b);
 
-	vec3 body = mix(deep_water, shallow_water, near_wall * 0.4) * mix(1.0, 0.62, near_wall);
-	ALBEDO = mix(body, vec3(0.62, 0.64, 0.6), foam * 0.55) * (1.0 - shows * 0.8);
+	vec3 body = mix(as_light(deep_water), as_light(shallow_water), near_wall * 0.4)
+			* mix(1.0, 0.62, near_wall);
+	ALBEDO = as_colour(mix(body, vec3(0.62, 0.64, 0.6), foam * 0.55) * (1.0 - shows * 0.8));
 	NORMAL = normalize((VIEW_MATRIX * vec4(normal, 0.0)).xyz);
 	ROUGHNESS = 0.09;
 	vec3 dim = body * vec3(0.05, 0.075, 0.14) * night_strength * 0.1;
-	EMISSION = mirrored * shows * (1.0 - foam * 0.5) + dim;
+	EMISSION = on_top(mirrored * shows * (1.0 - foam * 0.5) + dim,
+			as_light(ALBEDO) * 1.4 * step(night_strength, 0.01));
 }
 
 void light() {
 	if (!(LIGHT_IS_DIRECTIONAL && SPECULAR_AMOUNT < 0.01)) {
-		vec3 power = LIGHT_COLOR / PI;
+		vec3 power = LIGHT_COLOR * FULL_POWER / PI;
 		// Light goes into the water and comes back out of it, whatever way a
 		// wave leans.
-		DIFFUSE_LIGHT += power * (0.45 * ATTENUATION + 0.2);
+		DIFFUSE_LIGHT += as_colour(power * (0.45 * ATTENUATION + 0.2));
 		vec3 between = normalize(LIGHT + VIEW);
 		float h = max(dot(NORMAL, between), 0.0);
-		SPECULAR_LIGHT += power * pow(h, 420.0) * 5.0 * ATTENUATION * SPECULAR_AMOUNT;
+		SPECULAR_LIGHT += on_top(power * pow(h, 420.0) * 5.0 * ATTENUATION
+				* SPECULAR_AMOUNT, vec3(0.2));
 	}
 }

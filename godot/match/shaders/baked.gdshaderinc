@@ -13,6 +13,8 @@
 // CUSTOM0  the same in the evening (xy) and at night (zw)
 // COLOR rgb: the root of its paint; a: (material + 16 * who paints it) / 255
 
+#include "colour_space.gdshaderinc"
+
 uniform sampler2DArray colour_tiles : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray surface_tiles : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D light_map : filter_linear_mipmap, repeat_disable;
@@ -51,7 +53,7 @@ varying vec2 light_at;
 // of a match at both ends.
 vec3 sky_towards(vec3 way, float blur) {
 	vec2 at = vec2(atan(way.x, -way.z) / TAU, acos(clamp(way.y, -1.0, 1.0)) / PI);
-	return textureLod(sky, at, blur).rgb * sky_energy;
+	return as_light(textureLod(sky, at, blur).rgb) * sky_energy;
 }
 
 // Turns the slopes of a material into a normal, without tangents in the mesh.
@@ -110,12 +112,13 @@ vec3 mirror(vec3 normal, vec3 view, mat4 to_world, float roughness, float open) 
 vec3 without_sun(vec3 colour, vec3 light, vec3 place) {
 	vec2 away = place.xz / flood_reach;
 	float spill = flood * 0.9 * exp(-dot(away, away) * 2.2);
-#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
-	// This renderer draws the dark parts of a picture much darker.
-	light = light * 0.7 + vec3(0.055, 0.075, 0.12);
-#endif
 	return colour * light * night_strength
 			+ colour * min(dull(light) * 6.0, 1.0) * flood_light * spill * 0.2;
+}
+
+// About what a point sends back of the sun and of the baked light by day.
+vec3 by_day(vec3 colour, vec3 light) {
+	return colour * (light * 2.1 + seen_sun * 1.4) * step(night_strength, 0.01);
 }
 
 
@@ -125,11 +128,11 @@ void light() {
 	if (LIGHT_IS_DIRECTIONAL && SPECULAR_AMOUNT < 0.01) {
 		DIFFUSE_LIGHT += vec3(0.0);
 	} else {
-		vec3 power = LIGHT_COLOR / PI;
+		vec3 power = LIGHT_COLOR * FULL_POWER / PI;
 		float meets = max(dot(NORMAL, LIGHT), 0.0);
 		float sun = LIGHT_IS_DIRECTIONAL ? 1.0 : 0.0;
 		float seen = ATTENUATION * mix(1.0, seen_sun, sun);
-		DIFFUSE_LIGHT += power * meets * seen + baked * dull(power) * sun;
+		DIFFUSE_LIGHT += as_colour(power * meets * seen + baked * dull(power) * sun);
 		vec3 between = normalize(LIGHT + VIEW);
 		float a = max(ROUGHNESS * ROUGHNESS, 0.004);
 		float h = max(dot(NORMAL, between), 0.0);
@@ -139,6 +142,7 @@ void light() {
 		float v = max(dot(NORMAL, VIEW), 0.0);
 		float dark = 0.25 / ((meets * (1.0 - k) + k) * (v * (1.0 - k) + k));
 		float f = 0.04 + 0.96 * pow(1.0 - max(dot(LIGHT, between), 0.0), 5.0);
-		SPECULAR_LIGHT += power * min(spread * dark * f * meets, 12.0) * seen * SPECULAR_AMOUNT;
+		SPECULAR_LIGHT += on_top(power * min(spread * dark * f * meets, 12.0) * seen
+				* SPECULAR_AMOUNT, vec3(0.2));
 	}
 }

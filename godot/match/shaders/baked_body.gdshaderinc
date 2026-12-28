@@ -24,12 +24,13 @@ void fragment() {
 	int by = code / 16;
 	vec3 paint = look.rgb * look.rgb;
 	if (by >= 1 && by <= 6) {
-		paint *= paints[by - 1];
+		paint *= as_light(paints[by - 1]);
 		if (by <= 3 && by >= 2 && wall_material >= 0) {
 			material = wall_material;
 		}
 	}
 	vec4 colour = texture(colour_tiles, vec3(UV, float(material)));
+	colour.rgb = as_light(colour.rgb);
 	vec4 surface = texture(surface_tiles, vec3(UV, float(material)));
 	float takes = clamp((colour.a * 255.0 - 12.0) / 243.0, 0.0, 1.0);
 	vec3 seen = colour.rgb * mix(vec3(1.0), paint, takes);
@@ -52,14 +53,15 @@ void fragment() {
 	baked *= mix(0.55, 1.0, surface.b);
 
 	NORMAL = normal;
-	ALBEDO = seen;
+	ALBEDO = as_colour(seen);
 	ROUGHNESS = roughness;
-	EMISSION = mirror(normal, VIEW, INV_VIEW_MATRIX, roughness, open)
+	vec3 glow = mirror(normal, VIEW, INV_VIEW_MATRIX, roughness, open)
 			+ without_sun(seen, baked, place);
 	if (by == LIT_GLASS) {
 		float on = step(look.r * look.r * 0.85 + 0.1, lamps);
-		EMISSION += window_light * on * 1.4;
+		glow += as_light(window_light) * on * 1.4;
 	} else if (by == LAMP) {
-		EMISSION += lamp_light * step(0.3, lamps) * 6.0;
+		glow += as_light(lamp_light) * step(0.3, lamps) * 6.0;
 	}
+	EMISSION = on_top(glow, by_day(seen, baked));
 }
