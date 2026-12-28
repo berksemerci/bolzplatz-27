@@ -99,6 +99,7 @@ func make_setup() -> MatchSetup:
 	var setup := super()
 	if setup != null and setup.teams[0].id == career.own_id:
 		setup.ground = career.home_ground()
+		setup.crowd = career.crowd(season.day)
 	return setup
 
 
@@ -116,8 +117,12 @@ func result_note() -> String:
 		return ""
 	if last_result.given_up:
 		return "No money for a match that was given up."
+	var said := PackedStringArray()
 	var lines := career.latest_income()
-	return "" if lines.is_empty() else "It brought in %s." % CareerText.money(Earnings.sum(lines))
+	if not lines.is_empty():
+		said.append("It brought in %s." % CareerText.money(Earnings.sum(lines)))
+	said.append_array(PackedStringArray(career.reputation.news))
+	return " ".join(said)
 
 
 ## The target of the season and how it stands.

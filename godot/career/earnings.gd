@@ -2,8 +2,8 @@
 class_name Earnings
 extends RefCounted
 ## What a team earns in a career: for every match by how it went, and at the
-## end of a season by where it finished and how far it came in the cup. Only
-## play brings money in, and it is only spent on the ground, so whoever plays
+## end of a season by where it finished and how far it came in the cup. At
+## home those who watch pay too. Only play brings money in, and it is only spent on the ground, so whoever plays
 ## better builds faster.
 ##
 ## Everything here returns lines, each with what it was for ("text") and how
@@ -22,6 +22,12 @@ const RUN := 15
 const PRIZES: Array[Array] = [[800, 600, 400, 400, 200, 200], [400, 300, 200, 200]]
 const CUP := 250
 const CUP_FINAL := 120
+## What each step of the kiosk adds to the gate, and what a board pays.
+const KIOSK := 0.2
+const ADVERT := 20
+## How well matches draw in each division, from the first down.
+const CROWDS: Array[float] = [1.0, 0.95, 0.88, 0.8]
+const LEAST_MOOD := 0.8
 
 
 ## What a match was worth. `outcome` is 1 for a win, 0 for a draw and -1 for
@@ -42,6 +48,28 @@ static func match_lines(division: int, outcome: int, scored: int, conceded: int,
 	if outcome > 0 and run >= RUN_FROM:
 		lines.append(line("%d wins in a row" % run, RUN))
 	return lines
+
+
+## What a home match brought in at the gate: one coin from everybody who
+## came. The kiosk adds a fifth of that for each of its steps, and every
+## advertiser pays for his board.
+static func gate_lines(crowd: int, kiosk: int, adverts: int) -> Array[Dictionary]:
+	var lines: Array[Dictionary] = []
+	if crowd > 0:
+		lines.append(line("Gate of %d" % crowd, crowd))
+	if kiosk > 0 and crowd > 0:
+		lines.append(line("Kiosk", maxi(roundi(crowd * KIOSK * kiosk), 1)))
+	if adverts > 0:
+		lines.append(line("Advertising", adverts * ADVERT))
+	return lines
+
+
+## How many people come: as many as the ground has room for, but only the
+## share its looks draw, fewer in the lower divisions, and `mood` (0 to 1) a
+## little more or less.
+static func crowd(capacity: int, appeal: float, division: int, mood: float) -> int:
+	return roundi(capacity * appeal * CROWDS[clampi(division, 0, CROWDS.size() - 1)]
+			* lerpf(LEAST_MOOD, 1.0, mood))
 
 
 ## What a season was worth on top of its matches. `cup` is how far the team

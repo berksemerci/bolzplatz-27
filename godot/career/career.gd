@@ -100,6 +100,8 @@ var seasons: Array[Dictionary] = []
 ## The ground of the person's team, and the money there is to build it up.
 var home := HomeGround.new()
 var money := 0
+## What the town thinks of the team, and what that brings to the ground.
+var reputation := Reputation.new()
 ## What the money came from, the oldest first: "season", "day" (the matchday,
 ## or Season.matchday_count() for what the end of the season brought), "text"
 ## and "amount". Only the last INCOME_KEPT are kept.
@@ -222,9 +224,28 @@ func play_matchday(result: MatchResult = null) -> bool:
 	return finish_matchday()
 
 
-## Where the person's team plays at home.
-func home_ground() -> GroundData:
-	return home.ground(own_team())
+## Where the person's team plays at home, with what its reputation has brought
+## there. `built` is its ground as it would be with something else built.
+func home_ground(built: HomeGround = null) -> GroundData:
+	_catch_up()
+	var ground := (built if built != null else home).ground(own_team())
+	ground.kiosk = reputation.kiosk
+	ground.adverts = reputation.adverts
+	return ground
+
+
+## How many people watch a match at home on a matchday: the same number
+## however often it is asked for.
+func crowd(day: int) -> int:
+	var chance := RandomNumberGenerator.new()
+	chance.seed = hash([own_id, season.number, day])
+	return Earnings.crowd(home.capacity(), home.appeal(), season.division_of(own_id),
+			chance.randf())
+
+
+## How many people watch an ordinary match at home.
+func usual_crowd() -> int:
+	return Earnings.crowd(home.capacity(), home.appeal(), season.division_of(own_id), 0.5)
 
 
 ## Builds up the ground of the person's team and pays for it: every part is
@@ -591,6 +612,7 @@ func to_dict() -> Dictionary:
 			"target": target, "seasons": seasons, "records": _records.values(),
 			"retired": _retired, "newcomers": saved_newcomers, "offers": saved_offers,
 			"asked": _asked, "home": home.to_dict(), "money": money, "income": income,
+			"reputation": reputation.to_dict(),
 			"run": _run, "teams": saved_teams, "season": season.to_dict()}
 
 
@@ -608,6 +630,7 @@ static func from_dict(values: Dictionary) -> Career:
 			SeasonStore.HIGHEST_LEVEL)
 	career.home = HomeGround.from_dict(SavedValues.object(values, "home"))
 	career.money = maxi(SavedValues.whole(values, "money"), 0)
+	career.reputation = Reputation.from_dict(SavedValues.object(values, "reputation"))
 	career._run = maxi(SavedValues.whole(values, "run"), 0)
 	for entry in SavedValues.objects(values, "income"):
 		career.income.append(_income_entry(entry))
@@ -839,9 +862,16 @@ func _take_pay(fixture: Fixture) -> void:
 	_run = _run + 1 if outcome > 0 else 0
 	var scored := fixture.goals_of(own_id)
 	var conceded := fixture.goals_of(fixture.opponent_of(own_id))
-	# Only whoever lost can have given up.
-	_take_in(_tallied_days, Earnings.match_lines(season.division_of(own_id), outcome, scored,
-			conceded, _run, fixture.result.given_up and outcome < 0))
+	# Only whoever lost can have given up. Then those who came get their money
+	# back.
+	var given_up := fixture.result.given_up and outcome < 0
+	var lines := Earnings.match_lines(season.division_of(own_id), outcome, scored, conceded,
+			_run, given_up)
+	if fixture.home == own_id and not given_up:
+		lines.append_array(Earnings.gate_lines(crowd(_tallied_days), reputation.kiosk,
+				reputation.adverts))
+	_take_in(_tallied_days, lines)
+	reputation.take_match(outcome)
 
 
 func _take_in(day: int, lines: Array[Dictionary]) -> void:
@@ -928,6 +958,11 @@ func _close_season() -> void:
 	seasons.append(entry)
 	_take_in(season.matchday_count(), Earnings.season_lines(division, position,
 			summary["own_cup"]))
+	if division > 0 and position <= Season.PROMOTED:
+		reputation.take_season(1)
+	elif division < Season.DIVISION_NAMES.size() - 1 \
+			and position > Season.DIVISION_SIZE - Season.PROMOTED:
+		reputation.take_season(-1)
 
 
 ## How a team did against what was asked of it, in a sentence short enough to
