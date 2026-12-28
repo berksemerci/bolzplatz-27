@@ -15,6 +15,8 @@ const PAINTED_SHADER := preload("res://match/shaders/painted.gdshader")
 const STEEL := "steel"
 const PLANKS := "planks"
 const CONCRETE := "concrete"
+## How many cuts of a part there are, see `add`.
+const CUTS := 5
 ## The colours of what is not painted.
 const ZINC := Color(0.62, 0.63, 0.63)
 const STONE := Color(0.66, 0.64, 0.6)
@@ -64,11 +66,13 @@ static func model(part: String) -> Mesh:
 	return _models[part]
 
 
-## Adds a part at `at`.
-func add(part: String, at: Transform3D) -> void:
-	if not _painted.has(part):
-		_painted[part] = _paint(model(part))
-	var mesh: ArrayMesh = _painted[part]
+## Adds a part at `at`. Parts with another `cut` (0 to `CUTS` - 1) look as if
+## they were cut from another place of the same stuff.
+func add(part: String, at: Transform3D, cut := 0) -> void:
+	var key := "%s %d" % [part, cut]
+	if not _painted.has(key):
+		_painted[key] = _paint(model(part), Vector2(0.37, 0.61) * cut)
+	var mesh: ArrayMesh = _painted[key]
 	for surface in mesh.get_surface_count():
 		var stuff := mesh.surface_get_name(surface)
 		if not _tools.has(stuff):
@@ -97,8 +101,9 @@ static func material(stuff: String) -> ShaderMaterial:
 	return made
 
 
-## A copy of a part with colours in place of the codes.
-func _paint(part: Mesh) -> ArrayMesh:
+## A copy of a part with colours in place of the codes, its place on the
+## textures moved by `shift`.
+func _paint(part: Mesh, shift: Vector2) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	for surface in part.get_surface_count():
 		var stuff := part.surface_get_material(surface).resource_name
@@ -107,6 +112,8 @@ func _paint(part: Mesh) -> ArrayMesh:
 		for i in colours.size():
 			colours[i] = _colour_of(colours[i], stuff)
 		arrays[Mesh.ARRAY_COLOR] = colours
+		arrays[Mesh.ARRAY_TEX_UV] = Transform2D(0.0, shift) \
+				* (arrays[Mesh.ARRAY_TEX_UV] as PackedVector2Array)
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		mesh.surface_set_name(surface, stuff)
 	return mesh

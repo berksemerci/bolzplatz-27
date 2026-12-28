@@ -45,6 +45,8 @@ func _init() -> void:
 	fov = 36.0
 	near = 0.5
 	far = 600.0
+	if MatchLighting.in_browser_renderer():
+		return
 	var lens := CameraAttributesPractical.new()
 	lens.dof_blur_far_enabled = true
 	lens.dof_blur_far_transition = FAR_BLUR_GROWS
@@ -105,6 +107,7 @@ func _place(pitch: Pitch) -> void:
 	var back := 1.0 + _draw_back
 	var eye := Vector3(focus.x, HEIGHT * back,
 			pitch.half_width + DISTANCE * back + focus.z * 0.5)
-	look_at_from_position(eye, Vector3(focus.x, 0.9 + _lift, focus.z), Vector3.UP)
-	(attributes as CameraAttributesPractical).dof_blur_far_distance = \
-			eye.z + pitch.half_width + FAR_BLUR_START
+	look_at_from_position(eye, Vector3(focus.x, 1.3 + _lift, focus.z), Vector3.UP)
+	if attributes != null:
+		(attributes as CameraAttributesPractical).dof_blur_far_distance = \
+				eye.z + pitch.half_width + FAR_BLUR_START

@@ -77,6 +77,12 @@ func _init() -> void:
 	set_time_of_day(TimeOfDay.DAY)
 
 
+## True if the game is drawn by the renderer for browsers and old computers,
+## which has no blur and fewer lights.
+static func in_browser_renderer() -> bool:
+	return RenderingServer.get_current_rendering_method() == "gl_compatibility"
+
+
 ## Reads "day", "evening" or "night"; anything else is day.
 static func time_from_name(text: String) -> TimeOfDay:
 	match text.to_lower():
@@ -117,23 +123,26 @@ func show_ground(ground: GroundData, time := -1) -> void:
 
 func set_time_of_day(time: TimeOfDay) -> void:
 	time_of_day = time
-	# By day nothing is bright enough to glow, and the pass is not free.
-	environment.glow_enabled = time != TimeOfDay.DAY
+	# By day nothing is bright enough to glow, and the pass is not free. But
+	# the renderer of the browser keeps light brighter than white only while
+	# there is glow; without it a sunny floor would burn out.
+	environment.glow_enabled = time != TimeOfDay.DAY or in_browser_renderer()
+	environment.glow_intensity = 0.05 if time == TimeOfDay.DAY else 0.55
 	key.light_cull_mask = 0xFFFFF
 	key.shadow_caster_mask = 0xFFFFFFFF
 	fill.light_cull_mask = 0xFFFFF
 	moon.visible = false
 	match time:
 		TimeOfDay.DAY:
-			_light(key, Color(1.0, 0.91, 0.78), 2.5, 40.0, -58.0)
+			_light(key, Color(1.0, 0.91, 0.78), 2.3, 40.0, -58.0)
 			_light(fill, Color(0.75, 0.85, 1.0), 0.18, 35.0, 120.0)
 			_air(Color(0.2, 0.42, 0.8), Color(0.66, 0.8, 0.93), Color(0.62, 0.72, 0.86), 0.95,
 					Color(0.72, 0.8, 0.88), 0.0007)
 			environment.tonemap_exposure = 1.0
 		TimeOfDay.EVENING:
-			_light(key, Color(1.0, 0.62, 0.36), 2.4, 16.0, -70.0)
-			_light(fill, Color(0.5, 0.55, 0.9), 0.3, 40.0, 140.0)
-			_air(Color(0.2, 0.26, 0.52), Color(0.98, 0.62, 0.42), Color(0.6, 0.52, 0.68), 0.5,
+			_light(key, Color(1.0, 0.7, 0.45), 2.9, 16.0, -70.0)
+			_light(fill, Color(0.6, 0.68, 0.95), 0.25, 40.0, 120.0)
+			_air(Color(0.2, 0.26, 0.52), Color(0.98, 0.62, 0.42), Color(0.6, 0.62, 0.78), 0.8,
 					Color(0.85, 0.62, 0.52), 0.0012)
 			environment.tonemap_exposure = 1.0
 		TimeOfDay.NIGHT:

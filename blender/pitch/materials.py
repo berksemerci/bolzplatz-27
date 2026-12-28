@@ -57,9 +57,9 @@ def planks():
     rings = 0.5 + 0.5 * np.sin((y + warp + knot * 0.05) * 2 * np.pi * 46)
     fibre = kit.clouds(SHAPE, 14, 14, 1.0, stretch=(1.0, 26.0))
     grain = np.clip(rings ** 2.2 * 0.6 + fibre * 0.55, 0.0, 1.0)
-    split = kit.smoothstep(0.80, 0.86, kit.clouds(SHAPE, 26, 15, 1.2, stretch=(1.0, 22.0)))
+    split = kit.smoothstep(0.84, 0.90, kit.clouds(SHAPE, 26, 15, 1.2, stretch=(1.0, 22.0)))
     peel = kit.clouds(SHAPE, 90, 16, 1.6, stretch=(1.0, 3.5)) * 0.72 + grain * 0.24 + split * 0.2
-    cover = 1.0 - kit.smoothstep(0.665, 0.69, peel)
+    cover = 1.0 - kit.smoothstep(0.69, 0.715, peel)
     height = grain * 0.0011 + cover * 0.0007 - split * 0.0026 - knot * 0.0006
     soil = kit.clouds(SHAPE, 200, 17, 1.8)
     tone = np.where(cover > 0.5, 0.5 + (grain - 0.4) * 0.09 - soil * 0.10 + 0.04,

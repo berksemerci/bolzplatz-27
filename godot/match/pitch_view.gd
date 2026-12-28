@@ -185,7 +185,7 @@ func _build_fence(pitch: Pitch) -> void:
 		var stretch := Basis.from_scale(Vector3(length / (bays * BAY), 1.0, 1.0))
 		for j in bays:
 			var foot := from + along * (length * j / bays)
-			parts.add("Bay", Transform3D(turn * stretch, foot))
+			parts.add("Bay", Transform3D(turn * stretch, foot), (j * 2 + i) % CageParts.CUTS)
 		parts.add("BraceFirst", Transform3D(turn * stretch, from))
 		parts.add("BraceLast", Transform3D(turn * stretch, to - along * (length / bays)))
 		if i != 1:
@@ -198,7 +198,8 @@ func _build_fence(pitch: Pitch) -> void:
 	var stones := maxi(1, roundi(x * 2.0 / KERBSTONE))
 	var fit := Basis(Vector3.UP, PI) * Basis.from_scale(Vector3(x * 2.0 / stones, 1.0, 1.0))
 	for i in stones:
-		parts.add("Kerb", Transform3D(fit, Vector3(x - x * 2.0 * i / stones, 0.0, z)))
+		parts.add("Kerb", Transform3D(fit, Vector3(x - x * 2.0 * i / stones, 0.0, z)),
+				i * 2 % CageParts.CUTS)
 	fence = _show("Fence", parts.commit(), null, true)
 	fence_wire = _show("FenceWire", wire.commit(),
 			_wire_material(_look.wire_colour, 0.075, 0.0065, 0.9, true, -1), false)
