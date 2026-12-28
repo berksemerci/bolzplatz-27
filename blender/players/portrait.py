@@ -102,6 +102,11 @@ def build_head(number):
         hairs += R.beard_hairs(h.bare, rng)
     clear()
 
+    # Under the collar the neck draws in, or it lies on the back of the shirt
+    # and shows through it.
+    under = smoothstep(1.482, 1.462, v[:, 1] + .42 * (v[:, 2] + .020))
+    away = np.c_[v[:, 0], np.zeros(len(v)), v[:, 2] + .025]
+    v = v - away / np.maximum(np.linalg.norm(away, axis=1), 1e-6)[:, None] * under[:, None] * .013
     low = mesh_object('head', v, f)
 
     def hidden(c, _):
