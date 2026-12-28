@@ -327,8 +327,8 @@ func _print_report() -> void:
 				row.share("stopped 0", "scored 0"), row.share("ball 0", "ball 1"),
 				row.share("arrived 0", "astray 0"), row.share("arrived 1", "astray 1"),
 				row.share("duels 0", "duels 1"), row.share("loose balls 0", "loose balls 1")])
-		print("%-13s %5s %5.1f : %-5.1f %4.1f%% : %4.1f%% %4.0f%% : %3.0f%%  %4.1f%% %4.1f%% : %4.1f%% %5.1f%% %5.1f%%"
-				% cells)
+		print(("%-13s %5s %5.1f : %-5.1f %4.1f%% : %4.1f%% %4.0f%% : %3.0f%%  %4.1f%% "
+				+ "%4.1f%% : %4.1f%% %5.1f%% %5.1f%%") % cells)
 
 
 ## The value of the rating of a row, or the mean gap in rating of its pairs.
