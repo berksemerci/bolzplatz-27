@@ -12,17 +12,17 @@ const MATCHES := 4000
 ## gap in rating, then for the stronger team the share of matches it won,
 ## drew and lost, its goals per match and the goals against it.
 const REAL: Array[Array] = [
-	[0.00, 0.38, 0.24, 0.38, 1.37, 1.39],
-	[0.05, 0.45, 0.25, 0.30, 1.55, 1.22],
-	[0.10, 0.52, 0.28, 0.20, 1.73, 1.06],
-	[0.15, 0.63, 0.25, 0.13, 1.97, 0.91],
-	[0.20, 0.66, 0.19, 0.15, 2.07, 0.87],
-	[0.30, 0.79, 0.14, 0.07, 2.49, 0.62],
-	[0.40, 0.91, 0.08, 0.01, 3.18, 0.41],
+	[0.00, 0.37, 0.26, 0.37, 1.40, 1.40],
+	[0.05, 0.45, 0.28, 0.27, 1.61, 1.23],
+	[0.10, 0.50, 0.24, 0.26, 1.75, 1.12],
+	[0.15, 0.63, 0.21, 0.15, 1.94, 0.91],
+	[0.20, 0.69, 0.19, 0.13, 2.02, 0.80],
+	[0.30, 0.79, 0.14, 0.07, 2.62, 0.65],
+	[0.40, 0.89, 0.08, 0.03, 3.05, 0.49],
 ]
 ## How far quick results may be from the real ones. The real figures
 ## themselves are only known to about 0.03 and 0.1: they are means of 300
-## matches. Measured: 0.04 and 0.12 at most.
+## matches. Measured: 0.03 and 0.12 at most.
 const SHARE_TOLERANCE := 0.07
 const GOALS_TOLERANCE := 0.25
 
