@@ -18,19 +18,17 @@ Everything goes to godot/art/models/harbour/; blender/build/ takes what is
 only needed on the way.
 """
 import argparse
-import json
 import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-import bpy  # noqa: E402
+from making import TIMES, bake_apart, bake_times, export, finish, means, start  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(HERE))
 OUT = os.path.join(ROOT, "godot", "art", "models", "harbour")
 BUILD = os.path.join(ROOT, "blender", "build", "harbour")
-TIMES = ["day", "evening", "night"]
 
 
 def options():
@@ -44,76 +42,17 @@ def options():
     return parser.parse_args(given)
 
 
-def start():
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-
-
-def finish(kit, which):
-    """Turns a kit into an object with its edges rounded for good."""
-    thing = kit.mesh()
-    bpy.context.view_layer.objects.active = thing
-    thing.select_set(True)
-    bpy.ops.object.modifier_apply(modifier="weigh")
-    thing.select_set(False)
-    thing["set"] = which
-    return {"thing": thing, "charts": kit.charts, "triangles": kit.triangles(), "kit": kit}
-
-
-def export(things, path):
-    """Writes objects as glb: positions, normals, both UV sets and the look."""
-    for o in bpy.context.scene.objects:
-        o.select_set(False)
-    for t in things:
-        mesh = t["thing"].data
-        mesh.materials.clear()
-        for name in ("Bounce", "chart"):
-            if name in mesh.attributes:
-                mesh.attributes.remove(mesh.attributes[name])
-        mesh.uv_layers["UVMap"].active_render = True
-        mesh.color_attributes.active_color = mesh.color_attributes["Look"]
-        mesh.color_attributes.render_color_index = 0
-        t["thing"].select_set(True)
-        if "set" in t["thing"]:
-            del t["thing"]["set"]
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True,
-                              export_materials="NONE", export_vertex_color="ACTIVE",
-                              export_all_vertex_colors=False, export_active_vertex_color_when_no_material=True,
-                              export_animations=False, export_yup=True, export_tangents=False)
-    print("wrote %s, %d KB, %d triangles" % (path, os.path.getsize(path) // 1024,
-                                            sum(t["triangles"] for t in things)))
-
-
 def models(o):
     import bake
     import place
-    with open(os.path.join(BUILD, "means.json"), encoding="utf8") as file:
-        means = json.load(file)
+    colours = means(BUILD)
     start()
     things = [finish(kit, which) for kit, which in place.build()]
     for t in things:
         print("%-10s %7d triangles %5d charts" % (t["thing"].name, t["triangles"], len(t["charts"])))
-        bake._bounce_colours(t["thing"], means)
-    others = place.stand_ins()
-    for thing in others:
-        bake._bounce_colours(thing, means) if "Look" in thing.data.attributes else None
-    for t in things:
-        t["tall"] = t["thing"].name in place.TALL
-    times = TIMES if o.time == "all" else [o.time]
-    corners = {}
-    for i, time in enumerate(times):
-        light, seen = bake.bake(things, time, o.size, o.samples, BUILD, others, i > 0, place.lamps())
-        bake.write_map(light, seen, os.path.join(o.out, "light_%s.webp" % time),
-                       1 if time == "day" else 2)
-        corners[time] = [bake.corners(t["thing"]) for t in things]
-    # Every time of day has its own UV set, in this order.
-    for time in TIMES:
-        found = corners.get(time, corners[times[0]])
-        for t, uv in zip(things, found):
-            layers = t["thing"].data.uv_layers
-            name = "Light" if time == "day" else time
-            layer = layers[name] if name in layers else layers.new(name=name)
-            layer.data.foreach_set("uv", uv)
+        bake._bounce_colours(t["thing"], colours)
+    bake_times(things, place.stand_ins(), place.lamps(), TIMES if o.time == "all" else [o.time],
+               o.size, o.samples, o.out, BUILD, place.TALL)
     shore_map([t["thing"] for t in things if t["thing"].name in ("Boats", "Shore")],
               os.path.join(o.out, "shore.webp"))
     export(things, os.path.join(o.out, "harbour.glb"))
@@ -162,21 +101,8 @@ def extras(o):
     import place
     import trees
     trees.picture(o.out)
-    with open(os.path.join(BUILD, "means.json"), encoding="utf8") as file:
-        means = json.load(file)
     start()
-    things = [finish(kit, "things") for kit in place.extras()]
-    for i, t in enumerate(things):
-        bake._bounce_colours(t["thing"], means)
-        t["thing"].location.x = i * 60.0
-    bpy.ops.mesh.primitive_plane_add(size=1000.0, location=(0.0, 0.0, -0.03))
-    ground = bpy.context.object
-    ground.data.attributes.new("Bounce", "FLOAT_COLOR", "FACE").data[0].color = (0.2, 0.19, 0.18, 1.0)
-    bpy.context.view_layer.update()
-    bake.bake(things, "day", o.size, o.samples, BUILD, [ground])
-    bpy.data.objects.remove(ground)
-    for t in things:
-        t["thing"].location.x = 0.0
+    things = bake_apart(place.extras(), means(BUILD), o.size, o.samples, BUILD)
     for wood, leaves in place.growing():
         for kit, open_ in ((wood, None), (leaves, leaves.open)):
             t = finish(kit, "things")
