@@ -754,7 +754,21 @@ the career:
   three years apart, and worth the same to them to within 0.02, so it is
   youth for experience. You may also ask for one player a summer in
   exchange for one of yours, and get him if yours is worth at least as much
-  in the whole points the screens show. There is no money.
+  in the whole points the screens show. No money changes hands.
+- **Money.** Every match pays: a win 130 coins in the first division and 70 in
+  the second, a draw 70 and 40, a defeat 40 and 20; 5 more for each goal up
+  to the fifth, 10 for a clean sheet, and 15 for every win from the third in
+  a row on. A match you give up pays nothing. A season ends with a prize for
+  the place in the table and for the cup. The figures are in
+  `career/earnings.gd`.
+- **The ground.** Money is only spent on the ground, and what is built stays.
+  Your team starts on an empty lot, with two rubbish bins for a goal, rutted
+  earth, lines scraped with a heel and nothing around it. The goals are built
+  up in nine steps from old planks to galvanised steel with strong nets, the
+  surface in six, the lines in three, the boards in three, and on solid
+  boards a fence in three: 24 steps for 8,610 coins (`career/home_ground.gd`).
+  A better ground plays truer, for both teams alike, and makes nobody
+  stronger.
 
 The better a team is, the better the youngsters who come to it, but they are
 not quite as good as the team: that keeps the teams apart and still lets
@@ -821,7 +835,7 @@ weakest of them are left out, here and in a season, and both screens name
 them.
 
 A career is played from the same screen as a season, with the target of the
-season below the table and two sheets more:
+season below the table and three sheets more:
 
 - **Squad.** The five who start and the three on the bench: position, age,
   rating, matches and goals of the season and of the career, and how each
@@ -835,6 +849,10 @@ season below the table and two sheets more:
   career began, and three lists: the top scorers of all seasons, the players
   with the most matches, and the seasons one by one. The length of a half and
   the level of the computer are changed here, from the next match on.
+- **Ground.** The money, what the last match brought in, and a line for every
+  part of the ground to pick how far it is to be built up, several parts and
+  several steps at once if you like. A picture shows the ground as it would
+  be. "Build" pays for all of it, and the next home match is played on it.
 
 After the last matchday the summer follows, one step after another: the end
 of the season with whether the target was met; how everybody developed, with

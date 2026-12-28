@@ -70,7 +70,8 @@ func _init(shown: CareerSession = null) -> void:
 	floor = UiChooser.new(HomeGround.FLOOR_NAMES, 0, 216.0)
 	floor.changed.connect(_on_picked.unbind(1))
 	floor.focus_entered.connect(_look_at.bind(int(HomeGround.Part.SURFACE)))
-	_floor_line = UiRow.new("Last surface", floor)
+	_floor_line = UiRow.new("Final surface", floor)
+	EditorParts.add_to_row(_floor_line, _price_label())
 	_left.add_child(_floor_line)
 	_left.add_child(Ui.spring())
 	message = Ui.paragraph("", UiTheme.SMALL)
@@ -196,14 +197,20 @@ func _add_part(part: HomeGround.Part) -> void:
 	var inner := chooser.get_parent()
 	inner.add_child(pips)
 	inner.move_child(pips, chooser.get_index())
-	var price := Ui.label("", UiTheme.STRONG)
-	price.custom_minimum_size.x = 62.0
-	price.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var price := _price_label()
 	inner.add_child(price)
 	_pips.append(pips)
 	_prices.append(price)
 	_lines.append(line)
 	_left.add_child(line)
+
+
+## What stands at the end of every line, so that all of them end alike.
+func _price_label() -> Label:
+	var label := Ui.label("", UiTheme.STRONG)
+	label.custom_minimum_size.x = 62.0
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	return label
 
 
 ## What there is to pick for every part: what is there, and all that can

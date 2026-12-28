@@ -4,9 +4,9 @@ extends Control
 ## How far a part of the ground has been built up: a slanted block for every
 ## step, chalk for those that are there, yellow for those that are picked.
 
-const SLANT := 4.0
-const GAP := 3.0
-const BLOCK := 12.0
+const SLANT := 3.0
+const GAP := 2.0
+const BLOCK := 9.0
 
 var steps := 1
 var built := 0
