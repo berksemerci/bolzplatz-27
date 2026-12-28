@@ -1160,19 +1160,23 @@ match. `--lag=6` holds every packet back for six frames each way, and with
   `sim/same_math.gd`.
 - **Units and axes.** Metres, seconds, kilograms. `x` runs along the pitch
   (goal lines at ±20), `z` across it (touchlines at ±10), `y` is up.
-- **No art files.** Meshes, textures and shaders are made in code; see the
-  next section.
+- **Art is made by scripts.** Meshes and textures come from code, in the game
+  or in Blender; see the next section.
 
 ## How it looks
 
 The look is low-poly and plain: flat colours, few textures, soft light.
-Nothing is loaded from a file. `MeshBuilder` puts coloured shapes together
-into one mesh, and the views use it for everything they draw.
+Only the players come from files. `MeshBuilder` puts coloured shapes together
+into one mesh, and the other views use it for everything they draw.
 
-- **Figures** (`player_mesh.gd`, `player_view.gd`). Each player is one mesh
-  on a skeleton of thirteen bones. Shirt, shorts, socks, skin, hair, boots
-  and the number on the back are vertex colours. There are no animation
-  clips: every frame the view works out a pose from what the player in the
+- **Figures** (`player_mesh.gd`, `player_view.gd`). Each player is three
+  meshes, body, head and hair, on one skeleton. They are sculpted by the
+  scripts in [`blender/players`](../blender/players) and lie in
+  `art/models/players`. Kit, skin and hair colours and the number on the
+  shirt come from the shaders `match/shaders/player*.gdshader`. A pose is
+  made of thirteen bones; more of them sit in the joints, turn half as far
+  and keep them round. `tools/show_players.gd` takes pictures of the players
+  in every pose. There are no animation clips: every frame the view works out a pose from what the player in the
   simulation is doing. Legs are placed by where the feet have to be, so a
   foot on the ground stays where it is while the body moves over it, and
   steps get longer and quicker with speed. Kicks, throws and celebrations
