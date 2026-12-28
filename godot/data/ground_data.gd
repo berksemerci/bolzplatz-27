@@ -5,19 +5,26 @@ extends RefCounted
 ## its goals have the same size everywhere (see Pitch); a ground says what they
 ## are made of, what stands around them and in what light it is usually seen.
 ##
-## Three things change how a match is played, for both teams alike: bare earth
-## under the ball, rubbish bins for goals, and no fence. `lay_out` tells the
-## pitch of a match about them.
+## Three things change how a match is played, for both teams alike: what is
+## under the ball, what the goals are, and what keeps the ball in. `lay_out`
+## tells the pitch of a match about them.
 ##
 ## A new GroundData is the ground the game has always had: striped turf in a
 ## grey cage between blocks of flats.
 
-enum PitchSurface { TURF, MEADOW, COURT, ASPHALT, ASH, EARTH }
+enum PitchSurface { TURF, MEADOW, COURT, ASPHALT, ASH, EARTH, LEVELLED, PACKED, PATCHED }
 enum Pattern { PLAIN, ACROSS, ALONG, CHECKS, AREAS }
-## What the goals are: steel frames with nets, or two rubbish bins each.
-enum Goals { STEEL, BINS }
-## What keeps the ball in: the cage, or nothing at all.
-enum Enclosure { CAGE, OPEN }
+## What the goals are: painted steel, two rubbish bins each, or one of the
+## frames somebody without much money puts up.
+enum Goals { STEEL, BINS, OLD_PLANKS, BRACED_TIMBER, PLANED_TIMBER, RUSTY, GALVANISED }
+## What hangs in a goal of steel. Bins and timber never have a net.
+enum Nets { FULL, NONE, PATCHED, STRONG }
+## How the lines were made: painted, scraped with a heel, laid out with rope,
+## or strewn with chalk.
+enum Lines { PAINT, SCRAPED, ROPE, CHALK }
+## What keeps the ball in: the cage, nothing at all, boards alone, or boards
+## with a fence on them that is not as high as that of the cage.
+enum Enclosure { CAGE, OPEN, LOOSE_BOARDS, BRACED_BOARDS, SOLID_BOARDS, LOW_FENCE, HIGH_FENCE }
 enum Setting { FLATS, TERRACES, PARK, HARBOUR, CANAL, YARD, DEPOT, SCHOOL, GARDENS, UNDERPASS,
 		ROOFTOP, MARKET, LOT }
 enum Houses { PASTEL, BRICK, CONCRETE, WARM, BRIGHT, WHITE }
@@ -30,16 +37,31 @@ enum Daytime { DAY, EVENING, NIGHT }
 ## colour, an amount from little to much, a switch, or a whole number.
 enum Kind { CHOICE, COLOUR, AMOUNT, SWITCH, NUMBER }
 
+## How high each enclosure is, in metres, and how much of its speed a ball
+## keeps that strikes it.
+const ENCLOSURE_HEIGHTS: Array[float] = [4.0, 0.0, 0.4, 0.5, 0.5, 1.5, 2.6]
+const ENCLOSURE_BOUNCE: Array[float] = [0.45, 0.0, 0.25, 0.35, 0.45, 0.45, 0.45]
 ## The fences of the back gardens behind an empty lot (blender/lot/layout.py).
 const LOT_GARDENS := AABB(Vector3(-29.6, 0.0, -26.0), Vector3(50.2, 1.7, 0.4))
 
-const SURFACE_KEYS: PackedStringArray = ["turf", "meadow", "court", "asphalt", "ash", "earth"]
+const SURFACE_KEYS: PackedStringArray = ["turf", "meadow", "court", "asphalt", "ash", "earth",
+	"levelled", "packed", "patched"]
 const SURFACE_NAMES: PackedStringArray = [
-	"Artificial turf", "Meadow", "Hard court", "Asphalt", "Red ash", "Bare earth"]
-const GOALS_KEYS: PackedStringArray = ["steel", "bins"]
-const GOALS_NAMES: PackedStringArray = ["Steel with nets", "Rubbish bins"]
-const ENCLOSURE_KEYS: PackedStringArray = ["cage", "open"]
-const ENCLOSURE_NAMES: PackedStringArray = ["Cage", "None"]
+	"Artificial turf", "Meadow", "Hard court", "Asphalt", "Red ash", "Bare earth",
+	"Levelled earth", "Packed earth", "Patched asphalt"]
+const GOALS_KEYS: PackedStringArray = [
+	"steel", "bins", "old-planks", "braced-timber", "planed-timber", "rusty", "galvanised"]
+const GOALS_NAMES: PackedStringArray = [
+	"Painted steel", "Rubbish bins", "Old planks", "Braced timber", "Planed timber",
+	"Rusty steel", "Galvanised steel"]
+const NETS_KEYS: PackedStringArray = ["full", "none", "patched", "strong"]
+const NETS_NAMES: PackedStringArray = ["Full", "None", "Patched", "Strong"]
+const LINES_KEYS: PackedStringArray = ["paint", "scraped", "rope", "chalk"]
+const LINES_NAMES: PackedStringArray = ["Painted", "Scraped", "Rope", "Chalk"]
+const ENCLOSURE_KEYS: PackedStringArray = [
+	"cage", "open", "loose-boards", "braced-boards", "solid-boards", "low-fence", "high-fence"]
+const ENCLOSURE_NAMES: PackedStringArray = [
+	"Cage", "None", "Loose boards", "Braced boards", "Solid boards", "Low fence", "High fence"]
 const PATTERN_KEYS: PackedStringArray = ["plain", "across", "along", "checks", "areas"]
 const PATTERN_NAMES: PackedStringArray = [
 	"Plain", "Stripes across", "Stripes along", "Checks", "Painted areas"]
@@ -80,9 +102,14 @@ const FIELDS: Array[Dictionary] = [
 			"low": 1.0, "high": 8.0, "step": 0.5},
 	{"key": "wear", "label": "Wear", "group": "Pitch", "kind": Kind.AMOUNT,
 			"low": 0.0, "high": 1.0, "step": 0.05},
-	{"key": "line_colour", "label": "Lines", "group": "Pitch", "kind": Kind.COLOUR},
+	{"key": "lines", "label": "Lines", "group": "Pitch", "kind": Kind.CHOICE,
+			"keys": LINES_KEYS, "names": LINES_NAMES},
+	{"key": "line_colour", "label": "Colour of the lines", "group": "Pitch",
+			"kind": Kind.COLOUR},
 	{"key": "goals", "label": "Goals", "group": "Cage", "kind": Kind.CHOICE,
 			"keys": GOALS_KEYS, "names": GOALS_NAMES},
+	{"key": "nets", "label": "Nets", "group": "Cage", "kind": Kind.CHOICE,
+			"keys": NETS_KEYS, "names": NETS_NAMES},
 	{"key": "enclosure", "label": "Fence", "group": "Cage", "kind": Kind.CHOICE,
 			"keys": ENCLOSURE_KEYS, "names": ENCLOSURE_NAMES},
 	{"key": "goal_colour", "label": "Paint of the goals", "group": "Cage", "kind": Kind.COLOUR},
@@ -137,6 +164,9 @@ const SURFACE_LOOKS := {
 	PitchSurface.ASPHALT: [["3b3e45", "5a5e66"], ["5a5e66", "3b3e45"], ["33404a", "5a5e66"]],
 	PitchSurface.ASH: [["a8553a", "8f4a36"], ["c9a35a", "9a7a52"], ["9a7a52", "8f4a36"]],
 	PitchSurface.EARTH: [["8f7657", "7a6248"], ["9a7a52", "7a6248"], ["7f6a55", "6b5847"]],
+	PitchSurface.LEVELLED: [["957b5a", "7f664a"], ["9a7a52", "7a6248"]],
+	PitchSurface.PACKED: [["a08663", "876d50"], ["a5825c", "8a6c4c"]],
+	PitchSurface.PATCHED: [["4a4c50", "33353a"], ["5a5e66", "3b3e45"]],
 }
 
 ## A key that never changes, used in saved games and file names.
@@ -156,9 +186,11 @@ var pattern := Pattern.ACROSS
 var stripe_width := 4.0
 ## How trodden the pitch is, from 0 (new) to 1 (worn out).
 var wear := 0.5
+var lines := Lines.PAINT
 var line_colour := Color(0.95, 0.95, 0.92)
 
 var goals := Goals.STEEL
+var nets := Nets.FULL
 var enclosure := Enclosure.CAGE
 var goal_colour := Color(0.96, 0.96, 0.95)
 ## Posts and rails of the fence.
@@ -194,12 +226,43 @@ var details := 27
 ## what the ball bounces on.
 func lay_out(pitch: Pitch) -> void:
 	pitch.bins = goals == Goals.BINS
-	pitch.fenced = enclosure == Enclosure.CAGE
+	pitch.wooden = is_wooden()
+	pitch.netted = has_nets()
+	pitch.fenced = enclosure != Enclosure.OPEN
+	pitch.fence_height = ENCLOSURE_HEIGHTS[enclosure] if pitch.fenced else Pitch.CAGE_HEIGHT
+	pitch.fence_bounce = ENCLOSURE_BOUNCE[enclosure] if pitch.fenced else Pitch.CAGE_BOUNCE
 	pitch.walls.clear()
-	if setting == Setting.LOT:
+	if setting == Setting.LOT and enclosure != Enclosure.CAGE:
 		pitch.walls.append(LOT_GARDENS)
-	pitch.surface = Surface.earth() if surface == PitchSurface.EARTH else Surface.grass()
+	match surface:
+		PitchSurface.EARTH:
+			pitch.surface = Surface.earth()
+		PitchSurface.LEVELLED:
+			pitch.surface = Surface.levelled_earth()
+		PitchSurface.PACKED:
+			pitch.surface = Surface.packed_earth()
+		PitchSurface.PATCHED:
+			pitch.surface = Surface.patched_asphalt()
+		PitchSurface.ASPHALT:
+			pitch.surface = Surface.asphalt()
+		_:
+			pitch.surface = Surface.grass()
 	pitch.rebuild_colliders()
+
+
+## True if the pitch is earth with nothing laid on it.
+func is_earth() -> bool:
+	return surface in [PitchSurface.EARTH, PitchSurface.LEVELLED, PitchSurface.PACKED]
+
+
+## True if the goals are made of timber.
+func is_wooden() -> bool:
+	return goals in [Goals.OLD_PLANKS, Goals.BRACED_TIMBER, Goals.PLANED_TIMBER]
+
+
+## True if a net hangs in the goals.
+func has_nets() -> bool:
+	return nets != Nets.NONE and goals != Goals.BINS and not is_wooden()
 
 
 ## What is wrong with this ground, or "" if a match can be played at it.
@@ -279,9 +342,9 @@ func randomise(rng: RandomNumberGenerator) -> void:
 	pattern = patterns[rng.randi_range(0, patterns.size() - 1)] as Pattern
 	stripe_width = snappedf(rng.randf_range(2.0, 6.0), 0.5)
 	wear = snappedf(rng.randf_range(0.1, 0.9), 0.05)
-	var lines: Array[Color] = [Color("f5f5f2"), Color("f5f5f2"), Color("ffd84a"),
+	var chalks: Array[Color] = [Color("f5f5f2"), Color("f5f5f2"), Color("ffd84a"),
 			Color("f4f1e8"), Color("1f3a5c"), Color("c7f000")]
-	line_colour = _pick(rng, lines)
+	line_colour = _pick(rng, chalks)
 	# Lines that cannot be told from the pitch are no use to anybody.
 	if absf(line_colour.get_luminance() - colour.get_luminance()) < 0.3:
 		line_colour = Color("f5f5f2") if colour.get_luminance() < 0.6 else Color("1f3a5c")
@@ -298,9 +361,16 @@ func randomise(rng: RandomNumberGenerator) -> void:
 			Color("1f4f82"), Color("b5402d"), Color("f2b705"), Color("9a7a52")]
 	board_colour = _pick(rng, boards)
 	setting = rng.randi_range(0, SETTING_KEYS.size() - 1) as Setting
-	var simple := surface == PitchSurface.EARTH or setting == Setting.LOT
-	goals = Goals.BINS if simple and rng.randf() < 0.6 else Goals.STEEL
-	enclosure = Enclosure.OPEN if simple and rng.randf() < 0.6 else Enclosure.CAGE
+	var simple := is_earth() or setting == Setting.LOT
+	goals = Goals.STEEL
+	nets = Nets.FULL
+	enclosure = Enclosure.CAGE
+	lines = Lines.PAINT
+	if simple:
+		goals = rng.randi_range(0, GOALS_KEYS.size() - 1) as Goals
+		nets = rng.randi_range(0, NETS_KEYS.size() - 1) as Nets
+		enclosure = rng.randi_range(0, ENCLOSURE_KEYS.size() - 1) as Enclosure
+		lines = rng.randi_range(0, LINES_KEYS.size() - 1) as Lines
 	houses = rng.randi_range(0, HOUSES_KEYS.size() - 1) as Houses
 	accent = PALETTE[rng.randi_range(10, PALETTE.size() - 1)]
 	landmark = Landmark.NONE

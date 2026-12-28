@@ -77,3 +77,39 @@ static func earth() -> Surface:
 	s.rolling_resistance = 0.08
 	s.bumps = 0.09
 	return s
+
+
+## Earth whose ruts were filled and raked.
+static func levelled_earth() -> Surface:
+	var s := earth()
+	s.name = "levelled_earth"
+	s.rolling_resistance = 0.085
+	s.bumps = 0.05
+	return s
+
+
+## Earth that was rolled until it is nearly as true as a court.
+static func packed_earth() -> Surface:
+	var s := earth()
+	s.name = "packed_earth"
+	s.rolling_resistance = 0.09
+	s.bumps = 0.02
+	return s
+
+
+## Asphalt: the ball jumps a little higher and runs a little further.
+static func asphalt() -> Surface:
+	var s := Surface.new()
+	s.name = "asphalt"
+	s.restitution = 0.66
+	s.friction = 0.58
+	s.rolling_resistance = 0.09
+	return s
+
+
+## Old asphalt, mended more than once: the edges of the patches stand up.
+static func patched_asphalt() -> Surface:
+	var s := asphalt()
+	s.name = "patched_asphalt"
+	s.bumps = 0.015
+	return s

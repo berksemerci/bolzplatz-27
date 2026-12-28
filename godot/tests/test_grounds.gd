@@ -81,7 +81,7 @@ func test_every_property_is_written_and_read() -> void:
 	var usual := GroundData.new()
 	var written := usual.to_dict()
 	check(written.has("id") and written.has("name"), "the id and the name are written")
-	check(GroundData.FIELDS.size() == 24, "a ground has 24 properties")
+	check(GroundData.FIELDS.size() == 26, "a ground has 26 properties")
 	for field in GroundData.FIELDS:
 		var key: String = field["key"]
 		check(written.has(key), "%s is written" % key)
@@ -211,8 +211,8 @@ func test_no_two_home_grounds_look_alike() -> void:
 						"%s and %s differ in what stands around" % [one.name, other.name])
 	check(settings.size() == GroundData.SETTING_KEYS.size(),
 			"every kind of surroundings is somebody's home (%d)" % settings.size())
-	check(surfaces.size() == GroundData.SURFACE_KEYS.size(),
-			"and every surface is played on somewhere (%d)" % surfaces.size())
+	check(surfaces.size() == GroundData.PitchSurface.LEVELLED,
+			"and every surface but the steps between earth and asphalt is played on somewhere (%d)" % surfaces.size())
 
 
 func test_every_ground_is_built_without_a_window() -> void:

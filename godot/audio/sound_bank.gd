@@ -32,6 +32,7 @@ const BOUNCE := &"bounce"
 const BALL_BODY := &"ball_body"
 const POST := &"post"
 const BIN := &"bin"
+const TIMBER := &"timber"
 const FENCE := &"fence"
 const NET := &"net"
 const CATCH := &"catch"
@@ -58,7 +59,8 @@ const UI_BACK := &"ui_back"
 
 ## All sounds, in the order they are listed.
 const SOUNDS: Array[StringName] = [
-	KICK_SOFT, KICK_MEDIUM, KICK_HARD, BOUNCE, BALL_BODY, POST, BIN, FENCE, NET, CATCH, PARRY,
+	KICK_SOFT, KICK_MEDIUM, KICK_HARD, BOUNCE, BALL_BODY, POST, BIN, TIMBER, FENCE, NET, CATCH,
+	PARRY,
 	TACKLE, SLIDE, FALL, WHISTLE_SHORT, WHISTLE_LONG, WHISTLE_DOUBLE, WHISTLE_TRIPLE,
 	TRAFFIC_LOOP, WIND_LOOP, CROWD_LOOP, CROWD_CHEER, CROWD_OOH, CROWD_APPLAUSE,
 	BIRD_CHIRP, BIRD_TRILL, BIRD_CALL, UI_MOVE, UI_CONFIRM, UI_BACK]
@@ -211,6 +213,7 @@ static func _make(sound: StringName) -> AudioStreamWAV:
 		BALL_BODY: wav = _wav(_ball_body(rng), RATE, 0.6)
 		POST: wav = _wav(_post(rng), RATE, 0.8)
 		BIN: wav = _wav(_bin(rng), RATE, 0.8)
+		TIMBER: wav = _wav(_timber(rng), RATE, 0.75)
 		FENCE: wav = _wav(_fence(rng), RATE, 0.7)
 		NET: wav = _wav(_net(rng), RATE, 0.5)
 		CATCH: wav = _wav(_catch(rng), RATE, 0.6)
@@ -345,6 +348,25 @@ static func _bin(rng: RandomNumberGenerator) -> PackedFloat32Array:
 	_layer(buf, click, 0.5)
 	_saturate(buf, 1.4)
 	_fade(buf, 0.0, 0.2, RATE)
+	return buf
+
+
+## The ball against a post or a board of timber: a dull knock that is over at
+## once. Wood swallows its own ringing, the high modes first, and a board that
+## is nailed to a post chatters against it once more.
+static func _timber(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var buf := _silence(0.4, RATE)
+	for mode: Vector3 in [Vector3(164.0, 0.9, 0.05), Vector3(312.0, 0.7, 0.035),
+			Vector3(547.0, 0.45, 0.022), Vector3(905.0, 0.3, 0.014)]:
+		_add_mode(buf, 0, mode.x, mode.y, mode.z, RATE)
+		_add_mode(buf, int(0.052 * RATE), mode.x * 1.07, mode.y * 0.16, mode.z * 0.7, RATE)
+	_add_thump(buf, 0, 130.0, 70.0, 0.015, 0.8, 0.04, RATE)
+	var click := _noise(0.02, RATE, rng)
+	_high_pass(click, 700.0, RATE)
+	_shape(click, 0.0002, 0.0, 0.003, RATE)
+	_layer(buf, click, 0.45)
+	_saturate(buf, 1.3)
+	_fade(buf, 0.0, 0.1, RATE)
 	return buf
 
 

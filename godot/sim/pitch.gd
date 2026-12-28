@@ -8,6 +8,13 @@ extends RefCounted
 
 const NET_THICKNESS := 0.08
 const FENCE_THICKNESS := 0.2
+## How high the fence of a cage is, and how much of its speed a ball keeps
+## that strikes it.
+const CAGE_HEIGHT := 4.0
+const CAGE_BOUNCE := 0.45
+## The same for a post of steel and one of timber.
+const STEEL_BOUNCE := 0.6
+const TIMBER_BOUNCE := 0.42
 ## A rubbish bin that stands in for a post.
 const BIN_RADIUS := 0.24
 const BIN_HEIGHT := 0.74
@@ -26,16 +33,21 @@ var centre_circle_radius := 3.0
 ## Distance from the lines to the surrounding fence, or to where the players
 ## turn back if there is none.
 var run_off := 3.0
-var fence_height := 4.0
+var fence_height := CAGE_HEIGHT
+var fence_bounce := CAGE_BOUNCE
 ## False if nothing keeps the ball from rolling away.
 var fenced := true
-## What stands around an open pitch and stops a ball that got away: the space
-## each of them takes up.
+## What stands around a pitch and stops a ball that got away: the space each
+## of them takes up.
 var walls: Array[AABB] = []
 ## True if two rubbish bins stand where a goal has its posts. Such a goal has
 ## neither a crossbar nor a net: the referee has to imagine the bar, as high
 ## as that of a real goal.
 var bins := false
+## True if the posts and the bar are timber, which takes more out of a shot.
+var wooden := false
+## False if no net hangs in the goals: the ball flies on behind them.
+var netted := true
 var surface := Surface.grass()
 var colliders: Array[SimCollider] = []
 
@@ -54,9 +66,8 @@ func rebuild_colliders() -> void:
 			_add_goal(side)
 	if fenced:
 		_add_fence()
-	else:
-		for wall in walls:
-			colliders.append(SimCollider.box(wall.position, wall.end, 0.35, 0.5, &"wall"))
+	for wall in walls:
+		colliders.append(SimCollider.box(wall.position, wall.end, 0.35, 0.5, &"wall"))
 
 
 ## True if `p` is close enough to a goal or the fence to hit one of them.
@@ -125,17 +136,22 @@ func _add_goal(side: float) -> void:
 	var back := side * (half_length + goal_depth)
 	var post_z := goal_half_width + post_radius
 	var bar_y := goal_height + post_radius
+	var bounce := TIMBER_BOUNCE if wooden else STEEL_BOUNCE
 	for z_sign: float in [-1.0, 1.0]:
 		colliders.append(SimCollider.capsule(
 				Vector3(line, 0.0, z_sign * post_z), Vector3(line, bar_y, z_sign * post_z),
-				post_radius, 0.6, 0.3, &"post"))
+				post_radius, bounce, 0.3, &"post"))
+		if not netted:
+			continue
 		colliders.append(SimCollider.box(
 				Vector3(line + side * post_radius, 0.0, z_sign * post_z),
 				Vector3(back, bar_y, z_sign * (post_z + NET_THICKNESS)),
 				0.02, 0.8, &"net"))
 	colliders.append(SimCollider.capsule(
 			Vector3(line, bar_y, -post_z), Vector3(line, bar_y, post_z),
-			post_radius, 0.6, 0.3, &"crossbar"))
+			post_radius, bounce, 0.3, &"crossbar"))
+	if not netted:
+		return
 	colliders.append(SimCollider.box(
 			Vector3(back, 0.0, -post_z - NET_THICKNESS),
 			Vector3(back + side * NET_THICKNESS, bar_y + NET_THICKNESS, post_z + NET_THICKNESS),
@@ -153,7 +169,7 @@ func _add_fence() -> void:
 	for s: float in [-1.0, 1.0]:
 		colliders.append(SimCollider.box(
 				Vector3(s * x, 0.0, -z - t), Vector3(s * (x + t), fence_height, z + t),
-				0.45, 0.4, &"fence"))
+				fence_bounce, 0.4, &"fence"))
 		colliders.append(SimCollider.box(
 				Vector3(-x - t, 0.0, s * z), Vector3(x + t, fence_height, s * (z + t)),
-				0.45, 0.4, &"fence"))
+				fence_bounce, 0.4, &"fence"))

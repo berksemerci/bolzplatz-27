@@ -111,7 +111,8 @@ const BUILT_IN: Array[Dictionary] = [
 	{"name": "The Cage"},
 	{"name": "The Empty Lot", "setting": "lot", "houses": "brick", "surface": "earth",
 			"colour": "8f7657", "second_colour": "7a6248", "pattern": "plain", "wear": 0.7,
-			"line_colour": "d8c49a", "goals": "bins", "enclosure": "open",
+			"line_colour": "d8c49a", "lines": "scraped", "goals": "bins",
+			"nets": "none", "enclosure": "open",
 			"accent": "4d8080", "trees": 0.5, "cars": 0.4, "benches": 0.0,
 			"masts": false, "details": 112},
 ]

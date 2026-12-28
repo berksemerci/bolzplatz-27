@@ -178,7 +178,7 @@ func handle_event(event: Dictionary, sim: MatchSim) -> void:
 		&"deflection", &"block":
 			_play_at(SoundBank.BALL_BODY, ball, _loudness(impact, LOUD_BODY_SPEED))
 		&"hit":
-			_play_hit(event["tag"], ball, impact)
+			_play_hit(event["tag"], ball, impact, sim.pitch)
 		&"catch":
 			_play_at(SoundBank.CATCH, ball, _loudness(impact, LOUD_SAVE_SPEED))
 			if _is_shot_on_its_way() and impact > HARD_SHOT_SPEED:
@@ -374,10 +374,11 @@ func _play_kick(where: Vector3, speed: float) -> void:
 
 
 ## The ball against something that does not move.
-func _play_hit(tag: StringName, where: Vector3, speed: float) -> void:
+func _play_hit(tag: StringName, where: Vector3, speed: float, pitch: Pitch) -> void:
 	match tag:
 		&"post", &"crossbar":
-			_play_at(SoundBank.POST, where, _loudness(speed, LOUD_FRAME_SPEED),
+			_play_at(SoundBank.TIMBER if pitch.wooden else SoundBank.POST, where,
+					_loudness(speed, LOUD_FRAME_SPEED),
 					CROSSBAR_PITCH if tag == &"crossbar" else 1.0)
 			if _is_shot_on_its_way() and speed > HARD_SHOT_SPEED:
 				_play_flat(SoundBank.CROWD_OOH, AudioSettings.CROWD, OOH_GAIN * _reaction(speed),
@@ -390,7 +391,8 @@ func _play_hit(tag: StringName, where: Vector3, speed: float) -> void:
 		&"wall":
 			_play_at(SoundBank.BALL_BODY, where, _loudness(speed, LOUD_FENCE_SPEED))
 		&"fence":
-			_play_at(SoundBank.FENCE, where, _loudness(speed, LOUD_FENCE_SPEED))
+			_play_at(SoundBank.TIMBER if pitch.fence_height < 1.0 else SoundBank.FENCE, where,
+					_loudness(speed, LOUD_FENCE_SPEED))
 		&"body":
 			_play_at(SoundBank.BALL_BODY, where, _loudness(speed, LOUD_BODY_SPEED))
 

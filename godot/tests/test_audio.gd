@@ -12,6 +12,7 @@ const LENGTHS: Dictionary[StringName, Vector2] = {
 	SoundBank.KICK_HARD: Vector2(0.08, 0.4), SoundBank.BOUNCE: Vector2(0.05, 0.3),
 	SoundBank.BALL_BODY: Vector2(0.05, 0.3), SoundBank.POST: Vector2(0.4, 1.2),
 	SoundBank.BIN: Vector2(0.4, 1.0),
+	SoundBank.TIMBER: Vector2(0.2, 0.5),
 	SoundBank.FENCE: Vector2(0.4, 1.0), SoundBank.NET: Vector2(0.3, 0.8),
 	SoundBank.CATCH: Vector2(0.05, 0.3), SoundBank.PARRY: Vector2(0.05, 0.3),
 	SoundBank.TACKLE: Vector2(0.1, 0.4), SoundBank.SLIDE: Vector2(0.4, 0.8),

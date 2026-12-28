@@ -113,6 +113,78 @@ func test_only_earth_has_bumps() -> void:
 	check(absf(sum.x) < 0.01 and absf(sum.z) < 0.01, "and to all sides alike (%s)" % sum)
 
 
+## The lot with some of its properties changed.
+func _built(changes: Dictionary) -> Pitch:
+	var ground := GroundDatabase.new().find("the-empty-lot").copy()
+	for key: String in changes:
+		ground.set(key, changes[key])
+	var pitch := Pitch.new()
+	ground.lay_out(pitch)
+	return pitch
+
+
+func test_goals_of_timber_and_steel() -> void:
+	var timber := _built({"goals": GroundData.Goals.OLD_PLANKS})
+	check(_shoot(timber, Vector3(0.0, 2.1, 0.0)) == "crossbar", "a goal of planks has a bar")
+	check(_shoot(timber, Vector3(0.0, 0.5, 2.05)) == "post", "and posts")
+	check(_shoot(timber, Vector3(0.0, 0.5, 0.0)) == "goal", "and lets a ball in")
+	for ground: Array in [[GroundData.Goals.OLD_PLANKS, GroundData.Nets.FULL, false],
+			[GroundData.Goals.RUSTY, GroundData.Nets.NONE, false],
+			[GroundData.Goals.GALVANISED, GroundData.Nets.PATCHED, true]]:
+		var pitch := _built({"goals": ground[0], "nets": ground[1]})
+		var ball := Ball.new()
+		ball.position = Vector3(12.0, 0.5, 0.0)
+		ball.velocity = Vector3(24.0, 1.5, 0.0)
+		_run(ball, pitch, 1.0)
+		check((ball.position.x < 21.5) == ground[2], "only a net keeps the ball (%.1f m)"
+				% ball.position.x)
+	var speeds: Array[float] = []
+	for goals: GroundData.Goals in [GroundData.Goals.PLANED_TIMBER, GroundData.Goals.STEEL]:
+		var ball := Ball.new()
+		ball.position = Vector3(19.0, 0.5, 2.05)
+		ball.velocity = Vector3(20.0, 0.0, 0.0)
+		_run(ball, _built({"goals": goals}), 0.1)
+		speeds.append(-ball.velocity.x)
+	check(speeds[0] > 4.0 and speeds[0] < speeds[1] * 0.85,
+			"timber takes more out of a shot than steel (%.1f, %.1f)" % speeds)
+
+
+## Boards stop a ball on the ground, and every fence one that is a little
+## higher than the one before stopped.
+func test_every_enclosure_keeps_more_in() -> void:
+	var steps: Array[GroundData.Enclosure] = [GroundData.Enclosure.OPEN,
+			GroundData.Enclosure.LOOSE_BOARDS, GroundData.Enclosure.BRACED_BOARDS,
+			GroundData.Enclosure.SOLID_BOARDS, GroundData.Enclosure.LOW_FENCE,
+			GroundData.Enclosure.HIGH_FENCE, GroundData.Enclosure.CAGE]
+	var kept: Array[int] = []
+	for step in steps:
+		var pitch := _built({"enclosure": step})
+		var count := 0
+		for i in 12:
+			var ball := Ball.new()
+			ball.position = Vector3(0.0, 0.2 + i * 0.35, 11.0)
+			ball.velocity = Vector3(0.0, 0.0, 18.0)
+			_run(ball, pitch, 0.4)
+			count += 1 if ball.position.z < 13.0 else 0
+		kept.append(count)
+	check(kept[0] == 0 and kept[1] >= 1 and kept[3] >= kept[1] and kept[4] > kept[3]
+			and kept[5] > kept[4] and kept[6] > kept[5], "the higher, the more (%s)" % [kept])
+	check(_built({"enclosure": GroundData.Enclosure.LOW_FENCE}).walls.size() == 1
+			and _built({"enclosure": GroundData.Enclosure.CAGE}).walls.is_empty(),
+			"the gardens stop what goes over a low fence")
+
+
+func test_every_floor_is_truer_than_the_one_before() -> void:
+	var bumps: Array[float] = []
+	for surface: GroundData.PitchSurface in [GroundData.PitchSurface.EARTH,
+			GroundData.PitchSurface.LEVELLED, GroundData.PitchSurface.PACKED,
+			GroundData.PitchSurface.PATCHED, GroundData.PitchSurface.ASPHALT]:
+		bumps.append(_built({"surface": surface}).surface.bumps)
+	for i in range(1, bumps.size()):
+		check(bumps[i] < bumps[i - 1], "floor %d has fewer bumps (%s)" % [i, bumps])
+	check(bumps[-1] == 0.0, "smooth asphalt has none")
+
+
 func test_a_whole_match_on_the_lot() -> void:
 	var teams := TeamDatabase.new()
 	var setup := MatchSetup.new(teams.teams[2], teams.teams[5])
