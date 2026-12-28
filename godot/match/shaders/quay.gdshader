@@ -3,6 +3,9 @@
 // of what years of use have left on the ground: puddles, moss, sand, stains.
 shader_type spatial;
 render_mode ambient_light_disabled;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+render_mode fog_disabled;
+#endif
 
 #include "baked.gdshaderinc"
 
@@ -71,8 +74,9 @@ void fragment() {
 	baked *= mix(0.55, 1.0, mix(surface.b, 1.0, under_water));
 
 	NORMAL = normal;
-	ALBEDO = as_colour(seen);
+	float lost = haze(VERTEX);
+	ALBEDO = as_colour(seen * (1.0 - lost));
 	ROUGHNESS = roughness;
-	EMISSION = on_top(mirror(normal, VIEW, INV_VIEW_MATRIX, roughness, open)
-			+ without_sun(seen, baked, place), by_day(seen, baked));
+	EMISSION = through_air(mirror(normal, VIEW, INV_VIEW_MATRIX, roughness, open)
+			+ without_sun(seen, baked, place), by_day(seen, baked), lost);
 }

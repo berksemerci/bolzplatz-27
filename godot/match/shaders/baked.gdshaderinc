@@ -13,7 +13,7 @@
 // CUSTOM0  the same in the evening (xy) and at night (zw)
 // COLOR rgb: the root of its paint; a: (material + 16 * who paints it) / 255
 
-#include "colour_space.gdshaderinc"
+#include "air.gdshaderinc"
 
 uniform sampler2DArray colour_tiles : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray surface_tiles : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -30,6 +30,12 @@ uniform float night_strength = 0.0;
 uniform vec3 flood_light = vec3(0.7, 0.85, 1.0);
 uniform float flood = 0.0;
 uniform vec2 flood_reach = vec2(40.0, 28.0);
+// The light of the pitch that runs out over an open ground: how strong it is
+// at the edge, half the size of the pitch, and how far it reaches.
+uniform float pool = 0.0;
+uniform vec3 pool_light = vec3(1.0, 0.9, 0.74);
+uniform vec2 pool_size = vec2(22.0, 12.0);
+uniform float pool_reach = 6.5;
 // From 0 by day to 1 at night.
 uniform float lamps = 0.0;
 uniform vec3 window_light : source_color = vec3(1.0, 0.78, 0.46);
@@ -75,7 +81,7 @@ vec3 bend(vec3 normal, vec3 vertex, vec2 uv, vec2 slopes) {
 
 // Where a corner has its light at this time of day.
 vec2 pick_light(vec2 day, vec4 later) {
-	return light_time == 0 || later == vec4(0.0) ? day : (light_time == 1 ? later.xy : later.zw);
+	return light_time == 0 || later.xy == vec2(0.0) ? day : (light_time == 1 ? later.xy : later.zw);
 }
 
 // The baked light of a point, and in `a` how much of the sun it sees.
@@ -112,7 +118,9 @@ vec3 mirror(vec3 normal, vec3 view, mat4 to_world, float roughness, float open) 
 vec3 without_sun(vec3 colour, vec3 light, vec3 place) {
 	vec2 away = place.xz / flood_reach;
 	float spill = flood * 0.9 * exp(-dot(away, away) * 2.2);
-	return colour * light * night_strength
+	vec2 outside = max(abs(place.xz) - pool_size, 0.0);
+	float near_pitch = pool * exp(-length(outside) / pool_reach);
+	return colour * light * night_strength + colour * pool_light * near_pitch
 			+ colour * min(dull(light) * 6.0, 1.0) * flood_light * spill * 0.2;
 }
 
