@@ -10,8 +10,8 @@ extends Node3D
 ## Without a fence nothing stands around the pitch, and two bins take the
 ## place of a goal where the `Pitch` says so.
 ##
-## The side of the fence nearest to the camera is cut down to its kerb, so
-## that the camera can look in.
+## The side of the fence nearest to the camera is cut down so that the camera
+## can look in: that of the cage to its kerb, a lower one to its boards.
 
 const TURF_SHADER := preload("res://match/shaders/turf.gdshader")
 const EARTH_SHADER := preload("res://match/shaders/earth.gdshader")
@@ -26,7 +26,17 @@ const EARTH_RELIEF := preload("res://art/models/pitch/earth_relief.webp")
 const EARTH_MARKS := preload("res://art/models/pitch/earth_marks.webp")
 
 const LINE_WIDTH := 0.12
-const NET := Color(0.93, 0.92, 0.88)
+## The nets that can hang in a goal: their part, the colour of their twine, how
+## thick it is in metres, how much of it one sees, how much further than the
+## usual net they give way, and how much longer they swing.
+const NETS := {
+	GroundData.Nets.FULL: {"part": "Net", "colour": Color(0.93, 0.92, 0.88),
+			"thickness": 0.0085, "opacity": 0.95, "give": 1.0, "swing": 1.0},
+	GroundData.Nets.PATCHED: {"part": "PatchedNet", "colour": Color(0.79, 0.75, 0.63),
+			"thickness": 0.0085, "opacity": 0.95, "give": 1.25, "swing": 1.25},
+	GroundData.Nets.STRONG: {"part": "StrongNet", "colour": Color(0.99, 0.99, 0.98),
+			"thickness": 0.0165, "opacity": 1.0, "give": 0.45, "swing": 0.7},
+}
 ## What shows where a pitch is worn: the sand under artificial turf, earth,
 ## bare concrete, grit and dust.
 const WORN_TURF := Color(0.56, 0.52, 0.34)
@@ -42,22 +52,42 @@ const KERB_HEIGHT := 0.14
 ## stretched a little to fill a side.
 const BAY := 3.3
 const KERBSTONE := 1.0
+## What the boards around a pitch are put together from: the parts a bay can be,
+## what is added to every bay on the sides away from the camera and on the near
+## one, and what closes a side.
+const BOARDS := {
+	GroundData.Enclosure.LOOSE_BOARDS: {
+			"bays": ["LooseA", "LooseB", "LooseC", "LooseD", "LooseE"]},
+	GroundData.Enclosure.BRACED_BOARDS: {
+			"bays": ["BracedA", "BracedB", "BracedC", "BracedD"], "end": "BracedEnd"},
+	GroundData.Enclosure.SOLID_BOARDS: {
+			"bays": ["SolidBoards"], "far": "SolidPost", "near": "SolidPost", "end": "SolidPost"},
+	GroundData.Enclosure.LOW_FENCE: {
+			"bays": ["SolidBoards"], "far": "LowRails", "near": "SolidPost", "end": "LowEnd"},
+	GroundData.Enclosure.HIGH_FENCE: {
+			"bays": ["SolidBoards"], "far": "HighRails", "near": "SolidPost", "end": "HighEnd",
+			"brace": "HighBrace"},
+}
 ## How long a net swings after a ball has struck it, in seconds, and how far
 ## it gives way at most, in metres.
 const NET_SWING := 0.9
 const NET_GIVE := 0.42
 
 ## The parts, for whoever wants to look at them or hide one. Goals of bins
-## have no nets, and an open pitch has no fence: those are null.
+## have no nets, an open pitch has no fence, boards have no wire on them, and
+## only lines of rope have pegs: those are null.
 var turf: MeshInstance3D
 var goals: MeshInstance3D
 var nets: MeshInstance3D
 var fence: MeshInstance3D
 var fence_wire: MeshInstance3D
+var pegs: MeshInstance3D
 
 ## The ground whose pitch and cage are drawn.
 var _look: GroundData
 var _net_material: ShaderMaterial
+## What the nets of this ground are, an entry of NETS.
+var _net := {}
 var _struck := Vector3.ZERO
 var _swing := 0.0
 var _swing_push := Vector3.ZERO
@@ -72,6 +102,7 @@ func build(pitch: Pitch, ground: GroundData = null) -> void:
 	nets = null
 	fence = null
 	fence_wire = null
+	pegs = null
 	_net_material = null
 	_swing = 0.0
 	_look = ground if ground != null else GroundData.new()
@@ -81,15 +112,21 @@ func build(pitch: Pitch, ground: GroundData = null) -> void:
 	else:
 		_build_goals(pitch)
 	if pitch.fenced:
-		_build_fence(pitch)
+		if BOARDS.has(_look.enclosure):
+			_build_boards(pitch, BOARDS[_look.enclosure])
+		else:
+			_build_fence(pitch)
+	if _look.lines == GroundData.Lines.ROPE:
+		_build_pegs(pitch)
 
 
 func _process(delta: float) -> void:
 	if _swing <= 0.0:
 		return
-	_swing = maxf(0.0, _swing - delta / NET_SWING)
+	var seconds: float = NET_SWING * _net["swing"]
+	_swing = maxf(0.0, _swing - delta / seconds)
 	# Out at once, then back and forth less and less.
-	var time := (1.0 - _swing) * NET_SWING
+	var time := (1.0 - _swing) * seconds
 	var give := cos(time * 13.0) * _swing * _swing if time > 0.12 else time / 0.12 * 0.5
 	_net_material.set_shader_parameter("push", _swing_push * give)
 
@@ -100,7 +137,8 @@ func strike_net(at: Vector3, velocity: Vector3) -> void:
 		return
 	_struck = at
 	_swing = 1.0
-	_swing_push = velocity.normalized() * minf(NET_GIVE, velocity.length() * 0.022)
+	var give: float = _net["give"]
+	_swing_push = velocity.normalized() * minf(NET_GIVE, velocity.length() * 0.022) * give
 	_net_material.set_shader_parameter("struck_at", _struck)
 
 
@@ -183,15 +221,53 @@ func _build_floor(pitch: Pitch) -> void:
 
 func _build_goals(pitch: Pitch) -> void:
 	var parts := CageParts.new(_look)
+	var netted := pitch.netted and _look.has_nets()
+	for side: float in [-1.0, 1.0]:
+		var at := _goal_place(pitch, side)
+		match _look.goals:
+			GroundData.Goals.OLD_PLANKS:
+				# Nobody nails two of them together in the same way.
+				parts.add("OldGoal" if side > 0.0 else "OtherOldGoal", at)
+			GroundData.Goals.BRACED_TIMBER:
+				parts.add("BracedGoal", at, 0 if side > 0.0 else 2)
+			GroundData.Goals.PLANED_TIMBER:
+				parts.add("PlanedGoal", at, 0 if side > 0.0 else 2)
+			GroundData.Goals.RUSTY:
+				parts.add("Goal" if netted else "OpenGoal", at, 0 if side > 0.0 else 3,
+						CageParts.RUST)
+				parts.add("Mended", at)
+			GroundData.Goals.GALVANISED:
+				parts.add("Goal" if netted else "OpenGoal", at, 0, CageParts.GALVANISED)
+				parts.add("Clamps", at, 0, CageParts.GALVANISED)
+				if netted:
+					parts.add("BackClamps", at, 0, CageParts.GALVANISED)
+			_:
+				parts.add("Goal" if netted else "OpenGoal", at)
+		if netted and _look.nets == GroundData.Nets.STRONG:
+			parts.add("NetWeights", at)
+	goals = _show("Goals", parts.commit(), null, true)
+	if netted:
+		_build_nets(pitch)
+
+
+func _build_nets(pitch: Pitch) -> void:
+	_net = NETS[_look.nets]
 	var netting := SurfaceTool.new()
 	for side: float in [-1.0, 1.0]:
-		var at := Transform3D(Basis(Vector3.UP, 0.0 if side > 0.0 else PI),
-				Vector3(side * pitch.half_length, 0.0, 0.0))
-		parts.add("Goal", at)
-		netting.append_from(CageParts.model("Net"), 0, at)
-	goals = _show("Goals", parts.commit(), null, true)
-	_net_material = _wire_material(NET, 0.105, 0.0085, 0.95, false, 0)
+		var at := _goal_place(pitch, side)
+		if _look.nets == GroundData.Nets.PATCHED and side < 0.0:
+			# The same net inside out, so that its holes are elsewhere.
+			at = at * Transform3D(Basis.from_scale(Vector3(1.0, 1.0, -1.0)), Vector3.ZERO)
+		netting.append_from(CageParts.model(_net["part"]), 0, at)
+	_net_material = _wire_material(_net["colour"], 0.105, _net["thickness"], _net["opacity"],
+			false, 0)
 	nets = _show("Nets", netting.commit(), _net_material, false)
+
+
+## Where the parts of the goal on this side (-1 or 1) stand.
+func _goal_place(pitch: Pitch, side: float) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, 0.0 if side > 0.0 else PI),
+			Vector3(side * pitch.half_length, 0.0, 0.0))
 
 
 ## Two bins for each goal: one bare and one painted, and each of them turned
@@ -212,40 +288,105 @@ func _build_fence(pitch: Pitch) -> void:
 	var wire := MeshBuilder.new()
 	var x := pitch.half_length + pitch.run_off
 	var z := pitch.half_width + pitch.run_off
-	# The corners of the far side and of the two ends, from left to right for
-	# somebody who stands in the cage.
-	var corners: Array[Vector3] = [
-		Vector3(-x, 0.0, z), Vector3(-x, 0.0, -z), Vector3(x, 0.0, -z), Vector3(x, 0.0, z)]
 	for i in 3:
-		var from := corners[i]
-		var to := corners[i + 1]
-		var length := from.distance_to(to)
-		var along := (to - from) / length
-		# Points away from the pitch.
-		var out := Vector3(along.z, 0.0, -along.x)
-		var turn := Basis(along, Vector3.UP, -out)
-		var bays := maxi(1, roundi(length / BAY))
-		var stretch := Basis.from_scale(Vector3(length / (bays * BAY), 1.0, 1.0))
-		for j in bays:
-			var foot := from + along * (length * j / bays)
-			parts.add("Bay", Transform3D(turn * stretch, foot), (j * 2 + i) % CageParts.CUTS)
-		parts.add("BraceFirst", Transform3D(turn * stretch, from))
-		parts.add("BraceLast", Transform3D(turn * stretch, to - along * (length / bays)))
+		var side := FenceSide.new(pitch, i)
+		for j in side.bays:
+			parts.add("Bay", side.place(j), (j * 2 + i) % CageParts.CUTS)
+		parts.add("BraceFirst", side.place(0))
+		parts.add("BraceLast", side.place(side.bays - 1))
 		if i != 1:
-			parts.add("End", Transform3D(turn, from if i == 0 else to))
-		var wire_from := from + out * BOARD_THICKNESS * 0.5 + Vector3.UP * BOARD_HEIGHT
-		var rise := Vector3.UP * (pitch.fence_height - BOARD_HEIGHT)
-		wire.quad(wire_from, wire_from + along * length, wire_from + along * length + rise,
-				wire_from + rise, _look.wire_colour, Vector2.ZERO, Vector2(length, 0.0),
-				Vector2(length, rise.y), Vector2(0.0, rise.y))
+			parts.add("End", side.start() if i == 0 else side.end())
+		_add_wire(wire, side, pitch.fence_height)
 	var stones := maxi(1, roundi(x * 2.0 / KERBSTONE))
 	var fit := Basis(Vector3.UP, PI) * Basis.from_scale(Vector3(x * 2.0 / stones, 1.0, 1.0))
 	for i in stones:
 		parts.add("Kerb", Transform3D(fit, Vector3(x - x * 2.0 * i / stones, 0.0, z)),
 				i * 2 % CageParts.CUTS)
 	fence = _show("Fence", parts.commit(), null, true)
+	_show_wire(wire)
+
+
+## Boards on all four sides, and wire above them on three if the fence is
+## higher than they are. `made_of` is an entry of BOARDS.
+func _build_boards(pitch: Pitch, made_of: Dictionary) -> void:
+	var parts := CageParts.new(_look)
+	var wire := MeshBuilder.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _look.details
+	var kinds: Array = made_of["bays"]
+	var wired := pitch.fence_height > BOARD_HEIGHT + 0.1
+	var last := -1
+	for i in 4:
+		var side := FenceSide.new(pitch, i)
+		var near := i == 3
+		var upright: String = made_of.get("near" if near else "far", "")
+		for j in side.bays:
+			# Never the same bay twice in a row, and each from other timber.
+			var kind := rng.randi_range(0, kinds.size() - 1)
+			if kind == last and kinds.size() > 1:
+				kind = (kind + 1) % kinds.size()
+			last = kind
+			parts.add(kinds[kind], side.place(j), rng.randi_range(0, CageParts.CUTS - 1))
+			if upright != "":
+				parts.add(upright, side.place(j))
+		if near:
+			if made_of.has("near"):
+				parts.add(made_of["near"], side.end())
+			elif made_of.has("end"):
+				parts.add(made_of["end"], side.end())
+			continue
+		if made_of.has("end") and (i != 1 or not wired):
+			parts.add(made_of["end"], side.start() if wired and i == 0 else side.end())
+		if made_of.has("brace"):
+			parts.add(str(made_of["brace"]) + "First", side.place(0))
+			parts.add(str(made_of["brace"]) + "Last", side.place(side.bays - 1))
+		if wired:
+			_add_wire(wire, side, pitch.fence_height)
+	fence = _show("Fence", parts.commit(), null, true)
+	if wired:
+		_show_wire(wire)
+
+
+func _add_wire(wire: MeshBuilder, side: FenceSide, height: float) -> void:
+	var foot := side.from + side.out * BOARD_THICKNESS * 0.5 + Vector3.UP * BOARD_HEIGHT
+	var along := side.along * side.length
+	var rise := Vector3.UP * (height - BOARD_HEIGHT)
+	wire.quad(foot, foot + along, foot + along + rise, foot + rise, Color.WHITE,
+			Vector2.ZERO, Vector2(side.length, 0.0), Vector2(side.length, rise.y),
+			Vector2(0.0, rise.y))
+
+
+func _show_wire(wire: MeshBuilder) -> void:
 	fence_wire = _show("FenceWire", wire.commit(),
 			_wire_material(_look.wire_colour, 0.075, 0.0065, 0.9, true, -1), false)
+
+
+## The pegs that lines of rope run around: wherever two of them meet.
+func _build_pegs(pitch: Pitch) -> void:
+	var parts := CageParts.new(_look)
+	var turn := 0.4
+	for at in peg_places(pitch):
+		parts.add("Peg", Transform3D(Basis(Vector3.UP, turn), at))
+		turn += 2.4
+	pegs = _show("Pegs", parts.commit(), null, true)
+
+
+## Where two lines of the pitch meet, in the middle of both.
+static func peg_places(pitch: Pitch) -> PackedVector3Array:
+	var inset := LINE_WIDTH * 0.5
+	var x := pitch.half_length - inset
+	var z := pitch.half_width - inset
+	var area_x := pitch.half_length - pitch.penalty_area_depth + inset
+	var area_z := pitch.penalty_area_half_width - inset
+	var places := PackedVector3Array()
+	for s: float in [-1.0, 1.0]:
+		places.append(Vector3(0.0, 0.0, s * z))
+		places.append(Vector3(0.0, 0.0, s * (pitch.centre_circle_radius - inset)))
+		for side: float in [-1.0, 1.0]:
+			places.append(Vector3(side * x, 0.0, s * z))
+			places.append(Vector3(side * x, 0.0, s * area_z))
+			places.append(Vector3(side * area_x, 0.0, s * area_z))
+	return places
 
 
 func _wire_material(colour: Color, cell: float, thickness: float, opacity: float,
@@ -270,3 +411,43 @@ func _show(part: String, mesh: Mesh, material: Material, shadows: bool) -> MeshI
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
 	return node
+
+
+## One side of what stands around the pitch, and where its bays are.
+class FenceSide:
+	extends RefCounted
+
+	var from: Vector3
+	## Along the side, from left to right for somebody who stands on the pitch,
+	## and away from the pitch.
+	var along: Vector3
+	var out: Vector3
+	var length: float
+	var bays: int
+
+	## The side with this number: 0 is the left end, 1 the far side, 2 the
+	## right end and 3 the side of the camera.
+	func _init(pitch: Pitch, number: int) -> void:
+		var x := pitch.half_length + pitch.run_off
+		var z := pitch.half_width + pitch.run_off
+		var corners: Array[Vector3] = [Vector3(-x, 0.0, z), Vector3(-x, 0.0, -z),
+				Vector3(x, 0.0, -z), Vector3(x, 0.0, z)]
+		from = corners[number]
+		var to := corners[(number + 1) % 4]
+		length = from.distance_to(to)
+		along = (to - from) / length
+		out = Vector3(along.z, 0.0, -along.x)
+		bays = maxi(1, roundi(length / BAY))
+
+	func start() -> Transform3D:
+		return Transform3D(Basis(along, Vector3.UP, -out), from)
+
+	func end() -> Transform3D:
+		return Transform3D(Basis(along, Vector3.UP, -out), from + along * length)
+
+	## Where the bay with this number begins. Bays are stretched a little so
+	## that they fill the side.
+	func place(bay: int) -> Transform3D:
+		var stretch := Basis.from_scale(Vector3(length / (bays * BAY), 1.0, 1.0))
+		return Transform3D(Basis(along, Vector3.UP, -out) * stretch,
+				from + along * (length * bay / bays))

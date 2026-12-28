@@ -21,7 +21,11 @@ uniform vec3 struck_at = vec3(0.0);
 uniform vec3 push = vec3(0.0);
 uniform float push_reach = 0.75;
 
+// What single strands are dyed in, from the vertices. White changes nothing.
+varying vec3 dye;
+
 void vertex() {
+	dye = written_to_light(COLOR.rgb);
 	vec3 away = (VERTEX - struck_at) / push_reach;
 	VERTEX += push * exp(-dot(away, away));
 }
@@ -61,7 +65,7 @@ void fragment() {
 	// Strands lie over and under each other, and twine has a twist.
 	float crossing = grid.x * grid.y * seen;
 	float twist = 0.5 + 0.5 * sin((on_x ? p.y : p.x) * cell / thickness * 2.4 + side * 1.6);
-	vec3 strand = as_light(colour) * 0.8 * (1.0 - 0.25 * crossing)
+	vec3 strand = as_light(colour) * dye * 0.8 * (1.0 - 0.25 * crossing)
 			* mix(1.0, 0.8 + 0.2 * twist, seen);
 	ALBEDO = as_colour(strand);
 	ROUGHNESS = 0.55;
