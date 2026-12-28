@@ -25,6 +25,8 @@ const HEIGHT := 44.0
 ## second, whatever the shape of the picture.
 const VIEW_ACROSS := 74.0
 const VIEW_DOWN := 44.0
+## The same across when the camera has been sent to look at one thing.
+const VIEW_CLOSE := 52.0
 ## The least seconds between two times the surroundings are built.
 const REST := 0.25
 ## Seconds the camera takes to go to another place.
@@ -223,6 +225,10 @@ func _place_camera() -> void:
 		goal = Transform3D(Basis.looking_at(centre - eye, Vector3.UP), eye)
 	camera.transform = goal if _way >= 1.0 \
 			else _from.interpolate_with(goal, smoothstep(0.0, 1.0, _way))
+	var narrow := smoothstep(0.0, 1.0, _way)
+	if _circles:
+		narrow = 1.0 - narrow
+	_set_view(lerpf(VIEW_ACROSS, VIEW_CLOSE, narrow))
 
 
 func _leave(circles: bool) -> void:
@@ -244,7 +250,16 @@ func _fit() -> void:
 	if longest > MOST_PIXELS:
 		pixels *= MOST_PIXELS / longest
 	viewport.size = Vector2i(pixels.round()).max(Vector2i(16, 16))
-	var across := tan(deg_to_rad(VIEW_ACROSS * 0.5))
-	var down := maxf(tan(deg_to_rad(VIEW_DOWN * 0.5)), across * size.y / size.x)
-	camera.fov = rad_to_deg(atan(down)) * 2.0
+	_place_camera()
 	queue_redraw()
+
+
+## Makes the camera see so many degrees across, and no less from top to
+## bottom than the picture needs.
+func _set_view(degrees: float) -> void:
+	if size.x < 1.0 or size.y < 1.0:
+		return
+	var least := VIEW_DOWN * degrees / VIEW_ACROSS
+	var down := maxf(tan(deg_to_rad(least * 0.5)),
+			tan(deg_to_rad(degrees * 0.5)) * size.y / size.x)
+	camera.fov = rad_to_deg(atan(down)) * 2.0

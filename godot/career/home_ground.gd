@@ -28,7 +28,7 @@ const PARTS: Array[Dictionary] = [
 	{"key": "surface", "name": "Surface", "start": "Rutted earth", "steps": [
 			["Levelled earth", 80], ["Packed earth", 140], ["Patched asphalt", 500],
 			["Smooth asphalt", 800], ["", 1000], ["", 1500]]},
-	{"key": "lines", "name": "Lines", "start": "Scraped with a heel", "steps": [
+	{"key": "lines", "name": "Lines", "start": "Scraped", "steps": [
 			["Rope", 20], ["Chalk", 60], ["Paint", 150]]},
 	{"key": "boards", "name": "Boards", "start": "None", "steps": [
 			["Loose boards", 80], ["Braced boards", 120], ["Solid boards", 180]]},

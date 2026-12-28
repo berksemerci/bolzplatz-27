@@ -16,11 +16,11 @@ const BUILT := "Built: %s."
 const NO_INCOME := "Every match brings money in, and a win brings the most."
 ## Where the camera of the picture stands for each part and what it looks at.
 const VIEWS: Array[Array] = [
-	[Vector3(12.2, 2.9, 4.6), Vector3(20.4, 0.9, -0.4)],
-	[Vector3(9.5, 4.2, 12.5), Vector3(13.5, 0.0, -1.0)],
-	[Vector3(9.0, 4.6, 8.2), Vector3(15.8, 0.0, -1.2)],
-	[Vector3(-3.0, 3.2, -3.0), Vector3(5.0, 0.4, -13.0)],
-	[Vector3(-6.0, 4.6, 5.0), Vector3(6.0, 1.7, -13.0)]]
+	[Vector3(13.6, 2.3, 4.2), Vector3(20.6, 0.9, -0.3)],
+	[Vector3(8.0, 5.2, 10.5), Vector3(13.8, 0.0, 0.4)],
+	[Vector3(9.4, 4.0, 1.6), Vector3(16.4, 0.0, -6.6)],
+	[Vector3(12.0, 2.6, -6.6), Vector3(20.0, 0.3, -13.4)],
+	[Vector3(4.0, 3.4, 0.0), Vector3(16.0, 1.7, -13.0)]]
 
 var session: CareerSession
 var money: FitLabel
