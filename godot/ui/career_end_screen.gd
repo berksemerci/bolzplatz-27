@@ -54,7 +54,12 @@ func go_on() -> void:
 	summer.closed.connect(close, CONNECT_ONE_SHOT)
 
 
+## Leaves the whole summer to the career, once somebody has said yes to it.
 func finish_summer() -> void:
+	SummerScreen.ask_to_finish(self, (session as CareerSession).left_to_career(), _finish)
+
+
+func _finish() -> void:
 	session.advance()
 	close()
 

@@ -471,6 +471,32 @@ func test_the_target_follows_from_where_the_team_stands() -> void:
 		check(career.target["rank"] >= 1 and career.target["rank"] <= 8, "it has its rank")
 
 
+func test_the_target_does_not_ask_who_is_lined_up() -> void:
+	for seed_value in [1, 2, 3, 6]:
+		var career := _career(seed_value)
+		_play_on(career)
+		while career.due() != Career.Stage.OFFERS:
+			career.advance()
+		var weak := _copy(career)
+		var order := weak.squad()
+		order.sort_custom(func(a: CareerPlayer, b: CareerPlayer) -> bool:
+			return b.rating() > a.rating())
+		for place in order.size():
+			if order[place].data.is_keeper():
+				order.push_front(order.pop_at(place))
+				break
+		check(weak.set_order(order), "the weakest are lined up")
+		career.pick_best_five()
+		check(weak.own_team().rating() < career.own_team().rating() - 0.01,
+				"which makes a weaker team")
+		check(is_equal_approx(weak.best_five_rating(), career.own_team().rating()),
+				"but its best five are as good as they were")
+		career.advance()
+		weak.advance()
+		check(weak.target == career.target and not career.target.is_empty(),
+				"and as much is asked of it (%s, %s)" % [weak.target, career.target])
+
+
 func test_a_season_is_judged_against_its_target() -> void:
 	var career := _career(4)
 	_play_on(career)
@@ -483,9 +509,29 @@ func test_a_season_is_judged_against_its_target() -> void:
 			and report["target"] == "Stay up" and report["target_position"] == 6
 			and report["met"] == (report["position"] <= 6), "the season is in the history: %s"
 			% [report])
-	check(report["verdict"].begins_with("Canalside Otters were asked to stay up and finished %s "
-			% Season.ordinal(report["position"]) + "in the First Division: "),
+	check(report["verdict"].begins_with("Asked to stay up")
+			and report["verdict"].contains(" came %s" % Season.ordinal(report["position"])),
 			"with a sentence on it (%s)" % report["verdict"])
+
+
+func test_the_verdict_says_what_the_place_is_worth() -> void:
+	for division in Career.TARGETS.size():
+		for row: Array in Career.TARGETS[division]:
+			var wanted: int = row[1]
+			for position in range(1, Season.DIVISION_SIZE + 1):
+				var verdict := Career._verdict(row[2], wanted, position)
+				check(verdict.contains("far better") == (position + 2 <= wanted)
+						and verdict.contains(", but ") == (position > wanted)
+						and verdict.contains(Season.ordinal(position)), verdict)
+	check(Career._verdict("Finish in the top two", 2, 1) == "Asked to finish in the top two "
+			+ "and came 1st.", "the first of two places is what was asked for")
+	var career := _career(4)
+	_play_on(career)
+	var values: Dictionary = JSON.parse_string(_text(career))
+	values["seasons"][0]["verdict"] = "A sentence from before."
+	var read := Career.from_dict(values)
+	check(read.season_report()["verdict"] == career.season_report()["verdict"],
+			"a career that was saved with another sentence gets this one")
 
 
 func test_honours_add_up_over_the_seasons() -> void:
@@ -504,7 +550,7 @@ func test_honours_add_up_over_the_seasons() -> void:
 	_play_decided(career, false)
 	var second := career.season_report()
 	check(second["position"] == 8 and not second["met"] and second["division"] == 0
-			and second["verdict"].ends_with("the target was missed."),
+			and second["verdict"].ends_with(", but came 8th."),
 			"a team that loses everything is last (%s)" % second["verdict"])
 	career.finish_summer()
 	check(career.season.division_of(OWN) == 1 and career.target["division"] == 1,

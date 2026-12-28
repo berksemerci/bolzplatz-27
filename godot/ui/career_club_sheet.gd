@@ -2,9 +2,10 @@
 class_name CareerClubSheet
 extends HubSheet
 ## The club of a career in the hub: the target of the season and how it
-## stands, what the team has won since the career began, and three lists to
-## choose from: the best scorers of all its seasons, the players with the
-## most matches, and the seasons themselves.
+## stands, what the team has won since the career began, how its matches are
+## played, which can be changed here, and three lists to choose from: the
+## best scorers of all its seasons, the players with the most matches, and the
+## seasons themselves.
 
 const SEASONS_ON_A_PAGE := 10
 const NAMES_IN_A_LIST := 10
@@ -12,6 +13,7 @@ const SCORERS := "Top scorers"
 const APPEARANCES := "Most matches"
 const NOTHING_YET := "Nobody yet. The lists fill as matches are played."
 const NO_SEASON_YET := "No season is over yet."
+const FROM_NEXT := "Counts from the next match on"
 
 var session: CareerSession
 var target_title: FitLabel
@@ -19,9 +21,19 @@ var target_note: Label
 var standing: Label
 ## For each line of the honours what it counts and the number.
 var honours: Array[Array] = []
+## How long a half lasts in the matches on the pitch, and how well the
+## computer plays in them.
+var half: UiChooser
+var level: UiChooser
 ## Which list is shown.
 var which: UiChooser
 var table: FactsTable
+
+var _left: Container
+var _target: Container
+var _won: Container
+var _form: Control
+var _form_caption: Label
 
 
 func _init(shown: CareerSession = null) -> void:
@@ -30,32 +42,44 @@ func _init(shown: CareerSession = null) -> void:
 	var halves := Ui.row(20)
 	halves.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(halves)
-	var left := Ui.column(10)
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left.size_flags_stretch_ratio = 0.62
-	halves.add_child(left)
+	_left = Ui.column(10)
+	_left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_left.size_flags_stretch_ratio = 0.62
+	halves.add_child(_left)
 	var card := PanelContainer.new()
 	card.theme_type_variation = UiTheme.CARD
-	left.add_child(card)
-	var lines := Ui.column(2)
-	card.add_child(lines)
-	lines.add_child(Ui.label(Ui.caps("Target of the season"), UiTheme.CAPTION))
+	_left.add_child(card)
+	_target = Ui.column(2)
+	card.add_child(_target)
+	_target.add_child(Ui.label(Ui.caps("Target of the season"), UiTheme.CAPTION))
 	target_title = FitLabel.new("", 24)
-	lines.add_child(target_title)
+	_target.add_child(target_title)
 	standing = Ui.label("", UiTheme.STRONG)
 	standing.clip_text = true
-	lines.add_child(standing)
+	_target.add_child(standing)
 	target_note = Ui.paragraph("", UiTheme.SMALL)
-	lines.add_child(target_note)
+	_target.add_child(target_note)
 	var slab := PanelContainer.new()
 	slab.theme_type_variation = UiTheme.SLAB
 	slab.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	left.add_child(slab)
-	var won := Ui.column(3)
-	slab.add_child(won)
-	won.add_child(Ui.label(Ui.caps("Honours"), UiTheme.CAPTION))
+	_left.add_child(slab)
+	_won = Ui.column(3)
+	slab.add_child(_won)
+	_won.add_child(Ui.label(Ui.caps("Honours"), UiTheme.CAPTION))
 	for i in 6:
-		_add_honour(won)
+		_add_honour(_won)
+	_form = Ui.column(4)
+	_left.add_child(_form)
+	_form_caption = Ui.label(Ui.caps("Your matches on the pitch"), UiTheme.CAPTION)
+	_form.add_child(_form_caption)
+	half = UiChooser.new(QuickMatchScreen.HALF_NAMES, 0, 176.0)
+	level = UiChooser.new(QuickMatchScreen.LEVEL_NAMES, 0, 176.0)
+	for chooser: UiChooser in [half, level]:
+		chooser.around = false
+		chooser.changed.connect(_on_matches_changed.unbind(1))
+		chooser.focus_entered.connect(_show_hint)
+		chooser.focus_exited.connect(_show_hint)
+		_form.add_child(UiRow.new("Half length" if chooser == half else "Computer", chooser))
 	var lists := PanelContainer.new()
 	lists.theme_type_variation = UiTheme.SLAB
 	lists.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -96,17 +120,61 @@ func refresh() -> void:
 		var some: bool = shown[i][1] is int and shown[i][1] > 0
 		(honours[i][1] as Label).add_theme_color_override(&"font_color",
 				UiTheme.CHALK if some or shown[i][1] is String else UiTheme.FENCE.lightened(0.2))
+	# Whoever only watches plays no match.
+	_form.visible = career.own_team() != null
+	half.index = _nearest_half(session.half_seconds)
+	level.index = session.level
 	_name_lists()
 	_show_list()
 
 
+## Where room is short, everything on the left stands closer together.
+func fit(roomy: bool) -> void:
+	_left.add_theme_constant_override(&"separation", 10 if roomy else 6)
+	_target.add_theme_constant_override(&"separation", 2 if roomy else 0)
+	_won.add_theme_constant_override(&"separation", 3 if roomy else 0)
+	for line in honours:
+		(line[1] as Label).add_theme_font_size_override(&"font_size",
+				UiTheme.SIZE_BODY if roomy else UiTheme.SIZE_SMALL)
+	_form_caption.visible = roomy
+	for chooser: UiChooser in [half, level]:
+		chooser.custom_minimum_size.y = UiChooser.HEIGHT if roomy else 26.0
+		var line := chooser.get_parent().get_parent() as UiRow
+		line.custom_minimum_size.y = 46.0 if roomy else 34.0
+
+
 func chain() -> Array[Control]:
-	return [which]
+	return [which, half, level] if _form.visible else [which]
 
 
 func link(_above: Control, _below: Control) -> void:
-	Ui.link(which, SIDE_LEFT, which)
-	Ui.link(which, SIDE_RIGHT, which)
+	for chooser: Control in chain():
+		Ui.link(chooser, SIDE_LEFT, chooser)
+		Ui.link(chooser, SIDE_RIGHT, chooser)
+
+
+func hint() -> String:
+	return FROM_NEXT if half.has_focus() or level.has_focus() else ""
+
+
+func _show_hint() -> void:
+	if hub != null:
+		hub.show_hint()
+
+
+func _on_matches_changed() -> void:
+	session.set_matches(QuickMatchScreen.HALF_SECONDS[half.index], level.index)
+	_show_hint()
+
+
+## The length to choose from that comes closest to this one.
+static func _nearest_half(seconds: float) -> int:
+	var nearest := 0
+	for i in QuickMatchScreen.HALF_SECONDS.size():
+		if absf(QuickMatchScreen.HALF_SECONDS[i] - seconds) \
+				< absf(QuickMatchScreen.HALF_SECONDS[nearest] - seconds):
+			nearest = i
+	return nearest
 
 
 ## The seasons that are over stand on pages of ten, the latest ones first.

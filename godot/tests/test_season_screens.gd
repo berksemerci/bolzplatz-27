@@ -431,6 +431,41 @@ func test_the_teams_of_a_season_make_room_for_new_ones() -> void:
 			and without[0].built_in, "and the team of the game plays where it stands in for one")
 
 
+func test_teams_without_a_place_in_the_season_are_named() -> void:
+	var database := TeamDatabase.new()
+	check(SeasonStartScreen.crowded_out(database).is_empty(), "the teams of the game have room")
+	var made: Array[TeamData] = []
+	for i in 21:
+		var team := TeamData.from_dict(database.teams[i % 8].to_dict())
+		team.id = "made-%d" % i
+		team.name = "Made %d" % i
+		team.built_in = false
+		made.append(team)
+	database.teams.append_array(made.slice(0, 16))
+	check(SeasonStartScreen.crowded_out(database).is_empty(), "sixteen of one's own have room")
+	database.teams.append_array(made.slice(16))
+	var chosen := SeasonStartScreen.teams_for_a_season(database)
+	var names := SeasonStartScreen.crowded_out(database)
+	check(names.size() == 5, "of twenty-one, five have not")
+	for team in made:
+		check(chosen.has(team) != names.has(team.name), "%s is one or the other" % team.name)
+	var screen := SeasonStartScreen.new()
+	screen.store = _store()
+	screen.database = database
+	screen.ensure_built()
+	check(screen._absent_note.visible and screen._absent_note.text.contains(names[0])
+			and screen._absent_note.text.ends_with(" and 2 more."),
+			"and the screen says which (%s)" % screen._absent_note.text)
+	check(screen.absent_teams(true) == "No room for %s and 4 more." % names[0],
+			"in a line where there is no more room (%s)" % screen.absent_teams(true))
+	screen.free()
+	check(SeasonStartScreen.name_some(["A"]) == "A" and SeasonStartScreen.name_some(["A", "B"])
+			== "A and B" and SeasonStartScreen.name_some(["A", "B", "C"]) == "A, B and C"
+			and SeasonStartScreen.name_some(["A", "B", "C", "D"]) == "A, B, C and 1 more",
+			"names are listed as people list them")
+	_clean_up()
+
+
 func test_a_saved_season_keeps_its_teams() -> void:
 	var database := TeamDatabase.new()
 	var made := TeamData.from_dict(database.teams[3].to_dict())
@@ -787,6 +822,46 @@ func test_a_quick_result_moves_the_season_on_and_saves_it() -> void:
 			"and the season is saved")
 	hub.free()
 	_clean_up()
+
+
+## Checks that a press of accept right now does not count on a screen, and that
+## one a moment later does.
+func _check_no_double(screen: UiScreen, what: String) -> void:
+	var press := InputEventAction.new()
+	press.action = &"ui_accept"
+	press.pressed = true
+	check(screen.shield != null and screen.shield.refuses(press),
+			"%s: the second half of a double press does not count" % what)
+	if screen.shield != null:
+		for frame in roundi((PressGuard.MENU_SECONDS + 0.05) * 60.0):
+			screen.shield.guard.step(1.0 / 60.0, false)
+		check(not screen.shield.refuses(press), "%s: one after a moment does" % what)
+
+
+func test_a_double_press_plays_no_second_matchday() -> void:
+	var session := _session()
+	var hub := _hub(session)
+	_check_no_double(hub, "the hub when it comes up")
+	var without_match := false
+	while not session.season.is_over():
+		var day := session.season.day
+		if hub.step() == SeasonHubScreen.Step.PLAY:
+			hub.play_quick()
+			if day == 0:
+				_check_no_double(hub.above(), "a quick result")
+			hub.above().close()
+		else:
+			hub.go_on()
+			without_match = true
+		if day < 2 or session.season.day == 18 or without_match:
+			_check_no_double(hub, "the hub after matchday %d" % (day + 1))
+	check(without_match, "one of the matchdays was without a match of one's own")
+	hub.go_on()
+	_check_no_double(hub.above(), "the end of the season")
+	(hub.above() as SeasonEndScreen).go_on()
+	check(session.season.number == 2, "the next season begins")
+	_check_no_double(hub, "its hub")
+	hub.free()
 
 
 func test_a_recorded_result_moves_the_season_on_and_saves_it() -> void:

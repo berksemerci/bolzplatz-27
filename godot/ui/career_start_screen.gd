@@ -10,11 +10,10 @@ extends SeasonStartScreen
 ## it changes.
 
 const LONGEST_NAME := 28
-## From this height on the card of a team shows the five who start.
-const HIGH := 820.0
 const NAME_TAKEN := "There is a career of this name already."
 const NO_NAME := "The career needs a name."
 const LEFT_OUT := "Not in a career, where every team keeps to the budget: %s."
+const LEFT_OUT_SHORT := "Over the budget: %s."
 const NOT_DELETED := "The career could not be deleted."
 const PASSED_OVER := "%d file%s in the folder of the careers cannot be read and %s left alone."
 
@@ -36,8 +35,6 @@ var problem := ""
 var _list: VBoxContainer
 var _details: VBoxContainer
 var _unreadable: Label
-## Which teams are not let into a career, or "".
-var _left_out := ""
 ## The careers that have been read for the card, by their names.
 var _read := {}
 ## True as long as the name of the career follows the team that is picked.
@@ -100,18 +97,29 @@ func warning() -> String:
 func keys() -> String:
 	if not is_setting_up():
 		return "Enter or A: go on with it"
-	return "Enter or A: pick the team" if _left_out == "" or is_roomy() else _left_out
+	var absent := "" if is_high() else absent_teams(true)
+	return absent if absent != "" else "Enter or A: pick the team"
+
+
+## A career has no place for teams without a limit either.
+func absent_teams(short := false) -> String:
+	var notes := PackedStringArray()
+	var names := left_out(database)
+	if not names.is_empty():
+		notes.append(LEFT_OUT_SHORT % name_some(names, 1) if short
+				else LEFT_OUT % name_some(names))
+	var no_room := super(short)
+	if no_room != "":
+		notes.append(no_room)
+	return " ".join(notes)
 
 
 ## With the name among the lines of the form, the card has room for the five
-## who start only on a high screen. On a low one there is no room below the
-## form either, and which teams are left out is said in the small print.
+## who start only on a high screen.
 func fit() -> void:
 	super()
 	if card != null:
 		show_squad(card, size.y >= HIGH)
-		_replace_note.visible = _left_out != "" and is_roomy()
-		show_hint()
 	for row in rows:
 		row.custom_minimum_size.y = 62.0 if is_roomy() else 54.0
 
@@ -222,15 +230,10 @@ func _build_new_view() -> void:
 	super()
 	name_field = TextField.new("Name of the career", LONGEST_NAME)
 	name_field.edited.connect(_on_name_edited)
-	var name_row := EditorParts.row("Name", name_field, 60.0)
+	var name_row := EditorParts.row("Career name", name_field)
 	var at := (half.get_parent().get_parent() as Control).get_index()
 	_side.add_child(name_row)
 	_side.move_child(name_row, at)
-	var names := left_out(database)
-	if not names.is_empty():
-		_left_out = LEFT_OUT % ", ".join(names)
-	_replace_note.text = _left_out
-	_replace_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_suggest_name()
 
 

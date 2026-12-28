@@ -618,7 +618,9 @@ like every other match. The pause menu of such a match has no restart, and
 giving the match up counts as a 0:3 defeat, or as the score stands if that is
 worse; the button says so and asks once more. Once the final whistle has gone
 there is nothing left to give up, and the button leads on to the result. On a
-matchday without a match of yours, one button plays the others.
+matchday without a match of yours, one button plays the others. When another
+screen has come up, a press or a click counts only after 0.4 seconds, so that
+a double click does not play two matchdays.
 After the last matchday a screen names the champions, the cup winner, who
 goes up and down and where your team finished, lists the seasons before, and
 leads to the next one.
@@ -673,7 +675,8 @@ the career:
 - **Summary.** Before a season your team is given a target from where it is
   rated among the eight of its division: finish in the top two, in the top
   half or stay up, and in the second division win promotion, finish in the
-  top half or stay off the bottom. Now it hears whether it met it.
+  top half or stay off the bottom. It is rated by the best five it has,
+  whoever is lined up. Now it hears whether it met it.
 - **Development.** Everybody is a year older. The young grow towards what
   they can become: up to nineteen by 38 % of the way in a summer, then less
   each year, and from twenty-eight not at all. Who started every match grows
@@ -697,8 +700,8 @@ the career:
   the same kind of position (goalkeeper, defender or forward), at least
   three years apart, and worth the same to them to within 0.02, so it is
   youth for experience. You may also ask for one player a summer in
-  exchange for one of yours, and get him if the other team does not lose by
-  it. There is no money.
+  exchange for one of yours, and get him if yours is worth at least as much
+  in the whole points the screens show. There is no money.
 
 The better a team is, the better the youngsters who come to it, but they are
 not quite as good as the team: that keeps the teams apart and still lets
@@ -754,12 +757,15 @@ is read with the usual ones.
 last first, each with its team, its season and when it was saved, and beside
 the list where the chosen one stands. A career is continued, deleted (the
 game asks first) or begun: a name, one of sixteen teams, how long a half
-lasts and how well the computer plays.
+lasts and how well the computer plays. The last two can be changed at any
+time.
 
 The teams you made take part as they do in a season, and the weakest teams of
 the game make room for them. A team without a limit on its ratings is left
 out, and the screen says so. If such a team stands in for one of the game,
-the team of the game plays in its place.
+the team of the game plays in its place. If you made more than sixteen, the
+weakest of them are left out, here and in a season, and both screens name
+them.
 
 A career is played from the same screen as a season, with the target of the
 season below the table and two sheets more:
@@ -768,12 +774,14 @@ season below the table and two sheets more:
   rating, matches and goals of the season and of the career, and how each
   changed last summer. Two players change places with the arrows beside them,
   or with X on a gamepad; only a goalkeeper gets into the goal. "Best five"
-  lines up the strongest. A small pitch shows who plays where, and Enter on a
-  player opens a page about him with all seven ratings and what each gained
-  or lost.
+  lines up the strongest, and a line below it says how much better they are
+  than the five who are lined up. A small pitch shows who plays where, and
+  Enter on a player opens a page about him with all seven ratings and what
+  each gained or lost.
 - **Club.** The target and how it stands, what the team has won since the
   career began, and three lists: the top scorers of all seasons, the players
-  with the most matches, and the seasons one by one.
+  with the most matches, and the seasons one by one. The length of a half and
+  the level of the computer are changed here, from the next match on.
 
 After the last matchday the summer follows, one step after another: the end
 of the season with whether the target was met; how everybody developed, with
@@ -785,6 +793,8 @@ team for one of its players. "Go on" finishes a step. What is still open then
 the career decides, and the newcomers' step says beforehand what that will
 be; it can also be told to fill only the places of those who stop. "Finish
 the summer" does everything that is left at once and starts the next season.
+As long as there is something left to decide, it says first what the career
+will do and asks whether to go on.
 
 The career is saved after every matchday, every change of the line-up, every
 step and every decision, each career in a file of its own. The game can be

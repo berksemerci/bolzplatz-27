@@ -14,6 +14,13 @@ const CONTINUE := "Continue"
 const BEGIN := "Begin"
 const BEGIN_SURE := "Sure? Replace the saved one"
 const UNREADABLE := "The saved season cannot be read. A new one leaves it as %s."
+const NO_ROOM := "Sixteen teams take part. The weakest of yours stay out: %s."
+## The same where there is a single line for it.
+const NO_ROOM_SHORT := "No room for %s."
+## No more teams than this are named by a note, the others are counted.
+const MOST_NAMED := 3
+## From this height on there is room for a note below the form.
+const HIGH := 820.0
 
 ## What was chosen the last time, kept for as long as the game runs: the id
 ## of the team and the places of the half length and of the level.
@@ -43,6 +50,7 @@ var saved_lines: Array[String] = []
 var _saved_view: Control
 var _new_view: Control
 var _replace_note: Label
+var _absent_note: Label
 var _side: Control
 
 
@@ -75,6 +83,27 @@ static func teams_for_a_season(from: TeamDatabase) -> Array[TeamData]:
 	chosen.assign(wanted.slice(0, count))
 	chosen.sort_custom(by_rating)
 	return chosen
+
+
+## The names of the teams somebody made for which a season has no room: the
+## weakest of them, if there are more than sixteen that keep to the budget.
+static func crowded_out(from: TeamDatabase) -> PackedStringArray:
+	var chosen := teams_for_a_season(from)
+	var names := PackedStringArray()
+	for team in from.teams:
+		if not team.built_in and TeamBudget.keeps_to(team) and not chosen.has(team):
+			names.append(team.name)
+	return names
+
+
+## "A, B and C", or "A, B, C and 2 more" if there are more names than `most`.
+static func name_some(names: PackedStringArray, most := MOST_NAMED) -> String:
+	var said := names.slice(0, most)
+	if names.size() > most:
+		said.append("%d more" % (names.size() - most))
+	if said.size() < 2:
+		return "".join(said)
+	return "%s and %s" % [", ".join(said.slice(0, -1)), said[-1]]
 
 
 ## Shows or hides the five who start on the card of a team, and the line
@@ -136,6 +165,8 @@ func fit() -> void:
 	if _side != null:
 		_side.custom_minimum_size.x = 360.0 if size.x >= 1200.0 else 336.0
 		show_squad(card, is_roomy())
+		_absent_note.visible = _absent_note.text != "" and is_high()
+		show_hint()
 
 
 ## Says in the small print what is wrong, in red: `problem`, or else whatever
@@ -151,8 +182,27 @@ func warning() -> String:
 	return UNREADABLE % store.kept_as if store.kept_as != "" else ""
 
 
+## The keys, or where there is no room for a note below the form which teams
+## take no part.
 func keys() -> String:
-	return "Enter or A: pick the team   ·   Escape or B: back" if is_setting_up() else HINT
+	if not is_setting_up():
+		return HINT
+	var absent := "" if is_high() else absent_teams(true)
+	return absent if absent != "" else "Enter or A: pick the team   ·   Escape or B: back"
+
+
+## Which of the teams somebody made take no part and why, or "". `short` is
+## for a single line.
+func absent_teams(short := false) -> String:
+	var names := crowded_out(database)
+	if names.is_empty():
+		return ""
+	return NO_ROOM_SHORT % name_some(names, 1) if short else NO_ROOM % name_some(names)
+
+
+## True on a screen that has room to spare below the form.
+func is_high() -> bool:
+	return size.y >= HIGH or not is_inside_tree()
 
 
 ## True while a new season is being set up, false while the saved one is
@@ -318,6 +368,9 @@ func _build_new_view() -> void:
 	_replace_note = Ui.label("This replaces the saved season.", UiTheme.SMALL)
 	_replace_note.visible = saved != null
 	side.add_child(_replace_note)
+	_absent_note = Ui.paragraph(absent_teams(), UiTheme.SMALL)
+	_absent_note.visible = _absent_note.text != ""
+	side.add_child(_absent_note)
 	for tile in board.tiles:
 		tile.tag = "Yours"
 		tile.toggled.connect(_on_tile_toggled.bind(tile))

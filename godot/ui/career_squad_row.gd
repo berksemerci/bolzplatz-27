@@ -15,6 +15,8 @@ const CAREER := 72.0
 ## How wide the column of the rating is where the bar is left out.
 const OVERALL_ALONE := 58.0
 const GAP := 10
+## The same where room is short.
+const TIGHT_GAP := 6
 
 var member: CareerPlayer
 var age: Label
@@ -22,8 +24,8 @@ var change: Label
 ## Matches and goals, this season and in the whole career.
 var season: Label
 var career: Label
-## A word after his name: as what he plays if that is not his own position,
-## or that he is new.
+## A word after his name: that he stops this summer, as what he plays if that
+## is not his own position, or that he is new.
 var tag: Label
 
 
@@ -59,18 +61,23 @@ func show_member(shown: CareerPlayer, as_role := -1, season_number := 0) -> void
 	var elsewhere := as_role >= 0 \
 			and CareerPlayer.group_of(as_role as PlayerSim.Role) != shown.group()
 	tag.text = ""
-	if elsewhere:
+	if shown.retiring:
+		tag.text = "stops"
+	elif elsewhere:
 		tag.text = "as %s" % TeamDraft.KIND_SHORT[TeamDraft.kind_of(as_role as PlayerSim.Role)]
 	elif season_number > 1 and shown.joined == season_number:
 		tag.text = "new"
 	tag.visible = tag.text != ""
-	tag.add_theme_color_override(&"font_color", CareerText.DOWN if elsewhere else CareerText.UP)
+	tag.add_theme_color_override(&"font_color", CareerText.UP if tag.text == "new"
+			else CareerText.DOWN)
 
 
-## Where room is short, the bar is left out: the figure beside it says it.
+## Where room is short, the bar is left out: the figure beside it says it. The
+## columns stand closer together then, so that a name has room beside a tag.
 func show_bar(shown: bool) -> void:
 	bar.visible = shown
 	figure.custom_minimum_size.x = OVERALL if shown else OVERALL_ALONE
+	_texts.add_theme_constant_override(&"separation", GAP if shown else TIGHT_GAP)
 
 
 ## Matches and goals as they are written in a column: "12 · 3".
@@ -95,6 +102,7 @@ static func headings(caption: String, room_after := 0.0) -> HBoxContainer:
 		line.add_child(word)
 	var right := Control.new()
 	right.custom_minimum_size.x = 14.0 - GAP + room_after
+	right.set_meta(&"room_after", room_after)
 	line.add_child(right)
 	return line
 
@@ -103,6 +111,10 @@ static func headings(caption: String, room_after := 0.0) -> HBoxContainer:
 static func show_bar_heading(line: Control, shown: bool) -> void:
 	(line.get_child(2) as Control).custom_minimum_size.x = BAR + GAP + OVERALL if shown \
 			else OVERALL_ALONE
+	var gap := GAP if shown else TIGHT_GAP
+	line.add_theme_constant_override(&"separation", gap)
+	var right := line.get_child(-1) as Control
+	right.custom_minimum_size.x = 14.0 - gap + float(right.get_meta(&"room_after"))
 
 
 func _column(width: float, kind: StringName) -> Label:

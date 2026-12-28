@@ -176,6 +176,12 @@ static func value(person: CareerPlayer) -> float:
 	return person.rating() + age_credit(years(person))
 
 
+## The same as it is shown on a screen, in whole points. Two players who are
+## shown to be worth the same are worth the same in a swap.
+static func worth(person: CareerPlayer) -> int:
+	return roundi(value(person) * 100.0)
+
+
 ## What the youngsters who come to a team can become, on average: the level
 ## of the town, and more or less by how the team is rated against the
 ## average of all teams.

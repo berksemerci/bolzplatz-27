@@ -23,6 +23,7 @@ var status: Label
 var overall: Label
 var overall_change: Label
 var worth: Label
+var worth_note: Label
 ## For each of the seven ratings: the bar, the points, the change.
 var ratings: Array[Array] = []
 var record: FactsTable
@@ -87,7 +88,8 @@ func build() -> void:
 	right.add_child(Ui.label(Ui.caps("Worth"), UiTheme.CAPTION))
 	worth = Ui.label("", UiTheme.TITLE)
 	right.add_child(worth)
-	lines.add_child(Ui.paragraph(CareerText.WORTH_NOTE, UiTheme.SMALL))
+	worth_note = Ui.paragraph("", UiTheme.SMALL)
+	lines.add_child(worth_note)
 	var slab := PanelContainer.new()
 	slab.theme_type_variation = UiTheme.SLAB
 	slab.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -149,6 +151,7 @@ func show_player(place: int) -> void:
 	overall_change.add_theme_color_override(&"font_color",
 			CareerText.change_colour(one.rating_change()))
 	worth.text = CareerText.points(one.value())
+	worth_note.text = CareerText.worth_note(one)
 	status.text = _status(one, team)
 	for i in ratings.size():
 		var rating := PlayerAttributes.NAMES[i]

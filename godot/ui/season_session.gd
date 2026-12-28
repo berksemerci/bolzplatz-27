@@ -201,6 +201,11 @@ func review_name() -> String:
 	return SeasonHubScreen.STEP_NAMES[SeasonHubScreen.Step.REVIEW]
 
 
+## What the hub says about that screen, in a sentence.
+func review_note() -> String:
+	return "See how it ended, and go on to the next season."
+
+
 func review() -> UiScreen:
 	var screen := SeasonEndScreen.new()
 	screen.session = self

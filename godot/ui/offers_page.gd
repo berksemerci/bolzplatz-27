@@ -9,7 +9,7 @@ extends SummerPage
 const NONE := "No team offers a swap this summer."
 const NONE_LEFT := "No offer is left."
 const ASK_NOTE := "You can ask one team for a player this summer. It agrees if yours is worth " \
-		+ "as much: his overall, and more the younger he is."
+		+ "as much. "
 const ASKED_NOTE := "You have asked for a player this summer."
 const UNANSWERED := "Offers you do not answer are turned down when the season starts."
 
@@ -68,12 +68,12 @@ func _init(of: SummerScreen = null) -> void:
 	_form.add_child(Ui.paragraph(UNANSWERED, UiTheme.SMALL))
 	var answers := Ui.row(12)
 	_form.add_child(answers)
-	decline = Ui.button("Turn it down", decline_current)
-	decline.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	answers.add_child(decline)
 	accept = Ui.button("Make the swap", accept_current)
 	accept.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	answers.add_child(accept)
+	decline = Ui.button("Turn it down", decline_current)
+	decline.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	answers.add_child(decline)
 
 
 func refresh() -> void:
@@ -94,7 +94,7 @@ func refresh() -> void:
 	_nothing.visible = offers.is_empty()
 	_nothing.text = NONE_LEFT if _answered else NONE
 	var can_ask := session.career.can_ask()
-	_ask_note.text = ASK_NOTE if can_ask else ASKED_NOTE
+	_ask_note.text = ASK_NOTE + CareerText.worth_note() if can_ask else ASKED_NOTE
 	_ask_note.visible = session.career.own_team() != null
 	ask.visible = _ask_note.visible
 	Ui.set_enabled(ask, can_ask)
@@ -118,25 +118,33 @@ func chain() -> Array[Control]:
 	return result
 
 
+## The answer the way from the list leads to. It is the one that asks once
+## more: whoever presses twice has not turned anything down.
+func first_answer() -> Control:
+	return accept
+
+
+## The answers stand to the right of the list, first_answer() before the one
+## that turns the offer down at once.
 func link(below: Control) -> void:
 	var there := chain()
 	for control in there:
 		Ui.link(control, SIDE_LEFT, control)
-		Ui.link(control, SIDE_RIGHT, decline if current != null else control)
+		Ui.link(control, SIDE_RIGHT, first_answer() if current != null else control)
 	if current == null:
 		return
 	var back := first_focus()
-	for button: Control in [decline, accept]:
+	for button: Control in [accept, decline]:
 		Ui.link(button, SIDE_TOP, back)
 		Ui.link(button, SIDE_BOTTOM, below)
-	Ui.link(decline, SIDE_LEFT, back)
-	Ui.link(decline, SIDE_RIGHT, accept)
-	Ui.link(accept, SIDE_LEFT, decline)
-	Ui.link(accept, SIDE_RIGHT, accept)
-	decline.focus_previous = decline.get_path_to(back)
-	decline.focus_next = decline.get_path_to(accept)
-	accept.focus_previous = accept.get_path_to(decline)
-	accept.focus_next = accept.get_path_to(below)
+	Ui.link(accept, SIDE_LEFT, back)
+	Ui.link(accept, SIDE_RIGHT, decline)
+	Ui.link(decline, SIDE_LEFT, accept)
+	Ui.link(decline, SIDE_RIGHT, decline)
+	accept.focus_previous = accept.get_path_to(back)
+	accept.focus_next = accept.get_path_to(decline)
+	decline.focus_previous = decline.get_path_to(accept)
+	decline.focus_next = decline.get_path_to(below)
 
 
 func hint() -> String:
@@ -213,7 +221,7 @@ func _on_row_pressed(row: OfferRow) -> void:
 	if current != row.offer:
 		choose(row.offer)
 	elif not _mouse.leads():
-		Ui.focus(decline)
+		Ui.focus(first_answer())
 
 
 func _on_row_focused(row: OfferRow) -> void:
