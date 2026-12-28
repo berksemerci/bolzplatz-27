@@ -871,6 +871,10 @@ func _take_pay(fixture: Fixture) -> void:
 		lines.append_array(Earnings.gate_lines(crowd(_tallied_days), reputation.kiosk,
 				reputation.adverts))
 	_take_in(_tallied_days, lines)
+	if fixture.home == own_id:
+		home.seen = home.steps.duplicate()
+		reputation.seen_kiosk = reputation.kiosk
+		reputation.seen_adverts = reputation.adverts
 	reputation.take_match(outcome)
 
 

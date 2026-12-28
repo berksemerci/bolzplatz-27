@@ -15,18 +15,6 @@ const TOO_MUCH := "%s. You need %s more."
 const COSTS := "%s. That leaves %s."
 const BUILT := "Built: %s."
 const NO_INCOME := "Every match brings money in, and a win brings the most."
-## Where the camera of the picture stands for each part and what it looks at.
-const VIEWS: Array[Array] = [
-	[Vector3(13.6, 2.3, 4.2), Vector3(20.6, 0.9, -0.3)],
-	[Vector3(8.0, 5.2, 10.5), Vector3(13.8, 0.0, 0.4)],
-	[Vector3(9.4, 4.0, 1.6), Vector3(16.4, 0.0, -6.6)],
-	[Vector3(12.0, 2.6, -6.6), Vector3(20.0, 0.3, -13.4)],
-	[Vector3(4.0, 3.4, 0.0), Vector3(16.0, 1.7, -13.0)],
-	[Vector3(10.5, 3.2, -4.6), Vector3(17.4, 0.4, -14.0)],
-	[Vector3(9.0, 5.0, 5.0), Vector3(-1.6, 2.6, -16.4)],
-	[Vector3(6.0, 4.4, 7.4), Vector3(26.4, 2.4, -0.6)],
-	[Vector3(-9.0, 5.0, -5.0), Vector3(1.6, 2.6, 16.4)],
-	[Vector3(-6.0, 4.4, 7.4), Vector3(-26.4, 2.4, -0.6)]]
 const PAGES: PackedStringArray = ["Pitch", "Spectators"]
 ## The first part on the second page.
 const SECOND_PAGE := int(HomeGround.Part.BENCHES)
@@ -129,6 +117,7 @@ func refresh() -> void:
 	var home := career.home
 	# This also counts the match that was played last.
 	income.text = _income_text(career.latest_income())
+	preview.shirts = [career.own_team().shirt, GroundPreview.GUESTS]
 	_caption.text = Ui.caps("Your ground  ·  %d of %d steps built" % [home.built(),
 			HomeGround.all_steps()])
 	money.text = CareerText.money(career.money)
@@ -345,7 +334,7 @@ func _picked_names() -> PackedStringArray:
 
 ## The picture shows the part whose line has the focus.
 func _look_at(part: int) -> void:
-	preview.aim(VIEWS[part][0], VIEWS[part][1])
+	preview.aim(GroundTour.VIEWS[part][0], GroundTour.VIEWS[part][1])
 
 
 ## "Last: win 70, 2 goals 10, clean sheet 10."

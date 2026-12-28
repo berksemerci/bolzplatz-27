@@ -29,6 +29,9 @@ var kiosk := 0
 var adverts := 0
 ## What came or went with the last change, a sentence each.
 var news: Array[String] = []
+## The kiosk and the boards as they were when a match was last played at home.
+var seen_kiosk := 0
+var seen_adverts := 0
 
 
 ## A match that was won (1), drawn (0) or lost (-1).
@@ -59,7 +62,8 @@ func outlook() -> String:
 
 
 func to_dict() -> Dictionary:
-	return {"value": value, "kiosk": kiosk, "adverts": adverts, "news": news}
+	return {"value": value, "kiosk": kiosk, "adverts": adverts, "news": news,
+			"seen_kiosk": seen_kiosk, "seen_adverts": seen_adverts}
 
 
 static func from_dict(values: Dictionary) -> Reputation:
@@ -69,6 +73,8 @@ static func from_dict(values: Dictionary) -> Reputation:
 	made.adverts = clampi(SavedValues.whole(values, "adverts"), 0, ADVERTS.size())
 	made._settle()
 	made.news.clear()
+	made.seen_kiosk = SavedValues.whole(values, "seen_kiosk")
+	made.seen_adverts = SavedValues.whole(values, "seen_adverts")
 	var said: Variant = values.get("news", [])
 	if said is Array:
 		for line: Variant in said:

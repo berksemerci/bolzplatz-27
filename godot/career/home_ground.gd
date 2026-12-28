@@ -97,6 +97,8 @@ const FENCES: Array[GroundData.Enclosure] = [
 ## The step every part has reached, by Part.
 var steps: Array[int] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 var floor := Floor.COURT
+## The steps as they were when a match was last played here.
+var seen: Array[int] = steps.duplicate()
 
 
 static func step_count(part: Part) -> int:
@@ -206,6 +208,20 @@ func preview(wanted: Array[int], on_floor := Floor.COURT) -> HomeGround:
 	return other
 
 
+## The parts that have been built up since a match was last played here, the
+## dearest first.
+func fresh() -> Array[Part]:
+	var parts: Array[Part] = []
+	var worth := {}
+	for part in steps.size():
+		if steps[part] > seen[part]:
+			parts.append(part)
+			worth[part] = price(part as Part, steps[part])
+	parts.sort_custom(func(a: Part, b: Part) -> bool:
+		return worth[a] > worth[b] or (worth[a] == worth[b] and a < b))
+	return parts
+
+
 ## How much of the room there is fills up, from 0 to 1.
 func appeal() -> float:
 	var share := APPEAL
@@ -244,7 +260,7 @@ func ground(team: TeamData = null) -> GroundData:
 
 
 func to_dict() -> Dictionary:
-	var values := {"floor": FLOOR_KEYS[floor]}
+	var values := {"floor": FLOOR_KEYS[floor], "seen": seen}
 	for part in steps.size():
 		values[PARTS[part]["key"]] = steps[part]
 	return values
@@ -263,6 +279,12 @@ static func from_dict(values: Dictionary) -> HomeGround:
 	if made.steps[Part.BENCHES] < STAND_NEEDS:
 		for stand in STANDS:
 			made.steps[stand] = 0
+	made.seen = made.steps.duplicate()
+	var was: Variant = values.get("seen")
+	if was is Array and was.size() == made.seen.size():
+		for part in made.seen.size():
+			if was[part] is float or was[part] is int:
+				made.seen[part] = clampi(int(was[part]), 0, made.steps[part])
 	return made
 
 

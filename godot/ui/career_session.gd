@@ -100,7 +100,27 @@ func make_setup() -> MatchSetup:
 	if setup != null and setup.teams[0].id == career.own_id:
 		setup.ground = career.home_ground()
 		setup.crowd = career.crowd(season.day)
+		setup.news = _news_of_the_ground()
 	return setup
+
+
+## What the camera shows before the match: what has been built and what the
+## reputation has brought since the last match at home.
+func _news_of_the_ground() -> Array[Dictionary]:
+	var home := career.home
+	var found: Array[Dictionary] = []
+	for part in home.fresh():
+		var view: Array = GroundTour.VIEWS[part]
+		found.append(GroundTour.stop(view[0], view[1], "%s: %s" % [HomeGround.PARTS[part]["name"],
+				CareerText.lower(HomeGround.step_name(part, home.steps[part], home.floor))]))
+	var fame := career.reputation
+	if fame.adverts > fame.seen_adverts:
+		found.push_front(GroundTour.stop(GroundTour.ADVERTS_VIEW[0], GroundTour.ADVERTS_VIEW[1],
+				"Another advertiser" if fame.seen_adverts > 0 else "The first advertiser"))
+	if fame.kiosk > fame.seen_kiosk:
+		found.push_front(GroundTour.stop(GroundTour.KIOSK_VIEW[0], GroundTour.KIOSK_VIEW[1],
+				"Kiosk: %s" % CareerText.lower(Reputation.KIOSK_NAMES[fame.kiosk])))
+	return found
 
 
 ## Builds up the ground and saves, see Career.build().
