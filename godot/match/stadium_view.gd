@@ -101,7 +101,7 @@ var props: MeshInstance3D
 var leaves: MeshInstance3D
 var pools: MeshInstance3D
 ## What was made in Blender, at the places that have it, or null.
-var models: HarbourModels
+var models: BakedPlace
 
 ## The ground whose surroundings are built.
 var place: GroundData
@@ -643,9 +643,9 @@ func _build_masts() -> void:
 				builder.transform = saved
 
 
-## Puts up what was made in Blender for the harbour.
-func add_models() -> void:
-	models = HarbourModels.new()
+## Puts up what was made in Blender for this place.
+func add_models(made: BakedPlace) -> void:
+	models = made
 	add_child(models)
 	models.build(self)
 
