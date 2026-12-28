@@ -1,0 +1,205 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+extends TestCase
+## The ground of a career: what it starts as, building it up step by step and
+## several steps at once, the money that pays for it and where that comes
+## from, and saving both.
+
+const OWN := "canalside-otters"
+const COURT := HomeGround.Floor.COURT
+const TURF := HomeGround.Floor.TURF
+
+
+func _career(seed_value := 1, own := OWN) -> Career:
+	return Career.create(TeamDatabase.built_in_teams(), own, seed_value, "Test")
+
+
+## A result of the next match of the person's team with so many goals for
+## and against it.
+func _result(career: Career, scored: int, conceded: int) -> MatchResult:
+	var fixture := career.season.next_fixture()
+	var home := fixture.home == career.own_id
+	var result := MatchResult.new()
+	result.team_ids = [fixture.home, fixture.away]
+	result.score = [scored if home else conceded, conceded if home else scored]
+	return result
+
+
+## Plays on to the next match of the person's team and gives it this result.
+func _play(career: Career, scored: int, conceded: int, given_up := false) -> void:
+	while not career.season.awaits_result():
+		career.finish_matchday()
+	var result := _result(career, scored, conceded)
+	result.given_up = given_up
+	career.record_result(result)
+	career.finish_matchday()
+
+
+func _copy(career: Career) -> Career:
+	return Career.from_dict(JSON.parse_string(JSON.stringify(career.to_dict())))
+
+
+func test_a_career_starts_on_an_empty_lot() -> void:
+	var career := _career()
+	var ground := career.home_ground()
+	check(career.money == 0 and career.home.built() == 0 and career.income.is_empty(),
+			"there is no money yet and nothing is built")
+	check(ground.problem() == "" and ground.goals == GroundData.Goals.BINS
+			and ground.surface == GroundData.PitchSurface.EARTH
+			and ground.lines == GroundData.Lines.SCRAPED
+			and ground.enclosure == GroundData.Enclosure.OPEN
+			and ground.setting == GroundData.Setting.LOT,
+			"bins, earth, lines scraped with a heel and nothing around")
+	check(HomeGround.all_steps() == 24 and not career.home.is_complete(),
+			"there are 24 steps to build (%d)" % HomeGround.all_steps())
+	var cost := career.home.cost([9, 6, 3, 3, 3])
+	check(cost == 8610, "all of them cost 8,610 (%d)" % cost)
+
+
+## Every step changes something that can be seen, and makes a ground a match
+## can be played at.
+func test_every_step_is_a_ground_of_its_own() -> void:
+	for floor: HomeGround.Floor in [COURT, TURF]:
+		for part in HomeGround.PARTS.size():
+			var before := HomeGround.new()
+			before.steps[HomeGround.Part.BOARDS] = 3 if part == HomeGround.Part.FENCE else 0
+			before.floor = floor
+			for step in range(1, HomeGround.step_count(part as HomeGround.Part) + 1):
+				var wanted := before.steps.duplicate()
+				wanted[part] = step
+				var after := before.preview(wanted, floor)
+				var label := "%s, step %d" % [HomeGround.PARTS[part]["name"], step]
+				check(after.ground().problem() == "", "%s is a sound ground" % label)
+				check(not after.ground().looks_like(before.ground()),
+						"%s looks different from the one before" % label)
+				check(HomeGround.step_name(part as HomeGround.Part, step, floor) != ""
+						and HomeGround.price(part as HomeGround.Part, step) > 0,
+						"%s has a name and a price" % label)
+				before = after
+
+
+func test_building_needs_money_and_what_it_stands_on() -> void:
+	var career := _career()
+	career.money = 100
+	check(not career.build([2, 0, 0, 0, 0]) and career.money == 100
+			and career.home.built() == 0, "150 are not there")
+	check(career.build([1, 0, 1, 0, 0]) and career.money == 20 and career.home.built() == 2,
+			"60 and 20 are, and pay for two parts at once")
+	check(career.home_ground().goals == GroundData.Goals.OLD_PLANKS
+			and career.home_ground().lines == GroundData.Lines.ROPE, "both are there")
+	check(not career.build([1, 0, 1, 0, 0]), "building nothing is no building")
+	career.money = 5000
+	check(not career.build([0, 0, 1, 0, 0]), "nothing is taken down")
+	check(not career.build([1, 0, 1, 2, 1]) and career.home.problem([1, 0, 1, 2, 1])
+			== HomeGround.NEEDS_BOARDS, "a fence needs solid boards")
+	check(career.build([1, 0, 1, 3, 1]) and career.money == 5000 - 80 - 120 - 180 - 300,
+			"which can be built in the same go")
+	check(career.home_ground().enclosure == GroundData.Enclosure.LOW_FENCE, "a low fence stands")
+	check(not career.build([1, 7, 1, 3, 1]) and not career.build([1, 0]),
+			"there is no step after the last")
+	check(not _career(1, "").build([1, 0, 0, 0, 0]), "whoever only watches has no ground")
+
+
+func test_the_floor_is_chosen_once() -> void:
+	var career := _career()
+	career.money = 10000
+	check(career.build([0, 5, 0, 0, 0], TURF)
+			and career.home_ground().surface == GroundData.PitchSurface.TURF, "turf is laid")
+	check(career.build([0, 6, 0, 0, 0], COURT)
+			and career.home_ground().surface == GroundData.PitchSurface.TURF,
+			"and stays, whatever is asked for with the next step")
+
+
+func test_matches_bring_in_money() -> void:
+	var career := _career(3)
+	var pay: Array = Earnings.MATCH_PAY[career.season.division_of(OWN)]
+	_play(career, 2, 1)
+	check(career.money == pay[0] + 2 * Earnings.GOAL, "a win and two goals (%d)" % career.money)
+	var had := career.money
+	_play(career, 0, 1)
+	check(career.money - had == pay[2], "a defeat brings less (%d)" % (career.money - had))
+	had = career.money
+	_play(career, 9, 0)
+	check(career.money - had == pay[0] + Earnings.MOST_GOALS * Earnings.GOAL
+			+ Earnings.CLEAN_SHEET, "nine goals are paid as five (%d)" % (career.money - had))
+	check(Earnings.sum(career.latest_income()) == career.money - had,
+			"what came in last is what the last match brought")
+	had = career.money
+	_play(career, 1, 0)
+	_play(career, 1, 0)
+	check(career.money - had == 2 * (pay[0] + Earnings.GOAL + Earnings.CLEAN_SHEET)
+			+ Earnings.RUN, "the third win in a row brings something on top")
+
+
+func test_giving_up_brings_nothing() -> void:
+	var career := _career(3)
+	_play(career, 0, 3, true)
+	check(career.money == 0 and career.income.is_empty(), "no money for a match given up")
+	_play(career, 3, 0, true)
+	check(career.money > 0, "but for one the others gave up")
+	var values := MatchResult.new()
+	values.given_up = true
+	check(MatchResult.from_dict(values.to_dict()).given_up, "which a saved result remembers")
+
+
+func test_a_season_ends_with_a_prize() -> void:
+	var career := _career(3)
+	var division := career.season.division_of(OWN)
+	while career.due() == Career.Stage.SEASON:
+		if career.season.awaits_result():
+			career.record_result(_result(career, 2, 0))
+		career.finish_matchday()
+	var last := career.latest_income()
+	check(Earnings.sum(last) == Earnings.PRIZES[division][0] + Earnings.CUP,
+			"for the title and the cup (%s)" % [last])
+	check(Earnings.season_lines(0, 8, "Round of 16").is_empty(), "the last get nothing")
+	var had := career.money
+	career.finish_summer()
+	check(career.money == had, "and the summer costs nothing")
+	check(career.income.size() <= Career.INCOME_KEPT, "old lines are forgotten")
+
+
+func test_ground_and_money_are_saved() -> void:
+	var career := _career(4)
+	career.money = 9000
+	check(career.build([4, 5, 2, 3, 2], TURF), "a good part of it is built")
+	_play(career, 4, 0)
+	_play(career, 3, 2)
+	var copy := _copy(career)
+	check(copy.money == career.money and copy.home.steps == career.home.steps
+			and copy.home.floor == TURF and copy.income == career.income,
+			"they come back (%d, %s, %s, %s)" % [copy.money, copy.home.steps, copy.income,
+			career.income])
+	_play(career, 1, 0)
+	_play(copy, 1, 0)
+	check(copy.money == career.money, "and so does how often the team has won in a row")
+	var old := career.to_dict()
+	for key: String in ["home", "money", "income", "run"]:
+		old.erase(key)
+	var before := Career.from_dict(JSON.parse_string(JSON.stringify(old)))
+	check(before != null and before.money == 0 and before.home.built() == 0,
+			"a career from before there was money starts on the lot")
+	var odd := HomeGround.from_dict({"goals": 99, "surface": -4, "boards": "x", "fence": 3})
+	check(odd.steps == ([9, 0, 0, 0, 0] as Array[int]), "steps that do not exist are put right")
+
+
+func test_home_matches_are_played_on_it() -> void:
+	var career := _career(5)
+	career.money = 60
+	career.build([1, 0, 0, 0, 0])
+	var session := CareerSession.new(career)
+	var at_home := 0
+	var away := 0
+	while career.due() == Career.Stage.SEASON:
+		var setup := session.make_setup()
+		if setup != null and setup.teams[0].id == OWN:
+			at_home += 1
+			check(setup.ground != null and setup.ground.goals == GroundData.Goals.OLD_PLANKS,
+					"a home match is played between planks")
+			check(setup.create_sim().pitch.wooden, "which the ball feels")
+		elif setup != null:
+			away += 1
+			check(setup.ground == null, "away it is the ground of the others")
+		if setup != null:
+			career.record_result(career.quick_result())
+		career.finish_matchday()
+	check(at_home >= 7 and away >= 7, "both happen (%d, %d)" % [at_home, away])

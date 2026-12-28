@@ -52,6 +52,8 @@ const FAIR_GAIN := 0.02
 const YEARS_APART := 3
 ## The scorers that are kept for every season of the history.
 const SCORERS_KEPT := 5
+## The most lines about money that are kept, the latest ones.
+const INCOME_KEPT := 60
 const STAGE_TITLES: Array[String] = [
 	"Season", "Season summary", "Development", "Retirements", "Newcomers", "Swap offers"]
 ## What is expected of a team, for the first division and for the second.
@@ -95,6 +97,13 @@ var target := {}
 ## sentence on how the season went against the target) and "scorers" (the
 ## best of the team, see season_scorers()).
 var seasons: Array[Dictionary] = []
+## The ground of the person's team, and the money there is to build it up.
+var home := HomeGround.new()
+var money := 0
+## What the money came from, the oldest first: "season", "day" (the matchday,
+## or Season.matchday_count() for what the end of the season brought), "text"
+## and "amount". Only the last INCOME_KEPT are kept.
+var income: Array[Dictionary] = []
 
 ## What the career knows about every player of its teams.
 var _people: Dictionary[PlayerData, CareerPlayer] = {}
@@ -115,6 +124,8 @@ var _newcomers: Array[CareerPlayer] = []
 var _offers: Array[SwapOffer] = []
 ## True once a swap the person asked for has been made this summer.
 var _asked := false
+## How many matches the person's team has won in a row.
+var _run := 0
 
 
 ## A new career with copies of these sixteen teams, of which the one with
@@ -209,6 +220,36 @@ func play_matchday(result: MatchResult = null) -> bool:
 	if stage == Stage.SEASON and season.awaits_result() and not record_result(result):
 		return false
 	return finish_matchday()
+
+
+## Where the person's team plays at home.
+func home_ground() -> GroundData:
+	return home.ground(own_team())
+
+
+## Builds up the ground of the person's team and pays for it: every part is
+## brought to the step `wanted` gives for it, see HomeGround.build(). Returns
+## false, and changes nothing, if something stands in the way or there is not
+## enough money.
+func build(wanted: Array[int], floor := HomeGround.Floor.COURT) -> bool:
+	_catch_up()
+	if own_id == "" or home.problem(wanted) != "":
+		return false
+	var price := home.cost(wanted)
+	if price > money or not home.build(wanted, floor):
+		return false
+	money -= price
+	return true
+
+
+## What came in last, all of it on one matchday: lines as in `income`.
+func latest_income() -> Array[Dictionary]:
+	_catch_up()
+	var latest: Array[Dictionary] = []
+	for entry in income:
+		if entry["season"] == income[-1]["season"] and entry["day"] == income[-1]["day"]:
+			latest.append(entry)
+	return latest
 
 
 ## A quick result for the match the person's team has to play next, for
@@ -549,7 +590,8 @@ func to_dict() -> Dictionary:
 			"last_id": _last_id, "tallied_days": _tallied_days, "own_tallied": _own_tallied,
 			"target": target, "seasons": seasons, "records": _records.values(),
 			"retired": _retired, "newcomers": saved_newcomers, "offers": saved_offers,
-			"asked": _asked, "teams": saved_teams, "season": season.to_dict()}
+			"asked": _asked, "home": home.to_dict(), "money": money, "income": income,
+			"run": _run, "teams": saved_teams, "season": season.to_dict()}
 
 
 ## The career as it was saved, or null if `values` is not a saved career:
@@ -564,6 +606,11 @@ static func from_dict(values: Dictionary) -> Career:
 			SeasonStore.HALF_SECONDS), SeasonStore.SHORTEST_HALF, SeasonStore.LONGEST_HALF)
 	career.level = clampi(SavedValues.whole(values, "level", SeasonStore.LEVEL), 0,
 			SeasonStore.HIGHEST_LEVEL)
+	career.home = HomeGround.from_dict(SavedValues.object(values, "home"))
+	career.money = maxi(SavedValues.whole(values, "money"), 0)
+	career._run = maxi(SavedValues.whole(values, "run"), 0)
+	for entry in SavedValues.objects(values, "income"):
+		career.income.append(_income_entry(entry))
 	var keys := {}
 	for entry in SavedValues.objects(values, "teams"):
 		var entrant := TeamData.from_dict(SavedValues.object(entry, "team"))
@@ -781,6 +828,29 @@ func _tally(fixture: Fixture) -> void:
 		scorer.season_goals += 1
 		if side.id == own_id:
 			_record_of(scorer)["goals"] += 1
+	if fixture.involves(own_id):
+		_take_pay(fixture)
+
+
+## Takes in what a match of the person's team was worth.
+func _take_pay(fixture: Fixture) -> void:
+	var winner := fixture.winner_id()
+	var outcome := 0 if winner == "" else (1 if winner == own_id else -1)
+	_run = _run + 1 if outcome > 0 else 0
+	var scored := fixture.goals_of(own_id)
+	var conceded := fixture.goals_of(fixture.opponent_of(own_id))
+	# Only whoever lost can have given up.
+	_take_in(_tallied_days, Earnings.match_lines(season.division_of(own_id), outcome, scored,
+			conceded, _run, fixture.result.given_up and outcome < 0))
+
+
+func _take_in(day: int, lines: Array[Dictionary]) -> void:
+	for entry in lines:
+		income.append({"season": season.number, "day": day, "text": entry["text"],
+				"amount": entry["amount"]})
+	money += Earnings.sum(lines)
+	if income.size() > INCOME_KEPT:
+		income = income.slice(income.size() - INCOME_KEPT)
 
 
 ## The player of this name in a team, or null.
@@ -856,6 +926,8 @@ func _close_season() -> void:
 			"met": position <= wanted, "scorers": _scorers_of(own_team(), SCORERS_KEPT)}
 	entry["verdict"] = _verdict(goal, wanted, position)
 	seasons.append(entry)
+	_take_in(season.matchday_count(), Earnings.season_lines(division, position,
+			summary["own_cup"]))
 
 
 ## How a team did against what was asked of it, in a sentence short enough to
@@ -1206,6 +1278,12 @@ static func _season_entry(values: Dictionary) -> Dictionary:
 			"cup": SavedValues.text(values, "cup"), "target": goal, "target_position": wanted,
 			"met": SavedValues.flag(values, "met"), "scorers": scorers,
 			"verdict": _verdict(goal, wanted, position)}
+
+
+static func _income_entry(values: Dictionary) -> Dictionary:
+	return {"season": SavedValues.whole(values, "season"),
+			"day": SavedValues.whole(values, "day"), "text": SavedValues.text(values, "text"),
+			"amount": SavedValues.whole(values, "amount")}
 
 
 static func _record_entry(values: Dictionary) -> Dictionary:

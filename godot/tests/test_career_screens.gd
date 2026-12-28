@@ -506,9 +506,11 @@ func test_every_screen_of_a_career_can_be_built_and_walked() -> void:
 		var career: Career = careers[what]
 		var session := _session(career)
 		var hub := _hub(session)
-		check(hub.sheets.size() == SeasonHubScreen.SHEET_NAMES.size() + 2
+		# Whoever only watches has no ground to build up.
+		var more := 2 if career.own_id == "" else 3
+		check(hub.sheets.size() == SeasonHubScreen.SHEET_NAMES.size() + more
 				and hub.bar.tab_count == hub.sheets.size(),
-				"%s: the hub has two sheets more" % what)
+				"%s: the hub has %d sheets more" % [what, more])
 		for sheet in hub.sheets.size():
 			hub.show_sheet(sheet)
 			check(hub.sheets[sheet].visible, "%s: sheet %d opens" % [what, sheet])
@@ -1423,3 +1425,44 @@ func test_what_a_player_may_still_become_is_not_told() -> void:
 			screen.free()
 		told.append(texts)
 	check(told[0] == told[1], "the screens say the same about a talent and about anybody else")
+
+
+func test_the_ground_is_built_up_on_its_sheet() -> void:
+	var store := _store()
+	var career := _career()
+	career.money = 400
+	var session := _session(career, store)
+	var hub := _hub(session)
+	hub.show_sheet(hub.sheets.size() - 1)
+	var sheet := hub.sheets[-1] as CareerGroundSheet
+	check(sheet != null and sheet.visible and sheet.money.text == "400 coins",
+			"the last sheet is the ground, with the money")
+	check(not sheet.cancel(), "nothing is picked yet")
+	sheet.choosers[HomeGround.Part.GOALS].step(1)
+	sheet.choosers[HomeGround.Part.FENCE].step(1)
+	check(sheet.message.text == HomeGround.NEEDS_BOARDS, "a fence alone cannot be built")
+	sheet.build.pressed.emit()
+	check(career.money == 400 and career.home.built() == 0, "and is not")
+	sheet.choosers[HomeGround.Part.FENCE].step(-1)
+	sheet.choosers[HomeGround.Part.LINES].step(1)
+	check(sheet.picked() == ([1, 0, 1, 0, 0] as Array[int])
+			and sheet.build.text == "Build for 80 coins", "two steps are picked (%s)"
+			% sheet.build.text)
+	check(sheet.preview.ground().goals == GroundData.Goals.OLD_PLANKS and career.money == 400,
+			"the picture shows them before they are paid for")
+	check(sheet.cancel() and sheet.picked() == career.home.steps, "Escape puts them back")
+	sheet.choosers[HomeGround.Part.GOALS].step(1)
+	sheet.choosers[HomeGround.Part.GOALS].step(1)
+	sheet.build.pressed.emit()
+	check(career.money == 250 and career.home.steps[HomeGround.Part.GOALS] == 2,
+			"two steps of one part are built at once")
+	check(sheet.message.text == "Built: braced timber." and sheet.money.text == "250 coins",
+			"and the sheet says so (%s)" % sheet.message.text)
+	check(store.load_career(NAME).money == 250, "it is saved at once")
+	sheet.choosers[HomeGround.Part.SURFACE].step(1)
+	sheet.choosers[HomeGround.Part.SURFACE].step(1)
+	sheet.choosers[HomeGround.Part.SURFACE].step(1)
+	check(sheet.message.text == "720 coins. You need 470 coins more.",
+			"too much is too much (%s)" % sheet.message.text)
+	hub.free()
+	_clean_up()

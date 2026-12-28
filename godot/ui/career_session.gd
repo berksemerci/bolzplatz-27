@@ -2,7 +2,7 @@
 class_name CareerSession
 extends SeasonSession
 ## A career as somebody plays it through the screens. To the hub it is a
-## season like any other, with two sheets more, the squad and the club, and
+## season like any other, with three sheets more, the squad, the club and the ground, and
 ## with a summer in place of the next season. Every change is saved at once.
 ##
 ## `career.season` is another season after every summer; `season` follows it.
@@ -88,7 +88,36 @@ func left_to_career(with_defaults := true) -> String:
 
 
 func extra_sheets() -> Array[HubSheet]:
-	return [CareerSquadSheet.new(self), CareerClubSheet.new(self)]
+	var sheets: Array[HubSheet] = [CareerSquadSheet.new(self), CareerClubSheet.new(self)]
+	if career.own_team() != null:
+		sheets.append(CareerGroundSheet.new(self))
+	return sheets
+
+
+## At home the person's team plays on the ground it has built.
+func make_setup() -> MatchSetup:
+	var setup := super()
+	if setup != null and setup.teams[0].id == career.own_id:
+		setup.ground = career.home_ground()
+	return setup
+
+
+## Builds up the ground and saves, see Career.build().
+func build(wanted: Array[int], floor := HomeGround.Floor.COURT) -> bool:
+	if not career.build(wanted, floor):
+		return false
+	save()
+	return true
+
+
+## What the match brought in.
+func result_note() -> String:
+	if last_result == null or career.own_team() == null:
+		return ""
+	if last_result.given_up:
+		return "No money for a match that was given up."
+	var lines := career.latest_income()
+	return "" if lines.is_empty() else "It brought in %s." % CareerText.money(Earnings.sum(lines))
 
 
 ## The target of the season and how it stands.

@@ -27,6 +27,8 @@ const VIEW_ACROSS := 74.0
 const VIEW_DOWN := 44.0
 ## The least seconds between two times the surroundings are built.
 const REST := 0.25
+## Seconds the camera takes to go to another place.
+const WALK := 0.7
 ## The most pixels the picture is drawn with along its longer side.
 const MOST_PIXELS := 1600
 ## The parts of a ground (the groups of GroundData.FIELDS) that the pitch
@@ -42,6 +44,9 @@ var builds := 0
 var angle := 0.4
 ## False keeps the camera where it is.
 var turning := true
+## How far off the camera circles: 1 shows all that stands around the ground,
+## less comes closer to the pitch.
+var reach := 1.0
 ## The world of the picture and what is in it.
 var viewport := SubViewport.new()
 var camera := Camera3D.new()
@@ -57,6 +62,12 @@ var _time := -1
 var _cage_of: GroundData
 var _around_of: GroundData
 var _pending := false
+## Where the camera has been sent and where it comes from, how far it has got
+## on the way (0 to 1), and whether it is to circle again.
+var _sent := Transform3D.IDENTITY
+var _from := Transform3D.IDENTITY
+var _way := 1.0
+var _circles := true
 ## When the surroundings were built last, in milliseconds since the start.
 var _built_at := -100000
 
@@ -103,6 +114,28 @@ func time_of_day() -> int:
 	return _time
 
 
+## Sends the camera to `eye`, to look at `centre` from there, until
+## `circle` is called.
+func aim(eye: Vector3, centre: Vector3) -> void:
+	var wanted := Transform3D(Basis.looking_at(centre - eye, Vector3.UP), eye)
+	if not _circles and wanted.is_equal_approx(_sent):
+		return
+	_sent = wanted
+	_leave(false)
+
+
+## Lets the camera circle the ground again.
+func circle() -> void:
+	if not _circles:
+		_leave(true)
+
+
+## Puts the camera where it is going, without a walk.
+func arrive() -> void:
+	_way = 1.0
+	_place_camera()
+
+
 ## Builds whatever is waiting to be built, now and all of it.
 func refresh_now() -> void:
 	_refresh(true)
@@ -119,6 +152,7 @@ func _notification(what: int) -> void:
 func _process(delta: float) -> void:
 	if turning:
 		angle = fposmod(angle + delta * TAU / ROUND_SECONDS, TAU)
+	_way = minf(_way + delta / WALK, 1.0)
 	_place_camera()
 	if _pending and is_visible_in_tree():
 		_refresh(false)
@@ -181,8 +215,20 @@ func _differs(shown: GroundData, wanted: GroundData, cage: bool) -> bool:
 
 
 func _place_camera() -> void:
-	var eye := CENTRE + Vector3(sin(angle) * END_DISTANCE, HEIGHT, cos(angle) * DISTANCE)
-	camera.transform = Transform3D(Basis.looking_at(CENTRE - eye, Vector3.UP), eye)
+	var goal := _sent
+	if _circles:
+		var centre := CENTRE * reach
+		var eye := centre + Vector3(sin(angle) * END_DISTANCE, HEIGHT, cos(angle) * DISTANCE) \
+				* reach
+		goal = Transform3D(Basis.looking_at(centre - eye, Vector3.UP), eye)
+	camera.transform = goal if _way >= 1.0 \
+			else _from.interpolate_with(goal, smoothstep(0.0, 1.0, _way))
+
+
+func _leave(circles: bool) -> void:
+	_from = camera.transform
+	_circles = circles
+	_way = 0.0
 
 
 ## Gives the picture as many pixels as it takes up on the screen, and draws

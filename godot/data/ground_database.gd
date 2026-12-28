@@ -11,6 +11,8 @@ extends RefCounted
 
 ## The ground a match is played at when nothing else can be found.
 const DEFAULT_ID := "the-cage"
+## The one a career starts on.
+const LOT_ID := "the-empty-lot"
 
 ## The grounds of the game: for each its name and whatever is not as in a new
 ## GroundData, written as in a file. The first sixteen are the homes of the

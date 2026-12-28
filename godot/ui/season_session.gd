@@ -175,6 +175,11 @@ func advance() -> bool:
 	return true
 
 
+## What to say below the result of the last match, or "".
+func result_note() -> String:
+	return ""
+
+
 ## The sheets the hub shows after its own, made anew for every hub. A plain
 ## season has none; whoever owns more than a season makes a session of its
 ## own kind and returns them here.

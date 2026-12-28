@@ -22,6 +22,8 @@ var extra_time := false
 ## The penalties each team scored in a shoot-out, or empty if there was
 ## none. They are not part of the score.
 var shootout: Array[int] = []
+## True if the team that lost gave the match up.
+var given_up := false
 
 
 ## The team that won (0 or 1), or -1 for a draw. A match that ended level is
@@ -81,10 +83,13 @@ static func from_sim(sim: MatchSim, setup: MatchSetup) -> MatchResult:
 
 
 func to_dict() -> Dictionary:
-	return {"team_ids": team_ids, "team_names": team_names, "score": score, "goals": goals,
+	var values := {"team_ids": team_ids, "team_names": team_names, "score": score, "goals": goals,
 			"shots": shots, "passes": passes, "fouls": fouls, "yellow_cards": yellow_cards,
 			"red_cards": red_cards, "possession": possession, "extra_time": extra_time,
 			"shootout": shootout}
+	if given_up:
+		values["given_up"] = true
+	return values
 
 
 static func from_dict(values: Dictionary) -> MatchResult:
@@ -99,6 +104,7 @@ static func from_dict(values: Dictionary) -> MatchResult:
 	result.red_cards = _ints(values.get("red_cards", [0, 0]))
 	result.possession.assign(values.get("possession", [0.5, 0.5]))
 	result.extra_time = bool(values.get("extra_time", false))
+	result.given_up = values.get("given_up") == true
 	var penalties := _ints(values.get("shootout", []))
 	if penalties.size() == 2:
 		result.shootout = penalties

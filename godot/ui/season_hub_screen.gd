@@ -182,6 +182,7 @@ func show_result() -> void:
 		screen.note = GIVEN_UP_NOTE % Ui.defeat_text(session.last_result)
 	elif session.last_quick:
 		screen.note = QUICK_NOTE
+	screen.note = (screen.note + " " + session.result_note()).strip_edges()
 	open(screen)
 
 

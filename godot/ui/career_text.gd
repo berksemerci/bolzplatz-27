@@ -93,3 +93,18 @@ static func moment(unix_time: int) -> String:
 	var when := Time.get_datetime_dict_from_unix_time(unix_time + bias * 60)
 	return "%d %s %d, %02d:%02d" % [when["day"], MONTHS[clampi(int(when["month"]) - 1, 0, 11)],
 			when["year"], when["hour"], when["minute"]]
+
+
+## An amount of money: "2,450 coins". The town has a currency of its own.
+static func money(amount: int) -> String:
+	return "%s coin%s" % [thousands(amount), "" if amount == 1 else "s"]
+
+
+## A whole number with a comma between the thousands.
+static func thousands(amount: int) -> String:
+	var digits := str(absi(amount))
+	var written := ""
+	while digits.length() > 3:
+		written = "," + digits.right(3) + written
+		digits = digits.left(-3)
+	return ("-" if amount < 0 else "") + digits + written

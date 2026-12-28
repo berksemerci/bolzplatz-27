@@ -212,7 +212,8 @@ func test_no_two_home_grounds_look_alike() -> void:
 	check(settings.size() == GroundData.SETTING_KEYS.size(),
 			"every kind of surroundings is somebody's home (%d)" % settings.size())
 	check(surfaces.size() == GroundData.PitchSurface.LEVELLED,
-			"and every surface but the steps between earth and asphalt is played on somewhere (%d)" % surfaces.size())
+			"and every surface but the three steps to asphalt is played on (%d)"
+			% surfaces.size())
 
 
 func test_every_ground_is_built_without_a_window() -> void:
