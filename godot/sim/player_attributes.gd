@@ -20,12 +20,12 @@ var handling := 0.6
 
 ## Sprint speed in metres per second.
 func top_speed() -> float:
-	return lerpf(6.4, 8.6, pace)
+	return lerpf(6.85, 8.3, pace)
 
 
 ## Acceleration from a standing start in metres per second squared.
 func start_acceleration() -> float:
-	return lerpf(6.1, 8.1, acceleration)
+	return lerpf(6.5, 7.85, acceleration)
 
 
 ## Seconds of sprinting a full stamina bar lasts.
@@ -52,37 +52,37 @@ func max_catch_speed() -> float:
 ## Time a goalkeeper needs to react to a shot, as a share of what the AI of
 ## his team gives a middling one.
 func save_reaction() -> float:
-	return lerpf(1.45, 0.7, handling)
+	return lerpf(1.31, 0.79, handling)
 
 
 ## How easily a shot slips past a goalkeeper's hands: 1 for a middling one.
 func save_error() -> float:
-	return lerpf(1.9, 0.4, handling)
+	return lerpf(1.62, 0.59, handling)
 
 
 ## Standard deviation of the direction of a pass played standing, in degrees.
 func pass_error() -> float:
-	return 2.2 * SameMath.exponential(2.2 * (0.6 - passing))
+	return 2.2 * SameMath.exponential(2.0 * (0.6 - passing))
 
 
 ## Standard deviation of the strength of a pass, as a share of it.
 func pass_weight_error() -> float:
-	return 0.03 * SameMath.exponential(2.2 * (0.6 - passing))
+	return 0.03 * SameMath.exponential(2.0 * (0.6 - passing))
 
 
 ## How firmly he passes: a firm pass gives opponents less time to step in.
 func pass_firmness() -> float:
-	return lerpf(0.85, 1.1, passing)
+	return lerpf(0.88, 1.08, passing)
 
 
 ## How far his shots stray, compared to SHOT_ERROR_SOFT and SHOT_ERROR_HARD.
 func shot_error() -> float:
-	return lerpf(1.66, 0.56, shooting)
+	return lerpf(1.46, 0.69, shooting)
 
 
 ## How hard he shoots, compared to an average player.
 func shot_speed() -> float:
-	return lerpf(0.87, 1.12, shooting)
+	return lerpf(0.9, 1.1, shooting)
 
 
 func copy() -> PlayerAttributes:

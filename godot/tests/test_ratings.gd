@@ -1,24 +1,24 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 extends TestCase
 ## What the ratings of a player are worth on the pitch: each of the seven is
-## put to the test in the situation it is made for, at LOW, at MIDDLE and at
-## HIGH, while everything else stays the same. tools/ratings_report.gd
-## measures the same in whole matches.
+## put to the test in the situation it is made for, while everything else
+## stays the same. tools/ratings_report.gd measures the same in whole matches.
 ##
 ## Team 0 attacks the goal at positive x. Tests that count do so over fixed
-## seeds, and the numbers measured when a threshold was chosen stand next to
-## it.
+## seeds, compare only the LOW and the HIGH rating, and ask for about half of
+## the difference that was measured when they were written: that stands next to
+## each.
 
 const LOW := 0.3
 const MIDDLE := 0.6
 const HIGH := 0.9
 const VALUES: Array[float] = [LOW, MIDDLE, HIGH]
 ## Runs at the goalkeeper per rating of the shot and of the goalkeeper.
-const RUNS_AT_GOAL := 60
+const RUNS_AT_GOAL := 100
 ## Passes, first touches and duels per value of the rating.
 const PASSES := 40
-const TOUCHES := 30
-const DUELS := 60
+const TOUCHES := 40
+const DUELS := 120
 
 
 ## A match in open play in which only `active` move. All ratings of everybody
@@ -83,9 +83,9 @@ func test_pace_wins_a_long_run_and_acceleration_a_short_one() -> void:
 		quick.acceleration = value
 		short_runs.append(-_seconds_for(4.0, quick))
 	print("    20 m by pace: %s s, 4 m by acceleration: %s s" % [long_runs, short_runs])
-	check(_rises(long_runs, 0.15), "the faster he is, the sooner he has run 20 m (%s s)"
+	check(_rises(long_runs, 0.08), "the faster he is, the sooner he has run 20 m (%s s)"
 			% [long_runs])
-	check(_rises(short_runs, 0.03), "the better he accelerates, the sooner he has run 4 m (%s s)"
+	check(_rises(short_runs, 0.01), "the better he accelerates, the sooner he has run 4 m (%s s)"
 			% [short_runs])
 
 
@@ -127,6 +127,33 @@ func test_stamina_keeps_a_player_fast() -> void:
 	check(_rises(speeds, 0.1), "the better his stamina, the faster he still is (%s m/s)" % [speeds])
 
 
+## How fast a rested player would be at the end of a match, as a share of what
+## he was at its start: the mean of the eight on the pitch who run, all with
+## this stamina.
+func _left_after_a_match(stamina: float) -> float:
+	var sim := MatchSim.new(1)
+	sim.half_seconds = 15.0
+	for p in sim.players:
+		p.attributes.stamina = stamina
+	while sim.phase != MatchSim.Phase.FULL_TIME:
+		sim.tick()
+	var sum := 0.0
+	for p in sim.players:
+		if not p.is_keeper():
+			p.stamina = p.strength
+			sum += p.freshness()
+	return sum / 8.0
+
+
+func test_a_match_stays_in_the_legs() -> void:
+	var left: Array[float] = []
+	for value in VALUES:
+		left.append(_left_after_a_match(value))
+	print("    after a match they are as fast as %s of what they were" % [left])
+	# Measured: 0.86, 0.92 and 0.98.
+	check(_rises(left, 0.03), "the better their stamina, the less a match costs them (%s)" % [left])
+
+
 # --- shooting and goalkeeping ---------------------------------------------------
 
 ## A forward runs at the goal on his own, from RUNS_AT_GOAL places in turn,
@@ -142,7 +169,8 @@ func _share_scored(shooting: float, handling: float) -> float:
 		forward.attributes.shooting = shooting
 		keeper.attributes.handling = handling
 		var goal := Vector3(sim.pitch.half_length, 0.0, 0.0)
-		forward.position = goal + Vector3(-11.0, 0.0, lerpf(-5.0, 5.0, seed_value / float(RUNS_AT_GOAL)))
+		var across := lerpf(-5.0, 5.0, seed_value / float(RUNS_AT_GOAL))
+		forward.position = goal + Vector3(-11.0, 0.0, across)
 		forward.heading = (goal - forward.position).normalized()
 		forward.velocity = forward.heading * 4.0
 		sim.ball.place(forward.position + forward.heading * 0.5)
@@ -162,19 +190,20 @@ func _share_scored(shooting: float, handling: float) -> float:
 
 
 func test_a_good_shot_scores_more_often() -> void:
-	var shares: Array[float] = []
-	for value in VALUES:
-		shares.append(_share_scored(value, MIDDLE))
-	print("    of the shots of a poor, a middling and a good shooter go in %s" % [shares])
-	check(_rises(shares, 0.0), "the better his shot, the more often he scores (%s)" % [shares])
+	var poor := _share_scored(LOW, MIDDLE)
+	var good := _share_scored(HIGH, MIDDLE)
+	print("    a poor shot scores from %.2f of his runs, a good one from %.2f" % [poor, good])
+	# Measured: 0.12 and 0.19.
+	check(good > poor + 0.03, "a good shot scores more often (%.2f against %.2f)" % [good, poor])
 
 
 func test_a_good_goalkeeper_saves_more_often() -> void:
-	var shares: Array[float] = []
-	for value: float in [HIGH, MIDDLE, LOW]:
-		shares.append(_share_scored(MIDDLE, value))
-	print("    past a good, a middling and a poor goalkeeper go %s" % [shares])
-	check(_rises(shares, 0.0), "the worse the goalkeeper, the more shots go in (%s)" % [shares])
+	var poor := _share_scored(MIDDLE, LOW)
+	var good := _share_scored(MIDDLE, HIGH)
+	print("    %.2f of the shots beat a poor goalkeeper, %.2f a good one" % [poor, good])
+	# Measured: 0.24 and 0.07.
+	check(good < poor - 0.08, "a good goalkeeper is beaten far less often (%.2f against %.2f)"
+			% [good, poor])
 
 
 # --- on the ball ----------------------------------------------------------------
@@ -206,12 +235,13 @@ func _share_of_passes(passing: float) -> float:
 
 
 func test_a_good_passer_finds_his_man() -> void:
-	var shares: Array[float] = []
-	for value in VALUES:
-		shares.append(_share_of_passes(value))
-	print("    of the passes of a poor, a middling and a good passer reach their man %s" % [shares])
-	check(_rises(shares, 0.0), "the better he passes, the more often the ball arrives (%s)"
-			% [shares])
+	var poor := _share_of_passes(LOW)
+	var good := _share_of_passes(HIGH)
+	print("    of the passes of a poor passer %.2f reach their man, of a good one %.2f"
+			% [poor, good])
+	# Measured: 0.63 and 0.97.
+	check(good > poor + 0.15, "a good passer finds his man far more often (%.2f against %.2f)"
+			% [good, poor])
 
 
 ## A ball is played hard at player 3, who stands still: 9 m/s the first time
@@ -273,11 +303,14 @@ func _share_of_duels(control: float) -> float:
 func test_control_brings_a_hard_ball_down_and_keeps_it() -> void:
 	var touches: Array[float] = []
 	var duels: Array[float] = []
-	for value in VALUES:
+	for value: float in [LOW, HIGH]:
 		touches.append(_share_controlled(value))
 		duels.append(_share_of_duels(value))
-	print("    by control he brings down %s of the hard balls and keeps %s of the duels"
-			% [touches, duels])
-	check(_rises(touches, 0.0), "the better his control, the more balls he brings down (%s)"
-			% [touches])
-	check(_rises(duels, 0.0), "and the more duels he survives (%s)" % [duels])
+	print("    with poor control he brings down %.2f of the hard balls and keeps %.2f of the duels"
+			% [touches[0], duels[0]])
+	print("    and with good control %.2f and %.2f" % [touches[1], duels[1]])
+	# Measured: 0.50 and 0.97, 0.22 and 0.38.
+	check(touches[1] > touches[0] + 0.2, "he brings down far more of them (%.2f against %.2f)"
+			% [touches[1], touches[0]])
+	check(duels[1] > duels[0] + 0.08, "and survives more duels (%.2f against %.2f)"
+			% [duels[1], duels[0]])

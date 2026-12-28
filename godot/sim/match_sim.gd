@@ -1048,8 +1048,8 @@ func _challenge(p: PlayerSim, carrier: PlayerSim) -> void:
 	var pace := carrier.velocity.length() / carrier.attributes.top_speed()
 	# Good control shields the ball, and the quicker man gets away or gets there.
 	var chance := clampf(0.4 + 0.3 * exposed + 0.15 * pace
-			- (carrier.attributes.control - 0.6) * 0.3
-			- (carrier.attributes.pace - p.attributes.pace) * 0.06, 0.1, 0.9)
+			- (carrier.attributes.control - 0.6) * 0.17
+			- (carrier.attributes.pace - p.attributes.pace) * 0.04, 0.1, 0.9)
 	if rng.randf() > chance:
 		p.touch_lock = 0.5
 		events.append({"type": &"beaten", "player": p.id, "by": carrier.id})
