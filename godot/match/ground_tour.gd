@@ -33,9 +33,11 @@ const WALK := 0.9
 const DRIFT := 0.7
 ## No more stops than this, the dearest ones: nobody wants to wait long.
 const MOST_STOPS := 3
+const CAPTION := "New at your ground"
+const HINT := "Any key or button: to the match"
 
-## Sent when another stop is reached, with what is new there.
-signal stopped(text: String)
+## Sent when another stop is reached.
+signal stopped(index: int)
 ## Sent once, when the tour is over or was cut short.
 signal finished
 
@@ -47,6 +49,9 @@ var _seconds := 0.0
 var _ending := false
 var _from := Transform3D.IDENTITY
 var _from_field := FIELD
+## The card in the corner that says what is new, clear of what is looked at.
+var _caption := CanvasLayer.new()
+var _text: Label
 
 
 func _init(news: Array[Dictionary] = []) -> void:
@@ -56,6 +61,7 @@ func _init(news: Array[Dictionary] = []) -> void:
 	stops = news.slice(0, MOST_STOPS)
 	if not stops.is_empty():
 		transform = _view(0, 0.0)
+	_build_caption()
 
 
 ## A stop at a part of the ground.
@@ -65,7 +71,7 @@ static func stop(eye: Vector3, centre: Vector3, text: String) -> Dictionary:
 
 func start() -> void:
 	make_current()
-	stopped.emit(stops[0]["text"])
+	_arrive(0)
 
 
 ## Moves the camera on. `home` is where the camera of the match stands, and
@@ -89,9 +95,8 @@ func follow(delta: float, home: Transform3D, home_field: float) -> void:
 	transform = _view(_at, STOP).interpolate_with(_view(_at + 1, 0.0),
 			smoothstep(0.0, 1.0, walked / WALK))
 	if walked >= WALK:
-		_at += 1
 		_seconds = 0.0
-		stopped.emit(stops[_at]["text"])
+		_arrive(_at + 1)
 
 
 ## Goes straight to the match.
@@ -99,6 +104,7 @@ func skip() -> void:
 	if _ending:
 		return
 	_ending = true
+	_caption.visible = false
 	_seconds = 0.0
 	_from = transform
 	_from_field = fov
@@ -106,6 +112,36 @@ func skip() -> void:
 
 func is_ending() -> bool:
 	return _ending
+
+
+## What the card says right now.
+func text() -> String:
+	return _text.text if _caption.visible else ""
+
+
+func _arrive(index: int) -> void:
+	_at = index
+	_text.text = stops[index]["text"]
+	stopped.emit(index)
+
+
+func _build_caption() -> void:
+	add_child(_caption)
+	var card := PanelContainer.new()
+	card.theme = UiTheme.theme()
+	card.theme_type_variation = UiTheme.CARD
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_caption.add_child(card)
+	card.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	card.offset_left = 28.0
+	card.offset_bottom = -28.0
+	card.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var lines := Ui.column(2)
+	card.add_child(lines)
+	lines.add_child(Ui.label(Ui.caps(CAPTION), UiTheme.CAPTION))
+	_text = Ui.label("", UiTheme.HEADING)
+	lines.add_child(_text)
+	lines.add_child(Ui.label(HINT, UiTheme.SMALL))
 
 
 ## Where the camera is at a stop after so many seconds.

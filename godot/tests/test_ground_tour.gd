@@ -42,9 +42,9 @@ func test_the_camera_walks_from_stop_to_stop_and_home() -> void:
 	var tour := GroundTour.new(stops)
 	var said: Array[String] = []
 	var over: Array[bool] = []
-	tour.stopped.connect(func(text: String) -> void: said.append(text))
+	tour.stopped.connect(func(_index: int) -> void: said.append(tour.text()))
 	tour.finished.connect(func() -> void: over.append(true))
-	tour.stopped.emit("0")
+	tour._arrive(0)
 	var home := Transform3D(Basis.IDENTITY, Vector3(0.0, 7.6, 20.5))
 	var seconds := 0.0
 	while over.is_empty() and seconds < 60.0:
@@ -89,7 +89,7 @@ func test_nobody_plays_before_the_camera_is_back() -> void:
 	scene._seat_people()
 	scene._start_tour()
 	var tour: GroundTour = scene._tour
-	check(tour != null and scene._hud._detail.text == "Goals: old planks",
+	check(tour != null and tour.text() == "Goals: old planks" and not scene._hud.visible,
 			"the camera shows what is new and says what it is")
 	var ticks: int = scene.sim.tick_count
 	for tick in 30:
@@ -100,8 +100,8 @@ func test_nobody_plays_before_the_camera_is_back() -> void:
 	key.physical_keycode = KEY_SPACE
 	key.pressed = true
 	scene._unhandled_input(key)
-	check(tour.is_ending(), "any key ends it")
+	check(tour.is_ending() and tour.text() == "", "any key ends it")
 	tour.follow(GroundTour.WALK, Transform3D.IDENTITY, 36.0)
-	check(scene._tour == null and scene._camera.current,
+	check(scene._tour == null and scene._camera.current and scene._hud.visible,
 			"then the camera of the match takes over")
 	scene.free()

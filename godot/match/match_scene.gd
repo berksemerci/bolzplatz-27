@@ -290,9 +290,8 @@ func _start_tour() -> void:
 		return
 	_tour = GroundTour.new(setup.news)
 	add_child(_tour)
-	_tour.stopped.connect(func(text: String) -> void:
-		_hud.show_message("New at your ground", text, 0.0))
 	_tour.finished.connect(_end_tour)
+	_show_hud(false)
 	_show_all_stands(true)
 	_tour.start()
 
@@ -302,7 +301,14 @@ func _end_tour() -> void:
 	_tour.queue_free()
 	_tour = null
 	_show_all_stands(false)
+	_show_hud(true)
 	_say_who_plays()
+
+
+## While it is hidden its messages and its list of controls wait too.
+func _show_hud(shown: bool) -> void:
+	_hud.visible = shown
+	_hud.set_process(shown)
 
 
 ## The stand under the camera of the match is only drawn as long as another
