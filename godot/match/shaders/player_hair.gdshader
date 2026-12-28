@@ -11,14 +11,22 @@ uniform vec3 hair : source_color = vec3(0.2, 0.13, 0.08);
 // How far the end of a pony tail has swung from where it hangs.
 uniform vec3 swing = vec3(0.0);
 
+// How far inside the hairline a point is, in metres.
+varying float inside;
+
 void vertex() {
+	inside = (COLOR.g - 0.5) * 0.04;
 	VERTEX += swing * COLOR.r * COLOR.r;
 }
 
 void fragment() {
+	LIGHT_VERTEX = VERTEX + NORMAL * LIFT;
+	if (inside < strands(UV2) - 0.002) {
+		discard;
+	}
 	vec3 lock = texture(hair_map, UV).rgb;
 	float bright = lock.b * 1.7;
-	ALBEDO = clamp(hair * bright * bright + 0.012 * bright, 0.0, 0.8);
+	ALBEDO = as_colour(clamp(as_light(hair) * bright * bright + 0.012 * bright, 0.0, 0.8));
 	NORMAL_MAP = vec3(lock.rg, 1.0);
 	ROUGHNESS = 0.55;
 	SPECULAR = 0.35;

@@ -440,7 +440,17 @@ func test_every_look_has_a_figure() -> void:
 		check(view.figure_meshes().size() <= 3, "look %d takes three meshes at most" % look)
 		triangles = maxi(triangles, count)
 		view.free()
-	check(triangles <= 22000, "no figure is too heavy (%d triangles)" % triangles)
+	check(triangles <= 20000, "no figure is too heavy (%d triangles)" % triangles)
+
+
+func test_every_head_is_worn() -> void:
+	var seen := {}
+	var women := 0
+	for look in PlayerLook.COUNT:
+		seen[PlayerLook.face(look)] = true
+		women += int(PlayerLook.is_woman(look))
+	check(seen.size() == 5, "all five heads are worn")
+	check_between(women, 8, 15, "looks of women")
 
 
 func test_standing_player_has_both_feet_on_the_ground() -> void:

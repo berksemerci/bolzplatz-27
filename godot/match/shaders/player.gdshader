@@ -72,11 +72,17 @@ float number_at(vec2 at, float height) {
 }
 
 void fragment() {
+	LIGHT_VERTEX = VERTEX + NORMAL * LIFT;
 	vec3 shape = texture(shape_map, UV).rgb;
 	vec3 mask = texture(mask_map, UV).rgb;
 	vec2 bend = shape.rg * 2.0 - 1.0;
 	float closed = shape.b;
-	vec3 colour = shirt;
+	vec3 shirt_light = as_light(shirt);
+	vec3 trim_light = as_light(shirt_trim);
+	vec3 skin_light = as_light(skin);
+	vec3 boots_light = as_light(boots);
+	vec3 laces_light = as_light(boots_trim);
+	vec3 colour = shirt_light;
 	float rough = 0.8;
 	float shiny = 0.5;
 	float uneven = 0.86 + 0.28 * mask.b;
@@ -86,15 +92,16 @@ void fragment() {
 		vec4 pores = texture(detail_map, UV2 * 22.0);
 		bend += (pores.ba * 2.0 - 1.0) * 0.30;
 		float red = clamp((mask.b - 0.5) * 2.0, -1.0, 1.0);
-		colour = skin * mix(vec3(1.0), vec3(1.04, 0.70, 0.62), clamp(red * 0.75, -0.25, 1.0));
-		colour = mix(colour, skin * vec3(1.10, 0.92, 0.88) + 0.03, mask.r);
-		rough = mix(0.50, 0.32, mask.r);
+		colour = skin_light * mix(vec3(1.0), vec3(1.04, 0.70, 0.62), clamp(red * 0.75, -0.25, 1.0));
+		colour = mix(colour, skin_light * vec3(1.10, 0.92, 0.88) + 0.03, mask.r);
+		rough = mix(0.70 - 0.14 * grain(UV2 * 170.0), 0.36, mask.r);
+		shiny = 0.38;
 		skin_like = 1.0;
 		cloth_like = 0.0;
 	} else if (part == BOOT) {
-		colour = mix(boots, boots_trim, mask.r);
-		colour = mix(colour, mix(boots * 0.4 + 0.015, vec3(0.05), 0.4), mask.g);
-		colour = mix(colour, mix(boots_trim, vec3(0.72), 0.6), mask.b);
+		colour = mix(boots_light, laces_light, mask.r);
+		colour = mix(colour, mix(boots_light * 0.4 + 0.015, vec3(0.05), 0.4), mask.g);
+		colour = mix(colour, mix(laces_light, vec3(0.72), 0.6), mask.b);
 		rough = mix(0.40, 0.75, max(mask.g, mask.b));
 		cloth_like = 0.0;
 	} else {
@@ -102,32 +109,32 @@ void fragment() {
 		vec2 thread = (knit.rg * 2.0 - 1.0) * 0.55;
 		float dark = 0.0;
 		if (part == JERSEY) {
-			colour = mix(shirt, shirt_trim, mask.r);
+			colour = mix(shirt_light, trim_light, mask.r);
 			if (side_of_shirt > 0.75) {
 				float d = number_at(UV2 - vec2(0.0, 1.235), 0.225);
 				float blur = clamp(fwidth(d), 0.004, 0.4);
-				colour = mix(colour, number_colour, smoothstep(-blur, blur, d));
+				colour = mix(colour, as_light(number_colour), smoothstep(-blur, blur, d));
 			} else if (side_of_shirt > 0.25) {
 				float d = number_at(UV2 - vec2(0.070, 1.285), 0.062);
 				float blur = clamp(fwidth(d), 0.004, 0.4);
-				colour = mix(colour, number_colour, smoothstep(-blur, blur, d));
+				colour = mix(colour, as_light(number_colour), smoothstep(-blur, blur, d));
 			}
 		} else if (part == COLLAR) {
-			colour = shirt_trim;
+			colour = trim_light;
 			thread = vec2(0.0);
 		} else if (part == SHORTS) {
-			colour = mix(shorts, shorts_trim, mask.r);
+			colour = mix(as_light(shorts), as_light(shorts_trim), mask.r);
 			thread *= 0.6;
 		} else if (part == SOCK) {
-			colour = mix(socks, socks_trim, mask.r);
+			colour = mix(as_light(socks), as_light(socks_trim), mask.r);
 			// Ribs that run up the leg, until they are too fine to see.
 			float along = UV2.x * 1500.0;
 			float seen = clamp(1.4 - fwidth(along) * 0.6, 0.0, 1.0);
 			thread = vec2(cos(along) * 0.42, 0.0) * seen;
 			dark = (0.5 - 0.5 * sin(along)) * 0.22 * seen;
 		} else {
-			colour = mix(gloves, shirt_trim, mask.r);
-			colour = mix(colour, gloves * 0.82, mask.g);
+			colour = mix(as_light(gloves), trim_light, mask.r);
+			colour = mix(colour, as_light(gloves) * 0.82, mask.g);
 			thread *= 1.0 - mask.g;
 			rough = 0.7;
 		}
@@ -140,7 +147,7 @@ void fragment() {
 		colour *= 0.55;
 		closed *= 0.5;
 	}
-	ALBEDO = min(colour, vec3(0.8)) * mix(0.72, 1.0, closed);
+	ALBEDO = as_colour(min(colour, vec3(0.8)) * mix(0.72, 1.0, closed));
 	NORMAL_MAP = vec3(bend * 0.5 + 0.5, 1.0);
 	ROUGHNESS = rough;
 	SPECULAR = shiny;

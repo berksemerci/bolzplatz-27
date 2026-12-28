@@ -16,11 +16,16 @@ const HAIR_STYLES := PlayerMesh.Hair.COUNT
 const COUNT := COMPLEXIONS * HAIR_STYLES
 ## The hair styles in the order of PlayerMesh.Hair.
 const HAIR_NAMES: PackedStringArray = ["Short", "Cropped", "Curls", "Bun", "Long", "Bald"]
-## Whose head goes with a hair style, for each complexion. The heads are
-## listed in blender/players/people.py: 1 and 3 are women, 2 has a beard.
-const FACES: Array[PackedInt32Array] = [
-	[0, 4, 2, 0, 4], [4, 0, 0, 2, 2], [4, 1, 3, 4, 3],
-	[3, 1, 1, 3, 1], [1, 3, 1, 1, 3], [2, 0, 4, 2, 0]]
+## Whose head goes with a hair style (a row) and a complexion (its places).
+## The heads are listed in blender/players/people.py: 1 and 3 are women, 2 has
+## a beard, 4 is the oldest.
+const FACES: PackedInt32Array = [
+	0, 4, 2, 0, 4,
+	4, 0, 0, 2, 2,
+	4, 1, 3, 0, 3,
+	3, 1, 1, 3, 1,
+	1, 3, 1, 1, 3,
+	2, 0, 4, 2, 0]
 const WOMEN: PackedInt32Array = [1, 3]
 
 
@@ -36,7 +41,7 @@ static func hair_style(look: int) -> int:
 
 ## Which of the five heads a look has.
 static func face(look: int) -> int:
-	return FACES[hair_style(look)][complexion(look)]
+	return FACES[hair_style(look) * COMPLEXIONS + complexion(look)]
 
 
 ## Whether the figure of a look is a woman.

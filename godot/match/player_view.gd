@@ -181,8 +181,9 @@ func setup(shirt: Color, shorts: Color, variant: int, number := 0, keeper := fal
 	head.set_shader_parameter("skin", PlayerLook.skin(variant))
 	head.set_shader_parameter("hair", PlayerLook.hair(variant))
 	head.set_shader_parameter("iris", PlayerLook.eyes(variant))
-	_hang(_head, PlayerMesh.head(face), head)
 	var style := PlayerLook.hair_style(variant)
+	head.set_shader_parameter("fringe", 0.0 if style == PlayerMesh.Hair.BALD else 1.0)
+	_hang(_head, PlayerMesh.head(face), head)
 	if style != PlayerMesh.Hair.BALD:
 		var hair := PlayerMesh.hair_material(style)
 		hair.set_shader_parameter("hair", PlayerLook.hair(variant))
@@ -486,7 +487,8 @@ func _pose_upright(p: PlayerSim, heading: Vector3, delta: float) -> void:
 		_up.leg[side] = (_hips_basis.inverse() * _ik_upper).get_rotation_quaternion()
 		_up.knee[side] = _ik_bend
 		var shin := _ik_upper * Basis(Vector3.RIGHT, _ik_bend)
-		var flat := Basis(Vector3.UP, -outward * lerpf(0.24, 0.06, moving)) * Basis(Vector3.RIGHT, _path_pitch)
+		var flat := Basis(Vector3.UP, -outward * lerpf(0.24, 0.06, moving)) \
+				* Basis(Vector3.RIGHT, _path_pitch)
 		_up.foot[side] = (shin.inverse() * flat).get_rotation_quaternion()
 		_knee_at[side] = _ik_mid
 
