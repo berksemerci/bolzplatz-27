@@ -100,6 +100,8 @@ var houses: MeshInstance3D
 var props: MeshInstance3D
 var leaves: MeshInstance3D
 var pools: MeshInstance3D
+## What was made in Blender, at the places that have it, or null.
+var models: HarbourModels
 
 ## The ground whose surroundings are built.
 var place: GroundData
@@ -135,6 +137,10 @@ var streets: Array[bool] = [true, true, true, true]
 ## ground, some forty metres for one on a roof. The island is then all there
 ## is at the height of the pitch; streets and land beyond lie that far down.
 var ground_drop := 0.0
+## The part of the ground that is painted here, for a place whose ground was
+## made in Blender: only what lies under the cage. Without a size it is all
+## there is.
+var painted_ground := Rect2()
 
 var _materials: Array[ShaderMaterial] = []
 var _pool_material := ShaderMaterial.new()
@@ -213,6 +219,8 @@ func set_lights(lamps: float, flood: float) -> void:
 	_pool_material.set_shader_parameter("strength", 0.5 * smoothstep(0.3, 1.0, lamps))
 	if pools != null:
 		pools.visible = lamps > 0.3
+	if models != null:
+		models.set_lights(lamps, flood)
 
 
 ## True if nothing of the surroundings stands at this point of the ground,
@@ -633,9 +641,18 @@ func _build_masts() -> void:
 				builder.transform = saved
 
 
+## Puts up what was made in Blender for the harbour.
+func add_models() -> void:
+	models = HarbourModels.new()
+	add_child(models)
+	models.build(self)
+
+
 func _build_ground() -> void:
 	var plane: Mesh = PlaneMesh.new()
 	(plane as PlaneMesh).size = Vector2(700.0, 700.0)
+	if painted_ground.has_area():
+		(plane as PlaneMesh).size = painted_ground.size
 	if ground_drop > 0.0:
 		# The island up here, and the land around it far below.
 		var builder := MeshBuilder.new()
@@ -664,6 +681,9 @@ func _build_ground() -> void:
 	material.set_shader_parameter("noise", PitchView.noise_texture(64, 9))
 	ground = _show("Ground", plane, material, false)
 	ground.position.y = -0.02
+	if painted_ground.has_area():
+		var middle := painted_ground.get_center()
+		ground.position += Vector3(middle.x, 0.0, middle.y)
 
 
 ## A colour and a kind of ground as the ground shader wants them.
@@ -676,6 +696,7 @@ func _clear() -> void:
 	for part in get_children():
 		remove_child(part)
 		part.free()
+	models = null
 	_materials.clear()
 	_patches.clear()
 	_patch_looks.clear()
@@ -685,6 +706,7 @@ func _clear() -> void:
 	outside_colour = PAVING
 	island_kerb = false
 	ground_drop = 0.0
+	painted_ground = Rect2()
 	streets = [true, true, true, true]
 
 

@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Buildings, boats and cargo made in Blender, with their light baked. See
+// baked.gdshaderinc for what is in their meshes.
+shader_type spatial;
+render_mode ambient_light_disabled;
+
+#include "baked.gdshaderinc"
+
+varying vec3 place;
+varying vec4 look;
+
+void vertex() {
+	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	look = COLOR;
+#ifdef COPIES
+	look.rgb *= INSTANCE_CUSTOM.rgb;
+#endif
+}
+
+void fragment() {
+	int code = int(look.a * 255.0 + 0.5);
+	int material = code % 16;
+	int by = code / 16;
+	vec3 paint = look.rgb * look.rgb;
+	if (by >= 1 && by <= 6) {
+		paint *= paints[by - 1];
+		if (by <= 3 && by >= 2 && wall_material >= 0) {
+			material = wall_material;
+		}
+	}
+	vec4 colour = texture(colour_tiles, vec3(UV, float(material)));
+	vec4 surface = texture(surface_tiles, vec3(UV, float(material)));
+	float takes = clamp((colour.a * 255.0 - 12.0) / 243.0, 0.0, 1.0);
+	vec3 seen = colour.rgb * mix(vec3(1.0), paint, takes);
+	vec3 smooth_normal = normalize(NORMAL);
+	vec3 normal = bend(smooth_normal, VERTEX, UV, surface.ag);
+	float roughness = surface.r;
+	vec4 light_here = read_light(UV2);
+	baked = light_here.rgb;
+	seen_sun = light_here.a;
+	float open = clamp(dull(baked) * 4.0, 0.0, 1.0);
+
+	if (by >= GLASS) {
+		normal = smooth_normal;
+		seen = by == LAMP ? paint * 0.8 : vec3(0.02, 0.025, 0.028);
+		roughness = by == LAMP ? 0.4 : 0.06;
+	}
+	// Baked light comes from all around; let a bend in the surface show in it.
+	vec3 up = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+	baked *= 1.0 + 0.45 * dot(normal - smooth_normal, up);
+	baked *= mix(0.55, 1.0, surface.b);
+
+	NORMAL = normal;
+	ALBEDO = seen;
+	ROUGHNESS = roughness;
+	EMISSION = mirror(normal, VIEW, INV_VIEW_MATRIX, roughness, open) + without_sun(seen, baked, place);
+	if (by == LIT_GLASS) {
+		float on = step(look.r * look.r * 0.85 + 0.1, lamps);
+		EMISSION += window_light * on * 1.4;
+	} else if (by == LAMP) {
+		EMISSION += lamp_light * step(0.3, lamps) * 6.0;
+	}
+}
