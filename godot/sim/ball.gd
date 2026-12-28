@@ -26,6 +26,9 @@ const REST_SPEED := 0.05
 ## being turned aside, and one that climbs faster than HOP_SPEED takes off.
 const BUMP_SPEED := 0.8
 const HOP_SPEED := 0.55
+## How much of a slope a rolling ball feels. Bumps are short: were it all of
+## it, a ball could roll from one into the next for ever.
+const BUMP_PUSH := 0.6
 const SLIP_EPSILON := 0.02
 
 const CROSS_SECTION := PI * RADIUS * RADIUS
@@ -153,8 +156,8 @@ func _ground_motion(h: float, surface: Surface) -> void:
 ## Bumpy ground turns a rolling ball aside, and lifts one that is fast.
 func _roll_over_bumps(h: float, surface: Surface) -> void:
 	var up := surface.normal_at(position)
-	velocity.x += up.x * GRAVITY * h
-	velocity.z += up.z * GRAVITY * h
+	velocity.x += up.x * (BUMP_PUSH * GRAVITY * h)
+	velocity.z += up.z * (BUMP_PUSH * GRAVITY * h)
 	var climb := -(velocity.x * up.x + velocity.z * up.z)
 	if climb > HOP_SPEED:
 		velocity.y = climb
