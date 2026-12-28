@@ -820,6 +820,10 @@ func test_the_end_of_a_season_has_room_for_wide_names() -> void:
 		for label: Label in card.find_children("*", "Label", true, false):
 			check(label.autowrap_mode == TextServer.AUTOWRAP_OFF or label.max_lines_visible == 3,
 					"no more than three lines about a team")
+	var movers := screen.body.get_child(-1).get_child(0) as Control
+	check(movers.get_combined_minimum_size().x <= 300.0,
+			"the names of those who go up and down take the room there is (%s)"
+			% movers.get_combined_minimum_size())
 	screen.free()
 
 
