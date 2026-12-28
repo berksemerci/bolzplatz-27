@@ -8,7 +8,9 @@ faces it, and how much of the sun a point sees.
 
 Large surfaces have a place on one light map (`light_<time>.webp`: RGB the
 root of the light, A the sun). Everything small carries its light in its
-corners instead, in the second UV set: x = 1 + light, y = sun.
+corners instead, in the UV set of that time: x = 1 + light, y = sun.
+
+At night there is no sun; that map holds the light of the lamps as it is.
 """
 import math
 import os
@@ -22,10 +24,11 @@ import plan
 import textures
 
 ## The light of the open sky on level ground, as a share of the sun's.
-SKY = {"day": 0.27, "evening": 0.42}
+SKY = {"day": 0.27, "evening": 0.42, "night": 0.03}
+LAMP_LIGHT = (1.0, 0.72, 0.4)
 ## RGB on the light map is the root of light / BRIGHTEST.
 BRIGHTEST = 0.8
-CELL = 3
+CELL = 4
 
 ## Paints that the game chooses, as they usually are, for the light they
 ## throw back.
@@ -249,12 +252,14 @@ def _normals_seen(things, travel):
     return out
 
 
-def bake(things, time, size, samples, folder, others=()):
+def bake(things, time, size, samples, folder, others=(), again=False, lamps=()):
     """Bakes the light of all `things` (dictionaries of a Blender object and
     its charts) and returns the light map, RGB and sun; the light of small
     things is written into their meshes. `others` cast light and shadow but
-    are not baked."""
+    are not baked. `again`: the charts keep the places an earlier bake gave
+    them. `lamps`: where lamps hang, for the night."""
     scene = bpy.context.scene
+    night = time == "night"
     use_gpu()
     scene.cycles.samples = samples
     scene.cycles.use_denoising = False
@@ -262,10 +267,10 @@ def bake(things, time, size, samples, folder, others=()):
     scene.cycles.diffuse_bounces = 4
     scene.cycles.sample_clamp_indirect = 4.0
     scene.render.use_persistent_data = True
-    travel = sun_shines(time)
+    travel = sun_shines("day" if night else time)
 
     has_map = any(len(t["charts"]) for t in things)
-    if has_map:
+    if has_map and not again:
         pack(things, size)
     side = _spread_faces(things) * CELL
     maps = bpy.data.images.new("map", size if has_map else 8, size if has_map else 8,
@@ -292,7 +297,7 @@ def bake(things, time, size, samples, folder, others=()):
     sun.rotation_mode = "QUATERNION"
     sun.rotation_quaternion = travel.to_track_quat("-Z", "Y")
     scene.collection.objects.link(sun)
-    back = sky_world(time, 1.0)
+    back = sky_world("day" if night else time, 1.0)
 
     for o in scene.objects:
         o.select_set(False)
@@ -333,10 +338,20 @@ def bake(things, time, size, samples, folder, others=()):
         t["thing"].select_set(True)
     bpy.context.view_layer.objects.active = things[0]["thing"]
     back.inputs["Strength"].default_value = strength
+    if night:
+        for node in scene.world.node_tree.nodes:
+            if node.type == "HUE_SAT":
+                node.inputs["Saturation"].default_value = 1.4
+        found = _bake_night(things, lamps, shoot, side)
+        _tidy(sun, faces, maps, materials)
+        return found
     sky_map, sky_face = shoot("DIFFUSE", direct=True, indirect=True)
     print("baked the sky")
     back.inputs["Strength"].default_value = 0.0
     lamp.energy = math.pi
+    for t in things:
+        # See place.TALL.
+        t["thing"].visible_shadow = not (time == "evening" and t.get("tall"))
     back_map, back_face = shoot("DIFFUSE", direct=False, indirect=True)
     print("baked what is thrown back")
     scene.cycles.samples = max(16, samples // 4)
@@ -354,14 +369,44 @@ def bake(things, time, size, samples, folder, others=()):
     for t, meets in zip(things, facing):
         _to_corners(t, sky_face + back_face, sun_face.mean(-1), meets, side)
 
-    bpy.data.objects.remove(sun)
-    bpy.data.images.remove(faces)
+    for t in things:
+        t["thing"].visible_shadow = True
+    _tidy(sun, faces, maps, materials)
     if not has_map:
         return None
     os.makedirs(folder, exist_ok=True)
     np.savez_compressed(os.path.join(folder, "light_%s.npz" % time), light=light.astype(np.float16),
                         seen=seen.astype(np.float16))
     return light, seen
+
+
+def _tidy(sun, *data):
+    bpy.data.objects.remove(sun)
+    for block in data:
+        for one in block if isinstance(block, list) else [block]:
+            (bpy.data.images if isinstance(one, bpy.types.Image) else bpy.data.materials).remove(one)
+
+
+def _bake_night(things, lamps, shoot, side):
+    """The light of a night: a little from the sky, and pools under lamps."""
+    hung = []
+    for at, power in lamps:
+        light = bpy.data.lights.new("lamp", "SPOT")
+        light.energy = 1000.0 * power
+        light.color = LAMP_LIGHT
+        light.shadow_soft_size = 0.12
+        light.spot_size, light.spot_blend = math.radians(158.0), 0.7
+        thing = bpy.data.objects.new("lamp", light)
+        thing.location = (at[0], -at[2], at[1])
+        bpy.context.scene.collection.objects.link(thing)
+        hung.append(thing)
+    found, small = shoot("DIFFUSE", direct=True, indirect=True)
+    print("baked the night", np.percentile(found.mean(-1), [50, 90, 99, 99.9]))
+    for t in things:
+        _to_corners(t, small, np.ones(small.shape[:2]), np.ones(len(t["thing"].data.polygons)), side)
+    for thing in hung:
+        bpy.data.objects.remove(thing)
+    return found, np.ones(found.shape[:2])
 
 
 def _to_corners(t, light, sun, meets, side):
@@ -371,12 +416,16 @@ def _to_corners(t, light, sun, meets, side):
         return
     mesh = t["thing"].data
     across = side // CELL
-    x = (t["cells"] % across) * CELL + CELL // 2
-    y = (t["cells"] // across) * CELL + CELL // 2
-    value = light[y, x] @ np.array((0.2126, 0.7152, 0.0722))
     faces = t["free"]
-    seen = np.where(meets[faces] > 0.05, sun[y, x] / np.maximum(meets[faces], 0.05), 0.0)
-    lit = meets[faces] > 0.05
+    per = np.repeat(np.arange(len(faces)), t["sizes"][faces])
+    # Every corner looks at the part of its square that lies towards it.
+    turn = np.concatenate([np.arange(n) / n for n in t["sizes"][faces]]) * 2 * math.pi + math.pi / 4
+    x = (t["cells"][per] % across) * CELL + np.floor(CELL * (0.5 + 0.22 * np.cos(turn))).astype(int)
+    y = (t["cells"][per] // across) * CELL + np.floor(CELL * (0.5 + 0.22 * np.sin(turn))).astype(int)
+    value = light[y, x] @ np.array((0.2126, 0.7152, 0.0722))
+    meets = meets[faces][per]
+    lit = meets > 0.05
+    seen = np.where(lit, sun[y, x] / np.maximum(meets, 0.05), 0.0)
     corner = np.empty(len(mesh.loops) * 3, dtype=np.float32)
     mesh.corner_normals.foreach_get("vector", corner)
     corner = np.round(corner.reshape(-1, 3)[t["loop"]] * 4.0).astype(np.int64)
@@ -385,14 +434,13 @@ def _to_corners(t, light, sun, meets, side):
     vertex = vertex[t["loop"]].astype(np.int64)
     key = ((vertex * 16 + corner[:, 0] + 8) * 16 + corner[:, 1] + 8) * 16 + corner[:, 2] + 8
     _, group = np.unique(key, return_inverse=True)
-    per = np.repeat(np.arange(len(faces)), t["sizes"][faces])
     area = np.empty(len(mesh.polygons), dtype=np.float32)
     mesh.polygons.foreach_get("area", area)
     weight = np.maximum(area[faces][per], 1e-7)
     count = np.bincount(group, weight)
-    mean = np.bincount(group, weight * value[per]) / count
-    w_sun = weight * lit[per] + 1e-12
-    sun_mean = np.bincount(group, w_sun * seen[per]) / np.bincount(group, w_sun)
+    mean = np.bincount(group, weight * value) / count
+    w_sun = weight * lit + 1e-12
+    sun_mean = np.bincount(group, w_sun * seen) / np.bincount(group, w_sun)
     uv = np.empty(len(mesh.loops) * 2, dtype=np.float32)
     mesh.uv_layers["Light"].data.foreach_get("uv", uv)
     uv = uv.reshape(-1, 2)
@@ -401,8 +449,32 @@ def _to_corners(t, light, sun, meets, side):
     mesh.uv_layers["Light"].data.foreach_set("uv", uv.ravel())
 
 
-def write_map(light, seen, path):
-    """The light map as the game reads it."""
+def corners(thing):
+    """The light in the corners of a mesh, to put it back later."""
+    uv = np.empty(len(thing.data.loops) * 2, dtype=np.float32)
+    thing.data.uv_layers["Light"].data.foreach_get("uv", uv)
+    return uv
+
+
+def light_simply(thing, open_=None):
+    """Light for a tree that may stand anywhere: `open_` says for every face
+    how much of the sky it sees; without it there is some shade all over."""
+    mesh = thing.data
+    sizes = np.empty(len(mesh.polygons), dtype=np.int32)
+    mesh.polygons.foreach_get("loop_total", sizes)
+    open_ = np.full(len(sizes), 0.45) if open_ is None else np.asarray(open_)
+    uv = np.empty((len(mesh.loops), 2), dtype=np.float32)
+    uv[:, 0] = 1.004 + np.repeat(open_, sizes) * SKY["day"]
+    uv[:, 1] = np.repeat(np.clip(open_ * 1.3, 0.0, 1.0), sizes)
+    mesh.uv_layers["Light"].data.foreach_set("uv", uv.ravel())
+
+
+def write_map(light, seen, path, smaller=1):
+    """The light map as the game reads it, `smaller` times as small."""
+    if smaller > 1:
+        h, w = seen.shape[0] // smaller, seen.shape[1] // smaller
+        light = light.reshape(h, smaller, w, smaller, 3).mean((1, 3))
+        seen = seen.reshape(h, smaller, w, smaller).mean((1, 3))
     full = np.zeros((*seen.shape, 4), dtype=np.float32)
     full[..., :3] = np.sqrt(np.clip(light / BRIGHTEST, 0.0, 1.0))
     full[..., 3] = 16 / 255 + np.clip(seen, 0.0, 1.0) * (1 - 16 / 255)

@@ -8,19 +8,23 @@
 // is worked out here as always, behind the shadows of whatever moves.
 //
 // UV   where a point lies on its material, in tiles
-// UV2  where it lies on the light map; or, if x is above 1, its light
+// UV2  where it lies on the light map; or, if x is above 1, its light by day
 //      (x - 1) and how much of the sun it sees (1 - y)
+// CUSTOM0  the same in the evening (xy) and at night (zw)
 // COLOR rgb: the root of its paint; a: (material + 16 * who paints it) / 255
 
 uniform sampler2DArray colour_tiles : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray surface_tiles : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D light_map : filter_linear_mipmap, repeat_disable;
+// Which light that is: 0 day, 1 evening, 2 night.
+uniform int light_time = 0;
 uniform sampler2D sky : source_color, filter_linear_mipmap, repeat_enable;
 uniform float sky_energy = 1.0;
 // The mean colour of the baked light, for what carries only its amount.
 uniform vec3 shade_colour = vec3(0.93, 1.0, 1.12);
-// Light where there is no sun: at night, and a little from the floodlights.
-uniform vec3 night_light = vec3(0.0);
+// How strong the light of the lamps is that is baked for the night, and what
+// the floodlights spill.
+uniform float night_strength = 0.0;
 uniform vec3 flood_light = vec3(0.7, 0.85, 1.0);
 uniform float flood = 0.0;
 uniform vec2 flood_reach = vec2(40.0, 28.0);
@@ -34,12 +38,14 @@ uniform vec3 paints[6] : source_color;
 uniform int wall_material = -1;
 
 const float BRIGHTEST = 0.8;
+const int COPY = 7;
 const int GLASS = 8;
 const int LIT_GLASS = 9;
 const int LAMP = 10;
 
 varying vec3 baked;
 varying float seen_sun;
+varying vec2 light_at;
 
 // The sky as a panorama is laid out: up is at the top, away from the camera
 // of a match at both ends.
@@ -65,14 +71,27 @@ vec3 bend(vec3 normal, vec3 vertex, vec2 uv, vec2 slopes) {
 	return normalize(t * long * flat_part.x - b * long * flat_part.y + normal * up);
 }
 
+// Where a corner has its light at this time of day.
+vec2 pick_light(vec2 day, vec4 later) {
+	return light_time == 0 || later == vec4(0.0) ? day : (light_time == 1 ? later.xy : later.zw);
+}
+
 // The baked light of a point, and in `a` how much of the sun it sees.
 vec4 read_light(vec2 uv2) {
 	vec4 mapped = texture(light_map, uv2);
 	if (uv2.x > 1.001) {
-		return vec4((uv2.x - 1.004) * shade_colour, clamp(1.0 - uv2.y, 0.0, 1.0));
+		float amount = max(uv2.x - 1.004, 0.0);
+		// Under a lamp light is warm, away from it that of the night sky.
+		vec3 tint = light_time == 2 ? mix(vec3(0.62, 0.92, 1.6), vec3(1.25, 0.94, 0.55),
+				smoothstep(0.02, 0.08, amount)) : shade_colour;
+		return vec4(amount * tint, clamp(1.0 - uv2.y, 0.0, 1.0));
 	}
 	return vec4(mapped.rgb * mapped.rgb * BRIGHTEST,
 			clamp((mapped.a * 255.0 - 16.0) / 239.0, 0.0, 1.0));
+}
+
+float dull(vec3 colour) {
+	return dot(colour, vec3(0.2126, 0.7152, 0.0722));
 }
 
 // What a smooth surface shows of the sky. `open` is how open the point is.
@@ -91,12 +110,10 @@ vec3 mirror(vec3 normal, vec3 view, mat4 to_world, float roughness, float open) 
 vec3 without_sun(vec3 colour, vec3 light, vec3 place) {
 	vec2 away = place.xz / flood_reach;
 	float spill = flood * 0.9 * exp(-dot(away, away) * 2.2);
-	return colour * light * (night_light + flood_light * spill);
+	return colour * light * night_strength
+			+ colour * min(dull(light) * 6.0, 1.0) * flood_light * spill * 0.2;
 }
 
-float dull(vec3 colour) {
-	return dot(colour, vec3(0.2126, 0.7152, 0.0722));
-}
 
 void light() {
 	// A light without gloss stands in for the light that comes from all

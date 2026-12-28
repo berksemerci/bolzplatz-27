@@ -15,6 +15,8 @@ SETTS_X = 64.0
 STREET, STREET_END, FRONT = 19.2, 26.4, 29.0
 ## The quay on the other side of the basin.
 FAR_EDGE = -80.0
+## The part of the water the map of its shores covers: x, z, width, depth.
+BASIN = (-80.0, -81.0, 160.0, 61.0)
 ## How far there is anything to the sides.
 REACH = 170.0
 ## The part of the ground the map of its wear covers: x, z, width, depth.

@@ -10,10 +10,10 @@ uniform sampler2D before : hint_screen_texture, filter_linear, repeat_disable;
 uniform sampler2D waves : filter_linear_mipmap_anisotropic, repeat_enable;
 // How near a wall or a hull is: 1 at it, 0 a few metres away.
 uniform sampler2D shore : filter_linear, repeat_disable;
-uniform vec4 shore_place = vec4(-64.0, -84.0, 128.0, 64.0);
+uniform vec4 shore_place = vec4(-80.0, -81.0, 160.0, 61.0);
 uniform vec3 deep_water : source_color = vec3(0.2, 0.29, 0.27);
 uniform vec3 shallow_water : source_color = vec3(0.3, 0.37, 0.31);
-uniform vec3 night_light = vec3(0.0);
+uniform float night_strength = 0.0;
 
 varying vec3 place;
 
@@ -49,7 +49,8 @@ void fragment() {
 	ALBEDO = mix(body, vec3(0.62, 0.64, 0.6), foam * 0.55) * (1.0 - shows * 0.8);
 	NORMAL = normalize((VIEW_MATRIX * vec4(normal, 0.0)).xyz);
 	ROUGHNESS = 0.09;
-	EMISSION = mirrored * shows * (1.0 - foam * 0.5) + body * night_light;
+	vec3 dim = body * vec3(0.05, 0.075, 0.14) * night_strength * 0.1;
+	EMISSION = mirrored * shows * (1.0 - foam * 0.5) + dim;
 }
 
 void light() {

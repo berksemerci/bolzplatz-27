@@ -458,7 +458,7 @@ def gull(kit, turn=0.0):
                         (0.21, 0.297, 0.004)):
             rows.append([(x, y + math.sin(a) * r, math.cos(a) * r * 0.85)
                          for a in np.linspace(0, 2 * math.pi, 9)[:-1]])
-        kit.surface(rows, closed_u=True)
+        kit.surface(rows, closed_u=True, flip=True)
         for s in (-1, 1):
             kit.use("plain", grey)
             wing = [[(0.08, 0.235, s * 0.055), (-0.05, 0.225, s * 0.05), (-0.17, 0.195, s * 0.022)],

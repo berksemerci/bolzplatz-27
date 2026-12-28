@@ -17,6 +17,7 @@ varying vec4 look;
 void vertex() {
 	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	look = COLOR;
+	light_at = pick_light(UV2, CUSTOM0);
 }
 
 void fragment() {
@@ -59,7 +60,7 @@ void fragment() {
 	slopes = mix(slopes, vec2(0.5), under_water * 0.94);
 
 	vec3 normal = bend(flat_normal, VERTEX, UV, slopes);
-	vec4 light_here = read_light(UV2);
+	vec4 light_here = read_light(light_at);
 	baked = light_here.rgb;
 	seen_sun = light_here.a;
 	float open = clamp(dull(baked) * 4.0, 0.0, 1.0);
@@ -70,5 +71,6 @@ void fragment() {
 	NORMAL = normal;
 	ALBEDO = seen;
 	ROUGHNESS = roughness;
-	EMISSION = mirror(normal, VIEW, INV_VIEW_MATRIX, roughness, open) + without_sun(seen, baked, place);
+	EMISSION = mirror(normal, VIEW, INV_VIEW_MATRIX, roughness, open)
+			+ without_sun(seen, baked, place);
 }

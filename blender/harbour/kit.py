@@ -75,6 +75,8 @@ class Kit:
         self._light = []
         self._look = []
         self._chart = []
+        ## True for what is far away: no worn edges, fewer sides.
+        self.coarse = False
         ## (width, height, density) in metres of every chart of the light map.
         self.charts = []
 
@@ -233,7 +235,8 @@ class Kit:
         size = b - a
         if grain is None:
             grain = int(np.argmax(size))
-        edge = min(edge, size.min() * 0.3)
+        # Nobody sees the edges of a thin board worn off.
+        edge = 0.0 if self.coarse or edge <= 0.006 else min(edge, size.min() * 0.3)
         middle = (a + b) * 0.5
         half = size * 0.5
         points = []
@@ -285,6 +288,7 @@ class Kit:
 
     def solid(self, points, faces, edge=0.012, grain=0, steps=1):
         """Any closed shape with flat faces, its edges worn off."""
+        edge = 0.0 if self.coarse else edge
         shape = bmesh.new()
         corners = [shape.verts.new(p) for p in points]
         for f in faces:
@@ -338,6 +342,7 @@ class Kit:
         u = np.concatenate([[0.0], np.cumsum(du[:, :wrap].mean(0))])
         v = np.concatenate([[0.0], np.cumsum(dv.mean(1))])
         faces, uv = [], []
+        same = [tuple(q) for q in np.round(p.reshape(-1, 3), 5).tolist()]
         for i in range(ni - 1):
             for j in range(wrap):
                 k = (j + 1) % nj
@@ -348,8 +353,7 @@ class Kit:
                 # A row that has shrunk to a point leaves triangles.
                 corners, places = [], []
                 for a, b in zip(ring, at):
-                    q = p.reshape(-1, 3)[a]
-                    if any(np.linalg.norm(p.reshape(-1, 3)[o] - q) < 1e-6 for o in corners):
+                    if any(same[o] == same[a] for o in corners):
                         continue
                     corners.append(a)
                     places.append(b)
@@ -367,6 +371,7 @@ class Kit:
         """A thing made on a lathe: the profile is a list of (radius, height)
         from the bottom to the top, or along its outside."""
         whole = abs(sweep - 360.0) < 1e-6
+        sides = max(6, round(sides * 0.6)) if self.coarse else sides
         count = sides if whole else sides + 1
         rows = []
         for r, h in profile:
@@ -383,6 +388,7 @@ class Kit:
             a, b = (inner, radius) if down else (radius, inner)
             self.turned([(a, height), (b, height)], sides)
             return
+        sides = max(6, round(sides * 0.6)) if self.coarse else sides
         points = [(math.sin(2 * math.pi * j / sides) * radius, height,
                    math.cos(2 * math.pi * j / sides) * radius) for j in range(sides)]
         order = list(range(sides))
@@ -396,6 +402,15 @@ class Kit:
         """A bar, pipe or rope along a path. `radius` may be one for every
         point. `wrap`: how many metres of the pattern go round it once."""
         path = np.asarray(path, dtype=float)
+        if self.coarse:
+            sides = max(3, sides // 2)
+            if len(path) > 8:
+                path = path[::2] if closed else np.concatenate([path[:-1:2], path[-1:]])
+                radius = np.mean(radius)
+        # Thin lines need few sides.
+        thickest = float(np.max(radius))
+        if thickest < 0.02:
+            sides = min(sides, 4 if thickest > 0.012 else 3)
         count = len(path)
         radii = np.broadcast_to(np.asarray(radius, dtype=float), (count,))
         if closed:

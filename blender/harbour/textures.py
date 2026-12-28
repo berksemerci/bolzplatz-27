@@ -473,7 +473,7 @@ def sheet(size, metres):
     fine = n.fractal(size, 191, 30, None, 0.4)
     wide = n.fractal(size, 192, 2, 16, 1.0)
     rust, scale = _rust(size, 193)
-    worn = n.step(1.0, 1.9, n.fractal(size, 196, 3, 90, 0.8, stretch=(3.0, 1.0)) - wave * 0.25)
+    worn = n.step(1.75, 2.6, n.fractal(size, 196, 3, 90, 0.8, stretch=(3.0, 1.0)) - wave * 0.25)
     lap = n.step(0.012, 0.004, np.abs((x * 2.0) % 1.0 - 0.02))
     tone = 0.84 + 0.04 * wide + 0.02 * fine
     albedo = np.repeat(tone[..., None], 3, -1)
@@ -573,6 +573,9 @@ def make(layers, size, across, name, folder):
     top[..., 3] = top[..., 3] * (1.0 - 12 / 255) + 12 / 255
     below[..., 3] = np.clip(below[..., 3], 4 / 255, 1.0)
     save(top, os.path.join(folder, name + "_colour.webp"), 90)
+    # Slopes are smooth; half the size does for them.
+    h, w = below.shape[:2]
+    below = below.reshape(h // 2, 2, w // 2, 2, 4).mean((1, 3))
     save(below, os.path.join(folder, name + "_surface.webp"), 93)
     return means
 

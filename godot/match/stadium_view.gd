@@ -235,7 +235,7 @@ func is_clear(point: Vector3, margin: float) -> bool:
 			if absf(vertex.x - point.x) < margin and absf(vertex.z - point.z) < margin \
 					and vertex.y > 0.05:
 				return false
-	return true
+	return models == null or models.is_clear(point, margin)
 
 
 # --- for the sceneries: ground ---------------------------------------------------

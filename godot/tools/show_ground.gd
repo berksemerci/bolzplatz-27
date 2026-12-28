@@ -22,6 +22,9 @@ const VIEWS := {
 		["eye_right", Vector3(8.0, 1.8, -14.0), Vector3(24.0, 0.8, -21.0), 55.0],
 		["eye_barge", Vector3(8.5, 2.2, -15.5), Vector3(-6.0, 1.0, -25.0), 55.0],
 		["eye_jetty", Vector3(12.0, 2.0, -15.5), Vector3(19.0, 0.3, -30.0), 55.0],
+		["eye_street", Vector3(-4.0, 1.9, 20.6), Vector3(9.0, 0.6, 26.0), 50.0],
+		["eye_stores", Vector3(-16.0, 1.9, 17.0), Vector3(-36.0, 3.2, 4.0), 55.0],
+		["eye_right_end", Vector3(27.0, 1.8, 14.0), Vector3(34.0, 2.6, -14.0), 60.0],
 		["eye_pitch", Vector3(-15.0, 1.7, 6.0), Vector3(12.0, 1.6, -14.0), 60.0]],
 	"far": [
 		["far_front", Vector3(20.0, 44.0, 46.0), Vector3(0.0, 5.0, 0.0), 44.0],

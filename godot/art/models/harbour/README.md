@@ -13,8 +13,12 @@ blender -b --factory-startup -P blender/harbour/build.py
 
 | File | What it is |
 | --- | --- |
-| `harbour.glb` | Everything that stands still, as a few large meshes. The second UV set and the vertex colours hold what `match/shaders/baked.gdshaderinc` says. |
-| `light_day.webp` | The light map of a sunny day: RGB the root of the light from the sky and from other surfaces, A how much of the sun a point sees. |
+| `harbour.glb` | Everything that stands still, as a few large meshes. The UV sets and the vertex colours hold what `match/shaders/baked.gdshaderinc` says. |
+| `extras.glb` | What a ground may have more or less of: trees, cars, benches, the crane. |
+| `light_day.webp`, `light_evening.webp` | Light maps: RGB the root of the light from the sky and from other surfaces, A how much of the sun a point sees. |
+| `light_night.webp` | The same for the night: the light of the lamps on the quays. |
+| `leaves.webp` | Twigs for the crowns of trees: leaves twice, blossom, fir. |
+| `shore.webp` | How near a wall or a hull is for every place on the water. |
 | `ground_colour.webp`, `ground_surface.webp` | Setts, granite, brick and asphalt, as tiles of a texture array: colour and paint mask; roughness, slopes and hollows. |
 | `things_colour.webp`, `things_surface.webp` | Sixteen more materials in the same way: painted and bare steel, planks, rope, canvas, nets, slates and so on. |
 | `wear.webp` | What years of use have left on the quay, seen from above: puddles, moss, sand, stains. |

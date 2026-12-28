@@ -200,6 +200,18 @@ func test_every_ground_keeps_out_of_the_cage_and_out_of_the_camera() -> void:
 					inside += 1
 				if vertex.z > z and vertex.z < z + 14.0 and absf(vertex.x) < x:
 					near_side_top = maxf(near_side_top, vertex.y)
+		if view.models != null:
+			for points in view.models.standing():
+				for vertex in points:
+					if absf(vertex.x) < x and absf(vertex.z) < z:
+						inside += 1
+					if vertex.z > z and vertex.z < z + 14.0 and absf(vertex.x) < x:
+						near_side_top = maxf(near_side_top, vertex.y)
+			var heavy := view.models.triangles()
+			check(heavy > 100000 and heavy <= 400000,
+					"%s: its models are not too heavy (%d triangles)" % [ground.name, heavy])
+			check(view.models.get_child_count() <= 30,
+					"%s: and few enough to draw (%d)" % [ground.name, view.models.get_child_count()])
 		check(inside == 0, "%s: nothing stands inside the cage (%d vertices)" % [ground.name, inside])
 		check(near_side_top < 1.5, "%s: nothing tall between the camera and the pitch (%.2f m)"
 				% [ground.name, near_side_top])
@@ -211,7 +223,9 @@ func test_every_ground_keeps_out_of_the_cage_and_out_of_the_camera() -> void:
 		check(triangles <= 40000 and view.patch_count() <= StadiumView.MAX_PATCHES,
 				"%s: not more than a frame can take (%d triangles, %d patches of ground)"
 				% [ground.name, triangles, view.patch_count()])
-		check(view.get_child_count() == 5, "%s: five meshes, whatever stands there" % ground.name)
+		check(view.get_child_count() == (5 if view.models == null else 6),
+				"%s: five meshes, whatever stands there, and the models of a place that has them"
+				% ground.name)
 	view.free()
 
 
