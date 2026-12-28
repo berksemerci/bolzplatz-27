@@ -84,7 +84,7 @@ def bay():
     for x0, x1 in ((0.0, BAY * 0.5), (BAY * 0.5, BAY)):
         for z0, z1 in ((0.03, 0.182), (0.192, 0.342), (0.352, 0.486)):
             back = rng.uniform(0.0, 0.0035)
-            parts.box((x0 + 0.003, back, z0), (x1 - 0.003, 0.044 + back, z1), 0.005, 7)
+            parts.box((x0 + 0.003, back, z0), (x1 - 0.003, 0.044 + back, z1), 0.005, 3)
     # Coach bolts through the planks, heads a little rusty.
     parts.slot, parts.colour = STEEL, BARE
     for x in (0.05, BAY * 0.5 - 0.05, BAY * 0.5 + 0.05, BAY - 0.05):
@@ -92,14 +92,14 @@ def bay():
             parts.tube([(x, 0.006, z), (x, 0.0005, z)], [0.012, 0.007], 6)
     # The steel edge over the top plank.
     parts.colour = ACCENT
-    parts.box((0.002, 0.0, 0.474), (BAY - 0.002, 0.05, BOARD_HEIGHT), 0.004, 10)
+    parts.box((0.002, 0.0, 0.474), (BAY - 0.002, 0.05, BOARD_HEIGHT), 0.004, 5)
     _post(parts, 0.0)
     parts.colour = FENCE
     for z in (FENCE_HEIGHT - 0.03, FENCE_HEIGHT * 0.5, BOARD_HEIGHT + 0.045):
-        parts.tube([(BAY * i / 4, RAIL_OUT, z) for i in range(5)], RAIL, 8, False)
+        parts.tube([(BAY * i / 4, RAIL_OUT, z) for i in range(5)], RAIL, 7, False)
         parts.tube([(BAY * 0.62, RAIL_OUT, z), (BAY * 0.62 + 0.09, RAIL_OUT, z)], RAIL * 1.18, 8)
     parts.slot, parts.colour = CONCRETE, BARE
-    parts.box((0.004, 0.0465, -0.02), (BAY - 0.004, 0.2, 0.05), 0.012, 8)
+    parts.box((0.004, 0.0465, -0.02), (BAY - 0.004, 0.2, 0.05), 0.012, 4)
     return parts.build("Bay", MATERIALS)
 
 
