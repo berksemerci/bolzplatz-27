@@ -228,9 +228,12 @@ func test_every_ground_is_built_without_a_window() -> void:
 		var sizes: Array[int] = [_vertices(stadium.houses), _vertices(stadium.props),
 				_vertices(stadium.leaves), _vertices(stadium.pools)]
 		built[str(sizes)] = true
-		check(sizes[0] > 2000 and sizes[1] > 2000,
+		var made := stadium.models != null
+		check(made == (ground.setting == GroundData.Setting.HARBOUR),
+				"%s has models made in Blender if it is a harbour" % ground.name)
+		check(made or (sizes[0] > 2000 and sizes[1] > 2000),
 				"%s has houses and things around it (%s vertices)" % [ground.name, sizes])
-		check(stadium.get_child_count() == 5 and cage.get_child_count() == 5,
+		check(stadium.get_child_count() == (6 if made else 5) and cage.get_child_count() == 5,
 				"%s is drawn with five meshes around the cage and five for it" % ground.name)
 		var triangles := _triangles(stadium.houses) + _triangles(stadium.props) \
 				+ _triangles(stadium.leaves) + _triangles(stadium.pools)
@@ -513,7 +516,7 @@ func test_a_place_made_by_chance_can_be_played_at() -> void:
 			stadium.build(pitch, ground)
 			var triangles := _triangles(stadium.houses) + _triangles(stadium.props) \
 					+ _triangles(stadium.leaves) + _triangles(stadium.pools)
-			check(triangles > 3000 and triangles <= 40000,
+			check((triangles > 3000 or stadium.models != null) and triangles <= 40000,
 					"draw %d is built (%d triangles)" % [i, triangles])
 	check(settings.size() >= 9, "chance gets around (%d kinds of surroundings)" % settings.size())
 	stadium.free()

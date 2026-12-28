@@ -13,6 +13,12 @@ enum TimeOfDay { DAY, EVENING, NIGHT }
 const PITCH_LAYER := 1
 ## Render layer of the neighbourhood around the cage.
 const SURROUNDINGS_LAYER := 2
+## The sky at each time of day, as it is seen all around (blender/sky).
+const SKIES: Array[Texture2D] = [
+	preload("res://art/sky/day.webp"),
+	preload("res://art/sky/evening.webp"),
+	preload("res://art/sky/night.webp"),
+]
 
 var time_of_day := TimeOfDay.DAY
 ## False for a cage without floodlight masts. A night match there is lit by
@@ -26,7 +32,7 @@ var fill := DirectionalLight3D.new()
 ## At night: a little moonlight on the neighbourhood.
 var moon := DirectionalLight3D.new()
 
-var _sky := ProceduralSkyMaterial.new()
+var _sky := PanoramaSkyMaterial.new()
 
 
 func _init() -> void:
@@ -34,8 +40,6 @@ func _init() -> void:
 	sky.sky_material = _sky
 	sky.radiance_size = Sky.RADIANCE_SIZE_64
 	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
-	_sky.sun_angle_max = 12.0
-	_sky.sun_curve = 0.2
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -136,13 +140,13 @@ func set_time_of_day(time: TimeOfDay) -> void:
 		TimeOfDay.DAY:
 			_light(key, Color(1.0, 0.91, 0.78), 2.3, 40.0, -58.0)
 			_light(fill, Color(0.75, 0.85, 1.0), 0.18, 35.0, 120.0)
-			_air(Color(0.2, 0.42, 0.8), Color(0.66, 0.8, 0.93), Color(0.62, 0.72, 0.86), 0.95,
+			_air(Color(0.62, 0.72, 0.86), 0.95,
 					Color(0.72, 0.8, 0.88), 0.0007)
 			environment.tonemap_exposure = 1.0
 		TimeOfDay.EVENING:
 			_light(key, Color(1.0, 0.7, 0.45), 2.9, 16.0, -70.0)
 			_light(fill, Color(0.6, 0.68, 0.95), 0.25, 40.0, 120.0)
-			_air(Color(0.2, 0.26, 0.52), Color(0.98, 0.62, 0.42), Color(0.6, 0.62, 0.78), 0.8,
+			_air(Color(0.6, 0.62, 0.78), 0.8,
 					Color(0.85, 0.62, 0.52), 0.0012)
 			environment.tonemap_exposure = 1.0
 		TimeOfDay.NIGHT:
@@ -156,7 +160,7 @@ func set_time_of_day(time: TimeOfDay) -> void:
 			fill.light_cull_mask = PITCH_LAYER
 			moon.visible = true
 			moon.light_energy = 0.7
-			_air(Color(0.015, 0.025, 0.07), Color(0.06, 0.08, 0.16), Color(0.2, 0.25, 0.42), 0.5,
+			_air(Color(0.2, 0.25, 0.42), 0.5,
 					Color(0.05, 0.07, 0.13), 0.002)
 			environment.tonemap_exposure = 1.0
 
@@ -174,12 +178,8 @@ func _aim(light: DirectionalLight3D, elevation: float, bearing: float) -> void:
 	light.rotation_degrees = Vector3(-elevation, bearing, 0.0)
 
 
-func _air(sky_top: Color, horizon: Color, ambient: Color, ambient_energy: float,
-		fog: Color, fog_density: float) -> void:
-	_sky.sky_top_color = sky_top
-	_sky.sky_horizon_color = horizon
-	_sky.ground_horizon_color = horizon
-	_sky.ground_bottom_color = horizon.darkened(0.45)
+func _air(ambient: Color, ambient_energy: float, fog: Color, fog_density: float) -> void:
+	_sky.panorama = SKIES[time_of_day]
 	environment.ambient_light_color = ambient
 	environment.ambient_light_energy = ambient_energy
 	environment.fog_light_color = fog
