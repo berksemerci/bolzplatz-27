@@ -233,11 +233,11 @@ func _lay_floor(made: GroundData) -> void:
 	made.wear = 0.1 if is_new else 0.8
 	if floor == Floor.COURT:
 		made.surface = GroundData.PitchSurface.COURT
-		made.colour = Color("2e6da4") if is_new else Color("3a9a6a")
-		made.second_colour = Color("2e6b4f")
+		made.colour = Color("2c506d") if is_new else Color("4b7862")
+		made.second_colour = Color("3b6650")
 		made.pattern = GroundData.Pattern.AREAS if is_new else GroundData.Pattern.PLAIN
 	else:
 		made.surface = GroundData.PitchSurface.TURF
-		made.colour = Color("3f8f3a") if is_new else Color("5c9947")
-		made.second_colour = Color("2f7a34") if is_new else Color("4f8a40")
+		made.colour = Color("3f7d38") if is_new else Color("527d3f")
+		made.second_colour = Color("366f31") if is_new else Color("4a7339")
 		made.pattern = GroundData.Pattern.ACROSS if is_new else GroundData.Pattern.PLAIN

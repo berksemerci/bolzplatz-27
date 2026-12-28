@@ -306,7 +306,7 @@ func test_the_usual_ground_is_built_as_the_game_always_built_it() -> void:
 				and sizes[0] + sizes[1] + sizes[2] < 80000, "the cage is all there (%s)" % [sizes])
 		_check_box(cage.fence, Vector3(-23.2, -0.02, -13.2), Vector3(23.2, 4.056, 13.2), "the fence")
 		var turf := cage.turf.material_override as ShaderMaterial
-		check(turf.get_shader_parameter("surface") == GroundData.PitchSurface.TURF
+		check(turf.shader == PitchView.TURF_SHADER
 				and turf.get_shader_parameter("pattern") == GroundData.Pattern.ACROSS
 				and is_equal_approx(turf.get_shader_parameter("stripe_width"), 4.0)
 				and (turf.get_shader_parameter("colour_a") as Color).is_equal_approx(

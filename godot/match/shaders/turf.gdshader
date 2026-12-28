@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// The floor of the cage. What it is made of is `surface`: artificial turf,
-// a meadow, a painted hard court or red ash. Its stripes, checks or painted
-// areas, its worn patches and its lines are drawn here and not as
-// meshes, so that they stay crisp at any distance and never flicker. A court
-// takes its grain and the marks of its years from pictures (blender/pitch).
+// The floor of the cage where it is not laid with artificial turf. What it is
+// made of is `surface`: a meadow, a painted hard court or red ash. Its stripes,
+// checks or painted areas, its worn patches and its lines are drawn here and
+// not as meshes, so that they stay crisp at any distance and never flicker. A
+// court takes its grain and the marks of its years from pictures
+// (blender/pitch).
 shader_type spatial;
 
 #include "colour_space.gdshaderinc"
 #include "pitch_lines.gdshaderinc"
 
-const int TURF = 0;
 const int MEADOW = 1;
 const int COURT = 2;
 const int ASH = 4;
@@ -19,7 +19,7 @@ const int ALONG = 2;
 const int CHECKS = 3;
 const int AREAS = 4;
 
-uniform int surface = 0;
+uniform int surface = 1;
 uniform int pattern = 1;
 uniform float stripe_width = 4.0;
 uniform vec3 colour_a : source_color = vec3(0.36, 0.6, 0.28);
@@ -62,7 +62,7 @@ void fragment() {
 	float wide = texture(noise, p / 71.0 + vec2(0.13, 0.61)).r;
 
 	// Mown grass has soft edges between its stripes, paint has sharp ones.
-	float soft = max(pixel, surface == COURT ? 0.012 : (surface == TURF ? 0.08 : 0.45));
+	float soft = max(pixel, surface == COURT ? 0.012 : 0.45);
 	float first = 1.0;
 	if (pattern == ACROSS) {
 		first = stripes(p.x + half_size.x, soft);
@@ -95,9 +95,7 @@ void fragment() {
 		marks = texture(court_marks, on_floor).rgb;
 		NORMAL_MAP = texture(court_normal, p / court_tile).rgb;
 	}
-	if (surface == TURF) {
-		colour *= 0.9 + 0.2 * blotch + 0.06 * (grain - 0.5);
-	} else if (surface == MEADOW) {
+	if (surface == MEADOW) {
 		colour *= 0.84 + 0.2 * blotch + 0.14 * wide + 0.1 * (grain - 0.5);
 		// Patches that have gone yellow, and daisies where nobody treads.
 		colour = mix(colour, colour * vec3(1.18, 1.06, 0.62), smoothstep(0.5, 0.85, wide) * 0.4);

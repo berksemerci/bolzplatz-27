@@ -13,7 +13,8 @@ extends Node3D
 ## The side of the fence nearest to the camera is cut down so that the camera
 ## can look in: that of the cage to its kerb, a lower one to its boards.
 
-const TURF_SHADER := preload("res://match/shaders/turf.gdshader")
+const FIELD_SHADER := preload("res://match/shaders/turf.gdshader")
+const TURF_SHADER := preload("res://match/shaders/artificial_turf.gdshader")
 const EARTH_SHADER := preload("res://match/shaders/earth.gdshader")
 const ASPHALT_SHADER := preload("res://match/shaders/asphalt.gdshader")
 const WIRE_SHADER := preload("res://match/shaders/wire.gdshader")
@@ -42,7 +43,7 @@ const NETS := {
 }
 ## What shows where a pitch is worn: the sand under artificial turf, earth,
 ## bare concrete, grit and dust.
-const WORN_TURF := Color(0.56, 0.52, 0.34)
+const WORN_TURF := Color(0.52, 0.51, 0.41)
 const WORN_MEADOW := Color(0.47, 0.37, 0.25)
 const WORN_COURT := Color(0.64, 0.63, 0.6)
 const WORN_ASPHALT := Color(0.62, 0.6, 0.56)
@@ -193,8 +194,10 @@ func _build_floor(pitch: Pitch) -> void:
 		_dress_earth(material, pitch)
 	elif _look.surface in [GroundData.PitchSurface.ASPHALT, GroundData.PitchSurface.PATCHED]:
 		_dress_asphalt(material, pitch)
-	else:
+	elif _look.surface == GroundData.PitchSurface.TURF:
 		_dress_turf(material)
+	else:
+		_dress_field(material)
 	material.set_shader_parameter("half_size", Vector2(pitch.half_length, pitch.half_width))
 	material.set_shader_parameter("penalty_area",
 			Vector2(pitch.penalty_area_depth, pitch.penalty_area_half_width))
@@ -255,9 +258,21 @@ func _dress_asphalt(material: ShaderMaterial, pitch: Pitch) -> void:
 		material.set_shader_parameter("relief", _picture("patched_relief"))
 
 
-## Turf, a meadow, ash or a hard court.
+## Artificial turf in its rolls.
 func _dress_turf(material: ShaderMaterial) -> void:
 	material.shader = TURF_SHADER
+	material.set_shader_parameter("pattern", int(_look.pattern))
+	material.set_shader_parameter("stripe_width", _look.stripe_width)
+	material.set_shader_parameter("worn", worn_colour(_look))
+	material.set_shader_parameter("turf_surface", _picture("turf_surface"))
+	material.set_shader_parameter("turf_normal", _picture("turf_normal"))
+	# Feet go the same ways here as on rolled earth.
+	material.set_shader_parameter("marks_picture", _picture("packed_marks"))
+
+
+## A meadow, ash or a hard court.
+func _dress_field(material: ShaderMaterial) -> void:
+	material.shader = FIELD_SHADER
 	material.set_shader_parameter("surface", int(_look.surface))
 	material.set_shader_parameter("pattern", int(_look.pattern))
 	material.set_shader_parameter("stripe_width", _look.stripe_width)
