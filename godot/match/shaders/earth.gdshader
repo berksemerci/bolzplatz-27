@@ -31,9 +31,12 @@ uniform sampler2D earth_relief : hint_normal, repeat_disable, filter_linear_mipm
 uniform sampler2D earth_marks : repeat_disable, filter_linear_mipmap_anisotropic;
 
 varying vec2 ground;
+// Straight up, as the camera sees it.
+varying vec3 upright;
 
 void vertex() {
 	ground = VERTEX.xz;
+	upright = MODELVIEW_NORMAL_MATRIX * NORMAL;
 }
 
 void fragment() {
@@ -92,7 +95,20 @@ void fragment() {
 	NORMAL_MAP = normalize(vec3(near.xy, max(near.z, 0.2))) * 0.5 + 0.5;
 	ALBEDO = as_colour(colour);
 	ROUGHNESS = 1.0 - 0.15 * marks.b * (1.0 - grown);
-	SPECULAR = 0.2;
+	SPECULAR = 0.0;
 	AO = texture(floor_light, on_floor).r * (0.8 + 0.2 * smoothstep(0.1, 0.5, stuff.b));
 	AO_LIGHT_AFFECT = 0.2;
+}
+
+// A sun that stands low rakes over every clod: half the floor would be black
+// and the rest burn. It is held back there, as the surroundings are, whose
+// evening light was baked.
+void light() {
+	float level = max(dot(normalize(upright), LIGHT), 0.0);
+	float low = 1.0 - smoothstep(0.3, 0.6, level);
+	float meets = mix(max(dot(NORMAL, LIGHT), 0.0), level, low * 0.6);
+	vec3 power = LIGHT_COLOR / PI;
+	float grey = dot(power, vec3(0.2126, 0.7152, 0.0722));
+	power = mix(power, vec3(grey), low * 0.45);
+	DIFFUSE_LIGHT += power * meets * ATTENUATION;
 }
