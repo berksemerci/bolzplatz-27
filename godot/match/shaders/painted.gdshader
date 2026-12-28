@@ -11,6 +11,12 @@ shader_type spatial;
 uniform sampler2D surface : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normals : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 under : source_color = vec3(0.42, 0.25, 0.16);
+// Rust is not lighter and darker but another colour where it is young: with
+// two tones, `under` goes over into this one as red grows.
+uniform bool two_tones = false;
+uniform vec3 under_young : source_color = vec3(0.7, 0.4, 0.2);
+// How much of what it sends back is what stands around it, for bare metal.
+uniform float metal = 0.0;
 
 varying vec3 paint;
 
@@ -23,7 +29,13 @@ void fragment() {
 	vec3 colour = mix(as_light(under), paint, look.b);
 	// A tone is written as it looks: squared, it is light.
 	float tone = look.r * 2.0;
-	ALBEDO = as_colour(colour * tone * tone * mix(0.75, 1.0, COLOR.a));
+	colour *= tone * tone;
+	if (two_tones) {
+		colour = mix(mix(as_light(under), as_light(under_young), look.r),
+				paint * tone * tone, look.b);
+	}
+	ALBEDO = as_colour(colour * mix(0.75, 1.0, COLOR.a));
+	METALLIC = metal;
 	ROUGHNESS = look.g;
 	SPECULAR = 0.4;
 	NORMAL_MAP = texture(normals, UV).rgb;
