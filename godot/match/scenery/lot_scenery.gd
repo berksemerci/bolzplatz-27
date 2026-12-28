@@ -2,12 +2,12 @@
 class_name LotScenery
 extends GroundScenery
 ## An empty lot between the houses of a town: trodden earth, weeds and what
-## people have left there. It lies open on all sides.
+## people have left there. It lies open on all sides. All of it was made in
+## Blender; LotModels puts it up and paints it.
 
 
 func build(view: StadiumView) -> void:
-	view.island_floor = StadiumView.Floor.GRASS
-	view.island_colour = StadiumView.LAWN
-	view.outside_floor = StadiumView.Floor.GRASS
-	view.outside_colour = StadiumView.LAWN
+	# The models bring the ground, also what lies under the pitch.
+	view.painted_ground = Rect2(-0.5, -0.5, 1.0, 1.0)
 	view.streets = [false, false, false, false]
+	view.add_models(LotModels.new())
