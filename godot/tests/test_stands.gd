@@ -77,12 +77,22 @@ func test_a_stand_ends_where_no_corner_goes_on() -> void:
 		var wanted := 0
 		for look: String in [["Planks"], ["Steel"], ["Steel", "Upper"]][reached - 1]:
 			wanted += 2 * _triangles(StandsView.model(look))
+		if reached == Seating.TIERS:
+			for i in 2:
+				wanted += _triangles(StandsView.model(StandsView.foot_of(Seating.Stand.NORTH, i)))
 		for part: String in case[2]:
 			wanted += _triangles(StandsView.model(part))
 		var built := _triangles((view.get_node("StandNorth") as MeshInstance3D).mesh)
 		check(built == wanted, "%d tiers beside corners with %d (%d triangles, not %d)"
 				% [reached, case[1], built, wanted])
 		view.free()
+
+
+func test_no_two_blocks_beside_each_other_look_the_same_outside() -> void:
+	for side: Seating.Stand in Seating.Stand.values():
+		for i in range(1, Seating.blocks(side).size()):
+			check(StandsView.foot_of(side, i) != StandsView.foot_of(side, i - 1),
+					"another door or poster behind the next block")
 
 
 func test_the_teams_can_come_in() -> void:

@@ -173,7 +173,8 @@ void fragment() {
 		gloss = 0.25;
 	} else if (stuff == LAMP) {
 #ifdef MASTS
-		seen = paint;
+		// The mirror behind the glass is brighter where the bulb is.
+		seen = paint * mix(0.45, 1.5, left * left);
 		rough = 0.12;
 		gloss = 0.6;
 #else

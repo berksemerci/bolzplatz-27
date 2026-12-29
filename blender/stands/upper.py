@@ -99,10 +99,31 @@ def back(s):
     for x in (-4.4, 4.4):
         outside.window(s.put(x))
     s.put()
-    outside.door(s, -0.55, lit=False)
-    outside.vent(s, -5.55)
-    outside.poster(s, "lost", -3.35)
     outside.lamp(s, -4.4, 4.2)
+
+
+def foot(kind, seed=57):
+    """What is at the foot of that wall, beside the stair: something else for
+    every block of a stand."""
+    s = Shape(seed + kind)
+    if kind == 0:
+        outside.door(s, -0.55, lit=False)
+        outside.vent(s, -5.55)
+        outside.poster(s, "lost", -3.35)
+    elif kind == 1:
+        outside.shutter(s, -4.5)
+        outside.meters(s, -2.76)
+        outside.poster(s, "buns", -0.5)
+    elif kind == 2:
+        outside.door(s, -4.5, lit=False, paint=ACCENT)
+        outside.poster(s, "rain", -2.84)
+        for i in range(3):
+            outside.bin(s, -1.25 + 0.68 * i, 0.06 * (i % 2), (-4, 3, 11)[i], i == 1)
+    else:
+        outside.door(s, -0.55, lit=False)
+        for i, name in enumerate(("buns", "rain", "lost")):
+            outside.poster(s, name, -5.55 + 1.12 * i)
+    return s
 
 
 def roof(s):

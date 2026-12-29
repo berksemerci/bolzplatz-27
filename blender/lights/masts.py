@@ -270,7 +270,7 @@ def _supply(s, side):
     c = _lean(1.05) + (0.0, -_thick(1.05) - 0.03, 0.0)
     s.use(PLASTIC, ORANGE, 1.0)
     loops = []
-    for t in np.linspace(0, 2 * np.pi * 3, 34):
+    for t in np.linspace(0, 2 * np.pi * 3, 49):
         r = 0.105 + 0.008 * np.sin(t * 1.3)
         loops.append(c + (np.sin(t) * r, -0.012 * np.sin(t * 0.37) - 0.01, np.cos(t) * r * 1.25 - 0.06))
     s.tube([np.array((-0.05, front - 0.07, z - 0.1)), c + (-0.03, -0.02, 0.18)] + loops, 0.0095, 4)
@@ -356,7 +356,7 @@ def steel(seed=65):
         s.use(PLASTIC, BLACK, 1.0)
         s.tube([(x, -0.06, z - 0.02), (x * 0.96, -0.03, z + 0.12), (x * 0.9, -0.09, z + 0.3)], 0.01, 4)
     _cable_box(s, 0.0, -thick(1.2), 1.0, 0.13, 0.42)
-    s.use(PLASTIC, BLACK, 1.0)
+    s.use(ZINC)
     s.tube([(0.0, -thick(1.5) - 0.03, 1.4), (0.01, -thick(1.8) - 0.014, 1.75),
             (0.01, -thick(4.0) - 0.014, 4.0), (0.01, -thick(7.0) - 0.014, 7.0),
             (0.01, -thick(9.6) - 0.014, 9.6), (0.03, -0.11, z - 0.38)], 0.013, 5)

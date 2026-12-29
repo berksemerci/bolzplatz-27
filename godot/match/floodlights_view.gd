@@ -16,9 +16,9 @@ enum Kind { TIMBER, STEEL, LATTICE }
 
 ## So many steps put up one old pole each; the next one replaces them all.
 const POLES := 4
-## The light of old bulbs, and of the lamps of the last two steps.
+## The colour in which each kind shines: that of the light it throws.
 const SHINE: Array[Color] = [
-	Color(1.0, 0.87, 0.66), Color(0.96, 0.97, 1.0), Color(0.9, 0.95, 1.0)]
+	MatchLighting.SMALL_LAMP, MatchLighting.STRONG_LAMP, MatchLighting.STADIUM_LAMP]
 ## The glow around every lamp and around all lamps of a mast: how far it
 ## reaches, in metres, and how strong it is.
 const HALOS: Array[Vector2] = [Vector2(1.5, 0.75), Vector2(1.5, 0.6), Vector2(1.3, 0.3)]
@@ -90,11 +90,12 @@ func build(ground: GroundData) -> void:
 
 
 ## As StadiumView.set_lights, but `on` is how brightly the floodlights
-## shine, from 0 to 1.
+## shine, from 0 to 1. A lamp at half its power is still far brighter than
+## the evening around it.
 func set_lights(lamps_on: float, on: float) -> void:
 	_material.set_shader_parameter("lamps", lamps_on)
-	_material.set_shader_parameter("shining", on)
-	_halo_material.set_shader_parameter("shining", on)
+	_material.set_shader_parameter("shining", sqrt(on))
+	_halo_material.set_shader_parameter("shining", sqrt(on))
 	if _masts == null:
 		return
 	# A lamp does not throw the shadow of its own mast on the pitch.

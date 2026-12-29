@@ -77,6 +77,8 @@ const BANNER := Vector2(3.32, 6.64)
 const BANNER_SIZE := 0.62
 const BANNER_BLOCK := -4.4
 const BANNER_WAY := -1.85
+## So many blocks in a row have something else at the foot of the wall outside.
+const FOOT_KINDS := 4
 ## What says that a part is turned round, so that its right is its left.
 const TURNED := " turned"
 
@@ -253,6 +255,10 @@ static func _stand_mesh(looks: Array, ground: GroundData, side: Seating.Stand) -
 	for look: String in looks:
 		for i in blocks.size():
 			parts.append([look, _along(blocks[i])])
+			if look == "Upper":
+				var foot := foot_of(side, i)
+				parts.append([foot, _along(blocks[i])])
+				key += " " + foot
 			if look == "Upper" and not banners.is_empty():
 				var kind := banners[(side + i * 2) % banners.size()]
 				parts.append(_banner(kind, blocks[i] + BANNER_BLOCK))
@@ -267,6 +273,15 @@ static func _stand_mesh(looks: Array, ground: GroundData, side: Seating.Stand) -
 				parts.append([look + "Beside" + end, at])
 				key += " Beside" + end
 	return _compose(key, parts)
+
+
+## What is at the foot of the wall outside, behind a block of a stand: doors,
+## posters or bins, and never the same beside each other.
+static func foot_of(side: Seating.Stand, block: int) -> String:
+	var before := 0
+	for i in side:
+		before += Seating.blocks(i as Seating.Stand).size()
+	return "Foot%d" % (1 + (before + block) % FOOT_KINDS)
 
 
 ## An advertising board on the outside of the wall.
