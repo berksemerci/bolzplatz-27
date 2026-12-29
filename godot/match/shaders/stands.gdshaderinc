@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // What is built for those who watch (blender/stands/): one shader for all the
 // stuffs it is made of, so that a whole stand is drawn in one go. Another
-// draws the seats, in many copies with a paint each (COPIES).
+// draws the seats, in many copies with a paint each (COPIES), and a third the
+// masts of the floodlights (MASTS).
 //
 // COLOR  the paint as it is written, or a code: green for that of the boards,
 //        blue for the second paint of the place, white, and black for none.
@@ -35,6 +36,11 @@ uniform float own_lamps = 0.0;
 uniform vec4 lamp_from[8];
 uniform vec4 lamp_to[8];
 uniform vec3 lamp_light : source_color = vec3(1.0, 0.84, 0.6);
+#ifdef MASTS
+// How brightly the floodlights shine, and in which colour.
+uniform float shining = 0.0;
+uniform vec3 shine : source_color = vec3(1.0);
+#endif
 
 const int TIMBER = 0;
 const int STEEL = 1;
@@ -166,8 +172,14 @@ void fragment() {
 		slopes = vec2(0.0);
 		gloss = 0.25;
 	} else if (stuff == LAMP) {
+#ifdef MASTS
+		seen = paint;
+		rough = 0.12;
+		gloss = 0.6;
+#else
 		seen = vec3(0.75);
 		rough = 0.3;
+#endif
 		slopes = vec2(0.0);
 	} else if (stuff == GLASS) {
 		// Panes with the dust of years: rough where it lies.
@@ -244,6 +256,12 @@ void fragment() {
 		}
 		glow += moonlit;
 	}
+#ifdef MASTS
+	if (stuff == LAMP) {
+		// What is left of its paint says how brightly it shines at this point.
+		glow = as_light(shine) * 9.0 * left * left * shining;
+	}
+#endif
 	ALBEDO = as_colour(seen * mix(0.72, 1.0, open));
 	EMISSION = on_top(glow, seen * 0.06);
 	METALLIC = metal;
