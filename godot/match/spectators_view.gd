@@ -224,11 +224,6 @@ func _process(delta: float) -> void:
 	_material.set_shader_parameter(&"ball_before", _before)
 
 
-## Leaves out what the camera of a match looks over, or shows all of it.
-func set_in_match(_in_match: bool) -> void:
-	pass
-
-
 ## As StadiumView.set_lights.
 func set_lights(lamps: float, flood: float) -> void:
 	# The floodlights are aimed at the pitch: around it there is less of them.
