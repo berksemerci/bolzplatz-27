@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 extends TestCase
-## A season of two divisions and a cup: what comes next for the person's
+## A season of four divisions and a cup: what comes next for the person's
 ## team, the end of the season, promotion and relegation, and saving.
 
 const OWN := "canalside-otters"
@@ -54,26 +54,28 @@ func _copy(season: Season, database: TeamDatabase = null) -> Season:
 	return Season.from_dict(parsed, database if database != null else TeamDatabase.new())
 
 
-func test_a_season_has_two_divisions_and_a_cup() -> void:
+func test_a_season_has_four_divisions_and_a_cup() -> void:
 	var season := _season()
-	check(season.number == 1 and season.day == 0 and season.history.is_empty(),
+	check(season != null and season.number == 1 and season.day == 0 and season.history.is_empty(),
 			"the first season starts at its first matchday and without a past")
-	check(season.divisions.size() == 2 and season.divisions[0].name == "First Division"
-			and season.divisions[1].name == "Second Division", "there are two divisions")
-	var weakest_above := 1.0
-	var strongest_below := 0.0
-	for team in season.divisions[0].teams:
-		weakest_above = minf(weakest_above, team.rating())
-	for team in season.divisions[1].teams:
-		strongest_below = maxf(strongest_below, team.rating())
-	check(season.divisions[0].teams.size() == 8 and season.divisions[1].teams.size() == 8,
-			"of eight teams each")
-	check(weakest_above >= strongest_below,
-			"the better half plays in the first division (%.3f, %.3f)" % [
-			weakest_above, strongest_below])
-	check(season.divisions[0].round_count() == 14, "a division plays fourteen rounds")
-	check(season.cup.name == "Town Cup" and season.cup.teams.size() == 16
-			and season.cup.round_name(0) == "Round of 16", "all sixteen play in the cup")
+	var names := PackedStringArray()
+	for league in season.divisions:
+		names.append(league.name)
+		check(league.teams.size() == 8 and league.round_count() == 14,
+				"the %s has eight teams that play fourteen rounds" % league.name)
+	check(", ".join(names) == "Champions Division, First Division, Second Division, Third Division",
+			"there are four divisions (%s)" % ", ".join(names))
+	for i in range(1, season.divisions.size()):
+		var weakest_above := 1.0
+		var strongest_below := 0.0
+		for team in season.divisions[i - 1].teams:
+			weakest_above = minf(weakest_above, team.rating())
+		for team in season.divisions[i].teams:
+			strongest_below = maxf(strongest_below, team.rating())
+		check(weakest_above >= strongest_below, "whoever starts in the %s is better than those "
+				% names[i - 1] + "below (%.3f, %.3f)" % [weakest_above, strongest_below])
+	check(season.cup.name == "Town Cup" and season.cup.teams.size() == 32
+			and season.cup.round_name(0) == "Round of 32", "all thirty-two play in the cup")
 	for team in TeamDatabase.built_in_teams():
 		check(season.division_of(team.id) >= 0 and season.cup.has_team(team.id)
 				and season.team(team.id) != null and season.team_name(team.id) == team.name,
@@ -85,13 +87,40 @@ func test_a_season_has_two_divisions_and_a_cup() -> void:
 	var nobodys := _season(1, "nobody")
 	check(nobodys.own_id == "" and nobodys.own_league() == null,
 			"a team that does not exist cannot be the person's own")
-	check(Season.create(TeamDatabase.built_in_teams().slice(0, 12), OWN, 1) == null,
-			"twelve teams make no season")
+	check(Season.create(TeamDatabase.built_in_teams().slice(0, 16), OWN, 1) == null,
+			"sixteen teams make no season")
+
+
+func test_a_team_can_start_at_the_bottom_however_good_it_is() -> void:
+	var usual := _season(1, "harbour-herons")
+	check(usual.division_of("harbour-herons") == 0, "the best team starts at the top")
+	var season := Season.create(TeamDatabase.built_in_teams(), "harbour-herons", 1, true)
+	check(season.division_of("harbour-herons") == 3 and season.own_id == "harbour-herons",
+			"unless it has to work its way up")
+	var ranked := Season.ranking(TeamDatabase.built_in_teams())
+	check(ranked[0].id == "harbour-herons", "the ranking has the best team first")
+	for i in range(1, ranked.size()):
+		check(ranked[i - 1].rating() >= ranked[i].rating(), "and goes on by rating")
+		@warning_ignore("integer_division")
+		check(season.division_of(ranked[i].id) == (i - 1) / 8,
+				"everybody else moves up a place (%s)" % ranked[i].name)
+	for league in season.divisions:
+		check(league.teams.size() == 8, "and there are eight teams everywhere")
+
+
+func test_who_goes_up_and_down_where() -> void:
+	var up: Array[int] = []
+	var down: Array[int] = []
+	for division in 4:
+		up.append(Season.going_up(division))
+		down.append(Season.going_down(division))
+	check(up == ([0, 2, 2, 2] as Array[int]), "two go up, but not from the best division")
+	check(down == ([2, 2, 2, 0] as Array[int]), "two go down, but not from the last one")
 
 
 func test_the_cup_is_played_between_the_rounds_of_the_league() -> void:
 	var season := _season()
-	check(season.matchday_count() == 18, "fourteen rounds and four cup rounds are eighteen days")
+	check(season.matchday_count() == 19, "fourteen rounds and five cup rounds are nineteen days")
 	var league_rounds: Array[int] = []
 	var cup_rounds: Array[int] = []
 	var two_cup_days_in_a_row := false
@@ -103,20 +132,21 @@ func test_the_cup_is_played_between_the_rounds_of_the_league() -> void:
 		else:
 			league_rounds.append(season.round_of_matchday(matchday))
 	check(str(league_rounds) == str(range(14)), "the league rounds are in order")
-	check(str(cup_rounds) == str(range(4)), "and so are the cup rounds")
-	check(not season.is_cup_day(0) and not season.is_cup_day(17) and not two_cup_days_in_a_row,
+	check(str(cup_rounds) == str(range(5)), "and so are the cup rounds")
+	check(not season.is_cup_day(0) and not season.is_cup_day(18) and not two_cup_days_in_a_row,
 			"the season starts and ends with the league, and no two cup days follow each other")
-	check(season.matchday_title(0) == "First Division, round 1 of 14",
+	check(season.matchday_title(0) == "Champions Division, round 1 of 14",
 			"a league day has its title (%s)" % season.matchday_title(0))
-	check(season.matchday_title(2) == "Town Cup, round of 16" and season.is_cup_day(2),
+	check(season.matchday_title(2) == "Town Cup, round of 32" and season.is_cup_day(2),
 			"a cup day has its title (%s)" % season.matchday_title(2))
-	check(season.matchday_title(14) == "Town Cup, final", "the final too (%s)"
-			% season.matchday_title(14))
-	check(season.matchday_title(18) == "" and season.round_of_matchday(-1) == -1
+	check(season.matchday_title(15) == "Town Cup, final", "the final too (%s)"
+			% season.matchday_title(15))
+	check(season.matchday_title(19) == "" and season.round_of_matchday(-1) == -1
 			and season.fixtures_of_matchday(99).is_empty(), "there is no day after the last")
-	check(season.fixtures_of_matchday(0).size() == 8 and season.fixtures_of_matchday(2).size() == 8
-			and season.fixtures_of_matchday(14).size() == 1,
-			"a league day has eight matches, the final is one")
+	check(season.fixtures_of_matchday(0).size() == 16
+			and season.fixtures_of_matchday(2).size() == 16
+			and season.fixtures_of_matchday(15).size() == 1,
+			"a league day has sixteen matches, the final is one")
 	for fixture: Fixture in season.fixtures_of_matchday(0).slice(0, 4):
 		check(season.division_of(fixture.home) == season.division_of(OWN),
 				"the matches of the person's division come first")
@@ -137,7 +167,7 @@ func test_the_season_says_what_comes_next() -> void:
 	var side := 0 if fixture.home == OWN else 1
 	check(setup.controls[side] == "p1" and setup.controls[1 - side] == ""
 			and again.controls[side] == "p2", "the person plays his own team")
-	check(setup.title == "First Division, round 1 of 14", "the match has its title")
+	check(setup.title == "Champions Division, round 1 of 14", "the match has its title")
 	check(setup.seed_value >= 0 and setup.seed_value == again.seed_value
 			and season.rng.state == state, "asking for it twice gives the same match")
 	check(not season.finish_matchday() and season.day == 0,
@@ -155,16 +185,16 @@ func test_the_season_says_what_comes_next() -> void:
 	for other in season.fixtures_of_matchday(0):
 		if not other.is_played():
 			others_open += 1
-	check(others_open == 7, "the other matches of the day are still open")
+	check(others_open == 15, "the other matches of the day are still open")
 	check(season.finish_matchday() and season.day == 1, "the matchday is finished")
-	check(season.last_results().size() == 8, "eight matches were played")
+	check(season.last_results().size() == 16, "sixteen matches were played")
 	for played in season.last_results():
 		check(played.is_played(), "%s against %s has a result" % [played.home, played.away])
 	check(season.news.size() >= 3 and season.news[0] == season.headline(fixture) + ".",
 			"the news start with the person's own match (%s)" % [season.news])
-	check(season.news[1].contains("in the First Division"), "and say where his team stands")
+	check(season.news[1].contains("in the Champions Division"), "and say where his team stands")
 	check(season.next_kind() == Season.Next.LEAGUE_MATCH
-			and season.next_title() == "First Division, round 2 of 14", "the second round is next")
+			and season.next_title() == "Champions Division, round 2 of 14", "the second round is next")
 
 
 func test_a_team_that_is_out_of_the_cup_has_a_free_day() -> void:
@@ -172,7 +202,7 @@ func test_a_team_that_is_out_of_the_cup_has_a_free_day() -> void:
 	var own_rng := _rng(5)
 	_play_on(season, own_rng, 2)
 	check(season.next_kind() == Season.Next.CUP_TIE
-			and season.next_title() == "Town Cup, round of 16", "the third matchday is a cup tie")
+			and season.next_title() == "Town Cup, round of 32", "the third matchday is a cup tie")
 	var tie := season.next_fixture()
 	check(tie != null and tie.involves(OWN) and season.cup.round_of(tie) == 0,
 			"of the person's team in the first round")
@@ -180,33 +210,36 @@ func test_a_team_that_is_out_of_the_cup_has_a_free_day() -> void:
 			"the team loses it")
 	check(season.news[1] == "Canalside Otters are out of the Town Cup.",
 			"the news say that it is out (%s)" % season.news[1])
-	check(season.news[2].begins_with("Through to the quarter-final of the Town Cup: "),
-			"and who is through (%s)" % season.news[2])
+	check(season.news.size() == 3 and (season.news[2].begins_with("The surprise of the round: ")
+			or season.news[2].begins_with("There were no surprises")),
+			"sixteen are too many to name, so they tell of the surprise (%s)" % [season.news])
 	check(not season.cup.is_in(OWN) and season.cup.is_round_played(0), "the round is played")
-	_play_on(season, own_rng, 6)
+	_play_on(season, own_rng, 5)
 	check(season.is_cup_day(season.day) and season.next_kind() == Season.Next.NO_MATCH,
 			"on the next cup day the team has nothing to do")
 	check(season.next_fixture() == null and season.next_setup() == null
 			and not season.awaits_result() and not season.record_result(MatchResult.new()),
 			"there is no match and no result to hand in")
-	check(season.play_matchday() and season.cup.is_round_played(1) and season.day == 7,
-			"the quarter-finals are played without it")
+	check(season.play_matchday() and season.cup.is_round_played(1) and season.day == 6,
+			"the second round is played without it")
+	check(season.news[0].begins_with("Through to the quarter-final of the Town Cup: "),
+			"and the news say who is through (%s)" % season.news[0])
 	check(season.next_kind() == Season.Next.LEAGUE_MATCH, "then the league goes on")
 
 
 func test_a_team_that_wins_its_tie_goes_through() -> void:
 	var season := _season()
 	var own_rng := _rng(5)
-	for round_index in 4:
-		_play_on(season, own_rng, [2, 6, 10, 14][round_index])
+	for round_index in 5:
+		_play_on(season, own_rng, [2, 5, 9, 12, 15][round_index])
 		check(season.next_kind() == Season.Next.CUP_TIE, "round %d is a cup tie" % round_index)
 		check(season.play_matchday(_decided(season, true)), "which the team wins")
-		if round_index < 3:
+		if round_index < 4:
 			check(season.news[1].begins_with("Canalside Otters are through to the")
-					and season.news[2].begins_with("Also through: "),
+					and season.news[2].begins_with("Also through: ") == (round_index > 0),
 					"the news say that it is through (%s)" % season.news[1])
 	check(season.cup.winner_id() == OWN and season.news[1] == "Canalside Otters win the Town Cup.",
-			"four wins are the cup (%s)" % [season.news])
+			"five wins are the cup (%s)" % [season.news])
 	_play_on(season, own_rng)
 	check(season.summary()["own_cup"] == "Winner" and season.summary()["cup_winner"] == OWN,
 			"and the history says so")
@@ -237,7 +270,7 @@ func test_a_season_without_a_team_plays_itself() -> void:
 		check(season.play_matchday(), "day %d is played" % days)
 		check(not season.news.is_empty(), "day %d makes news" % days)
 		days += 1
-	check(days == 18 and season.is_over(), "eighteen days are a season")
+	check(days == 19 and season.is_over(), "nineteen days are a season")
 	check(season.summary()["own_division"] == -1 and season.summary()["own_team"] == "",
 			"the history names nobody's team")
 
@@ -247,7 +280,7 @@ func test_the_end_of_a_season() -> void:
 	check(season.summary().is_empty() and season.next_season() == null,
 			"a season that is not over has no summary and no successor")
 	_play_on(season, _rng(6))
-	check(season.is_over() and season.day == 18, "after eighteen days it is over")
+	check(season.is_over() and season.day == 19, "after nineteen days it is over")
 	check(season.next_kind() == Season.Next.SEASON_OVER and season.next_fixture() == null
 			and season.next_title() == "" and not season.awaits_result(), "nothing comes next")
 	check(not season.finish_matchday() and not season.play_matchday(), "and nothing can be played")
@@ -256,43 +289,56 @@ func test_the_end_of_a_season() -> void:
 	check(season.cup.is_over(), "the cup is over")
 	var summary := season.summary()
 	check(season.history.size() == 1 and summary == season.history[0], "the season is history")
-	check(summary["season"] == 1 and summary["champion"] == season.divisions[0].champion_id()
-			and summary["second_champion"] == season.divisions[1].champion_id()
-			and summary["cup_winner"] == season.cup.winner_id(),
-			"with its champions and its cup winner")
+	check(summary["season"] == 1 and summary["cup_winner"] == season.cup.winner_id(),
+			"with its cup winner")
+	for i in 4:
+		check(summary["champions"][i] == season.divisions[i].champion_id(),
+				"and the champions of the %s" % season.divisions[i].name)
 	check(summary["own_team"] == OWN and summary["own_division"] == season.division_of(OWN)
 			and summary["own_position"] == season.own_league().position_of(OWN)
 			and summary["own_position"] >= 1 and summary["own_cup"] == season.cup.reached(OWN),
 			"and with what became of the person's team")
-	check(summary["relegated"] == season.divisions[0].standings().slice(6)
-			and summary["promoted"] == season.divisions[1].standings().slice(0, 2),
-			"the last two go down and the first two of the second division come up")
+	for i in 4:
+		var standings := season.divisions[i].standings()
+		check(summary["relegated"][i] == (standings.slice(6) if i < 3 else [])
+				and summary["promoted"][i] == (standings.slice(0, 2) if i > 0 else []),
+				"the first two of the %s go up and the last two down, where they can"
+				% season.divisions[i].name)
 	var said := " ".join(season.news)
-	check(said.contains("are champions of the First Division") and said.contains("go down")
+	check(said.contains("win the Champions Division.") and said.contains("go down")
 			and said.contains("Canalside Otters finish"), "the news sum the season up")
+	for i in range(1, 4):
+		check(said.contains("come up from the %s" % season.divisions[i].name),
+				"and name who changes places with the %s" % season.divisions[i].name)
 
 
 func test_two_go_up_and_two_go_down() -> void:
 	var season := _season(8)
+	check(season.next_division_of(OWN) == season.division_of(OWN),
+			"during a season nobody has gone anywhere")
 	_play_on(season, _rng(9))
-	var first := season.divisions[0].standings()
-	var second := season.divisions[1].standings()
 	var next := season.next_season()
 	check(next != null and next.number == 2 and next.day == 0 and next.own_id == OWN,
 			"the second season follows the first")
-	for place in 8:
-		check(next.division_of(first[place]) == (0 if place < 6 else 1),
-				"place %d of the first division plays in the right division" % (place + 1))
-		check(next.division_of(second[place]) == (0 if place < 2 else 1),
-				"place %d of the second division plays in the right division" % (place + 1))
-	check(next.divisions[0].teams.size() == 8 and next.divisions[1].teams.size() == 8,
-			"both divisions have eight teams again")
-	check(next.divisions[0].current_round() == 0 and next.cup.current_round() == 0
-			and next.cup.teams.size() == 16, "nothing of it has been played")
+	for i in 4:
+		var standings := season.divisions[i].standings()
+		for place in 8:
+			var expected := i
+			if place < 2 and i > 0:
+				expected -= 1
+			elif place >= 6 and i < 3:
+				expected += 1
+			check(next.division_of(standings[place]) == expected
+					and season.next_division_of(standings[place]) == expected,
+					"place %d of the %s plays in the right division" % [place + 1,
+					season.divisions[i].name])
+		check(next.divisions[i].teams.size() == 8 and next.divisions[i].current_round() == 0,
+				"the %s has eight teams again, and nothing has been played" % next.divisions[i].name)
+	check(next.cup.current_round() == 0 and next.cup.teams.size() == 32, "nor in the cup")
 	check(next.history.size() == 1 and next.history[0] == season.history[0],
 			"the history goes along")
-	next.history[0]["champion"] = "somebody-else"
-	check(season.history[0]["champion"] != "somebody-else", "as a copy of its own")
+	next.history[0]["champions"][0] = "somebody-else"
+	check(season.history[0]["champions"][0] != "somebody-else", "as a copy of its own")
 	next = season.next_season()
 	check(_text(next) == _text(season.next_season()), "asked for twice, it is the same season")
 	check(next.cup.draw != season.cup.draw, "the cup is drawn again")
@@ -347,8 +393,9 @@ func test_a_season_survives_being_saved_in_the_middle_of_a_matchday() -> void:
 			"a season that is over can be saved too")
 	var kinds_fit: bool = typeof(finished.history[0]["season"]) == TYPE_INT \
 			and typeof(finished.history[0]["own_position"]) == TYPE_INT \
-			and typeof(finished.history[0]["champion"]) == TYPE_STRING \
-			and finished.history[0]["promoted"].size() == 2
+			and typeof(finished.history[0]["champions"][3]) == TYPE_STRING \
+			and finished.history[0]["promoted"].size() == 4 \
+			and finished.history[0]["promoted"][1].size() == 2
 	check(kinds_fit, "the history comes back with whole numbers and names")
 
 
@@ -360,7 +407,7 @@ func test_a_season_whose_team_is_gone_can_be_played_on() -> void:
 	var gone: Array[String] = [OWN, "underpass-echoes"]
 	for id in gone:
 		database.teams.erase(database.find(id))
-	check(database.teams.size() == 14 and database.find(OWN) == null, "two teams are gone")
+	check(database.teams.size() == 30 and database.find(OWN) == null, "two teams are gone")
 	var copy := _copy(season, database)
 	check(copy != null, "the season can be read without the two teams")
 	if copy == null:
@@ -387,6 +434,8 @@ func test_what_is_not_a_season_is_not_read_as_one() -> void:
 	var one_league := saved.duplicate(true)
 	one_league["divisions"] = [saved["divisions"][0]]
 	check(Season.from_dict(one_league, database) == null, "a season of one division is not read")
+	one_league["divisions"] = saved["divisions"].slice(0, 2)
+	check(Season.from_dict(one_league, database) == null, "nor one of two, as there used to be")
 	var no_cup := saved.duplicate(true)
 	no_cup["cup"] = {"teams": [], "rounds": []}
 	check(Season.from_dict(no_cup, database) == null, "nor one without a cup")

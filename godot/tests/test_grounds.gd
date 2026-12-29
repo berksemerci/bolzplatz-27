@@ -145,7 +145,7 @@ func test_nonsense_in_a_file_is_passed_over() -> void:
 
 func test_the_game_comes_with_a_home_ground_for_every_team() -> void:
 	var grounds := GroundDatabase.built_in_grounds()
-	check(grounds.size() == 18, "sixteen home grounds and the two that belong to nobody")
+	check(grounds.size() == 34, "thirty-two home grounds and the two that belong to nobody")
 	var ids := {}
 	var names := {}
 	for ground in grounds:
@@ -156,7 +156,7 @@ func test_the_game_comes_with_a_home_ground_for_every_team() -> void:
 				"%s: the id is made from the name" % ground.name)
 		check(ground.built_in and GroundDatabase.is_of_the_game(ground.id),
 				"%s is a ground of the game" % ground.name)
-	check(ids.size() == 18 and names.size() == 18, "ids and names are all different")
+	check(ids.size() == 34 and names.size() == 34, "ids and names are all different")
 
 	var database := GroundDatabase.new()
 	var homes := {}
@@ -169,7 +169,7 @@ func test_the_game_comes_with_a_home_ground_for_every_team() -> void:
 		check(home.id != GroundDatabase.DEFAULT_ID, "%s have a ground of their own" % team.name)
 		check(database.home_of(team) == home, "and that is where their matches are played")
 		homes[home.id] = true
-	check(homes.size() == 16, "no two teams share a ground")
+	check(homes.size() == 32, "no two teams share a ground")
 	var nobodys := database.default_ground()
 	check(nobodys.id == GroundDatabase.DEFAULT_ID and not homes.has(nobodys.id),
 			"one ground belongs to nobody")
@@ -211,9 +211,8 @@ func test_no_two_home_grounds_look_alike() -> void:
 						"%s and %s differ in what stands around" % [one.name, other.name])
 	check(settings.size() == GroundData.SETTING_KEYS.size(),
 			"every kind of surroundings is somebody's home (%d)" % settings.size())
-	check(surfaces.size() == GroundData.PitchSurface.LEVELLED,
-			"and every surface but the three steps to asphalt is played on (%d)"
-			% surfaces.size())
+	check(surfaces.size() == GroundData.SURFACE_KEYS.size(),
+			"and every surface is played on (%d)" % surfaces.size())
 
 
 func test_every_ground_is_built_without_a_window() -> void:
@@ -222,6 +221,7 @@ func test_every_ground_is_built_without_a_window() -> void:
 	var cage := PitchView.new()
 	var lighting := MatchLighting.new()
 	var built := {}
+	var others := 0
 	for ground in GroundDatabase.built_in_grounds():
 		ground.lay_out(pitch)
 		stadium.build(pitch, ground)
@@ -229,7 +229,10 @@ func test_every_ground_is_built_without_a_window() -> void:
 		lighting.show_ground(ground)
 		var sizes: Array[int] = [_vertices(stadium.houses), _vertices(stadium.props),
 				_vertices(stadium.leaves), _vertices(stadium.pools)]
-		built[str(sizes)] = true
+		# What stands around an empty lot is the same for all of them.
+		if ground.setting != GroundData.Setting.LOT:
+			built[str(sizes)] = true
+			others += 1
 		var made := stadium.models != null
 		check(made == [GroundData.Setting.HARBOUR, GroundData.Setting.LOT].has(ground.setting),
 				"%s has models made in Blender if it is a harbour or an empty lot" % ground.name)
@@ -237,8 +240,12 @@ func test_every_ground_is_built_without_a_window() -> void:
 				"%s has houses and things around it (%s vertices)" % [ground.name, sizes])
 		check(stadium.get_child_count() == (6 if made else 5),
 				"%s is drawn with five meshes around the cage" % ground.name)
-		var parts := 5 - (1 if pitch.bins else 0) - (0 if pitch.fenced else 2)
-		check(cage.get_child_count() == parts and (cage.nets == null) == pitch.bins
+		var netted := pitch.netted and not pitch.bins and ground.has_nets()
+		var wired := pitch.fenced and pitch.fence_height > PitchView.BOARD_HEIGHT + 0.1
+		var parts := 2
+		for there: bool in [netted, pitch.fenced, wired, ground.lines == GroundData.Lines.ROPE]:
+			parts += 1 if there else 0
+		check(cage.get_child_count() == parts and (cage.nets != null) == netted
 				and (cage.fence == null) != pitch.fenced,
 				"and what is on its pitch with %d" % parts)
 		var triangles := _triangles(stadium.houses) + _triangles(stadium.props) \
@@ -248,7 +255,8 @@ func test_every_ground_is_built_without_a_window() -> void:
 				"%s has no more patches of ground than there is room for" % ground.name)
 		check(int(lighting.time_of_day) == int(ground.time_of_day) and lighting.masts == ground.masts,
 				"%s is lit as it usually is" % ground.name)
-	check(built.size() == 18, "no two grounds are built alike (%d)" % built.size())
+	check(others == 17 and built.size() == others,
+			"no two of the other grounds are built alike (%d)" % built.size())
 	stadium.free()
 	cage.free()
 	lighting.free()
@@ -318,13 +326,13 @@ func test_the_usual_ground_is_built_as_the_game_always_built_it() -> void:
 func test_grounds_people_build_are_kept_in_their_folder() -> void:
 	_empty_test_folder()
 	var database := _database()
-	check(database.grounds.size() == 18, "a folder that is not there is no ground and no harm")
+	check(database.grounds.size() == 34, "a folder that is not there is no ground and no harm")
 	var own := _own_ground("Tin Yard")
 	own.setting = GroundData.Setting.YARD
 	own.colour = Color("c9703f")
 	check(database.save_user_ground(own) == "", "a ground can be saved")
 	check(FileAccess.file_exists(TEST_FOLDER.path_join("tin-yard.json")), "in a file of its own")
-	check(database.find("tin-yard") == own and database.grounds.size() == 19,
+	check(database.find("tin-yard") == own and database.grounds.size() == 35,
 			"and is one of the grounds from then on")
 
 	var again := _database()
@@ -339,7 +347,7 @@ func test_grounds_people_build_are_kept_in_their_folder() -> void:
 			"and a name nobody has is its own id, as far as it has letters")
 
 	own.surface = GroundData.PitchSurface.ASH
-	check(again.save_user_ground(own) == "" and again.grounds.size() == 19,
+	check(again.save_user_ground(own) == "" and again.grounds.size() == 35,
 			"saving it again takes the place of what was saved")
 	check(_database().find("tin-yard").surface == GroundData.PitchSurface.ASH,
 			"with what was changed")
@@ -349,10 +357,10 @@ func test_grounds_people_build_are_kept_in_their_folder() -> void:
 			"a ground that cannot be played at is not saved")
 
 	again.delete_user_ground("tin-yard")
-	check(again.find("tin-yard") == null and again.grounds.size() == 18, "a ground can be deleted")
+	check(again.find("tin-yard") == null and again.grounds.size() == 34, "a ground can be deleted")
 	check(not FileAccess.file_exists(TEST_FOLDER.path_join("tin-yard.json")), "with its file")
 	again.delete_user_ground("never-there")
-	check(again.grounds.size() == 18, "deleting what is not there changes nothing")
+	check(again.grounds.size() == 34, "deleting what is not there changes nothing")
 	_empty_test_folder()
 
 
@@ -371,7 +379,7 @@ func test_a_damaged_file_costs_only_its_own_ground() -> void:
 	_write("old-harbour.json", JSON.stringify({"id": "old-harbour", "name": "Mine Now",
 			"surface": "ash"}))
 	var database := _database()
-	check(database.grounds.size() == 20, "two of the files are grounds (%d grounds)"
+	check(database.grounds.size() == 36, "two of the files are grounds (%d grounds)"
 			% database.grounds.size())
 	var read := database.find("good-one")
 	check(read != null and read.setting == GroundData.Setting.PARK, "the good one is read")
@@ -400,7 +408,7 @@ func test_a_ground_stays_in_the_file_it_came_from() -> void:
 	_write("from a friend.json", JSON.stringify(_own_ground("Tin Yard").to_dict()))
 	_write("second.json", JSON.stringify(_own_ground("Tin Yard").to_dict()))
 	var database := _database()
-	check(database.grounds.size() == 20 and database.find("tin-yard-2") != null,
+	check(database.grounds.size() == 36 and database.find("tin-yard-2") != null,
 			"two files with the same id are two grounds")
 	var ground := database.find("tin-yard").copy()
 	ground.name = "Iron Yard"
@@ -428,7 +436,7 @@ func test_the_grounds_of_the_game_cannot_be_changed() -> void:
 			and not FileAccess.file_exists(TEST_FOLDER.path_join("canalside.json")),
 			"it stays as it is, and no file is written")
 	database.delete_user_ground("canalside")
-	check(database.find("canalside") != null and database.grounds.size() == 18,
+	check(database.find("canalside") != null and database.grounds.size() == 34,
 			"nor can it be deleted")
 	var own := database.find("canalside").copy(database.free_id("Canalside"), "Canalside 2")
 	own.surface = GroundData.PitchSurface.ASPHALT

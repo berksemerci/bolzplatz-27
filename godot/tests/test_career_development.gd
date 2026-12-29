@@ -263,18 +263,54 @@ func test_a_newcomer_is_young_and_good_at_one_thing() -> void:
 
 
 func test_a_good_team_draws_good_youngsters() -> void:
-	check(Development.promise(0.62, 0.62) == Development.TOWN_LEVEL,
-			"an average team draws the youngsters of the town")
-	check_near(Development.promise(0.72, 0.62) - Development.promise(0.62, 0.62),
-			0.1 * Development.PULL, 0.0001, "a better team draws better ones, but not by as much")
-	check_near(Development.promise(0.52, 0.62) - Development.promise(0.62, 0.62),
-			-0.1 * Development.PULL, 0.0001, "and a worse team worse ones")
-	check(Development.promise(0.95, 0.62) == Development.promise(0.62 + Development.PULL_REACH,
-			0.62) and Development.promise(0.2, 0.62) == Development.promise(
-			0.62 - Development.PULL_REACH, 0.62), "beyond a point it makes no difference")
-	check(Development.promise(0.2, 0.62) > Development.LOWEST_PROMISE
-			and Development.promise(0.95, 0.62) + 3.0 * Development.PROMISE_SPREAD < 1.0,
-			"so nobody is lost and nobody runs away")
+	var pull := func(rating: float) -> float: return Development.promise(1, rating, 0.6)
+	check(pull.call(0.6) == Development.DIVISION_LEVELS[1],
+			"an average team draws the youngsters of its division")
+	check_near(pull.call(0.7) - pull.call(0.6), 0.1 * Development.PULL, 0.0001,
+			"a better team draws better ones, but not by as much")
+	check_near(pull.call(0.5) - pull.call(0.6), -0.1 * Development.PULL, 0.0001,
+			"and a worse team worse ones")
+	check(pull.call(0.95) == pull.call(0.6 + Development.PULL_REACH)
+			and pull.call(0.2) == pull.call(0.6 - Development.PULL_REACH),
+			"beyond a point it makes no difference")
+	check(Development.DIVISION_LEVELS.size() == Season.DIVISION_NAMES.size(),
+			"every division has its level")
+	for division in range(1, Development.DIVISION_LEVELS.size()):
+		check(Development.promise(division, 0.2, 0.6) < Development.promise(division, 0.95, 0.6)
+				and Development.promise(division, 0.5, 0.5)
+				< Development.promise(division - 1, 0.6, 0.6) - 0.04,
+				"youngsters are better where the division is better")
+	check(Development.promise(3, 0.2, 0.6) > Development.LOWEST_PROMISE
+			and Development.promise(0, 0.95, 0.6) + 3.0 * Development.PROMISE_SPREAD < 1.0,
+			"nobody is lost and nobody runs away")
+
+
+func test_a_whole_team_is_brought_to_a_level() -> void:
+	var first := TeamDatabase.built_in_teams()[0]
+	for wanted: float in [0.39, 0.85, first.rating()]:
+		var team := TeamData.from_dict(first.to_dict())
+		Development.set_level(team, wanted)
+		check_near(team.rating(), wanted, 0.012, "the team is as good as was asked for")
+		var in_range := true
+		var in_order := true
+		var hands := true
+		for i in team.players.size():
+			var player := team.players[i]
+			var before := first.players[i]
+			for one in PlayerAttributes.NAMES:
+				var now: float = player.attributes.get(one)
+				if now < Development.LOWEST or now > Development.HIGHEST:
+					in_range = false
+				for other in PlayerAttributes.NAMES:
+					if one != &"handling" and other != &"handling" and before.attributes.get(one) \
+							> before.attributes.get(other) and now < player.attributes.get(other):
+						in_order = false
+			if not player.is_keeper() \
+					and player.attributes.handling != before.attributes.handling:
+				hands = false
+		check(in_range, "no rating leaves its range")
+		check(in_order, "everybody keeps his strengths and his weaknesses")
+		check(hands, "and nobody outside the goal learns to catch or forgets it")
 
 
 func test_who_is_there_at_the_start_has_what_his_age_leaves_him() -> void:

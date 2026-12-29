@@ -161,7 +161,7 @@ func test_those_who_watch_pay_at_home() -> void:
 			var crowd := career.crowd(career.season.day)
 			var kiosk := career.reputation.kiosk
 			var adverts := career.reputation.adverts
-			check(crowd == career.crowd(career.season.day) and crowd > 500 and crowd <= 900,
+			check(crowd == career.crowd(career.season.day) and crowd > 450 and crowd <= 900,
 					"%d come" % crowd)
 			career.record_result(_result(career, 1, 0))
 			var paid := Earnings.sum(career.latest_income()) - _pay(career)
@@ -170,7 +170,7 @@ func test_those_who_watch_pay_at_home() -> void:
 			gates += paid
 			last_day = career.season.day
 		career.finish_matchday()
-	check(last_day > 0 and gates > 7 * 500 and career.money - had > gates,
+	check(last_day > 0 and gates > 7 * 450 and career.money - had > gates,
 			"the gate is a good part of the income (%d of %d)" % [gates, career.money - had])
 	check(career.reputation.kiosk == 3 and career.reputation.adverts == 4,
 			"and who wins all the time has it all")

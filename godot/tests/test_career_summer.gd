@@ -286,7 +286,7 @@ func test_the_old_stop_and_the_young_follow() -> void:
 		stopped += leaving.size()
 		came += joined
 	_check_squads(career, "after ten summers")
-	check_between(float(stopped), 25.0, 75.0, "about 0.3 players a team stop in a summer")
+	check_between(float(stopped), 50.0, 150.0, "about 0.3 players a team stop in a summer")
 	check_between(ages / stopped, 34.0, 36.5, "at about thirty-five")
 	check(came > stopped, "and the teams take more youngsters than they have to (%d for %d)"
 			% [came, stopped])
@@ -332,7 +332,7 @@ func test_squads_stay_at_eight_with_a_goalkeeper() -> void:
 	var keys := {}
 	for member in _everybody(career):
 		keys[member.id] = true
-	check(keys.size() == 128, "and everybody has a key of his own")
+	check(keys.size() == 256, "and everybody has a key of his own")
 
 
 func test_a_newcomer_follows_everybody_who_stops() -> void:
