@@ -149,7 +149,7 @@ def long_hair():
     def open_(x, y, z):
         part = x - .022
         line = 1.742 - np.abs(part) * .42
-        wide = .068 - .20 * np.maximum(0, y - 1.66) + .05 * np.maximum(0, 1.60 - y)
+        wide = .058 - .16 * np.maximum(0, y - 1.68) - .10 * np.maximum(0, 1.60 - y)
         return np.maximum(np.maximum(np.abs(x) - wide, y - line), .012 - z)
 
     g.cut(open_, .018)

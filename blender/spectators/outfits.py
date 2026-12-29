@@ -104,6 +104,8 @@ def body(plan, seed):
         rings.append((s.ring([0, y, -.004], Z * .72, X, turn(16, np.pi / 8), v, torso,
                              1.02 if y <= chest else 1.0), main))
     s.tube(rings)
+    # Nobody can look into the collar.
+    s.close(rings[-1][0], [0, neck - .040 * size, -.012 * size], .99, [('CHEST', 1)])
     shells.append((s.finish(), 'torso'))
 
     at, elbow, wrist = f.at('ARM_L'), f.at('FOREARM_L'), f.at('HAND_L')
