@@ -9,6 +9,9 @@ extends Node3D
 ## what everybody is doing from that line, the time and what happened last.
 ## So a full ground costs the processor no more than an empty one: a handful of
 ## numbers each frame. Models and movements come from blender/spectators/.
+##
+## Not all of them came for the match: vendors sell tea and buns from a tray in
+## front of the stands, and before a match some people are at the kiosk.
 
 const PEOPLE: PackedScene = preload("res://art/models/spectators/people.glb")
 const POSES: Texture2D = preload("res://art/models/spectators/poses.exr")
@@ -25,17 +28,22 @@ const HEADS: PackedStringArray = ["head_short", "head_beard", "head_cap", "head_
 	"head_curls", "head_woolly"]
 const SCARF := "scarf"
 const SHADE := "shade"
-## Every one of them is in the model twice: as it is, and with this behind its
-## name with few triangles, which are enough for the distance of a match.
-const FAR := "_far"
-## As long as all that is drawn has no more triangles than this, everybody is
-## drawn with all of them during a match as well.
-const MOST_TRIANGLES := 250_000
+## Every one of them is in the model three times: as it is, and with these
+## behind its name with fewer and fewer triangles, which are enough for the
+## distance of a match.
+const LEVELS: PackedStringArray = ["", "_far", "_least"]
+## During a match everybody is drawn with as many triangles as possible, so that
+## all of them together have no more than this.
+const MOST_TRIANGLES := 256_000
 
-## What a person is, as the shader reads it (`CHILD` and so on there).
-enum Mark { CHILD = 1, STANDS = 2, AWAY = 4, LEFT = 8, RIGHT = 16, STRIPES = 32 }
+## What a person is, as the shader reads it (`CHILD` and so on there). Who is
+## ASIDE takes no notice of the match.
+enum Mark { CHILD = 1, STANDS = 2, AWAY = 4, LEFT = 8, RIGHT = 16, STRIPES = 32, ASIDE = 64,
+	SELLS = 128, DRINKS = 256 }
 ## What can move people, in the order the shader knows.
-enum Mood { NONE, JOY, DISMAY, SUSPENSE, APPLAUSE }
+enum Mood { NONE, JOY, DISMAY, SUSPENSE, APPLAUSE, WELCOME }
+## What somebody does here.
+enum Job { WATCHES, SELLS, QUEUES, DRINKS }
 
 ## The colours people wear. The first two are those of the teams.
 const SKINS: Array[Color] = [Color(0.87, 0.68, 0.57), Color(0.90, 0.73, 0.63),
@@ -57,14 +65,31 @@ const TROUSERS: Array[Color] = [Color(0.22, 0.29, 0.40), Color(0.29, 0.38, 0.50)
 	Color(0.34, 0.32, 0.29), Color(0.38, 0.46, 0.56)]
 const SHOES: Array[Color] = [Color(0.12, 0.11, 0.11), Color(0.78, 0.76, 0.72),
 	Color(0.30, 0.19, 0.12), Color(0.24, 0.27, 0.33), Color(0.55, 0.52, 0.48)]
+## The shirt of who sells something.
+const SHIRT := Color(0.86, 0.84, 0.78)
 ## They are a little darker than the players, who are to be seen first.
 const TONE := 0.95
 
-## The most scarves, however many people there are.
+## The most scarves that are drawn during a match, however many people there are.
 const SCARVES := 230
-## Of so many people one is for the visitors, and no more than so many are.
+## Of so many people one is for the visitors, and no more than so many are:
+## more of them if they have a corner of their own.
 const VISITORS_SHARE := 0.07
 const VISITORS := 34
+const VISITORS_IN_CORNER := 56
+## Who is at the kiosk with each of its steps when it stands behind the stands:
+## what they do, where, seen from the kiosk (its hatch along positive z), and
+## how far they are turned to the left. Two of them share a table.
+const AT_KIOSK: Array[Array] = [
+	[[Job.QUEUES, Vector2(-0.35, 1.25), 3.1], [Job.DRINKS, Vector2(0.84, 2.12), 1.25],
+			[Job.DRINKS, Vector2(1.62, 2.80), 3.6]],
+	[[Job.QUEUES, Vector2(-0.35, 1.25), 3.1], [Job.QUEUES, Vector2(-0.50, 1.98), 3.3],
+			[Job.DRINKS, Vector2(0.84, 2.12), 1.25], [Job.DRINKS, Vector2(1.62, 2.80), 3.6],
+			[Job.QUEUES, Vector2(-0.78, 2.66), 2.9]],
+	[[Job.QUEUES, Vector2(-0.35, 1.25), 3.1], [Job.QUEUES, Vector2(-0.50, 1.98), 3.3],
+			[Job.DRINKS, Vector2(0.84, 2.12), 1.25], [Job.DRINKS, Vector2(1.62, 2.80), 3.6],
+			[Job.QUEUES, Vector2(-0.78, 2.66), 2.9], [Job.DRINKS, Vector2(1.42, 0.70), 1.1],
+			[Job.DRINKS, Vector2(2.15, 1.46), 3.6], [Job.QUEUES, Vector2(-0.95, 3.36), 3.0]]]
 ## Two people closer than this talk to each other.
 const NEIGHBOURS := 0.8
 ## A shot at least this fast that does not go in makes people jump up.
@@ -126,7 +151,7 @@ func build(ground: GroundData, crowd: int, shirts: Array[Color], in_match: bool)
 	_titles.clear()
 	if not Seating.is_open(ground) or crowd == 0:
 		return
-	_material.set_shader_parameter(&"palette", _palette(shirts))
+	_material.set_shader_parameter(&"palette", _palette(shirts, ground.accent))
 	var written := _write_all(ground, crowd)
 	var lines: Dictionary[String, PackedFloat32Array] = written[0]
 	var counts: Dictionary[String, Vector2i] = written[1]
@@ -142,17 +167,30 @@ func build(ground: GroundData, crowd: int, shirts: Array[Color], in_match: bool)
 
 
 ## For a match it hides the people on the south side, whom its camera cannot
-## see, and draws all others with fewer triangles if they are many. For every
-## other camera it shows everybody as good as they are. Nothing is built anew.
+## see, and those at the kiosk, and draws all others with fewer triangles if
+## they are many. For every other camera it shows everybody as good as they
+## are. Nothing is built anew.
 func set_in_match(in_match: bool) -> void:
-	var triangles := 0
 	for many in _counts:
 		many.visible_instance_count = _counts[many].y if in_match else _counts[many].x
-		if _titles.has(many):
-			triangles += many.visible_instance_count * _triangles(_mesh(_titles[many]))
+	var level := LEVELS[0]
+	if in_match:
+		for fewer in LEVELS:
+			level = fewer
+			var triangles := 0
+			for many in _titles:
+				triangles += many.visible_instance_count * _triangles(_mesh(_titles[many] + level))
+			if triangles <= MOST_TRIANGLES:
+				break
 	for many in _titles:
-		var fewer := in_match and triangles > MOST_TRIANGLES
-		many.mesh = _mesh(_titles[many] + (FAR if fewer else ""))
+		many.mesh = _mesh(_titles[many] + level)
+
+
+## The teams come out: most people rise, one after the other, and clap for some
+## seconds. As long as `update` is told where the teams are, they look at them.
+func welcome() -> void:
+	for team in 2:
+		_move(team, Mood.WELCOME, 0.88, 6.0)
 
 
 ## Lets them take in something that happened on the pitch, as MatchAudio does.
@@ -248,25 +286,26 @@ func _is_shot_on_its_way() -> bool:
 # --- who sits where ----------------------------------------------------------
 
 ## Everybody who comes, as the lines of the MultiMeshes: for each of them by
-## name, and how many there are with and without the south side.
+## name, and how many there are in all and during a match.
 func _write_all(ground: GroundData, crowd: int) -> Array:
 	var places := Seating.places(ground)
 	if crowd > 0:
 		places = places.slice(0, crowd)
-	# Those on the south side come last, so that they can be left out.
-	var order: Array[Seating.Place] = []
-	order.append_array(places.filter(func(p: Seating.Place) -> bool:
-		return p.side != Seating.Stand.SOUTH))
-	var in_sight := order.size()
-	order.append_array(places.filter(func(p: Seating.Place) -> bool:
-		return p.side == Seating.Stand.SOUTH))
+	var all := _guests(ground, places)
+	# Whom a match leaves out comes last: the south side and the kiosk.
+	var guests: Array[Guest] = all.filter(func(g: Guest) -> bool:
+		return g.place.side != Seating.Stand.SOUTH)
+	guests.append_array(_vendors(ground))
+	var in_sight := guests.size()
+	guests.append_array(all.filter(func(g: Guest) -> bool:
+		return g.place.side == Seating.Stand.SOUTH))
+	guests.append_array(_at_kiosk(ground, places.size()))
 	var lines: Dictionary[String, PackedFloat32Array] = {}
 	var counts: Dictionary[String, Vector2i] = {}
-	var guests := _guests(ground, order)
 	for i in guests.size():
 		var person := _person(guests[i])
 		for name: String in person["parts"]:
-			if name == SCARF and counts.get(name, Vector2i.ZERO).x >= SCARVES:
+			if name == SCARF and i < in_sight and counts.get(name, Vector2i.ZERO).x >= SCARVES:
 				continue
 			if not lines.has(name):
 				lines[name] = PackedFloat32Array()
@@ -286,10 +325,7 @@ func _write_all(ground: GroundData, crowd: int) -> Array:
 class Guest:
 	extends RefCounted
 	var place: Seating.Place
-	## Where his place is, seen from its side of the pitch.
-	var along := 0.0
-	var up := 0.0
-	var back := 0.0
+	var job := Job.WATCHES
 	## Mark.LEFT or RIGHT if he has a neighbour to talk to, and the number
 	## both of them share.
 	var talks := 0
@@ -300,82 +336,153 @@ class Guest:
 
 
 func _guests(ground: GroundData, places: Array[Seating.Place]) -> Array[Guest]:
-	var frames: Array[Transform3D] = []
 	var tiers := PackedInt32Array()
 	for side: Seating.Stand in Seating.Stand.values():
-		frames.append(Seating.side_frame(side).affine_inverse())
 		tiers.append(Seating.tiers(ground, side))
+	var corners := PackedInt32Array()
+	for corner: Seating.Quarter in Seating.Quarter.values():
+		corners.append(Seating.corner_tiers(ground, corner))
 	var found: Array[Guest] = []
 	for place in places:
 		var guest := Guest.new()
 		guest.place = place
-		var at := frames[place.side] * place.at.origin
-		guest.along = at.x
-		guest.up = at.y
-		guest.back = -at.z
 		guest.pair = _dice(place, 7)
 		# A stand with three tiers has a deck over those below, and a roof.
-		if place.kind == Seating.Kind.SEAT and tiers[place.side] >= Seating.TIERS:
-			var under := smoothstep(2.0, 4.6, guest.back) if place.tier < Seating.TIERS \
-					else 0.45 + 0.35 * smoothstep(4.3, 6.2, guest.back)
+		var reached := corners[place.corner] if place.corner >= 0 else tiers[place.side]
+		if place.kind == Seating.Kind.SEAT and reached >= Seating.TIERS:
+			var under := smoothstep(2.0, 4.6, place.back) if place.tier < Seating.TIERS \
+					else 0.45 + 0.35 * smoothstep(4.3, 6.2, place.back)
 			guest.open = 1.0 - 0.55 * under
 		found.append(guest)
 	_find_talkers(found)
-	_find_visitors(found)
+	_find_visitors(found, corners[Seating.Quarter.NORTH_EAST] > 0)
 	return found
 
 
-## Lets neighbours talk to each other, two by two.
+## Lets neighbours talk to each other, two by two. A row may run around a
+## corner, so everybody looks for whoever sits on his left.
 func _find_talkers(guests: Array[Guest]) -> void:
-	var by_row: Dictionary[Vector3i, Array] = {}
+	var cells: Dictionary[Vector3i, Array] = {}
 	for guest in guests:
-		var row := Vector3i(guest.place.side, roundi(guest.up * 20.0), roundi(guest.back * 2.0))
-		if not by_row.has(row):
-			by_row[row] = []
-		by_row[row].append(guest)
-	for row: Array in by_row.values():
-		row.sort_custom(func(a: Guest, b: Guest) -> bool: return a.along < b.along)
-		var k := 0
-		while k + 1 < row.size():
-			var one: Guest = row[k]
-			var next: Guest = row[k + 1]
-			if next.along - one.along < NEIGHBOURS and _dice(one.place, 8) < 0.7:
-				# Who sits further along is on the left of the other.
+		var cell := _cell(guest.place.at.origin)
+		if not cells.has(cell):
+			cells[cell] = []
+		cells[cell].append(guest)
+	var on_left: Dictionary[Guest, Guest] = {}
+	var has_right: Dictionary[Guest, bool] = {}
+	for guest in guests:
+		var other := _on_left(guest, cells)
+		if other != null and not has_right.has(other):
+			on_left[guest] = other
+			has_right[other] = true
+	for guest in guests:
+		if has_right.has(guest):
+			continue
+		# From here to the end of the row.
+		var one := guest
+		while on_left.has(one):
+			var next := on_left[one]
+			if _dice(one.place, 8) < 0.7:
 				one.talks = Mark.LEFT
 				next.talks = Mark.RIGHT
 				next.pair = one.pair
-				k += 1
-			k += 1
+				if not on_left.has(next):
+					break
+				next = on_left[next]
+			one = next
 
 
-## The visitors sit together, where the away team's fans always go.
-func _find_visitors(guests: Array[Guest]) -> void:
+## Who is next to somebody on his left, or null.
+func _on_left(guest: Guest, cells: Dictionary[Vector3i, Array]) -> Guest:
+	var at := guest.place.at
+	var best: Guest = null
+	var nearest := NEIGHBOURS
+	var cell := _cell(at.origin)
+	for x in range(-1, 2):
+		for z in range(-1, 2):
+			for other: Guest in cells.get(cell + Vector3i(x, 0, z), []):
+				var off := other.place.at.origin - at.origin
+				var away := off.length()
+				if away < nearest and off.dot(at.basis.x) > 0.8 * away and away > 0.0:
+					nearest = away
+					best = other
+	return best
+
+
+func _cell(at: Vector3) -> Vector3i:
+	return Vector3i(floori(at.x), roundi(at.y * 20.0), floori(at.z))
+
+
+## The visitors sit together, where the away team's fans always go: in the
+## corner on the far side if there is a stand, otherwise as near to it as there
+## are places.
+func _find_visitors(guests: Array[Guest], in_corner: bool) -> void:
 	if guests.size() <= Seating.STANDING:
 		return
-	var corner := Seating.point(Seating.Stand.NORTH, 11.0, 0.8, 2.6)
-	var near: Array[Guest] = []
-	for guest in guests:
-		if guest.place.side != Seating.Stand.SOUTH \
-				and guest.place.kind != Seating.Kind.STANDING:
-			near.append(guest)
+	var middle := Seating.point(Seating.Stand.NORTH, 11.0, 0.8, 2.6)
+	if in_corner:
+		middle = Seating.corner_frame(Seating.Quarter.NORTH_EAST) * Vector3(2.0, 0.8, -2.0)
+	var near: Array[Guest] = guests.filter(func(g: Guest) -> bool:
+		return g.place.side != Seating.Stand.SOUTH and g.place.kind != Seating.Kind.STANDING)
 	near.sort_custom(func(a: Guest, b: Guest) -> bool:
-		return a.place.at.origin.distance_squared_to(corner) \
-				< b.place.at.origin.distance_squared_to(corner))
-	for guest: Guest in near.slice(0, mini(roundi(guests.size() * VISITORS_SHARE), VISITORS)):
+		return a.place.at.origin.distance_squared_to(middle) \
+				< b.place.at.origin.distance_squared_to(middle))
+	var most := VISITORS_IN_CORNER if in_corner else VISITORS
+	for guest: Guest in near.slice(0, mini(roundi(guests.size() * VISITORS_SHARE), most)):
 		guest.visits = true
+
+
+## Those who sell from a tray.
+func _vendors(ground: GroundData) -> Array[Guest]:
+	var found: Array[Guest] = []
+	for at in Seating.vendors(ground):
+		found.append(_somebody(Job.SELLS, at))
+		# The fence is behind him.
+		found.back().place.back = Seating.VENDOR_BACK
+	return found
+
+
+## Those at the kiosk, if it stands behind the stands: nobody plays in front of
+## it there. If only few people have come, few of them are here.
+func _at_kiosk(ground: GroundData, crowd: int) -> Array[Guest]:
+	var found: Array[Guest] = []
+	if ground.kiosk <= 0 or Seating.corner_tiers(ground, Seating.Quarter.NORTH_WEST) == 0:
+		return found
+	var kiosk := Seating.kiosk_place(ground)
+	var all := AT_KIOSK[mini(ground.kiosk, AT_KIOSK.size()) - 1]
+	for one: Array in all.slice(0, ceili(crowd / 12.0)):
+		var where: Vector2 = one[1]
+		found.append(_somebody(one[0], kiosk * Transform3D(Basis(Vector3.UP, one[2]),
+				Vector3(where.x, 0.0, where.y))))
+	return found
+
+
+func _somebody(job: Job, at: Transform3D) -> Guest:
+	var guest := Guest.new()
+	guest.job = job
+	guest.place = Seating.Place.new()
+	guest.place.at = at
+	guest.pair = _dice(guest.place, 7)
+	return guest
 
 
 ## Everything about the person on a place: he is the same every time.
 func _person(guest: Guest) -> Dictionary:
 	var place := guest.place
 	var stands := place.kind == Seating.Kind.STANDING
-	var child := _dice(place, 1) < 0.13
+	var sells := guest.job == Job.SELLS
+	var drinks := guest.job == Job.DRINKS
+	var child := _dice(place, 1) < 0.13 and not sells and not drinks
 	var woman := _dice(place, 2) < 0.46
 	var old := not child and _dice(place, 3) < 0.22
 	var fan := guest.visits or _dice(place, 4) < 0.46
 	var own := int(guest.visits)
 	var body := _body(place, child, woman, old)
 	var head := _head(place, child, woman, old)
+	if sells:
+		# The apron fits these two, and the tray goes with the cap.
+		body = "body_pullover" if woman else "body_jacket"
+		head = "head_cap"
 	var skin := 2 + int(pow(_dice(place, 11), 1.5) * SKINS.size())
 	var hair := GREY + int(_dice(place, 12) * 2.0) if old else int(_dice(place, 12) * GREY)
 	# Fair hair goes with fair skin.
@@ -396,14 +503,22 @@ func _person(guest: Guest) -> Dictionary:
 	var shoe := trousers + TROUSERS.size() + int(_dice(place, 19) * SHOES.size())
 	if body in ["body_skirt", "body_puffer"]:
 		shoe = trousers + TROUSERS.size() + (0 if _dice(place, 19) < 0.6 else 2)
+	if sells:
+		hat = trousers + TROUSERS.size() + SHOES.size()
+		top = hat + 1
+		bottom = trousers + 4
+	# The third number of a head or a scarf says if he has what is sold.
 	var parts := {
 		body: PackedFloat32Array([top, bottom, shoe, skin]),
-		head: PackedFloat32Array([hat, hair, shoe, skin])}
-	if fan and _dice(place, 20) < 0.62 and head != "head_long":
-		parts[SCARF] = PackedFloat32Array([own, hair, shoe, skin])
+		head: PackedFloat32Array([hat, hair, int(sells), skin])}
+	if drinks or fan and not sells and _dice(place, 20) < 0.62 and head != "head_long":
+		parts[SCARF] = PackedFloat32Array([own, hair, int(drinks), skin])
 	var marks := guest.talks
+	marks |= Mark.ASIDE * int(guest.job != Job.WATCHES)
+	marks |= Mark.SELLS * int(sells) | Mark.DRINKS * int(drinks)
 	marks |= Mark.CHILD * int(child) | Mark.STANDS * int(stands) | Mark.AWAY * int(guest.visits)
-	if body in ["body_jumper", "body_pullover", "body_child"] and _dice(place, 21) < 0.24:
+	if body in ["body_jumper", "body_pullover", "body_child"] and _dice(place, 21) < 0.24 \
+			and not sells:
 		marks |= Mark.STRIPES
 	return {"parts": parts, "place": _stand_line(guest, child, woman),
 			"numbers": PackedFloat32Array([_dice(place, 0), marks, guest.pair, guest.open])}
@@ -450,7 +565,10 @@ func _stand_line(guest: Guest, child: bool, woman: bool) -> PackedFloat32Array:
 		size = lerpf(0.86, 1.10, _dice(place, 22))
 	elif woman:
 		size *= 0.955
-	var turn := -clampf(guest.along * 0.012, -0.16, 0.16) + (_dice(place, 23) - 0.5) * 0.14
+	var turn := (_dice(place, 23) - 0.5) * 0.14
+	if guest.job == Job.WATCHES:
+		var middle := place.at.affine_inverse() * Vector3(0.0, place.at.origin.y, 0.0)
+		turn += clampf(atan2(middle.x, middle.z) * 0.22, -0.17, 0.17)
 	var basis := place.at.basis * Basis(Vector3.UP, turn)
 	var at := place.at.origin
 	if place.kind != Seating.Kind.STANDING:
@@ -462,10 +580,12 @@ func _stand_line(guest: Guest, child: bool, woman: bool) -> PackedFloat32Array:
 func _shade_line(guest: Guest) -> PackedFloat32Array:
 	var place := guest.place
 	var line := _line(Transform3D(Basis.IDENTITY, place.at.origin + Vector3(0.0, 0.015, 0.0)))
-	var forward := place.at.basis.z
-	line.append_array([forward.x, forward.z, 0.0, 0.0])
-	line.append_array([1.0 if place.kind == Seating.Kind.STANDING else 0.0,
-			guest.back, 0.0, 0.0])
+	var fence := place.at.basis.z * (-1.0 if guest.job == Job.SELLS else 1.0)
+	line.append_array([fence.x, fence.z, 0.0, 0.0])
+	# At the kiosk the stands keep the sun away.
+	var sunny := place.kind == Seating.Kind.STANDING \
+			and guest.job in [Job.WATCHES, Job.SELLS]
+	line.append_array([float(sunny), place.back, 0.0, 0.0])
 	return line
 
 
@@ -477,12 +597,14 @@ func _line(at: Transform3D) -> PackedFloat32Array:
 
 # --- what is drawn -------------------------------------------------------------
 
-## All colours anybody wears, in the order `_person` counts them.
-func _palette(shirts: Array[Color]) -> PackedVector3Array:
+## All colours anybody wears, in the order `_person` counts them. `paint` is
+## that of the kiosk.
+func _palette(shirts: Array[Color], paint: Color) -> PackedVector3Array:
 	var found := PackedVector3Array()
 	var colours: Array[Color] = [shirts[0], shirts[1]]
 	for some: Array[Color] in [SKINS, HAIR, CLOTHES, TROUSERS, SHOES]:
 		colours.append_array(some)
+	colours.append_array([paint, SHIRT])
 	for colour in colours:
 		# As light, which the shader counts in with either renderer.
 		var light := colour.srgb_to_linear() * TONE

@@ -3,8 +3,9 @@
 on the sculpted surface, laid out flat by themselves. What they are too coarse
 for is caught in pictures, see atlas.py.
 
-Every tube is there twice, on the same points: with all of them, for a camera
-close by, and with every other point of its main rings only, for a match."""
+Every tube is there three times, on the same points: with all of them, for a
+camera close by; with every other point of its main rings only, for a match;
+and with fewer of those rings, for a match before a full house."""
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
@@ -65,8 +66,9 @@ class Shell:
         ## height, from 0 to 1.
         self.box = box
         self.v, self.n, self.uv, self.bones = [], [], [], []
-        ## The triangles close by, and the few seen from far away.
-        self.t, self.far = [], []
+        ## The triangles close by, the few seen from far away, and the least
+        ## that still make a person.
+        self.t, self.far, self.least = [], [], []
 
     def ring(self, middle, front, side, angles, v, weights, swell=1.0, size=None, u=None):
         """Points around `middle`: at angle 0 along `front`, at a quarter turn
@@ -98,37 +100,44 @@ class Shell:
         self.bones.append(weights)
         return len(self.v) - 1
 
-    def join(self, a, b, far=False):
-        """Triangles between two rings of the same length."""
+    def join(self, a, b, into=None):
+        """Triangles between two rings of the same length, for `t` if nothing
+        else is said."""
         for i in range(len(a) - 1):
-            self.quad(a[i], a[i + 1], b[i + 1], b[i], far)
+            self.quad(a[i], a[i + 1], b[i + 1], b[i], into)
 
-    def quad(self, a, b, c, d, far=False):
+    def quad(self, a, b, c, d, into=None):
         """Cut along the shorter way across."""
-        into = self.far if far else self.t
+        into = self.t if into is None else into
         p = [self.v[i] for i in (a, b, c, d)]
         if np.linalg.norm(p[0] - p[2]) <= np.linalg.norm(p[1] - p[3]):
             into += [[a, b, c], [a, c, d]]
         else:
             into += [[a, b, d], [b, c, d]]
 
-    def tube(self, rings):
+    def tube(self, rings, few=None):
         """Joins rings one after the other. Each is a pair: the numbers of its
-        points, and whether it is a main ring. Where the others lie in the
-        picture follows from how far they are between the main ones."""
+        points, and 0, or 1 if it is a main ring, or 2 if it is one of the least
+        as well. Where the others lie in the picture follows from how far they
+        are between the main ones. `few` says which points of a ring the least
+        need, if not every other."""
         for (a, _), (b, _) in zip(rings, rings[1:]):
             self.join(a, b)
         main = [k for k, (_, m) in enumerate(rings) if m]
         middles = np.array([np.mean([self.v[i] for i in r], 0) for r, _ in rings])
         for j, k in zip(main, main[1:]):
-            self.join(rings[j][0][::2], rings[k][0][::2], True)
+            self.join(rings[j][0][::2], rings[k][0][::2], self.far)
             way = np.r_[0, np.cumsum(np.linalg.norm(np.diff(middles[j:k + 1], axis=0), axis=1))]
             low, high = self.uv[rings[j][0][0]][1], self.uv[rings[k][0][0]][1]
             for m in range(j + 1, k):
                 for i in rings[m][0]:
                     self.uv[i][1] = low + (high - low) * way[m - j] / way[-1]
+        few = few or list(range(0, len(rings[0][0]), 2))
+        least = [[r[i] for i in few] for r, m in rings if m == 2]
+        for a, b in zip(least, least[1:]):
+            self.join(a, b, self.least)
 
-    def close(self, ring, p, v, weights):
+    def close(self, ring, p, v, weights, least=True):
         """Ends a tube in a point, which is there once for every triangle: the
         picture has a whole line for it."""
         n = len(ring) - 1
@@ -138,11 +147,14 @@ class Shell:
                            self.point(p, [(u[k] + u[k + 1]) / 2, v], weights)])
         for k in range(0, n, 2):
             self.far.append([ring[k], ring[k + 2], self.point(p, [u[k + 1], v], weights)])
+            if least:
+                self.least.append(self.far[-1])
 
     def finish(self):
         """Normals that fit the surface, triangles that look outwards, and
         tangents."""
-        v, t, far = np.array(self.v), np.array(self.t), np.array(self.far)
+        v, t = np.array(self.v), np.array(self.t)
+        far, least = (np.array(q, int).reshape(-1, 3) for q in (self.far, self.least))
         a, b, c = v[t[:, 0]], v[t[:, 1]], v[t[:, 2]]
         k = np.cross(b - a, c - a)
         t = t[np.linalg.norm(k, axis=1) > 1e-9]
@@ -152,7 +164,7 @@ class Shell:
         near = np.array([np.array(self.solid.tree.find_nearest(Vector(p))[1]) for p in middle])
         # The whole strip runs one way round: all or none are turned.
         if ((k * near).sum(1) > 0).sum() * 2 < len(t):
-            t, far = t[:, ::-1], far[:, ::-1]
+            t, far, least = t[:, ::-1], far[:, ::-1], least[:, ::-1]
             k = -k
         # Points in the same place share a normal, across the cut as well.
         key = np.round(v * 5000).astype(int)
@@ -169,7 +181,11 @@ class Shell:
         x, y, w, h = self.box
         uv = np.array(self.uv, float) * [w, h] + [x, y]
         tangent, sign = tangents(v, n, uv, t)
-        self.v, self.t, self.far, self.n, self.uv = v, t, far, n, uv
+        # Some points are only there for those far away.
+        lost = np.linalg.norm(tangent, axis=1) < .5
+        if lost.any():
+            tangent[lost] = tangents(v, n, uv, np.concatenate([far, least]))[0][lost]
+        self.v, self.t, self.far, self.least, self.n, self.uv = v, t, far, least, n, uv
         self.tangent, self.sign = tangent, sign
         return self
 
@@ -203,17 +219,18 @@ def mirror(shell_, name=None):
     flip = np.array([-1.0, 1, 1])
     other.v, other.n = shell_.v * flip, shell_.n * flip
     other.tangent, other.sign = shell_.tangent * flip, -shell_.sign
-    other.uv, other.t, other.far = shell_.uv, shell_.t[:, ::-1], shell_.far[:, ::-1]
+    other.uv, other.t = shell_.uv, shell_.t[:, ::-1]
+    other.far, other.least = shell_.far[:, ::-1], shell_.least[:, ::-1]
     other.bones = [[(b[:-2] + '_R' if b.endswith('_L') else b, k) for b, k in w]
                    for w in shell_.bones]
     return other
 
 
 def together(shells):
-    """One mesh of several strips: a dictionary of channels, the triangles close
-    by and those far away."""
+    """One mesh of several strips: a dictionary of channels, and three sets of
+    triangles: those close by, those far away and the least."""
     out = dict(position=[], normal=[], tangent=[], uv=[], bones=[], weight=[], part=[])
-    triangles, far, start = [], [], 0
+    sets, start = ([], [], []), 0
     for s in shells:
         out['position'].append(s.v)
         out['normal'].append(s.n)
@@ -228,8 +245,7 @@ def together(shells):
         out['bones'].append(np.array(two))
         out['weight'].append(np.array(share))
         out['part'].append(np.full(len(s.v), s.part))
-        triangles.append(s.t + start)
-        far.append(s.far + start)
+        for found, some in zip(sets, (s.t, s.far, s.least)):
+            found.append(some + start)
         start += len(s.v)
-    return {k: np.concatenate(v) for k, v in out.items()}, np.concatenate(triangles), \
-        np.concatenate(far)
+    return {k: np.concatenate(v) for k, v in out.items()}, [np.concatenate(q) for q in sets]

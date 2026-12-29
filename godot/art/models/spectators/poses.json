@@ -1,7 +1,7 @@
 {
  "rate": 12.5,
  "bones": 15,
- "rows": 1037,
+ "rows": 1354,
  "seat": 0.44,
  "necks": [
   [
@@ -197,6 +197,41 @@
    "attack": 4,
    "loop": 10,
    "release": 9
+  },
+  {
+   "name": "applaud",
+   "start": 1037,
+   "attack": 9,
+   "loop": 20,
+   "release": 13
+  },
+  {
+   "name": "stand_drink",
+   "start": 1079,
+   "attack": 7,
+   "loop": 60,
+   "release": 9
+  },
+  {
+   "name": "vend",
+   "start": 1155,
+   "attack": 0,
+   "loop": 75,
+   "release": 0
+  },
+  {
+   "name": "vend_offer",
+   "start": 1230,
+   "attack": 8,
+   "loop": 50,
+   "release": 10
+  },
+  {
+   "name": "vend_call",
+   "start": 1298,
+   "attack": 8,
+   "loop": 38,
+   "release": 10
   }
  ]
 }
