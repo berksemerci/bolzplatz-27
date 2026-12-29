@@ -143,6 +143,8 @@ void fragment() {
 					dx / PLATE_CELLS, dy / PLATE_CELLS).r;
 		}
 		if (place >= 4) {
+			// Thin lines would fade from far away.
+			paint = smoothstep(0.12, 0.68, paint);
 			ALBEDO = as_colour(mix(written_to_light(vec3(0.91, 0.87, 0.76)),
 					written_to_light(vec3(0.1, 0.11, 0.13)), paint));
 			ROUGHNESS = 0.6;
@@ -177,6 +179,6 @@ void fragment() {
 		ALBEDO = as_colour(dark * (1.0 - 0.6 * lit_near));
 		ROUGHNESS = mix(0.7, 0.3, lamp * (1.0 - far));
 		SPECULAR = 0.3;
-		EMISSION = on_top(light_ * mix(3.4, 1.7, lamps), dark * 0.3);
+		EMISSION = on_top(light_ * mix(2.1, 1.7, lamps), dark * 0.3);
 	}
 }

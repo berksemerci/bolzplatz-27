@@ -38,9 +38,9 @@ const FIELD_TEAM := 19
 const FIELD_NAMES := 1
 const FIELD_SCORE := 12
 const FIELD_MINUTE := 2
-const NAME_LIGHT := Color(1.0, 0.8, 0.5)
-const SCORE_LIGHT := Color(1.0, 0.5, 0.07)
-const MINUTE_LIGHT := Color(0.5, 1.0, 0.35)
+const NAME_LIGHT := Color(1.0, 0.68, 0.3)
+const SCORE_LIGHT := Color(1.0, 0.36, 0.02)
+const MINUTE_LIGHT := Color(0.28, 1.0, 0.16)
 
 ## Seconds until a figure has flipped over or is written, and how long the
 ## lamps blink after a goal, how often in a second.

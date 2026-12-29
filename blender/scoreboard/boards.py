@@ -216,7 +216,7 @@ def wooden(step, height):
 def steel(height):
     s = Shape(330)
     x, h = 1.56, SIZES[3][1]
-    s.use(ZINC, WHITE, 0.95)
+    s.use(ZINC, BARE, 0.95)
     for side in (-1, 1):
         s.box((side * x - 0.07, 0.15, 0.06), (side * x + 0.07, 0.29, height + h - 0.05), 0.01, 5, 2)
         s.beam((side * x, 0.27, height * 0.9), (side * x, 0.98, 0.06), 0.08, 0.08, (0, 1, 0), 0.007, 2)
@@ -245,7 +245,7 @@ def hung(step):
     top, back = PARAPET
     x = (0.0, 0.58, 1.05, 1.56)[step]
     y = (0.0, 0.03, 0.07, 0.125)[step]
-    s.use(ZINC, WHITE, 0.9)
+    s.use(ZINC, BARE, 0.9)
     for side in (-1, 1):
         a = side * x
         # An arm from the board to the wall, and a hook over its top.
