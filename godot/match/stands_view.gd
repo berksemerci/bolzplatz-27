@@ -17,6 +17,11 @@ func build(ground: GroundData, _in_match: bool) -> void:
 	# What goes here is modelled in blender/stands/.
 
 
+## Leaves out what the camera of a match looks over, or shows all of it.
+func set_in_match(_in_match: bool) -> void:
+	pass
+
+
 ## As StadiumView.set_lights.
 func set_lights(_lamps: float, _flood: float) -> void:
 	pass

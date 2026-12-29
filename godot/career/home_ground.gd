@@ -10,16 +10,19 @@ extends RefCounted
 ## for every part which step it is to reach: `cost` is what that takes,
 ## `problem` what stands in the way, `build` does it. Any number of steps and
 ## parts can be built in one go, and what one of them needs may be another.
+## A list of steps may be shorter than there are parts: the rest stays as it is.
 ##
 ## The ground knows nothing of money: that is Career.build().
 
-enum Part { GOALS, SURFACE, LINES, BOARDS, FENCE }
+enum Part { GOALS, SURFACE, LINES, BOARDS, FENCE, BENCHES, STAND_NORTH, STAND_EAST,
+		STAND_SOUTH, STAND_WEST }
 ## What the pitch is laid with once asphalt is not good enough any more. It
 ## is chosen when the first of the two steps is built, and stays.
 enum Floor { COURT, TURF }
 
 ## For every part what it is called, what it is before anything was built,
-## and its steps: what each is called and what it costs.
+## and its steps: what each is called and what it costs. The stands along the
+## touchlines have twice the room of those behind the goals.
 const PARTS: Array[Dictionary] = [
 	{"key": "goals", "name": "Goals", "start": "Rubbish bins", "steps": [
 			["Old planks", 60], ["Braced timber", 90], ["Planed timber", 130],
@@ -34,6 +37,16 @@ const PARTS: Array[Dictionary] = [
 			["Loose boards", 80], ["Braced boards", 120], ["Solid boards", 180]]},
 	{"key": "fence", "name": "Fence", "start": "None", "steps": [
 			["Low fence", 300], ["High fence", 450], ["Full cage", 600]]},
+	{"key": "benches", "name": "Benches", "start": "None", "steps": [
+			["On one side", 50], ["On both sides", 90], ["In every corner", 180]]},
+	{"key": "stand_north", "name": "North stand", "start": "None", "steps": [
+			["One tier", 600], ["Two tiers", 1100], ["Three tiers", 1800]]},
+	{"key": "stand_east", "name": "East stand", "start": "None", "steps": [
+			["One tier", 350], ["Two tiers", 650], ["Three tiers", 1000]]},
+	{"key": "stand_south", "name": "South stand", "start": "None", "steps": [
+			["One tier", 600], ["Two tiers", 1100], ["Three tiers", 1800]]},
+	{"key": "stand_west", "name": "West stand", "start": "None", "steps": [
+			["One tier", 350], ["Two tiers", 650], ["Three tiers", 1000]]},
 ]
 const FLOOR_KEYS: PackedStringArray = ["court", "turf"]
 const FLOOR_NAMES: PackedStringArray = ["Hard court", "Artificial turf"]
@@ -45,7 +58,17 @@ const FLOOR_FROM := 5
 ## A fence stands on boards that hold it.
 const FENCE_NEEDS := 3
 const NEEDS_BOARDS := "A fence needs solid boards to stand on."
+## The stands, by Seating.Stand.
+const STANDS: Array[Part] = [
+	Part.STAND_NORTH, Part.STAND_EAST, Part.STAND_SOUTH, Part.STAND_WEST]
+## Nobody builds a stand before there are benches everywhere.
+const STAND_NEEDS := 3
+const NEEDS_BENCHES := "A stand needs benches in every corner first."
 const NOTHING := "Nothing is picked."
+## How much of the room there is fills up at an empty lot, and what every
+## step of a part adds to that. Seats are no reason to come.
+const APPEAL := 0.35
+const APPEAL_OF: Array[float] = [0.022, 0.035, 0.01, 0.01, 0.01, 0.0, 0.0, 0.0, 0.0, 0.0]
 const ID := "home-ground"
 
 const GOALS: Array[GroundData.Goals] = [
@@ -72,8 +95,10 @@ const FENCES: Array[GroundData.Enclosure] = [
 	GroundData.Enclosure.CAGE]
 
 ## The step every part has reached, by Part.
-var steps: Array[int] = [0, 0, 0, 0, 0]
+var steps: Array[int] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 var floor := Floor.COURT
+## The steps as they were when a match was last played here.
+var seen: Array[int] = steps.duplicate()
 
 
 static func step_count(part: Part) -> int:
@@ -117,7 +142,7 @@ func is_complete() -> bool:
 ## that are there already cost nothing.
 func cost(wanted: Array[int]) -> int:
 	var sum := 0
-	for part in steps.size():
+	for part in mini(steps.size(), wanted.size()):
 		for step in range(steps[part] + 1, wanted[part] + 1):
 			sum += price(part as Part, step)
 	return sum
@@ -129,7 +154,8 @@ func cheapest() -> int:
 	var least := 0
 	for part in steps.size():
 		if steps[part] >= step_count(part as Part) \
-				or (part == Part.FENCE and steps[Part.BOARDS] < FENCE_NEEDS):
+				or (part == Part.FENCE and steps[Part.BOARDS] < FENCE_NEEDS) \
+				or (STANDS.has(part) and steps[Part.BENCHES] < STAND_NEEDS):
 			continue
 		var next := price(part as Part, steps[part] + 1)
 		if least == 0 or next < least:
@@ -139,17 +165,21 @@ func cheapest() -> int:
 
 ## Why the parts cannot be brought to these steps, in a sentence, or "".
 func problem(wanted: Array[int]) -> String:
-	if wanted.size() != steps.size():
+	if wanted.size() > steps.size():
 		return NOTHING
 	var some := false
-	for part in steps.size():
+	for part in wanted.size():
 		if wanted[part] < steps[part] or wanted[part] > step_count(part as Part):
 			return NOTHING
 		some = some or wanted[part] > steps[part]
 	if not some:
 		return NOTHING
-	if wanted[Part.FENCE] > 0 and wanted[Part.BOARDS] < FENCE_NEEDS:
+	var all := _all_of(wanted)
+	if all[Part.FENCE] > 0 and all[Part.BOARDS] < FENCE_NEEDS:
 		return NEEDS_BOARDS
+	for stand in STANDS:
+		if all[stand] > 0 and all[Part.BENCHES] < STAND_NEEDS:
+			return NEEDS_BENCHES
 	return ""
 
 
@@ -165,7 +195,7 @@ func build(wanted: Array[int], on_floor := Floor.COURT) -> bool:
 		return false
 	if is_floor_open():
 		floor = on_floor
-	steps = wanted.duplicate()
+	steps = _all_of(wanted)
 	return true
 
 
@@ -173,9 +203,36 @@ func build(wanted: Array[int], on_floor := Floor.COURT) -> bool:
 ## look at before it is paid for. Nothing stands in the way here.
 func preview(wanted: Array[int], on_floor := Floor.COURT) -> HomeGround:
 	var other := HomeGround.new()
-	other.steps = wanted.duplicate()
+	other.steps = _all_of(wanted)
 	other.floor = on_floor if is_floor_open() else floor
 	return other
+
+
+## The parts that have been built up since a match was last played here, the
+## dearest first.
+func fresh() -> Array[Part]:
+	var parts: Array[Part] = []
+	var worth := {}
+	for part in steps.size():
+		if steps[part] > seen[part]:
+			parts.append(part)
+			worth[part] = price(part as Part, steps[part])
+	parts.sort_custom(func(a: Part, b: Part) -> bool:
+		return worth[a] > worth[b] or (worth[a] == worth[b] and a < b))
+	return parts
+
+
+## How much of the room there is fills up, from 0 to 1.
+func appeal() -> float:
+	var share := APPEAL
+	for part in steps.size():
+		share += APPEAL_OF[part] * steps[part]
+	return minf(share, 1.0)
+
+
+## How many people can watch.
+func capacity() -> int:
+	return Seating.capacity(ground())
 
 
 ## The ground a match is played at, in the colours of a team.
@@ -191,6 +248,9 @@ func ground(team: TeamData = null) -> GroundData:
 	made.enclosure = BOARDS[steps[Part.BOARDS]]
 	if steps[Part.FENCE] > 0:
 		made.enclosure = FENCES[steps[Part.FENCE] - 1]
+	made.side_benches = steps[Part.BENCHES]
+	for stand in STANDS.size():
+		made.set(Seating.SIDE_KEYS[stand], steps[STANDS[stand]])
 	made.fence_colour = Color("2e6b4f")
 	made.wire_colour = Color("8b8f94")
 	made.board_colour = Color("d4ccbd")
@@ -200,7 +260,7 @@ func ground(team: TeamData = null) -> GroundData:
 
 
 func to_dict() -> Dictionary:
-	var values := {"floor": FLOOR_KEYS[floor]}
+	var values := {"floor": FLOOR_KEYS[floor], "seen": seen}
 	for part in steps.size():
 		values[PARTS[part]["key"]] = steps[part]
 	return values
@@ -216,7 +276,24 @@ static func from_dict(values: Dictionary) -> HomeGround:
 				step_count(part as Part))
 	if made.steps[Part.BOARDS] < FENCE_NEEDS:
 		made.steps[Part.FENCE] = 0
+	if made.steps[Part.BENCHES] < STAND_NEEDS:
+		for stand in STANDS:
+			made.steps[stand] = 0
+	made.seen = made.steps.duplicate()
+	var was: Variant = values.get("seen")
+	if was is Array and was.size() == made.seen.size():
+		for part in made.seen.size():
+			if was[part] is float or was[part] is int:
+				made.seen[part] = clampi(int(was[part]), 0, made.steps[part])
 	return made
+
+
+## The steps of all parts, with those `wanted` says nothing of as they are.
+func _all_of(wanted: Array[int]) -> Array[int]:
+	var all := steps.duplicate()
+	for part in wanted.size():
+		all[part] = wanted[part]
+	return all
 
 
 func _lay_floor(made: GroundData) -> void:

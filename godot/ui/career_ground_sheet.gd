@@ -3,7 +3,8 @@ class_name CareerGroundSheet
 extends HubSheet
 ## The ground of a career in the hub: the money, where the last of it came
 ## from, and for every part of the ground a line to pick how far it is to be
-## built up. The picture beside them shows the ground as it would be. Nothing
+## built up: on one page what the match is played on, on the other what those
+## who watch get, with the reputation of the team. The picture beside them shows the ground as it would be. Nothing
 ## is paid before "Build" is pressed, and any number of parts can be built at
 ## once.
 
@@ -14,17 +15,19 @@ const TOO_MUCH := "%s. You need %s more."
 const COSTS := "%s. That leaves %s."
 const BUILT := "Built: %s."
 const NO_INCOME := "Every match brings money in, and a win brings the most."
-## Where the camera of the picture stands for each part and what it looks at.
-const VIEWS: Array[Array] = [
-	[Vector3(13.6, 2.3, 4.2), Vector3(20.6, 0.9, -0.3)],
-	[Vector3(8.0, 5.2, 10.5), Vector3(13.8, 0.0, 0.4)],
-	[Vector3(9.4, 4.0, 1.6), Vector3(16.4, 0.0, -6.6)],
-	[Vector3(12.0, 2.6, -6.6), Vector3(20.0, 0.3, -13.4)],
-	[Vector3(4.0, 3.4, 0.0), Vector3(16.0, 1.7, -13.0)]]
+const PAGES: PackedStringArray = ["Pitch", "Spectators"]
+## The first part on the second page.
+const SECOND_PAGE := int(HomeGround.Part.BENCHES)
+const REPUTATION := "Reputation %d of %d. %s"
+const ROOM := "Room for %d, about %d come."
 
 var session: CareerSession
 var money: FitLabel
 var income: Label
+## Which of the PAGES is shown.
+var page: UiChooser
+## What the town thinks of the team and what that has brought.
+var reputation: Label
 ## For each part of the ground the control that picks its step.
 var choosers: Array[UiChooser] = []
 ## What the pitch is laid with in the end, court or turf.
@@ -61,8 +64,15 @@ func _init(shown: CareerSession = null) -> void:
 	card.add_child(lines)
 	_caption = Ui.label("", UiTheme.CAPTION)
 	lines.add_child(_caption)
+	var top := Ui.row(12)
+	lines.add_child(top)
 	money = FitLabel.new("", 28)
-	lines.add_child(money)
+	money.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(money)
+	page = UiChooser.new(PAGES, 0, 190.0)
+	page.changed.connect(_on_page_changed.unbind(1))
+	page.focus_entered.connect(func() -> void: preview.circle())
+	top.add_child(page)
 	income = Ui.paragraph("", UiTheme.SMALL)
 	lines.add_child(income)
 	for part in HomeGround.PARTS.size():
@@ -73,6 +83,8 @@ func _init(shown: CareerSession = null) -> void:
 	_floor_line = UiRow.new("Final surface", floor)
 	EditorParts.add_to_row(_floor_line, _price_label())
 	_left.add_child(_floor_line)
+	reputation = Ui.paragraph("", UiTheme.SMALL)
+	_left.add_child(reputation)
 	_left.add_child(Ui.spring())
 	message = Ui.paragraph("", UiTheme.SMALL)
 	_left.add_child(message)
@@ -105,15 +117,17 @@ func refresh() -> void:
 	var home := career.home
 	# This also counts the match that was played last.
 	income.text = _income_text(career.latest_income())
+	preview.shirts = [career.own_team().shirt, GroundPreview.GUESTS]
 	_caption.text = Ui.caps("Your ground  ·  %d of %d steps built" % [home.built(),
 			HomeGround.all_steps()])
 	money.text = CareerText.money(career.money)
-	_floor_line.visible = home.is_floor_open()
+	reputation.text = _reputation_text()
 	if not home.is_floor_open():
 		floor.index = home.floor
 	for part in choosers.size():
 		choosers[part].index = 0
 	_name_steps()
+	_show_page()
 	_show_picked()
 
 
@@ -126,8 +140,10 @@ func fit(roomy: bool) -> void:
 
 
 func chain() -> Array[Control]:
-	var controls: Array[Control] = []
-	controls.append_array(choosers)
+	var controls: Array[Control] = [page]
+	for part in choosers.size():
+		if _is_on_page(part):
+			controls.append(choosers[part])
 	if _floor_line.visible:
 		controls.append(floor)
 	controls.append(build)
@@ -147,6 +163,12 @@ func link(_above: Control, below: Control) -> void:
 	clear.focus_previous = clear.get_path_to(controls[-2])
 	clear.focus_next = clear.get_path_to(build)
 	build.focus_previous = build.get_path_to(clear)
+
+
+## Turns to one of the PAGES. What is picked on the other one stays picked.
+func show_page(index: int) -> void:
+	page.index = index
+	_on_page_changed()
 
 
 ## Puts back whatever is picked.
@@ -244,8 +266,8 @@ func _show_picked() -> void:
 		for step in range(home.steps[part] + 1, wanted[part] + 1):
 			price += HomeGround.price(part as HomeGround.Part, step)
 		_prices[part].text = CareerText.thousands(price) if price > 0 else ""
-	preview.show_ground(home.preview(wanted, floor.index as HomeGround.Floor).ground(
-			career.own_team()))
+	preview.show_ground(career.home_ground(
+			home.preview(wanted, floor.index as HomeGround.Floor)))
 	var cost := home.cost(wanted)
 	build.text = "Build" if cost == 0 else "Build for %s" % CareerText.money(cost)
 	if not _is_anything_picked():
@@ -259,6 +281,40 @@ func _show_picked() -> void:
 	else:
 		EditorParts.tell(message, COSTS % [CareerText.money(cost),
 				CareerText.money(career.money - cost)])
+
+
+func _on_page_changed() -> void:
+	_show_page()
+	if hub != null:
+		hub.link_sheet()
+
+
+func _show_page() -> void:
+	for part in _lines.size():
+		_lines[part].visible = _is_on_page(part)
+	_floor_line.visible = page.index == 0 and session.career.home.is_floor_open()
+	reputation.visible = page.index == 1
+
+
+func _is_on_page(part: int) -> bool:
+	return (part >= SECOND_PAGE) == (page.index == 1)
+
+
+## "Reputation 43 of 100. Tea table, 1 advertiser. Another advertiser comes
+## at 50. Room for 100, about 47 come."
+func _reputation_text() -> String:
+	var career := session.career
+	var fame := career.reputation
+	var brought := PackedStringArray()
+	if fame.kiosk > 0:
+		brought.append(Reputation.KIOSK_NAMES[fame.kiosk])
+	if fame.adverts > 0:
+		brought.append("%d advertiser%s" % [fame.adverts, "" if fame.adverts == 1 else "s"])
+	var parts := PackedStringArray([REPUTATION % [fame.value, Reputation.MOST,
+			"" if brought.is_empty() else ", ".join(brought) + "."]])
+	parts.append(fame.outlook())
+	parts.append(ROOM % [career.home.capacity(), career.usual_crowd()])
+	return " ".join(parts).replace("  ", " ")
 
 
 func _is_anything_picked() -> bool:
@@ -278,7 +334,7 @@ func _picked_names() -> PackedStringArray:
 
 ## The picture shows the part whose line has the focus.
 func _look_at(part: int) -> void:
-	preview.aim(VIEWS[part][0], VIEWS[part][1])
+	preview.aim(GroundTour.VIEWS[part][0], GroundTour.VIEWS[part][1])
 
 
 ## "Last: win 70, 2 goals 10, clean sheet 10."
