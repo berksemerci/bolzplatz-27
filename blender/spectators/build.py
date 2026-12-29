@@ -55,11 +55,12 @@ def piece(name):
         shells, solids = outfits.scarf()
     atlas.shades(solids)
     shape, look = atlas.square(shells, solids)
-    channels, triangles = shell.together([s for s, _ in shells])
-    print('   %d triangles, %d vertices' % (len(triangles), len(channels['position'])))
+    channels, near, far = shell.together([s for s, _ in shells])
+    print('   %d triangles, %d far away, %d vertices'
+          % (len(near), len(far), len(channels['position'])))
     os.makedirs(BUILD, exist_ok=True)
     np.savez(os.path.join(BUILD, name.replace(':', '_')), shape=shape, look=look,
-             triangles=triangles, **channels)
+             near=near, far=far, **channels)
 
 
 def models():
@@ -75,8 +76,14 @@ def models():
         top = 1 - y - 1 / atlas.DOWN
         uv = d['uv'] / [atlas.ACROSS, atlas.DOWN] + [x, top]
         channels = {k: d[k] for k in ('position', 'normal', 'tangent', 'bones', 'weight', 'part')}
-        meshes.append((stage.split(':')[0] + '_' + names[n] if ':' in stage else names[n],
-                       dict(channels, uv=uv), d['triangles']))
+        name = stage.split(':')[0] + '_' + names[n] if ':' in stage else names[n]
+        if name.startswith('head_'):
+            channels['position'] = outfits.seated(channels['position'])
+        channels['uv'] = uv
+        meshes.append((name, channels, d['near']))
+        # The same with the few triangles that are enough for a match.
+        used, far = np.unique(d['far'], return_inverse=True)
+        meshes.append((name + '_far', {k: a[used] for k, a in channels.items()}, far))
     write_webp(os.path.join(OUT, 'people_shape.webp'), atlas.assemble(shapes), 88)
     write_webp(os.path.join(OUT, 'people_look.webp'), atlas.assemble(looks), 88)
     size = write_glb(os.path.join(OUT, 'people.glb'), meshes)

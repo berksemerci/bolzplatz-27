@@ -25,22 +25,22 @@ def turn(n, first=0.0):
 ## Slices of a torso: height, half as wide, half as deep, how far forward, how
 ## square. The first is the hem.
 MAN = [(.850, .168, .122, -.006, 2.4), (.930, .172, .128, -.006, 2.4), (1.03, .166, .124, .002, 2.3),
-       (1.12, .166, .124, .006, 2.3), (1.24, .176, .130, .004, 2.4), (1.32, .176, .122, -.002, 2.5),
+       (1.12, .166, .124, .006, 2.3), (1.24, .176, .130, .004, 2.4), (1.32, .164, .122, -.002, 2.3),
        (1.40, .110, .085, -.012, 2.2)]
 STOUT = [(.850, .186, .140, .000, 2.3), (.930, .196, .152, .010, 2.3), (1.03, .200, .166, .024, 2.2),
-         (1.12, .194, .160, .022, 2.2), (1.24, .186, .142, .008, 2.3), (1.32, .180, .126, -.002, 2.5),
+         (1.12, .194, .160, .022, 2.2), (1.24, .186, .142, .008, 2.3), (1.32, .168, .126, -.002, 2.3),
          (1.40, .112, .086, -.012, 2.2)]
 COAT = [(.780, .196, .148, .012, 2.3), (.880, .190, .142, .002, 2.3), (1.03, .180, .138, .002, 2.3),
-        (1.12, .180, .138, .004, 2.3), (1.24, .186, .140, .004, 2.4), (1.32, .180, .130, -.002, 2.5),
+        (1.12, .180, .138, .004, 2.3), (1.24, .186, .140, .004, 2.4), (1.32, .168, .130, -.002, 2.3),
         (1.40, .116, .090, -.012, 2.2)]
 WOMAN = [(.860, .164, .122, -.006, 2.3), (.930, .166, .124, -.008, 2.3), (1.03, .146, .110, -.002, 2.2),
-         (1.12, .142, .108, .002, 2.2), (1.24, .158, .132, .014, 2.2), (1.32, .158, .114, .000, 2.4),
+         (1.12, .142, .108, .002, 2.2), (1.24, .158, .132, .014, 2.2), (1.32, .148, .114, .000, 2.3),
          (1.40, .098, .080, -.012, 2.2)]
 OLDER = [(.855, .176, .130, -.004, 2.3), (.930, .178, .134, .000, 2.3), (1.03, .168, .130, .008, 2.2),
-         (1.12, .164, .130, .010, 2.2), (1.24, .170, .140, .014, 2.2), (1.32, .162, .118, .000, 2.4),
+         (1.12, .164, .130, .010, 2.2), (1.24, .170, .140, .014, 2.2), (1.32, .150, .118, .000, 2.3),
          (1.40, .102, .082, -.014, 2.2)]
 SMALL = [(.585, .134, .108, -.002, 2.3), (.660, .136, .110, .000, 2.3), (.735, .132, .106, .006, 2.2),
-         (.800, .130, .102, .006, 2.2), (.880, .130, .100, .002, 2.3), (.935, .126, .092, -.004, 2.4),
+         (.800, .130, .102, .006, 2.2), (.880, .130, .100, .002, 2.3), (.935, .114, .092, -.004, 2.3),
          (.990, .080, .066, -.010, 2.2)]
 
 BODIES = [
@@ -76,81 +76,101 @@ def body(plan, seed):
     rows = plan['rows']
     hem, neck = rows[0][0], f.neck[1]
     long = hem < f.hip[1] - .10
-
-    def low(p):
-        """The hem goes with the hips, a long one also with the thighs."""
-        if not long:
-            return [('PELVIS', 1)]
-        k = C.smoothstep(-.06, .08, p[2]) * .8
-        return [('THIGH_L' if p[0] > 0 else 'THIGH_R', k), ('PELVIS', 1 - k)]
-
     waist = f.chest[1] - .06 * size
-    chest = f.shoulder[1] - .120 * size
-    levels = [(hem + .004, 0, low), (waist, .30, [('PELVIS', .5), ('CHEST', .5)]),
-              (chest, .62, [('CHEST', 1)]), (f.shoulder[1] + .004, .86, [('CHEST', 1)]),
-              (neck - .022 * size, 1, [('CHEST', 1)])]
+    top = f.shoulder[1]
+
+    def torso(p):
+        """The hem goes with the hips, a long one also with the thighs; the
+        ends of the shoulders go a little with the arms."""
+        x, y, z = p
+        side = 'L' if x > 0 else 'R'
+        up = C.smoothstep(waist - .11 * size, waist + .11 * size, y)
+        if long and y < f.hip[1] and z > -.06:
+            k = C.smoothstep(-.06, .08, z) * .8 * C.smoothstep(f.hip[1], f.hip[1] - .10, y)
+            return [('THIGH_' + side, k), ('PELVIS', 1 - k)]
+        out = .38 * C.smoothstep(.11 * size, .19 * size, abs(x)) \
+            * C.smoothstep(top - .11 * size, top, y)
+        if out > 0:
+            return [('CHEST', 1 - out), ('ARM_' + side, out)]
+        return [('CHEST', up), ('PELVIS', 1 - up)]
+
+    chest = top - .120 * size
     s = Shell('torso', TOP, solids['torso'][0], (.004, .556, .992, .440))
     rings = []
-    for n, (y, v, w) in enumerate(levels):
-        rings.append(s.ring([0, y, -.002], Z * .72, X, turn(8, np.pi / 8), v, w,
-                            1.03 if n < 3 else 1.0))
-    for a, b in zip(rings, rings[1:]):
-        s.join(a, b)
+    for y, v, main in ((hem + .004, 0, 1), ((hem + waist) / 2, 0, 0), (waist, .28, 1),
+                       (waist * .5 + chest * .5, 0, 0), (chest, .56, 1),
+                       (top - .045 * size, 0, 0), (top + .006 * size, .78, 1),
+                       (top + .036 * size, .88, 1), (neck - .022 * size, 1, 1)):
+        rings.append((s.ring([0, y, -.004], Z * .72, X, turn(16, np.pi / 8), v, torso,
+                             1.02 if y <= chest else 1.0), main))
+    s.tube(rings)
     shells.append((s.finish(), 'torso'))
 
-    # Arms with four sides, which is enough for something so thin.
     at, elbow, wrist = f.at('ARM_L'), f.at('FOREARM_L'), f.at('HAND_L')
     d, e = K.unit(elbow - at), K.unit(wrist - elbow)
-    around4 = turn(4, np.pi / 4)
+    around8 = turn(8, np.pi / 4)
 
     def square(axis):
         front = K.unit(np.array([0, .4, 1]) - axis * np.dot([0, .4, 1], axis))
         return front, np.cross(axis, front)
 
+    def between(one, two, k):
+        return [(one, 1 - k), (two, k)]
+
+    # Arms with four sides far away, which is enough for something so thin.
     s = Shell('sleeve', TOP, solids['sleeve'][0], (.352, .004, .255, .545))
-    a = s.ring(at + d * .045 * size, *square(d), around4, .10, [('ARM_L', 1)], 1.10)
+    m, n = f.arm, f.forearm
+    rings = []
+    for p, axis, v, w, swell, main in (
+            (at + np.array([-.020, .006, 0]) * size, K.unit(d + [1.1, .2, 0]), .06,
+             between('CHEST', 'ARM_L', .30), 1.0, 1),
+            (at + d * .030 * size, K.unit(d + [.35, 0, 0]), 0, between('CHEST', 'ARM_L', .70), 1.02, 0),
+            (at + d * .085 * size, d, 0, between('CHEST', 'ARM_L', .92), 1.03, 0),
+            (at + d * m * .55, d, .30, [('ARM_L', 1)], 1.04, 1),
+            (elbow - d * .050 * size, d, 0, between('ARM_L', 'FOREARM_L', .15), 1.03, 0),
+            (elbow, K.unit(d + e), .53, between('ARM_L', 'FOREARM_L', .5), 1.06, 1),
+            (elbow + e * .050 * size, e, 0, between('ARM_L', 'FOREARM_L', .85), 1.03, 0),
+            (elbow + e * n * .60, e, 0, [('FOREARM_L', 1)], 1.03, 0),
+            (wrist - e * .004, e, 1, [('FOREARM_L', 1)], 1.05, 1)):
+        rings.append((s.ring(p, *square(axis), around8, v, w, swell), main))
+    s.tube(rings)
     # The top of the shoulder is a point inside the body.
-    up = at + np.array([-.030, .034, 0]) * size
-    tips = [s.point(up, [(k + .5) / 4, 0], [('CHEST', .6), ('ARM_L', .4)]) for k in range(4)]
-    for k in range(4):
-        s.t.append([a[k], a[k + 1], tips[k]])
-    b = s.ring(elbow, *square(K.unit(d + e)), around4, .53, [('ARM_L', .5), ('FOREARM_L', .5)], 1.14)
-    c = s.ring(wrist - e * .004, *square(e), around4, 1, [('FOREARM_L', 1)], 1.12)
-    s.join(a, b)
-    s.join(b, c)
+    s.close(rings[0][0], at + np.array([-.056, .020, 0]) * size, 0,
+            between('CHEST', 'ARM_L', .2))
     shells.append((s.finish(), 'sleeve'))
+
     s = Shell('hand', SKIN, solids['hand'][0], (.616, .004, .18, .26))
     k = f.bind['HAND_L'][0]
     down, front, side = -k[:, 1], k[:, 2], k[:, 0]
-    a = s.ring(wrist - e * .020 * size, front, side, around4, 0, [('FOREARM_L', 1)], 1.08)
-    b = s.ring(wrist + (down * .085 + front * .008) * size, front, side, around4, .5,
-               [('HAND_L', 1)], 1.10)
-    tip = wrist + (down * .160 - side * .012 + front * .006) * size
-    c = [s.point(tip + (front * z + side * x) * size, [q / 4, 1], [('HAND_L', 1)])
-         for q, (z, x) in enumerate([(-.026, .006), (.026, .006), (.026, -.006), (-.026, -.006),
-                                     (-.026, .006)])]
-    # Flat at the tips of the fingers: two of the four sides.
-    s.join(a, b)
-    s.quad(b[0], b[1], c[1], c[0])
-    s.quad(b[2], b[3], c[3], c[2])
-    s.t += [[b[1], b[2], c[1]], [b[3], b[4], c[3]]]
-    s.v[c[2]], s.v[c[3]] = s.v[c[1]], s.v[c[0]]
+    rings = []
+    for p, v, w, main in ((-e * .020, 0, [('FOREARM_L', 1)], 1),
+                          (down * .018 + front * .002, 0, between('FOREARM_L', 'HAND_L', .7), 0),
+                          (down * .050 + front * .010, 0, [('HAND_L', 1)], 0),
+                          (down * .085 + front * .008, .5, [('HAND_L', 1)], 1),
+                          (down * .118 + front * .004, 0, [('HAND_L', 1)], 0),
+                          (down * .146 - side * .008 + front * .004, .92, [('HAND_L', 1)], 1)):
+        rings.append((s.ring(wrist + p * size, front, side, around8, v, w, 1.05), main))
+    s.tube(rings)
+    s.close(rings[-1][0], wrist + (down * .164 - side * .012 + front * .004) * size, 1,
+            [('HAND_L', 1)])
     shells.append((s.finish(), 'hand'))
 
     hip, knee, ankle = f.at('THIGH_L'), f.at('SHIN_L'), f.at('FOOT_L')
     d, e = K.unit(knee - hip), K.unit(ankle - knee)
-    around5 = turn(5)
-    boxed = (.004, .004, .340, .545)
     if plan['legs']:
         solids['leg'] = C.leg(plan['legs'], f, seed + 23, around)
-        s = Shell('leg', BOTTOM, solids['leg'][0], boxed)
-        a = s.ring(hip + d * .02, *square(d), around5, 1, [('THIGH_L', .8), ('PELVIS', .2)], 1.05)
-        b = s.ring(knee, *square(K.unit(d + e)), around5, .49, [('THIGH_L', .5), ('SHIN_L', .5)],
-                   1.10)
-        c = s.ring(ankle + [0, .016, 0], *square(e), around5, 0, [('SHIN_L', .8), ('FOOT_L', .2)],
-                   1.08)
-        s.join(a, b)
-        s.join(b, c)
+        s = Shell('leg', BOTTOM, solids['leg'][0], (.004, .004, .340, .545))
+        rings = []
+        for p, axis, v, w, swell, main in (
+                (hip + d * .02, d, 1, between('THIGH_L', 'PELVIS', .2), 1.03, 1),
+                (hip + d * f.thigh * .5, d, 0, [('THIGH_L', 1)], 1.02, 0),
+                (knee - d * .065 * size, d, 0, between('THIGH_L', 'SHIN_L', .15), 1.02, 0),
+                (knee, K.unit(d + e), .49, between('THIGH_L', 'SHIN_L', .5), 1.05, 1),
+                (knee + e * .065 * size, e, 0, between('THIGH_L', 'SHIN_L', .85), 1.02, 0),
+                (knee + e * f.shin * .55, e, 0, [('SHIN_L', 1)], 1.03, 0),
+                (ankle + [0, .016, 0], e, 0, between('SHIN_L', 'FOOT_L', .2), 1.05, 1)):
+            rings.append((s.ring(p, *square(axis), turn(10), v, w, swell), main))
+        s.tube(rings)
         shells.append((s.finish(), 'leg'))
     else:
         cloth, paint, end = C.skirt(f, seed + 23)
@@ -158,37 +178,42 @@ def body(plan, seed):
         s = Shell('skirt', BOTTOM, cloth, (.004, .150, .340, .399))
 
         def shared(p):
-            k = np.clip(.5 + p[0] / .14, .06, .94)
-            return [('THIGH_L', k), ('THIGH_R', 1 - k)]
+            """The lap goes with both legs, the hem with both shins."""
+            down = C.smoothstep(hip[1] - .06, hip[1] - .16, p[1])
+            low = p[1] < knee[1] - .03
+            k = np.clip(.5 + p[0] / (.20 if low else .14), .08, .92)
+            if down < 1:
+                return [('THIGH_L' if p[0] > 0 else 'THIGH_R', down), ('PELVIS', 1 - down)]
+            return between('SHIN_R', 'SHIN_L', k) if low else between('THIGH_R', 'THIGH_L', k)
 
-        def lower(p):
-            k = np.clip(.5 + p[0] / .20, .12, .88)
-            return [('SHIN_L', k), ('SHIN_R', 1 - k)]
-
-        a = s.ring([0, hip[1] - .02, .01], Z * .8, X, turn(8), 1, [('PELVIS', 1)], 1.02)
-        b = s.ring([0, knee[1] + .01, knee[2] - .02], K.unit([0, .5, 1]) * .8, X, turn(8), .5, shared,
-                   1.05)
-        c = s.ring(end * [0, 1, 1] + [0, .004, -.01], Z * .8, X, turn(8), 0, lower, 1.04)
-        s.join(a, b)
-        s.join(b, c)
+        rings = []
+        for p, v, main in (([0, hip[1] - .02, .01], 1, 1),
+                           ([0, (hip[1] + knee[1]) / 2, knee[2] * .5], 0, 0),
+                           ([0, knee[1] + .01, knee[2] - .02], .5, 1),
+                           ([0, knee[1] * .55 + end[1] * .45, knee[2] - .02], 0, 0),
+                           (end * [0, 1, 1] + [0, .004, -.01], 0, 1)):
+            front = [0, 0, 1.0] if p[1] < knee[1] - .02 else K.unit([0, .5, 1])
+            rings.append((s.ring(p, np.array(front) * .8, X, turn(16), v, shared, 1.03), main))
+        s.tube(rings)
         shells.append((s.finish(), 'skirt'))
         solids['leg'] = C.leg('chinos', f, seed + 23, (.060, .050, .040))
         s = Shell('stocking', SHOE, solids['leg'][0], (.004, .004, .340, .140))
-        a = s.ring(end * [1, 1, 1] + [0, .05, 0], *square(e), turn(4), 1, [('SHIN_L', 1)], 1.12)
-        b = s.ring(ankle + [0, .02, 0], *square(e), turn(4), 0, [('SHIN_L', .7), ('FOOT_L', .3)],
-                   1.10)
-        s.join(a, b)
+        s.tube([(s.ring(end + [0, .05, 0], *square(e), turn(8), 1, [('SHIN_L', 1)], 1.08), 1),
+                (s.ring(ankle + [0, .02, 0], *square(e), turn(8), 0,
+                        between('SHIN_L', 'FOOT_L', .3), 1.08), 1)])
         shells.append((s.finish(), 'leg'))
 
     s = Shell('shoe', SHOE, solids['shoe'][0], (.616, .280, .380, .269))
-    arch = [-2.02, -.72, .72, 2.02]
-    rings = [s.ring(ankle + np.array([0, -.040, z]) * size, [0, 1, 0], X, arch, v,
-                    [('FOOT_L', 1)], 1.05)
-             for z, v in ((-.066, 0), (.070, .60), (.148, .97))]
-    for a, b in zip(rings, rings[1:]):
-        s.join(a, b)
-    for a in (rings[0], rings[-1]):
-        s.quad(*a)
+    arch = [-2.02, -1.37, -.72, 0, .72, 1.37, 2.02]
+    rings = [(s.ring(ankle + np.array([0, -.040, z]) * size, [0, 1, 0], X, arch, v,
+                     [('FOOT_L', 1)], 1.03), main)
+             for z, v, main in ((-.070, 0, 1), (-.045, 0, 0), (.020, 0, 0), (.070, .60, 1),
+                                (.115, 0, 0), (.150, .97, 1))]
+    s.tube(rings)
+    for a in (rings[0][0], rings[-1][0]):
+        s.quad(a[0], a[2], a[4], a[6], True)
+        s.t += [[a[0], a[1], a[2]], [a[4], a[5], a[6]], [a[2], a[3], a[4]]]
+        s.quad(a[0], a[2], a[4], a[6])
     shells.append((s.finish(), 'shoe'))
 
     for s, of in list(shells):
@@ -207,10 +232,19 @@ HEADS = [
     dict(name='curls', face=3, hair='curls'),
     dict(name='woolly', face=0, hair='cropped', hat='woolly'),
 ]
+## A head sits lower on somebody who watches than on somebody who plays, and a
+## little further forward; and it is a little bigger, to be seen from afar.
+BIGGER, LOWER = 1.06, np.array([0, -.026, .010])
+
+
+def seated(p):
+    """Where a point of a player's head is on a person who watches."""
+    n = K.ADULT.neck
+    return n + (p - n) * BIGGER + LOWER * C.smoothstep(1.455, 1.53, p[:, 1])[:, None]
 
 
 def neck_share(p):
-    k = C.smoothstep(1.47, 1.53, p[1])
+    k = C.smoothstep(1.47, 1.54, p[1])
     return [('HEAD', k), ('CHEST', 1 - k)]
 
 
@@ -220,7 +254,7 @@ def head(plan):
     sources.append(H.long_hair() if plan['hair'] == 'long' else H.hair(plan['hair']))
     whole = H.Many(sources)
     solids = {'head': (whole.solid, whole)}
-    hat, top = plan.get('hat'), None
+    hat = plan.get('hat')
     if hat == 'woolly':
         source, bobble = H.woolly_hat()
     elif hat == 'cap':
@@ -231,57 +265,56 @@ def head(plan):
     shells = []
     s = Shell('head', HEAD, whole.solid, (.006, .006, .988, .640 if hat else .988))
     on = [('HEAD', 1)]
-    eight, wide = turn(8), Z * 1.2
+    wide = turn(16)
     long = plan['hair'] == 'long'
 
-    def level(y, tilt, v, swell=1.04, weights=on, z=-.012, size=None):
+    def level(y, tilt, v, main, z=-.012):
+        """The face takes most of the room across the picture."""
         front = np.array([0, -np.sin(tilt), np.cos(tilt)]) * 1.2
-        return s.ring([0, y, z], front, X, eight, v, weights, swell, size)
+        w = neck_share
+        if long:
+            w = [('HEAD', .5), ('CHEST', .5)] if y < 1.5 else on
+        return s.ring([0, y, z], front, X, wide, v, w, 1.0 if y > 1.70 else 1.02), main
 
-    # The face takes most of the room across the picture.
-    if long:
-        rings = [level(1.455, 0, 0, 1.03, lambda p: [('HEAD', .5), ('CHEST', .5)])]
-    else:
-        rings = [level(1.462, 0, 0, 1.03, neck_share)]
     if hat:
-        rings += [level(1.575, .20, .34), level(1.638, 0, .66), level(1.735, 0, 1)]
+        rows = [(1.462, 0, 0, 1), (1.515, .10, 0, 0), (1.548, .24, 0, 0), (1.575, .20, .34, 1),
+                (1.602, .08, 0, 0), (1.638, 0, .66, 1), (1.672, 0, 0, 0), (1.735, 0, 1, 1)]
     else:
-        rings += [level(1.575, .20, .24), level(1.638, 0, .46), level(1.700, 0, .68),
-                  level(1.765, 0, .90)]
-    for a, b in zip(rings, rings[1:]):
-        s.join(a, b)
+        rows = [(1.462, 0, 0, 1), (1.515, .10, 0, 0), (1.548, .24, 0, 0), (1.575, .20, .24, 1),
+                (1.602, .08, 0, 0), (1.638, 0, .46, 1), (1.672, 0, 0, 0), (1.704, 0, .68, 1),
+                (1.738, 0, 0, 0), (1.766, 0, .90, 1)]
+    if long:
+        rows[0] = (1.450, 0, 0, 1)
+    rings = [level(*r) for r in rows]
+    s.tube(rings)
     if not hat:
         p = whole.solid.outermost(np.array([0, 1.70, -.015]), np.array([0, 1.0, 0]))
-        tips = [s.point(p, [(k + .5) / 8, 1], on) for k in range(8)]
-        for k in range(8):
-            s.t.append([rings[-1][k], rings[-1][k + 1], tips[k]])
+        s.close(rings[-1][0], p, 1, on)
     shells.append((s.finish(), 'head'))
     if hat:
         solid = cover.solid
         s = Shell('hat', HAT, solid, (.006, .656, .988, .338))
         if hat == 'woolly':
-            middle = np.array([0, 1.735, -.012])
-            rings = [s.ring(middle, [0, .055, 1], X, eight, .02, on, 1.05),
-                     s.ring(middle + [0, .066, 0], Z, X, eight, .46, on, 1.05)]
-            s.join(*rings)
-            p = np.array([0, 1.862, -.018])
-            tips = [s.point(p, [(k + .5) / 8, .72], on) for k in range(8)]
-            for k in range(8):
-                s.t.append([rings[-1][k], rings[-1][k + 1], tips[k]])
-            low = s.ring(np.array(bobble) + [0, -.004, 0], Z, X, turn(4), .84, on, 1.22)
-            tips = [s.point(np.array(bobble) + [0, .036, 0], [(k + .5) / 4, 1], on)
-                    for k in range(4)]
-            for k in range(4):
-                s.t.append([low[k], low[k + 1], tips[k]])
+            m = np.array([0, 1.728, -.012])
+            rings = [(s.ring(m + [0, y, 0], [0, .055 * k, 1], X, wide, v, on, 1.01), main)
+                     for y, k, v, main in ((.000, 1, .02, 1), (.022, 1, 0, 0), (.044, 1, .28, 1),
+                                           (.062, .8, 0, 0), (.090, .4, .50, 1),
+                                           (.112, 0, .66, 1))]
+            s.tube(rings)
+            s.close(rings[-1][0], np.array([0, 1.862, -.018]), .74, on)
+            ball = np.array(bobble)
+            rings = [(s.ring(ball + [0, y, 0], Z, X, turn(8), v, on, 1.0), main)
+                     for y, v, main in ((-.026, .78, 1), (-.008, .84, 1), (.012, .92, 1))]
+            s.tube(rings)
+            s.close(rings[-1][0], ball + [0, .036, 0], 1, on)
         else:
-            middle = np.array([0, 1.728, -.002])
-            rings = [s.ring(middle, [0, -.10, 1], X, eight, .02, on, 1.02),
-                     s.ring(middle + [0, .036, .010], Z, X, eight, .45, on, 1.04)]
-            s.join(*rings)
+            m = np.array([0, 1.728, -.002])
+            rings = [(s.ring(m + [0, y, z], [0, -.10 * k, 1], X, wide, v, on, 1.01), main)
+                     for y, z, k, v, main in ((0, 0, 1, .02, 1), (.014, 0, .6, 0, 0),
+                                              (.030, .008, 0, .40, 1), (.046, .010, 0, .62, 1))]
+            s.tube(rings)
             p = solid.outermost(np.array([0, 1.74, .01]), np.array([0, 1.0, 0]))
-            tips = [s.point(p, [(k + .5) / 8, 1], on) for k in range(8)]
-            for k in range(8):
-                s.t.append([rings[-1][k], rings[-1][k + 1], tips[k]])
+            s.close(rings[-1][0], p, 1, on)
         shells.append((s.finish(), 'hat'))
     return shells, solids
 
@@ -292,26 +325,29 @@ def scarf():
     n = K.ADULT.neck
     s = Shell('scarf', SCARF, solid, (.006, .006, .988, .600))
     w = [('CHEST', 1)]
-    six = turn(6, np.pi / 6)
 
-    def band(y, v, swell, size=None):
-        return s.ring(n + [0, y, .004], [0, -.28, 1], X, six, v, w, swell, size)
+    def band(y, v, main, swell, size=None):
+        return s.ring(n + [0, y, .004], [0, -.28, 1], X, turn(12, np.pi / 6), v, w, swell,
+                      size), main
 
-    rings = [band(-.068, 0, 1.0), band(-.034, .55, 1.06), band(-.006, 1, 1.0, .060)]
-    for a, b in zip(rings, rings[1:]):
-        s.join(a, b)
+    s.tube([band(-.070, 0, 1, 1.0), band(-.052, 0, 0, 1.02), band(-.034, .55, 1, 1.03),
+            band(-.016, 0, 0, 1.02), band(-.004, 1, 1, 1.0, .060)])
     out = [(s.finish(), 'scarf')]
     s = Shell('ends', SCARF, solid, (.006, .630, .988, .364))
     for i, (x, low) in enumerate(((.036, -.312), (-.033, -.262))):
         rows = []
-        for y, v in ((-.075, 0), (-.165, .4), (low, 1)):
-            row = []
-            for k, dx in enumerate((-.036, 0, .036)):
+        for v in (0, .2, .4, .6, .8, 1):
+            y, row = -.075 + (low + .075) * v, []
+            for k, dx in enumerate((-.037, -.031, 0, .031, .037)):
                 p = solid.outermost(n + [x + dx, y, .06], Z)
-                p = n + [x + dx, y, .125] if p is None else p
-                row.append(s.point(p + [0, 0, .002], [i * .5 + .02 + .23 * k, v], w))
-            rows.append([row[0], row[2]])
+                p = n + [x + dx, y, .125] if p is None or p[2] < n[2] + .09 else p
+                # The edges bend back to the cloth below.
+                p = p + [0, 0, .002 if k in (1, 2, 3) else -.018]
+                row.append(s.point(p, [i * .5 + .02 + .115 * k, v], w))
+            rows.append(row)
         for a, b in zip(rows, rows[1:]):
             s.join(a, b)
+        for a, b in ((0, 2), (2, 5)):
+            s.join(rows[a][1:4:2], rows[b][1:4:2], True)
     out.append((s.finish(), 'scarf'))
     return out, {'scarf': (solid, paint)}

@@ -32,6 +32,8 @@ const int HEAD = 4;
 const int HAT = 5;
 const int SCARF = 6;
 const float HEAD_BONE = 2.0;
+// How high the mouth is on a head as it was made.
+const float MOUTH = 1.578;
 
 // What people do, in the order of poses.json.
 const int REST = 0;
@@ -101,6 +103,10 @@ varying flat int part;
 varying flat float open_sky;
 varying vec3 at_rest;
 varying float height;
+// How much light the rest of him and whoever sits beside him leave.
+varying float clear;
+// How far his mouth is open.
+varying flat float shouts;
 
 float dice(float a, float b) {
 	return fract(sin(a * 91.713 + b * 47.311) * 24634.6345);
@@ -159,6 +165,7 @@ void vertex() {
 	float rows = SPELL;
 	float from = 0.0;
 	float watching = 1.0;
+	shouts = 0.0;
 	if (talks) {
 		clip = (who & LEFT) != 0 ? TALK_LEFT : TALK_RIGHT;
 		watching = 0.12;
@@ -257,6 +264,13 @@ void vertex() {
 		turn_b = mix(turn_b, dot(turn_b, turn) < 0.0 ? -turn : turn, weight);
 		move_b = mix(move_b, move, weight);
 		watching = mix(watching, 0.75, weight);
+		// Not all of them all the time.
+		float loud = kind == JOY ? 1.0 : kind == APPLAUSE ? 0.0 : 0.6;
+		float pulse = 0.55 + 0.45 * sin(clock * (4.0 + 3.0 * seed) + seed * 50.0);
+		shouts = mix(shouts, loud * pulse * step(taste * 0.7, 0.6), weight);
+	}
+	if (clip == SHOUT && !stands && x > from + 5.0 && x < from + rows - 6.0) {
+		shouts = max(shouts, 0.8);
 	}
 	turn_a = normalize(turn_a);
 	turn_b = normalize(turn_b);
@@ -266,7 +280,8 @@ void vertex() {
 	at_rest = p;
 	vec3 neck = mix(neck_adult, neck_child, child);
 	if (part >= HEAD) {
-		p = neck + (p - neck_adult) * mix(1.0, part == SCARF ? 0.72 : 0.90, child);
+		p = neck + (p - neck_adult) * mix(1.0, part == SCARF ? 0.72 : 0.92, child);
+		p.y -= part == SCARF ? 0.0 : 0.016 * child * smoothstep(1.47, 1.54, VERTEX.y);
 	} else if (part <= BOTTOM) {
 		p += NORMAL * (dice(seed, 1.7) - 0.35) * 0.018;
 	}
@@ -299,6 +314,21 @@ void vertex() {
 	BINORMAL = cross(NORMAL, TANGENT) * handed;
 	height = VERTEX.y;
 
+	// --- what shades him: his arms his sides, his chest his lap ---
+	float size = mix(1.0, 0.7, child);
+	clear = 1.0;
+	if (part == TOP) {
+		bool sleeve = max(bones.x, bones.y) > HEAD_BONE;
+		float low = 1.0 - smoothstep(0.90, 1.22, at_rest.y / size);
+		clear = sleeve ? 1.0 - 0.45 * max(-NORMAL.x * sign(at_rest.x), 0.0)
+				: (1.0 - 0.45 * abs(NORMAL.x)) * (1.0 - 0.35 * low * (stands ? 0.4 : 1.0));
+	} else if (part == BOTTOM || part == SHOE) {
+		clear = 1.0 - 0.40 * max(-NORMAL.x * sign(at_rest.x), 0.0);
+		clear *= mix(0.62, 1.0, smoothstep(0.0, 0.26, at_rest.z / size + (stands ? 0.2 : 0.0)));
+	}
+	// The sky gives less to what looks down.
+	clear *= mix(0.62, 1.0, smoothstep(-0.9, 0.5, NORMAL.y));
+
 	// --- what he wears ---
 	vec4 wears = COLOR;
 	int first = part == BOTTOM ? int(wears.y + 0.5) : part == SHOE ? int(wears.z + 0.5)
@@ -322,6 +352,15 @@ void fragment() {
 		cloth = mix(paint, stripes.rgb, smoothstep(-blur, blur, band - 0.35));
 	}
 	vec3 colour = mix(bright * other, bright * cloth, painted);
+	if (part == HEAD && shouts > 0.05 && at_rest.z > 0.04) {
+		// An open mouth, with the upper teeth in it.
+		vec2 mouth = at_rest.xy - vec2(0.0, MOUTH - 0.007 * shouts);
+		float edge = length(mouth / vec2(0.019, 0.004 + 0.016 * shouts));
+		float blur = fwidth(edge) + 0.12;
+		vec3 inside = mix(vec3(0.10, 0.02, 0.02), vec3(0.50, 0.46, 0.42),
+				smoothstep(0.004, 0.006, mouth.y - 0.002 * shouts) * step(0.3, shouts));
+		colour = mix(inside, colour, smoothstep(1.0 - blur, 1.0 + blur, edge));
+	}
 	skin_like = 0.0;
 	cloth_like = 1.0;
 	ROUGHNESS = 0.85;
@@ -339,8 +378,8 @@ void fragment() {
 		ROUGHNESS = 0.55;
 	}
 	// Legs are in the shade of whoever sits in front, and of the seat.
-	float closed = shape.b * mix(0.62, 1.0, smoothstep(0.0, 0.62, height));
-	ALBEDO = as_colour(min(colour, vec3(0.8)) * mix(0.6, 1.0, closed) * lit);
+	float closed = shape.b * shape.b * clear * mix(0.55, 1.0, smoothstep(0.0, 0.62, height));
+	ALBEDO = as_colour(min(colour, vec3(0.8)) * mix(0.45, 1.0, closed) * lit);
 	NORMAL_MAP = vec3(shape.rg, 1.0);
 	AO = closed * open_sky;
 	AO_LIGHT_AFFECT = 0.2;

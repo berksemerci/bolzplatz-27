@@ -24,6 +24,12 @@ const BODIES: PackedStringArray = ["body_jacket", "body_jumper", "body_puffer", 
 const HEADS: PackedStringArray = ["head_short", "head_beard", "head_cap", "head_long",
 	"head_curls", "head_woolly"]
 const SCARF := "scarf"
+## Every one of them is in the model twice: as it is, and with this behind its
+## name with few triangles, which are enough for the distance of a match.
+const FAR := "_far"
+## As long as all that is drawn has no more triangles than this, everybody is
+## drawn with all of them during a match as well.
+const MOST_TRIANGLES := 200_000
 
 ## What a person is, as the shader reads it (`CHILD` and so on there).
 enum Mark { CHILD = 1, STANDS = 2, AWAY = 4, LEFT = 8, RIGHT = 16, STRIPES = 32 }
@@ -50,6 +56,8 @@ const TROUSERS: Array[Color] = [Color(0.22, 0.29, 0.40), Color(0.29, 0.38, 0.50)
 	Color(0.34, 0.32, 0.29), Color(0.38, 0.46, 0.56)]
 const SHOES: Array[Color] = [Color(0.12, 0.11, 0.11), Color(0.78, 0.76, 0.72),
 	Color(0.30, 0.19, 0.12), Color(0.24, 0.27, 0.33), Color(0.55, 0.52, 0.48)]
+## They are a little darker than the players, who are to be seen first.
+const TONE := 0.78
 
 ## The most scarves, however many people there are.
 const SCARVES := 230
@@ -83,6 +91,8 @@ var _material := ShaderMaterial.new()
 var _shade := ShaderMaterial.new()
 ## How many instances each MultiMesh has with and without the south side.
 var _counts: Dictionary[MultiMesh, Vector2i] = {}
+## The name of what each of them draws.
+var _titles: Dictionary[MultiMesh, String] = {}
 
 static var _meshes: Dictionary[String, Mesh] = {}
 
@@ -112,6 +122,7 @@ func build(ground: GroundData, crowd: int, shirts: Array[Color], in_match: bool)
 		remove_child(part)
 		part.free()
 	_counts.clear()
+	_titles.clear()
 	if not Seating.is_open(ground) or crowd == 0:
 		return
 	var places := Seating.places(ground)
@@ -148,19 +159,27 @@ func build(ground: GroundData, crowd: int, shirts: Array[Color], in_match: bool)
 		shade.append_array(_shade_line(guests[i]))
 	for name in lines:
 		var all := lines[name].size() / FLOATS
-		_add(name, _mesh(name), _material, lines[name],
+		var many := _add(name, _mesh(name), _material, lines[name],
 				Vector2i(all, seen.get(name, 0) if in_sight < order.size() else all))
+		_titles[many] = name
 	var quad := PlaneMesh.new()
 	quad.size = Vector2(2.0, 2.0)
 	_add("shade", quad, _shade, shade, Vector2i(order.size(), in_sight))
 	set_in_match(in_match)
 
 
-## Hides the people on the south side, whom the camera of a match cannot see,
-## or shows them again. Nothing is built for that.
+## For a match it hides the people on the south side, whom its camera cannot
+## see, and draws all others with fewer triangles if they are many. For every
+## other camera it shows everybody as good as they are. Nothing is built anew.
 func set_in_match(in_match: bool) -> void:
+	var triangles := 0
 	for many in _counts:
 		many.visible_instance_count = _counts[many].y if in_match else _counts[many].x
+		if _titles.has(many):
+			triangles += many.visible_instance_count * _triangles(_mesh(_titles[many]))
+	for many in _titles:
+		var fewer := in_match and triangles > MOST_TRIANGLES
+		many.mesh = _mesh(_titles[many] + (FAR if fewer else ""))
 
 
 ## Lets them take in something that happened on the pitch, as MatchAudio does.
@@ -458,7 +477,7 @@ func _palette(shirts: Array[Color]) -> PackedVector3Array:
 		colours.append_array(some)
 	for colour in colours:
 		# As light, which the shader counts in with either renderer.
-		var light := colour.srgb_to_linear()
+		var light := colour.srgb_to_linear() * TONE
 		found.append(Vector3(light.r, light.g, light.b))
 	while found.size() < 64:
 		found.append(Vector3.ONE)
@@ -466,7 +485,7 @@ func _palette(shirts: Array[Color]) -> PackedVector3Array:
 
 
 func _add(title: String, mesh: Mesh, material: Material, lines: PackedFloat32Array,
-		count: Vector2i) -> void:
+		count: Vector2i) -> MultiMesh:
 	var many := MultiMesh.new()
 	many.transform_format = MultiMesh.TRANSFORM_3D
 	many.use_colors = true
@@ -483,6 +502,7 @@ func _add(title: String, mesh: Mesh, material: Material, lines: PackedFloat32Arr
 	# The shader moves them out of the boxes their meshes would have.
 	view.custom_aabb = _reach(lines)
 	add_child(view)
+	return many
 
 
 ## A box around all these people, whatever they do.
@@ -500,3 +520,7 @@ static func _mesh(title: String) -> Mesh:
 			_meshes[String(part.name)] = (part as MeshInstance3D).mesh
 		scene.free()
 	return _meshes[title]
+
+
+static func _triangles(mesh: Mesh) -> int:
+	return (mesh as ArrayMesh).surface_get_array_index_len(0) / 3
