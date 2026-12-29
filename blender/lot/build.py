@@ -11,6 +11,7 @@ Only a part, while working on it:
 
     blender -b --factory-startup -P blender/lot/build.py -- ground
     blender -b --factory-startup -P blender/lot/build.py -- models --samples 64
+    blender -b --factory-startup -P blender/lot/build.py -- cleared
     blender -b --factory-startup -P blender/lot/build.py -- extras
 
 """
@@ -37,7 +38,7 @@ SHARED = os.path.join(ROOT, "blender", "build", "harbour")
 def options():
     given = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     parser = argparse.ArgumentParser(prog="build.py")
-    parser.add_argument("what", nargs="?", default="all", choices=["all", "ground", "models", "extras"])
+    parser.add_argument("what", nargs="?", default="all", choices=["all", "ground", "models", "cleared", "extras"])
     parser.add_argument("--samples", type=int, default=512)
     parser.add_argument("--size", type=int, default=2048)
     parser.add_argument("--times", default=",".join(making.TIMES))
@@ -65,6 +66,23 @@ def models(o):
     np.save(os.path.join(BUILD, "light_place.npy"), light_place(things[0]["thing"].data))
     making.export(things, os.path.join(o.out, "lot.glb"))
     making.compact(os.path.join(o.out, "lot.glb"))
+    cleared(o)
+
+
+def cleared(o):
+    """The same light again as it falls once a ground is being built up and
+    the junk is gone: without this its shadows would stay on the ground. The
+    junk has no place on the light map, so all else keeps its own there, and
+    the models serve both."""
+    import bake
+    import together
+    colours = making.means(SHARED)
+    making.start()
+    things = [making.finish(kit, which) for kit, which in together.build() if kit.name != "Clutter"]
+    for t in things:
+        bake._bounce_colours(t["thing"], colours)
+    making.bake_times(things, (), together.lamps(), o.times.split(","), o.size,
+                      o.samples, o.out, os.path.join(BUILD, "cleared"), together.TALL, "cleared")
 
 
 def light_place(mesh):
@@ -127,6 +145,8 @@ def main():
         ground(o)
     if o.what in ("all", "models"):
         models(o)
+    if o.what == "cleared":
+        cleared(o)
     if o.what in ("all", "extras"):
         extras(o)
     if beside is not None and beside.wait() != 0:

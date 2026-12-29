@@ -402,6 +402,22 @@ func test_an_empty_lot_leaves_room_to_build() -> void:
 	check(clutter.visible, "the junk is there at first")
 	lot.clear_away()
 	check(not clutter.visible, "and can be cleared away")
+	var soil := (lot.get_node("Ground") as MeshInstance3D).material_override as ShaderMaterial
+	for time in 3:
+		lot.set_lights(time * 0.5, 0.0)
+		for gone: bool in [true, false]:
+			lot.clear_away(gone)
+			check((soil.get_shader_parameter("light_map") as Texture2D).resource_path.get_file()
+					== ("cleared_" if gone else "light_") + BakedPlace.TIMES[time] + ".webp",
+					"its shadows go and come back with it at time %d" % time)
+		var usual := ConfigFile.new()
+		var cleared := ConfigFile.new()
+		usual.load(LotModels.FOLDER + "light_%s.webp.import" % BakedPlace.TIMES[time])
+		cleared.load(LotModels.FOLDER + "cleared_%s.webp.import" % BakedPlace.TIMES[time])
+		var same := not usual.get_section_keys("params").is_empty()
+		for key in usual.get_section_keys("params"):
+			same = same and usual.get_value("params", key) == cleared.get_value("params", key)
+		check(same, "both light maps of time %d are imported alike" % time)
 	view.free()
 
 
