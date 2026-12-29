@@ -94,6 +94,11 @@ func set_in_match(in_match: bool) -> void:
 		part.visible = not in_match
 
 
+## Leaves out what the camera of a match looks over, or shows all of it.
+func set_in_match(_in_match: bool) -> void:
+	pass
+
+
 ## As StadiumView.set_lights.
 func set_lights(lamps: float, flood: float) -> void:
 	for material in _materials:

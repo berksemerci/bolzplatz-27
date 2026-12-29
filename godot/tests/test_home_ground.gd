@@ -34,6 +34,16 @@ func _play(career: Career, scored: int, conceded: int, given_up := false) -> voi
 	career.finish_matchday()
 
 
+## What the last match was worth without what those who watched paid.
+func _pay(career: Career) -> int:
+	var sum := 0
+	for entry in career.latest_income():
+		if not (entry["text"] as String).begins_with("Gate") \
+				and not entry["text"] in ["Kiosk", "Advertising"]:
+			sum += entry["amount"]
+	return sum
+
+
 func _copy(career: Career) -> Career:
 	return Career.from_dict(JSON.parse_string(JSON.stringify(career.to_dict())))
 
@@ -49,10 +59,14 @@ func test_a_career_starts_on_an_empty_lot() -> void:
 			and ground.enclosure == GroundData.Enclosure.OPEN
 			and ground.setting == GroundData.Setting.LOT,
 			"bins, earth, lines scraped with a heel and nothing around")
-	check(HomeGround.all_steps() == 24 and not career.home.is_complete(),
-			"there are 24 steps to build (%d)" % HomeGround.all_steps())
+	check(HomeGround.all_steps() == 39 and not career.home.is_complete(),
+			"there are 39 steps to build (%d)" % HomeGround.all_steps())
 	var cost := career.home.cost([9, 6, 3, 3, 3])
-	check(cost == 8610, "all of them cost 8,610 (%d)" % cost)
+	check(cost == 8610, "those of the pitch cost 8,610 (%d)" % cost)
+	cost = career.home.cost([9, 6, 3, 3, 3, 3, 3, 3, 3, 3])
+	check(cost == 19930, "and all of them 19,930 (%d)" % cost)
+	check(career.home.capacity() == Seating.STANDING and career.usual_crowd() > 0,
+			"and a few people come all the same")
 
 
 ## Every step changes something that can be seen, and makes a ground a match
@@ -94,6 +108,12 @@ func test_building_needs_money_and_what_it_stands_on() -> void:
 	check(career.build([1, 0, 1, 3, 1]) and career.money == 5000 - 80 - 120 - 180 - 300,
 			"which can be built in the same go")
 	check(career.home_ground().enclosure == GroundData.Enclosure.LOW_FENCE, "a low fence stands")
+	check(not career.build([1, 0, 1, 3, 1, 2, 0, 1])
+			and career.home.problem([1, 0, 1, 3, 1, 2, 0, 1]) == HomeGround.NEEDS_BENCHES,
+			"a stand needs benches in every corner")
+	check(career.build([1, 0, 1, 3, 1, 3, 0, 1]) and career.home_ground().stand_east == 1
+			and career.home_ground().side_benches == 3 and career.home.capacity() == 100,
+			"which can be built with it")
 	check(not career.build([1, 7, 1, 3, 1]) and not career.build([1, 0]),
 			"there is no step after the last")
 	check(not _career(1, "").build([1, 0, 0, 0, 0]), "whoever only watches has no ground")
@@ -113,21 +133,47 @@ func test_matches_bring_in_money() -> void:
 	var career := _career(3)
 	var pay: Array = Earnings.MATCH_PAY[career.season.division_of(OWN)]
 	_play(career, 2, 1)
-	check(career.money == pay[0] + 2 * Earnings.GOAL, "a win and two goals (%d)" % career.money)
-	var had := career.money
+	check(_pay(career) == pay[0] + 2 * Earnings.GOAL, "a win and two goals (%d)" % _pay(career))
+	check(Earnings.sum(career.latest_income()) == career.money, "is what there is now")
 	_play(career, 0, 1)
-	check(career.money - had == pay[2], "a defeat brings less (%d)" % (career.money - had))
-	had = career.money
+	check(_pay(career) == pay[2], "a defeat brings less (%d)" % _pay(career))
 	_play(career, 9, 0)
-	check(career.money - had == pay[0] + Earnings.MOST_GOALS * Earnings.GOAL
-			+ Earnings.CLEAN_SHEET, "nine goals are paid as five (%d)" % (career.money - had))
-	check(Earnings.sum(career.latest_income()) == career.money - had,
-			"what came in last is what the last match brought")
-	had = career.money
+	check(_pay(career) == pay[0] + Earnings.MOST_GOALS * Earnings.GOAL + Earnings.CLEAN_SHEET,
+			"nine goals are paid as five (%d)" % _pay(career))
 	_play(career, 1, 0)
+	var second := _pay(career)
 	_play(career, 1, 0)
-	check(career.money - had == 2 * (pay[0] + Earnings.GOAL + Earnings.CLEAN_SHEET)
-			+ Earnings.RUN, "the third win in a row brings something on top")
+	check(_pay(career) - second == Earnings.RUN,
+			"the third win in a row brings something on top")
+
+
+func test_those_who_watch_pay_at_home() -> void:
+	var career := _career(7)
+	career.money = 30000
+	check(career.build([9, 6, 3, 3, 3, 3, 3, 3, 3, 3]), "everything is built")
+	check(career.home.capacity() == 900 and career.home.is_complete(), "with room for 900")
+	var had := career.money
+	var gates := 0
+	var last_day := -1
+	while career.due() == Career.Stage.SEASON:
+		if career.season.awaits_result():
+			var at_home := career.season.next_fixture().home == OWN
+			var crowd := career.crowd(career.season.day)
+			var kiosk := career.reputation.kiosk
+			var adverts := career.reputation.adverts
+			check(crowd == career.crowd(career.season.day) and crowd > 500 and crowd <= 900,
+					"%d come" % crowd)
+			career.record_result(_result(career, 1, 0))
+			var paid := Earnings.sum(career.latest_income()) - _pay(career)
+			check(paid == (Earnings.sum(Earnings.gate_lines(crowd, kiosk, adverts)) if at_home
+					else 0), "and pay at home only (%d)" % paid)
+			gates += paid
+			last_day = career.season.day
+		career.finish_matchday()
+	check(last_day > 0 and gates > 7 * 500 and career.money - had > gates,
+			"the gate is a good part of the income (%d of %d)" % [gates, career.money - had])
+	check(career.reputation.kiosk == 3 and career.reputation.adverts == 4,
+			"and who wins all the time has it all")
 
 
 func test_giving_up_brings_nothing() -> void:
@@ -179,7 +225,7 @@ func test_ground_and_money_are_saved() -> void:
 	check(before != null and before.money == 0 and before.home.built() == 0,
 			"a career from before there was money starts on the lot")
 	var odd := HomeGround.from_dict({"goals": 99, "surface": -4, "boards": "x", "fence": 3})
-	check(odd.steps == ([9, 0, 0, 0, 0] as Array[int]), "steps that do not exist are put right")
+	check(odd.steps == ([9, 0, 0, 0, 0, 0, 0, 0, 0, 0] as Array[int]), "steps that do not exist are put right")
 
 
 func test_home_matches_are_played_on_it() -> void:

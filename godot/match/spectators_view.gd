@@ -28,6 +28,11 @@ func update(_ball: Vector3, _delta: float) -> void:
 	pass
 
 
+## Leaves out what the camera of a match looks over, or shows all of it.
+func set_in_match(_in_match: bool) -> void:
+	pass
+
+
 ## As StadiumView.set_lights.
 func set_lights(_lamps: float, _flood: float) -> void:
 	pass

@@ -38,6 +38,9 @@ var ground: GroundData
 ## How many people watch, or -1 for as many as the ground has room for (see
 ## Seating.capacity).
 var crowd := -1
+## What is new at the ground since the last match there, for the camera to
+## show before the kick-off: stops of a GroundTour.
+var news: Array[Dictionary] = []
 ## The time of day as GroundData.Daytime counts it, or -1 for the time the
 ## ground is usually played at.
 var time_of_day := -1

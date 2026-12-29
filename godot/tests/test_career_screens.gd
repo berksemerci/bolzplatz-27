@@ -1445,7 +1445,7 @@ func test_the_ground_is_built_up_on_its_sheet() -> void:
 	check(career.money == 400 and career.home.built() == 0, "and is not")
 	sheet.choosers[HomeGround.Part.FENCE].step(-1)
 	sheet.choosers[HomeGround.Part.LINES].step(1)
-	check(sheet.picked() == ([1, 0, 1, 0, 0] as Array[int])
+	check(sheet.picked() == ([1, 0, 1, 0, 0, 0, 0, 0, 0, 0] as Array[int])
 			and sheet.build.text == "Build for 80 coins", "two steps are picked (%s)"
 			% sheet.build.text)
 	check(sheet.preview.ground().goals == GroundData.Goals.OLD_PLANKS and career.money == 400,
@@ -1464,5 +1464,21 @@ func test_the_ground_is_built_up_on_its_sheet() -> void:
 	sheet.choosers[HomeGround.Part.SURFACE].step(1)
 	check(sheet.message.text == "720 coins. You need 470 coins more.",
 			"too much is too much (%s)" % sheet.message.text)
+	sheet.cancel()
+	check(not sheet.reputation.visible and not sheet.chain().has(
+			sheet.choosers[HomeGround.Part.BENCHES]), "the first page is the pitch")
+	sheet.page.step(1)
+	check(sheet.reputation.visible and sheet.chain().has(
+			sheet.choosers[HomeGround.Part.BENCHES]) and not sheet.chain().has(
+			sheet.choosers[HomeGround.Part.GOALS]), "the second is for those who watch")
+	check(sheet.reputation.text.begins_with("Reputation ")
+			and sheet.reputation.text.contains("Room for 12"), "it says what the town thinks (%s)"
+			% sheet.reputation.text)
+	sheet.choosers[HomeGround.Part.STAND_EAST].step(1)
+	check(sheet.message.text == HomeGround.NEEDS_BENCHES, "a stand needs benches")
+	sheet.cancel()
+	sheet.choosers[HomeGround.Part.BENCHES].step(1)
+	sheet.build.pressed.emit()
+	check(career.home.capacity() == 24 and career.money == 200, "two benches cost 50")
 	hub.free()
 	_clean_up()
