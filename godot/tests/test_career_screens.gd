@@ -1480,5 +1480,10 @@ func test_the_ground_is_built_up_on_its_sheet() -> void:
 	sheet.choosers[HomeGround.Part.BENCHES].step(1)
 	sheet.build.pressed.emit()
 	check(career.home.capacity() == 24 and career.money == 200, "two benches cost 50")
+	sheet.choosers[HomeGround.Part.BENCHES].step(1)
+	check(sheet.preview._sent.origin == GroundTour.BENCH_VIEWS[1][0],
+			"the picture goes to where the next ones would stand")
+	sheet.choosers[HomeGround.Part.BENCHES].step(1)
+	check(sheet.preview._sent.origin == GroundTour.BENCH_VIEWS[2][0], "and those after them")
 	hub.free()
 	_clean_up()

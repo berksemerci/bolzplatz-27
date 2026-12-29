@@ -110,7 +110,7 @@ func _news_of_the_ground() -> Array[Dictionary]:
 	var home := career.home
 	var found: Array[Dictionary] = []
 	for part in home.fresh():
-		var view: Array = GroundTour.VIEWS[part]
+		var view: Array = GroundTour.view(part, home.steps[part])
 		found.append(GroundTour.stop(view[0], view[1], "%s: %s" % [HomeGround.PARTS[part]["name"],
 				CareerText.lower(HomeGround.step_name(part, home.steps[part], home.floor))]))
 	var fame := career.reputation

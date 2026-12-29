@@ -64,10 +64,39 @@ func test_the_camera_walks_from_stop_to_stop_and_home() -> void:
 
 func test_every_part_has_a_place_to_look_from() -> void:
 	check(GroundTour.VIEWS.size() == HomeGround.PARTS.size(), "one for each part")
-	for view: Array in GroundTour.VIEWS + [GroundTour.KIOSK_VIEW, GroundTour.ADVERTS_VIEW]:
+	for view: Array in GroundTour.VIEWS + GroundTour.BENCH_VIEWS + [GroundTour.KIOSK_VIEW, GroundTour.ADVERTS_VIEW]:
 		var eye: Vector3 = view[0]
 		check(absf(eye.x) < 22.0 and absf(eye.z) < 12.0 and eye.y > 1.5,
 				"inside the cage, where nothing is in the way")
+
+
+func test_every_step_of_the_benches_is_looked_at_where_it_stands() -> void:
+	check(GroundTour.BENCH_VIEWS.size() == Seating.BENCHES.size(), "a view for every step")
+	for part in HomeGround.PARTS.size():
+		for step in HomeGround.step_count(part as HomeGround.Part) + 1:
+			check(GroundTour.view(part, step).size() == 2, "part %d has one at step %d" % [part, step])
+	var pitch := Pitch.new()
+	var edge := pitch.half_width + pitch.run_off
+	for step in range(1, Seating.BENCHES.size() + 1):
+		var view := GroundTour.view(HomeGround.Part.BENCHES, step)
+		var eye: Vector3 = view[0]
+		var camera := Transform3D(Basis.looking_at(view[1] - eye, Vector3.UP), eye)
+		var seen := 0
+		for bench: Array in Seating.BENCHES[step - 1]:
+			var clear := true
+			for end: float in [-0.5, 0.5]:
+				var seat := Seating.point(bench[0], bench[1] + end * Seating.BENCH_WIDTH,
+						Seating.SEAT_HEIGHT, Seating.BENCH_BACK)
+				var at := camera.affine_inverse() * seat
+				var up := tan(deg_to_rad(GroundTour.FIELD) * 0.5)
+				var inside := at.z < 0.0 and absf(at.y / at.z) < up * 0.95 \
+						and absf(at.x / at.z) < up * 16.0 / 9.0 * 0.95
+				# How high the look at the seat passes over the boards.
+				var way := (edge - absf(eye.z)) / (absf(seat.z) - absf(eye.z))
+				clear = clear and inside and signf(seat.z) == signf(eye.z) \
+						and lerpf(eye.y, seat.y, way) > PitchView.BOARD_HEIGHT + 0.1
+			seen += int(clear)
+		check(seen >= 1, "a new bench of step %d is in the picture (%d)" % [step, seen])
 
 
 func test_nobody_plays_before_the_camera_is_back() -> void:

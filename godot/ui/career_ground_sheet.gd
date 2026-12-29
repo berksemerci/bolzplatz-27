@@ -212,6 +212,7 @@ func _add_part(part: HomeGround.Part) -> void:
 	var chooser := UiChooser.new([], 0, 216.0)
 	chooser.around = false
 	chooser.changed.connect(_on_picked.unbind(1))
+	chooser.changed.connect(_look_at.bind(int(part)).unbind(1))
 	chooser.focus_entered.connect(_look_at.bind(int(part)))
 	choosers.append(chooser)
 	var line := UiRow.new(HomeGround.PARTS[part]["name"], chooser)
@@ -332,9 +333,11 @@ func _picked_names() -> PackedStringArray:
 	return names
 
 
-## The picture shows the part whose line has the focus.
+## The picture shows the part whose line has the focus, or was changed last,
+## at the step that is picked.
 func _look_at(part: int) -> void:
-	preview.aim(GroundTour.VIEWS[part][0], GroundTour.VIEWS[part][1])
+	var view := GroundTour.view(part, picked()[part])
+	preview.aim(view[0], view[1])
 
 
 ## "Last: win 70, 2 goals 10, clean sheet 10."
