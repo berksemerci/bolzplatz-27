@@ -61,8 +61,10 @@ def chalkboard():
     rows = []
     for t, (y, z) in enumerate(((-0.05, 0.030), (-0.10, 0.058), (-0.15, 0.052), (-0.165, -0.03),
                                 (-0.16, -0.13), (-0.166, -0.20))):
-        rows.append([(0.36 + 0.25 * k / 6 + 0.012 * np.sin(t * 1.3 + k), y - 0.012 * np.sin(k * 1.9 + t * .4),
-                      z + 0.012 * np.cos(k * 2.3) - (0.02 * k / 6 if t > 3 else 0)) for k in range(7)])
+        rows.append([(0.36 + 0.25 * k / 6 + 0.012 * np.sin(t * 1.3 + k),
+                      y - 0.012 * np.sin(k * 1.9 + t * 0.4),
+                      z + 0.012 * np.cos(k * 2.3) - (0.02 * k / 6 if t > 3 else 0))
+                     for k in range(7)])
     s.grid(rows, both=True, flip=True, age=np.zeros((6, 7)))
     return s
 
@@ -75,8 +77,8 @@ def numbers():
     for i in range(n):
         s.use(TIMBER, BOARD, 0.90 - 0.09 * (i * 7 % 3), 0.45)
         z = i * h / n
-        s.box((-w + 0.01, -0.012 - 0.004 * (i % 2), z + 0.003), (w - 0.01, 0.022, z + h / n - 0.003),
-              0.005, 2)
+        s.box((-w + 0.01, -0.012 - 0.004 * (i % 2), z + 0.003),
+              (w - 0.01, 0.022, z + h / n - 0.003), 0.005, 2)
     s.use(TIMBER, BARE, 0.0, 0.5)
     for x in (-1.05, 1.05):
         s.box((x - 0.05, 0.022, 0.04), (x + 0.05, 0.075, h - 0.04), 0.006, grain=2)
@@ -108,7 +110,8 @@ def numbers():
         z0, z1 = FIGURE_AT - FIGURE[1] / 2 - 0.022, FIGURE_AT + FIGURE[1] / 2 + 0.022
         s.use(STEEL, BLACK, 0.95)
         s.box((x0, -0.034, z0), (x1, -0.012, z1), 0.004)
-        for a, b in (((x0, z0), (x1, z0 + 0.018)), ((x0, z1 - 0.018), (x1, z1)), ((x0, z0), (x0 + 0.02, z1)),
+        for a, b in (((x0, z0), (x1, z0 + 0.018)), ((x0, z1 - 0.018), (x1, z1)),
+                     ((x0, z0), (x0 + 0.02, z1)),
                      ((x1 - 0.02, z0), (x1, z1)), ((middle - 0.012, z0), (middle + 0.012, z1))):
             s.box((a[0], -0.085, a[1]), (b[0], -0.030, b[1]), 0.004)
         s.use(ZINC)
@@ -135,8 +138,10 @@ def lamps():
         s.box((x0, -0.085, 0.0), (x1, -0.03, h), 0.008, grain=2)
     # A line of the other paint around the field.
     s.use(STEEL, ACCENT, 1.0)
-    for a, b in (((-fw - 0.03, z0 - 0.028), (fw + 0.03, z0 - 0.004)), ((-fw - 0.03, z1 + 0.004), (fw + 0.03, z1 + 0.028)),
-                 ((-fw - 0.03, z0 - 0.028), (-fw - 0.004, z1 + 0.028)), ((fw + 0.004, z0 - 0.028), (fw + 0.03, z1 + 0.028))):
+    for a, b in (((-fw - 0.03, z0 - 0.028), (fw + 0.03, z0 - 0.004)),
+                 ((-fw - 0.03, z1 + 0.004), (fw + 0.03, z1 + 0.028)),
+                 ((-fw - 0.03, z0 - 0.028), (-fw - 0.004, z1 + 0.028)),
+                 ((fw + 0.004, z0 - 0.028), (fw + 0.03, z1 + 0.028))):
         s.box((a[0], -0.092, a[1]), (b[0], -0.080, b[1]), 0.003)
     # The roof: a bent sheet with a lip.
     s.use(ZINC)
@@ -154,7 +159,8 @@ def lamps():
     s.use(STEEL, (0.62, 0.64, 0.65), 0.9)
     s.box((1.72, 0.13, 0.10), (2.02, 0.26, 0.55), 0.01, grain=2)
     s.use(PLASTIC, (0.07, 0.07, 0.07))
-    s.tube([(1.87, 0.20, 0.10), (1.87, 0.20, -0.06), (1.70, 0.16, -0.10), (1.56, 0.12, -0.12)], 0.016, 5)
+    s.tube([(1.87, 0.20, 0.10), (1.87, 0.20, -0.06), (1.70, 0.16, -0.10), (1.56, 0.12, -0.12)],
+           0.016, 5)
     return s
 
 
@@ -173,8 +179,8 @@ def easel():
     for x in (-1, 1):
         s.beam((x * 0.10, 0.075, top), (x * 0.80, -0.02, 0.0), 0.075, 0.04, (0, -1, 0), 0.006, 3)
         # The pegs the board rests on.
-        s.tube([(x * 0.55, 0.09, CHALK_HEIGHT - 0.012), (x * 0.55, -0.10, CHALK_HEIGHT - 0.012)], 0.016,
-               6, True)
+        s.tube([(x * 0.55, 0.09, CHALK_HEIGHT - 0.012), (x * 0.55, -0.10, CHALK_HEIGHT - 0.012)],
+               0.016, 6, True)
     s.beam((0, 0.115, top - 0.06), (0, 0.86, 0.0), 0.07, 0.04, (0, 1, 0), 0.006, 3)
     s.box((-0.23, 0.05, top - 0.13), (0.23, 0.095, top - 0.04), 0.006)
     s.box((-0.62, 0.045, 0.42), (0.62, 0.075, 0.49), 0.006)
@@ -195,8 +201,8 @@ def wooden(step, height):
     s.use(TIMBER, BARE, 0.0, 0.6)
     back = 0.075 if step == 2 else 0.035
     for side in (-1, 1):
-        s.box((side * x - thick / 2, back, 0.0), (side * x + thick / 2, back + thick, height + h - 0.06),
-              0.01, 5, 2)
+        s.box((side * x - thick / 2, back, 0.0),
+              (side * x + thick / 2, back + thick, height + h - 0.06), 0.01, 5, 2)
         s.beam((side * x, back + thick, height * 0.72), (side * x, back + 0.92, 0.0), thick * 0.75,
                thick * 0.6, (0, 1, 0), 0.007, 2)
     y = back - 0.032
@@ -208,18 +214,19 @@ def wooden(step, height):
             s.box((side * x - 0.014, y - 0.012, z - 0.014), (side * x + 0.014, y, z + 0.014), 0.004)
     s.use(CONCRETE)
     for side in (-1, 1):
-        s.box((side * x - 0.17, back - 0.10, -0.03), (side * x + 0.17, back + thick + 0.10, 0.07), 0.015,
-              back=False)
+        s.box((side * x - 0.17, back - 0.10, -0.03),
+              (side * x + 0.17, back + thick + 0.10, 0.07), 0.015, back=False)
     return s
 
 
 def steel(height):
     s = Shape(330)
     x, h = 1.56, SIZES[3][1]
-    s.use(ZINC, WHITE, 0.95)
+    s.use(ZINC, BARE, 0.95)
     for side in (-1, 1):
         s.box((side * x - 0.07, 0.15, 0.06), (side * x + 0.07, 0.29, height + h - 0.05), 0.01, 5, 2)
-        s.beam((side * x, 0.27, height * 0.9), (side * x, 0.98, 0.06), 0.08, 0.08, (0, 1, 0), 0.007, 2)
+        s.beam((side * x, 0.27, height * 0.9), (side * x, 0.98, 0.06), 0.08, 0.08, (0, 1, 0),
+               0.007, 2)
         # Plates with bolts, and steps to climb up behind.
         for z in (height + 0.18, height + h - 0.28):
             s.box((side * x - 0.14, 0.13, z), (side * x + 0.14, 0.155, z + 0.10), 0.005)
@@ -245,15 +252,17 @@ def hung(step):
     top, back = PARAPET
     x = (0.0, 0.58, 1.05, 1.56)[step]
     y = (0.0, 0.03, 0.07, 0.125)[step]
-    s.use(ZINC, WHITE, 0.9)
+    s.use(ZINC, BARE, 0.9)
     for side in (-1, 1):
         a = side * x
         # An arm from the board to the wall, and a hook over its top.
         for z in (top - 0.72, min(top - 0.12, h - 0.10)):
             s.box((a - 0.035, y, z - 0.035), (a + 0.035, back + 0.012, z + 0.035), 0.005)
-        s.box((a - 0.05, back - 0.012, top - 0.80), (a + 0.05, back + 0.004, top + 0.034), 0.004, grain=2)
+        s.box((a - 0.05, back - 0.012, top - 0.80), (a + 0.05, back + 0.004, top + 0.034),
+              0.004, grain=2)
         s.box((a - 0.05, back - 0.012, top + 0.022), (a + 0.05, back + 0.13, top + 0.036), 0.004)
-        s.box((a - 0.05, back + 0.118, top - 0.10), (a + 0.05, back + 0.13, top + 0.036), 0.004, grain=2)
+        s.box((a - 0.05, back + 0.118, top - 0.10), (a + 0.05, back + 0.13, top + 0.036),
+              0.004, grain=2)
         if h > top - 0.05:
             continue
         s.box((a - 0.022, y - 0.004, h - 0.14), (a + 0.022, y + 0.010, top), 0.003, grain=2)
