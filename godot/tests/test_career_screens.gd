@@ -1488,7 +1488,7 @@ func test_the_ground_is_built_up_on_its_sheet() -> void:
 	check(career.money == 400 and career.home.built() == 0, "and is not")
 	sheet.choosers[HomeGround.Part.FENCE].step(-1)
 	sheet.choosers[HomeGround.Part.LINES].step(1)
-	check(sheet.picked() == ([1, 0, 1, 0, 0, 0, 0, 0, 0, 0] as Array[int])
+	check(sheet.picked() == ([1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] as Array[int])
 			and sheet.build.text == "Build for 80 coins", "two steps are picked (%s)"
 			% sheet.build.text)
 	check(sheet.preview.ground().goals == GroundData.Goals.OLD_PLANKS and career.money == 400,
@@ -1528,5 +1528,23 @@ func test_the_ground_is_built_up_on_its_sheet() -> void:
 			"the picture goes to where the next ones would stand")
 	sheet.choosers[HomeGround.Part.BENCHES].step(1)
 	check(sheet.preview._sent.origin == GroundTour.BENCH_VIEWS[2][0], "and those after them")
+	sheet.cancel()
+	sheet.page.step(1)
+	check(sheet.chain().slice(0, 3) == ([sheet.page, sheet.shape,
+			sheet.choosers[HomeGround.Part.CORNER_NORTH_EAST]] as Array[Control]),
+			"the third page is the corners, and asks for their shape first")
+	sheet.shape.step(1)
+	sheet.choosers[HomeGround.Part.CORNER_NORTH_EAST].step(1)
+	check(sheet.message.text == HomeGround.NEEDS_NEIGHBOURS, "a corner needs its stands")
+	sheet.cancel()
+	career.money = 3000
+	check(career.build([2, 0, 0, 0, 0, 3, 1, 1]), "the stands are built")
+	hub.refresh()
+	sheet.choosers[HomeGround.Part.CORNER_NORTH_EAST].step(1)
+	check(sheet.preview.ground().corner_shape == Seating.Shape.ROUND
+			and sheet.preview.ground().corner_north_east == 1, "the picture shows a round one")
+	sheet.build.pressed.emit()
+	check(career.home.corners == Seating.Shape.ROUND and career.home.capacity() > 100
+			and not sheet.chain().has(sheet.shape), "then the shape is no question any more")
 	hub.free()
 	_clean_up()

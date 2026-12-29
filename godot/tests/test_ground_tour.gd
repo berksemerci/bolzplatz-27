@@ -64,7 +64,8 @@ func test_the_camera_walks_from_stop_to_stop_and_home() -> void:
 
 func test_every_part_has_a_place_to_look_from() -> void:
 	check(GroundTour.VIEWS.size() == HomeGround.PARTS.size(), "one for each part")
-	for view: Array in GroundTour.VIEWS + GroundTour.BENCH_VIEWS + [GroundTour.KIOSK_VIEW, GroundTour.ADVERTS_VIEW]:
+	for view: Array in GroundTour.VIEWS + GroundTour.BENCH_VIEWS \
+			+ [GroundTour.KIOSK_VIEW, GroundTour.ADVERTS_VIEW]:
 		var eye: Vector3 = view[0]
 		check(absf(eye.x) < 22.0 and absf(eye.z) < 12.0 and eye.y > 1.5,
 				"inside the cage, where nothing is in the way")

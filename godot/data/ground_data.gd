@@ -80,6 +80,8 @@ const LANDMARK_NAMES: PackedStringArray = [
 	"None", "Chimneys", "Gas holder", "Windmill", "Crane", "Water tower", "Clock tower"]
 const TREES_KEYS: PackedStringArray = ["green", "autumn", "blossom", "firs"]
 const TREES_NAMES: PackedStringArray = ["In leaf", "Autumn", "In blossom", "Firs"]
+const CORNER_SHAPE_KEYS: PackedStringArray = ["angular", "round"]
+const CORNER_SHAPE_NAMES: PackedStringArray = ["Angular", "Round"]
 const TIME_KEYS: PackedStringArray = ["day", "evening", "night"]
 const TIME_NAMES: PackedStringArray = ["Day", "Evening", "Night"]
 
@@ -142,6 +144,16 @@ const FIELDS: Array[Dictionary] = [
 			"kind": Kind.NUMBER, "low": 0, "high": 3},
 	{"key": "stand_west", "label": "West stand", "group": "Stands on an empty lot",
 			"kind": Kind.NUMBER, "low": 0, "high": 3},
+	{"key": "corner_north_east", "label": "North-east corner", "group": "Stands on an empty lot",
+			"kind": Kind.NUMBER, "low": 0, "high": 3},
+	{"key": "corner_south_east", "label": "South-east corner", "group": "Stands on an empty lot",
+			"kind": Kind.NUMBER, "low": 0, "high": 3},
+	{"key": "corner_south_west", "label": "South-west corner", "group": "Stands on an empty lot",
+			"kind": Kind.NUMBER, "low": 0, "high": 3},
+	{"key": "corner_north_west", "label": "North-west corner", "group": "Stands on an empty lot",
+			"kind": Kind.NUMBER, "low": 0, "high": 3},
+	{"key": "corner_shape", "label": "Shape of the corners", "group": "Stands on an empty lot",
+			"kind": Kind.CHOICE, "keys": CORNER_SHAPE_KEYS, "names": CORNER_SHAPE_NAMES},
 	{"key": "kiosk", "label": "Kiosk", "group": "Stands on an empty lot",
 			"kind": Kind.NUMBER, "low": 0, "high": 3},
 	{"key": "adverts", "label": "Advertising boards", "group": "Stands on an empty lot",
@@ -231,13 +243,19 @@ var benches := 0.5
 var masts := true
 
 ## What has been built for those who watch, see Seating: how many steps of
-## benches, how many tiers the stand on each side has, which kiosk there is
-## and how many advertising boards. Only an empty lot has room for them.
+## benches, how many tiers the stand on each side and in each corner has and
+## what shape the corners have, which kiosk there is and how many advertising
+## boards. Only an empty lot has room for them.
 var side_benches := 0
 var stand_north := 0
 var stand_east := 0
 var stand_south := 0
 var stand_west := 0
+var corner_north_east := 0
+var corner_south_east := 0
+var corner_south_west := 0
+var corner_north_west := 0
+var corner_shape := Seating.Shape.ANGULAR
 var kiosk := 0
 var adverts := 0
 
@@ -415,7 +433,8 @@ func randomise(rng: RandomNumberGenerator) -> void:
 	details = rng.randi_range(1, SEEDS)
 	for entry in FIELDS:
 		if entry["group"] == "Stands on an empty lot":
-			set(entry["key"], rng.randi_range(0, entry["high"]) if setting == Setting.LOT else 0)
+			var most: int = entry["keys"].size() - 1 if entry.has("keys") else entry["high"]
+			set(entry["key"], rng.randi_range(0, most) if setting == Setting.LOT else 0)
 
 
 func to_dict() -> Dictionary:

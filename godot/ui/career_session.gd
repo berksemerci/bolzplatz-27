@@ -124,8 +124,9 @@ func _news_of_the_ground() -> Array[Dictionary]:
 
 
 ## Builds up the ground and saves, see Career.build().
-func build(wanted: Array[int], floor := HomeGround.Floor.COURT) -> bool:
-	if not career.build(wanted, floor):
+func build(wanted: Array[int], floor := HomeGround.Floor.COURT,
+		corners := Seating.Shape.ANGULAR) -> bool:
+	if not career.build(wanted, floor, corners):
 		return false
 	save()
 	return true

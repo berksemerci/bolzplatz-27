@@ -15,14 +15,16 @@ extends RefCounted
 ## The ground knows nothing of money: that is Career.build().
 
 enum Part { GOALS, SURFACE, LINES, BOARDS, FENCE, BENCHES, STAND_NORTH, STAND_EAST,
-		STAND_SOUTH, STAND_WEST }
+		STAND_SOUTH, STAND_WEST, CORNER_NORTH_EAST, CORNER_SOUTH_EAST, CORNER_SOUTH_WEST,
+		CORNER_NORTH_WEST }
 ## What the pitch is laid with once asphalt is not good enough any more. It
 ## is chosen when the first of the two steps is built, and stays.
 enum Floor { COURT, TURF }
 
 ## For every part what it is called, what it is before anything was built,
 ## and its steps: what each is called and what it costs. The stands along the
-## touchlines have twice the room of those behind the goals.
+## touchlines have twice the room of those behind the goals. The corners cost a
+## little less than any of them.
 const PARTS: Array[Dictionary] = [
 	{"key": "goals", "name": "Goals", "start": "Rubbish bins", "steps": [
 			["Old planks", 60], ["Braced timber", 90], ["Planed timber", 130],
@@ -47,6 +49,14 @@ const PARTS: Array[Dictionary] = [
 			["One tier", 600], ["Two tiers", 1100], ["Three tiers", 1800]]},
 	{"key": "stand_west", "name": "West stand", "start": "None", "steps": [
 			["One tier", 350], ["Two tiers", 650], ["Three tiers", 1000]]},
+	{"key": "corner_north_east", "name": "North-east corner", "start": "None", "steps": [
+			["One tier", 300], ["Two tiers", 550], ["Three tiers", 900]]},
+	{"key": "corner_south_east", "name": "South-east corner", "start": "None", "steps": [
+			["One tier", 300], ["Two tiers", 550], ["Three tiers", 900]]},
+	{"key": "corner_south_west", "name": "South-west corner", "start": "None", "steps": [
+			["One tier", 300], ["Two tiers", 550], ["Three tiers", 900]]},
+	{"key": "corner_north_west", "name": "North-west corner", "start": "None", "steps": [
+			["One tier", 300], ["Two tiers", 550], ["Three tiers", 900]]},
 ]
 const FLOOR_KEYS: PackedStringArray = ["court", "turf"]
 const FLOOR_NAMES: PackedStringArray = ["Hard court", "Artificial turf"]
@@ -64,11 +74,17 @@ const STANDS: Array[Part] = [
 ## Nobody builds a stand before there are benches everywhere.
 const STAND_NEEDS := 3
 const NEEDS_BENCHES := "A stand needs benches in every corner first."
+## The corner stands, by Seating.Quarter.
+const CORNERS: Array[Part] = [Part.CORNER_NORTH_EAST, Part.CORNER_SOUTH_EAST,
+	Part.CORNER_SOUTH_WEST, Part.CORNER_NORTH_WEST]
+const NEEDS_NEIGHBOURS := "A corner needs the stands on both its sides first."
+const TOO_HIGH := "A corner can be no higher than the stands on both its sides."
 const NOTHING := "Nothing is picked."
 ## How much of the room there is fills up at an empty lot, and what every
 ## step of a part adds to that. Seats are no reason to come.
 const APPEAL := 0.35
-const APPEAL_OF: Array[float] = [0.022, 0.035, 0.01, 0.01, 0.01, 0.0, 0.0, 0.0, 0.0, 0.0]
+const APPEAL_OF: Array[float] = [0.022, 0.035, 0.01, 0.01, 0.01, 0.0, 0.0, 0.0, 0.0, 0.0,
+	0.0, 0.0, 0.0, 0.0]
 const ID := "home-ground"
 
 const GOALS: Array[GroundData.Goals] = [
@@ -95,8 +111,11 @@ const FENCES: Array[GroundData.Enclosure] = [
 	GroundData.Enclosure.CAGE]
 
 ## The step every part has reached, by Part.
-var steps: Array[int] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+var steps: Array[int] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 var floor := Floor.COURT
+## The shape of all the corner stands. It is chosen when the first of them is
+## built, and stays.
+var corners := Seating.Shape.ANGULAR
 ## The steps as they were when a match was last played here.
 var seen: Array[int] = steps.duplicate()
 
@@ -155,7 +174,8 @@ func cheapest() -> int:
 	for part in steps.size():
 		if steps[part] >= step_count(part as Part) \
 				or (part == Part.FENCE and steps[Part.BOARDS] < FENCE_NEEDS) \
-				or (STANDS.has(part) and steps[Part.BENCHES] < STAND_NEEDS):
+				or (STANDS.has(part) and steps[Part.BENCHES] < STAND_NEEDS) \
+				or (CORNERS.has(part) and steps[part] >= _held(steps, CORNERS.find(part))):
 			continue
 		var next := price(part as Part, steps[part] + 1)
 		if least == 0 or next < least:
@@ -180,6 +200,10 @@ func problem(wanted: Array[int]) -> String:
 	for stand in STANDS:
 		if all[stand] > 0 and all[Part.BENCHES] < STAND_NEEDS:
 			return NEEDS_BENCHES
+	for corner in CORNERS.size():
+		var held := _held(all, corner)
+		if all[CORNERS[corner]] > held:
+			return NEEDS_NEIGHBOURS if held == 0 else TOO_HIGH
 	return ""
 
 
@@ -188,23 +212,33 @@ func is_floor_open() -> bool:
 	return steps[Part.SURFACE] < FLOOR_FROM
 
 
+## True as long as the shape of the corner stands can be chosen.
+func is_shape_open() -> bool:
+	return CORNERS.all(func(part: Part) -> bool: return steps[part] == 0)
+
+
 ## Brings every part to the step `wanted` gives for it. Returns false, and
 ## changes nothing, if something stands in the way.
-func build(wanted: Array[int], on_floor := Floor.COURT) -> bool:
+func build(wanted: Array[int], on_floor := Floor.COURT,
+		shape := Seating.Shape.ANGULAR) -> bool:
 	if problem(wanted) != "":
 		return false
 	if is_floor_open():
 		floor = on_floor
+	if is_shape_open():
+		corners = shape
 	steps = _all_of(wanted)
 	return true
 
 
 ## The same ground with every part at the step `wanted` gives for it, to
 ## look at before it is paid for. Nothing stands in the way here.
-func preview(wanted: Array[int], on_floor := Floor.COURT) -> HomeGround:
+func preview(wanted: Array[int], on_floor := Floor.COURT,
+		shape := Seating.Shape.ANGULAR) -> HomeGround:
 	var other := HomeGround.new()
 	other.steps = _all_of(wanted)
 	other.floor = on_floor if is_floor_open() else floor
+	other.corners = shape if is_shape_open() else corners
 	return other
 
 
@@ -251,6 +285,9 @@ func ground(team: TeamData = null) -> GroundData:
 	made.side_benches = steps[Part.BENCHES]
 	for stand in STANDS.size():
 		made.set(Seating.SIDE_KEYS[stand], steps[STANDS[stand]])
+	for corner in CORNERS.size():
+		made.set(Seating.CORNER_KEYS[corner], steps[CORNERS[corner]])
+	made.corner_shape = corners
 	made.fence_colour = Color("2e6b4f")
 	made.wire_colour = Color("8b8f94")
 	made.board_colour = Color("d4ccbd")
@@ -260,7 +297,8 @@ func ground(team: TeamData = null) -> GroundData:
 
 
 func to_dict() -> Dictionary:
-	var values := {"floor": FLOOR_KEYS[floor], "seen": seen}
+	var values := {"floor": FLOOR_KEYS[floor],
+			"corners": GroundData.CORNER_SHAPE_KEYS[corners], "seen": seen}
 	for part in steps.size():
 		values[PARTS[part]["key"]] = steps[part]
 	return values
@@ -271,6 +309,8 @@ func to_dict() -> Dictionary:
 static func from_dict(values: Dictionary) -> HomeGround:
 	var made := HomeGround.new()
 	made.floor = maxi(FLOOR_KEYS.find(SavedValues.text(values, "floor")), 0) as Floor
+	made.corners = maxi(GroundData.CORNER_SHAPE_KEYS.find(
+			SavedValues.text(values, "corners")), 0) as Seating.Shape
 	for part in made.steps.size():
 		made.steps[part] = clampi(SavedValues.whole(values, PARTS[part]["key"]), 0,
 				step_count(part as Part))
@@ -279,10 +319,13 @@ static func from_dict(values: Dictionary) -> HomeGround:
 	if made.steps[Part.BENCHES] < STAND_NEEDS:
 		for stand in STANDS:
 			made.steps[stand] = 0
+	for corner in CORNERS.size():
+		made.steps[CORNERS[corner]] = mini(made.steps[CORNERS[corner]], _held(made.steps, corner))
 	made.seen = made.steps.duplicate()
 	var was: Variant = values.get("seen")
-	if was is Array and was.size() == made.seen.size():
-		for part in made.seen.size():
+	if was is Array:
+		# There are more parts now than when an older career was saved.
+		for part in mini(was.size(), made.seen.size()):
 			if was[part] is float or was[part] is int:
 				made.seen[part] = clampi(int(was[part]), 0, made.steps[part])
 	return made
@@ -294,6 +337,12 @@ func _all_of(wanted: Array[int]) -> Array[int]:
 	for part in wanted.size():
 		all[part] = wanted[part]
 	return all
+
+
+## How many tiers the stands beside a corner can hold.
+static func _held(all: Array[int], corner: int) -> int:
+	var sides := Seating.sides_of(corner as Seating.Quarter)
+	return mini(all[STANDS[sides[0]]], all[STANDS[sides[1]]])
 
 
 func _lay_floor(made: GroundData) -> void:

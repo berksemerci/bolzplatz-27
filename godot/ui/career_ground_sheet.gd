@@ -3,10 +3,11 @@ class_name CareerGroundSheet
 extends HubSheet
 ## The ground of a career in the hub: the money, where the last of it came
 ## from, and for every part of the ground a line to pick how far it is to be
-## built up: on one page what the match is played on, on the other what those
-## who watch get, with the reputation of the team. The picture beside them shows the ground as it would be. Nothing
-## is paid before "Build" is pressed, and any number of parts can be built at
-## once.
+## built up: on one page what the match is played on, on the next what those
+## who watch get, with the reputation of the team, and on the last the stands
+## in the corners. The picture beside them shows the ground as it would be.
+## Nothing is paid before "Build" is pressed, and any number of parts can be
+## built at once.
 
 const SHEET_HINT := "Left and right: pick a step   ·   Escape or B: put everything back"
 const PICK := "Pick what to build. Your next home match is played on it."
@@ -15,9 +16,10 @@ const TOO_MUCH := "%s. You need %s more."
 const COSTS := "%s. That leaves %s."
 const BUILT := "Built: %s."
 const NO_INCOME := "Every match brings money in, and a win brings the most."
-const PAGES: PackedStringArray = ["Pitch", "Spectators"]
-## The first part on the second page.
-const SECOND_PAGE := int(HomeGround.Part.BENCHES)
+const PAGES: PackedStringArray = ["Pitch", "Spectators", "Corners"]
+## The first part on each page.
+const PAGE_FROM: Array[int] = [0, HomeGround.Part.BENCHES, HomeGround.Part.CORNER_NORTH_EAST]
+const EXAMPLE := "%s corners would look like this. The shape is chosen once, for all four."
 const REPUTATION := "Reputation %d of %d. %s"
 const ROOM := "Room for %d, about %d come."
 
@@ -32,6 +34,8 @@ var reputation: Label
 var choosers: Array[UiChooser] = []
 ## What the pitch is laid with in the end, court or turf.
 var floor: UiChooser
+## The shape of the corner stands, as long as there is none.
+var shape: UiChooser
 var build: Button
 var clear: Button
 ## What the picked steps cost, or what stands in the way.
@@ -43,6 +47,7 @@ var _prices: Array[Label] = []
 var _lines: Array[UiRow] = []
 var _caption: Label
 var _floor_line: UiRow
+var _shape_line: UiRow
 var _left: Container
 ## Said until something else is picked.
 var _news := ""
@@ -76,6 +81,8 @@ func _init(shown: CareerSession = null) -> void:
 	income = Ui.paragraph("", UiTheme.SMALL)
 	lines.add_child(income)
 	for part in HomeGround.PARTS.size():
+		if part == PAGE_FROM[2]:
+			_add_shape()
 		_add_part(part as HomeGround.Part)
 	floor = UiChooser.new(HomeGround.FLOOR_NAMES, 0, 216.0)
 	floor.changed.connect(_on_picked.unbind(1))
@@ -124,6 +131,8 @@ func refresh() -> void:
 	reputation.text = _reputation_text()
 	if not home.is_floor_open():
 		floor.index = home.floor
+	if not home.is_shape_open():
+		shape.index = home.corners
 	for part in choosers.size():
 		choosers[part].index = 0
 	_name_steps()
@@ -134,13 +143,15 @@ func refresh() -> void:
 func fit(roomy: bool) -> void:
 	_left.add_theme_constant_override(&"separation", 6 if roomy else 3)
 	income.visible = roomy
-	for line: UiRow in _lines + [_floor_line]:
+	for line: UiRow in _lines + [_floor_line, _shape_line]:
 		line.control.custom_minimum_size.y = UiChooser.HEIGHT if roomy else 26.0
 		line.custom_minimum_size.y = 46.0 if roomy else 34.0
 
 
 func chain() -> Array[Control]:
 	var controls: Array[Control] = [page]
+	if _shape_line.visible:
+		controls.append(shape)
 	for part in choosers.size():
 		if _is_on_page(part):
 			controls.append(choosers[part])
@@ -196,7 +207,7 @@ func put_back() -> void:
 func build_picked() -> void:
 	var wanted := picked()
 	var names := _picked_names()
-	if not session.build(wanted, floor.index as HomeGround.Floor):
+	if not session.build(wanted, floor.index as HomeGround.Floor, shape.index as Seating.Shape):
 		Ui.play(&"back")
 		_show_picked()
 		return
@@ -206,6 +217,20 @@ func build_picked() -> void:
 		hub.refresh()
 	else:
 		refresh()
+
+
+func _add_shape() -> void:
+	shape = UiChooser.new(GroundData.CORNER_SHAPE_NAMES, 0, 216.0)
+	shape.changed.connect(_on_picked.unbind(1))
+	shape.focus_entered.connect(func() -> void:
+		_show_picked()
+		_look_at(HomeGround.Part.CORNER_NORTH_EAST))
+	shape.focus_exited.connect(func() -> void:
+		if session != null:
+			_show_picked())
+	_shape_line = UiRow.new("Shape", shape)
+	EditorParts.add_to_row(_shape_line, _price_label())
+	_left.add_child(_shape_line)
 
 
 func _add_part(part: HomeGround.Part) -> void:
@@ -267,11 +292,14 @@ func _show_picked() -> void:
 		for step in range(home.steps[part] + 1, wanted[part] + 1):
 			price += HomeGround.price(part as HomeGround.Part, step)
 		_prices[part].text = CareerText.thousands(price) if price > 0 else ""
-	preview.show_ground(career.home_ground(
-			home.preview(wanted, floor.index as HomeGround.Floor)))
+	var example := shape.has_focus() and _is_without_corners(wanted)
+	preview.show_ground(career.home_ground(home.preview(_with_corners(wanted) if example
+			else wanted, floor.index as HomeGround.Floor, shape.index as Seating.Shape)))
 	var cost := home.cost(wanted)
 	build.text = "Build" if cost == 0 else "Build for %s" % CareerText.money(cost)
-	if not _is_anything_picked():
+	if example:
+		EditorParts.tell(message, EXAMPLE % shape.text())
+	elif not _is_anything_picked():
 		var idle := COMPLETE if home.is_complete() else PICK
 		EditorParts.tell(message, _news if _news != "" else idle)
 	elif home.problem(wanted) != "":
@@ -294,11 +322,31 @@ func _show_page() -> void:
 	for part in _lines.size():
 		_lines[part].visible = _is_on_page(part)
 	_floor_line.visible = page.index == 0 and session.career.home.is_floor_open()
-	reputation.visible = page.index == 1
+	_shape_line.visible = page.index == 2 and session.career.home.is_shape_open()
+	reputation.visible = page.index > 0
 
 
 func _is_on_page(part: int) -> bool:
-	return (part >= SECOND_PAGE) == (page.index == 1)
+	return part >= PAGE_FROM[page.index] \
+			and (page.index == PAGES.size() - 1 or part < PAGE_FROM[page.index + 1])
+
+
+## True if no corner would have a stand with these steps.
+func _is_without_corners(wanted: Array[int]) -> bool:
+	return HomeGround.CORNERS.all(func(part: HomeGround.Part) -> bool: return wanted[part] == 0)
+
+
+## The same ground with a stand in every corner, and what holds them, to see
+## what shape they have before anything is picked.
+func _with_corners(wanted: Array[int]) -> Array[int]:
+	var shown := wanted.duplicate()
+	var least := HomeGround.STANDS.map(func(part: HomeGround.Part) -> int:
+		return maxi(wanted[part], 1)).min() as int
+	for part in HomeGround.STANDS:
+		shown[part] = maxi(wanted[part], 1)
+	for part in HomeGround.CORNERS:
+		shown[part] = least
+	return shown
 
 
 ## "Reputation 43 of 100. Tea table, 1 advertiser. Another advertiser comes

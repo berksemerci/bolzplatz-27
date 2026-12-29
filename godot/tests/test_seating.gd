@@ -14,17 +14,80 @@ func test_what_is_built_makes_room() -> void:
 	ground.stand_east = 1
 	check(Seating.capacity(ground) == 100, "a tier behind a goal seats 40")
 	ground.stand_north = 1
-	check(Seating.capacity(ground) == 180, "one along a touchline 80")
+	check(Seating.capacity(ground) == 168, "one along a touchline 80, where two benches were")
 	for key in Seating.SIDE_KEYS:
 		ground.set(key, Seating.TIERS)
-	check(Seating.capacity(ground) == 900, "and a complete ground 900 in all")
+	check(Seating.capacity(ground) == 876, "a stand on every side makes room for 876")
+	for key in Seating.CORNER_KEYS:
+		ground.set(key, Seating.TIERS)
+	check(Seating.capacity(ground) == 1744, "and a complete ground for 1744 (%d)"
+			% Seating.capacity(ground))
 	ground.setting = GroundData.Setting.CANAL
 	check(Seating.capacity(ground) == 0 and Seating.places(ground).is_empty()
 			and Seating.walls(ground).is_empty(), "there is no room for any of it elsewhere")
 
 
+func test_a_corner_joins_the_stands_beside_it() -> void:
+	var ground := _lot()
+	ground.corner_north_east = 3
+	check(Seating.corner_tiers(ground, Seating.Quarter.NORTH_EAST) == 0, "nothing holds it")
+	ground.stand_north = 3
+	ground.stand_east = 2
+	check(Seating.corner_tiers(ground, Seating.Quarter.NORTH_EAST) == 2,
+			"it is as high as the lower of the two")
+	for shape: Seating.Shape in Seating.Shape.values():
+		for corner: Seating.Quarter in Seating.Quarter.values():
+			var full := _full(shape)
+			var here := Seating.places(full).filter(func(place: Seating.Place) -> bool:
+				return place.corner == corner)
+			var wanted := 0
+			for tier in range(1, Seating.TIERS + 1):
+				wanted += Seating.corner_seats(corner, tier)
+			check(here.size() == wanted and wanted == (217 if corner == Seating.TUNNEL else 225),
+					"both shapes seat as many (%d)" % here.size())
+
+
+func test_what_is_built_takes_the_place_of_what_was_there() -> void:
+	var ground := _lot()
+	ground.side_benches = 3
+	ground.kiosk = 2
+	check(Seating.benches(ground, 1).size() == 2 and Seating.benches(ground, 3).size() == 4,
+			"all the benches stand")
+	var before := Seating.kiosk_place(ground)
+	check(Seating.vendors(ground).is_empty(), "the kiosk is by the pitch, nobody carries a tray")
+	ground.stand_north = 1
+	ground.stand_west = 1
+	check(Seating.benches(ground, 1).is_empty() and Seating.benches(ground, 2).size() == 2
+			and Seating.benches(ground, 3).size() == 4, "a stand replaces the benches in front of it")
+	ground.corner_north_west = 1
+	check(Seating.benches(ground, 3).size() == 3, "a corner the bench there")
+	var after := Seating.kiosk_place(ground)
+	check(not before.is_equal_approx(after)
+			and after.origin.z < -(13.2 + Seating.STAND_DEPTH), "the kiosk is behind the stands")
+	check(Seating.vendors(ground).size() == 2, "and two vendors stand in front of them")
+
+
+func test_the_teams_have_a_way_in() -> void:
+	for shape: Seating.Shape in Seating.Shape.values():
+		var ground := _full(shape)
+		var middle := -(Seating.half_side(Seating.Stand.NORTH) - Seating.TUNNEL_WIDTH * 0.5)
+		for back: float in [0.6, 2.0, 4.0, 6.0]:
+			var at := Seating.point(Seating.Stand.NORTH, middle, 1.0, back)
+			var free := Seating.walls(ground).all(func(wall: AABB) -> bool:
+				return back > 6.3 or not wall.has_point(at))
+			check(free, "nothing stands in the way %.1f m from the pitch" % back)
+		for place in Seating.places(ground):
+			var at := place.at.origin
+			check(place.tier == Seating.TIERS or absf(at.x - middle) > 1.3 or at.z > -13.2
+					or place.kind == Seating.Kind.STANDING, "nobody sits in it")
+
+
 func test_everybody_has_a_place_of_their_own_and_sees_the_pitch() -> void:
-	var ground := _full()
+	for shape: Seating.Shape in Seating.Shape.values():
+		_check_places(_full(shape))
+
+
+func _check_places(ground: GroundData) -> void:
 	var places := Seating.places(ground)
 	check(places.size() == Seating.capacity(ground), "there are as many places as it says")
 	var pitch := Pitch.new()
@@ -81,11 +144,14 @@ func _lot() -> GroundData:
 	return GroundDatabase.new().find(GroundDatabase.LOT_ID).copy("lot", "Lot")
 
 
-func _full() -> GroundData:
+func _full(shape := Seating.Shape.ANGULAR) -> GroundData:
 	var ground := _lot()
 	for key in Seating.SIDE_KEYS:
 		ground.set(key, Seating.TIERS)
 	ground.side_benches = 3
 	ground.kiosk = 3
 	ground.adverts = 4
+	for key in Seating.CORNER_KEYS:
+		ground.set(key, Seating.TIERS)
+	ground.corner_shape = shape
 	return ground

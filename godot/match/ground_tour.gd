@@ -21,7 +21,11 @@ const VIEWS: Array[Array] = [
 	[Vector3(9.0, 5.0, 5.0), Vector3(-1.6, 2.6, -16.4)],
 	[Vector3(6.0, 4.4, 7.4), Vector3(26.4, 2.4, -0.6)],
 	[Vector3(-9.0, 5.0, -5.0), Vector3(1.6, 2.6, 16.4)],
-	[Vector3(-6.0, 4.4, 7.4), Vector3(-26.4, 2.4, -0.6)]]
+	[Vector3(-6.0, 4.4, 7.4), Vector3(-26.4, 2.4, -0.6)],
+	[Vector3(7.0, 4.6, 1.5), Vector3(24.4, 2.6, -14.6)],
+	[Vector3(7.0, 4.6, -1.5), Vector3(24.4, 2.6, 14.6)],
+	[Vector3(-7.0, 4.6, -1.5), Vector3(-24.4, 2.6, 14.6)],
+	[Vector3(-7.0, 4.6, 1.5), Vector3(-24.4, 2.6, -14.6)]]
 ## The benches stand somewhere else at every step: first on the far side,
 ## then on the near one, then in the corners.
 const BENCH_VIEWS: Array[Array] = [

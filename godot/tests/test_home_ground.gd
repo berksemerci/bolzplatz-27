@@ -7,6 +7,7 @@ extends TestCase
 const OWN := "canalside-otters"
 const COURT := HomeGround.Floor.COURT
 const TURF := HomeGround.Floor.TURF
+const FULL: Array[int] = [9, 6, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3]
 
 
 func _career(seed_value := 1, own := OWN) -> Career:
@@ -59,12 +60,12 @@ func test_a_career_starts_on_an_empty_lot() -> void:
 			and ground.enclosure == GroundData.Enclosure.OPEN
 			and ground.setting == GroundData.Setting.LOT,
 			"bins, earth, lines scraped with a heel and nothing around")
-	check(HomeGround.all_steps() == 39 and not career.home.is_complete(),
-			"there are 39 steps to build (%d)" % HomeGround.all_steps())
+	check(HomeGround.all_steps() == 51 and not career.home.is_complete(),
+			"there are 51 steps to build (%d)" % HomeGround.all_steps())
 	var cost := career.home.cost([9, 6, 3, 3, 3])
 	check(cost == 8610, "those of the pitch cost 8,610 (%d)" % cost)
-	cost = career.home.cost([9, 6, 3, 3, 3, 3, 3, 3, 3, 3])
-	check(cost == 19930, "and all of them 19,930 (%d)" % cost)
+	cost = career.home.cost(FULL)
+	check(cost == 26930, "and all of them 26,930 (%d)" % cost)
 	check(career.home.capacity() == Seating.STANDING and career.usual_crowd() > 0,
 			"and a few people come all the same")
 
@@ -77,6 +78,9 @@ func test_every_step_is_a_ground_of_its_own() -> void:
 			var before := HomeGround.new()
 			before.steps[HomeGround.Part.BOARDS] = 3 if part == HomeGround.Part.FENCE else 0
 			before.floor = floor
+			if HomeGround.CORNERS.has(part):
+				for stand in HomeGround.STANDS:
+					before.steps[stand] = 3
 			for step in range(1, HomeGround.step_count(part as HomeGround.Part) + 1):
 				var wanted := before.steps.duplicate()
 				wanted[part] = step
@@ -129,6 +133,32 @@ func test_the_floor_is_chosen_once() -> void:
 			"and stays, whatever is asked for with the next step")
 
 
+func test_a_corner_needs_its_neighbours_and_one_shape() -> void:
+	var career := _career()
+	career.money = 30000
+	var wanted: Array[int] = [0, 0, 0, 0, 0, 3, 1, 0, 0, 0, 1, 0]
+	check(career.home.problem(wanted) == HomeGround.NEEDS_NEIGHBOURS
+			and not career.build(wanted), "the east stand is missing")
+	wanted[HomeGround.Part.STAND_EAST] = 2
+	wanted[HomeGround.Part.CORNER_NORTH_EAST] = 2
+	check(career.home.problem(wanted) == HomeGround.TOO_HIGH, "the north stand is too low")
+	wanted[HomeGround.Part.CORNER_NORTH_EAST] = 1
+	check(career.home.is_shape_open() and career.build(wanted, COURT, Seating.Shape.ROUND),
+			"one tier can stand between them, built in the same go")
+	check(career.home_ground().corner_shape == Seating.Shape.ROUND
+			and not career.home.is_shape_open(), "it is round")
+	wanted[HomeGround.Part.STAND_SOUTH] = 1
+	wanted[HomeGround.Part.CORNER_SOUTH_EAST] = 1
+	check(career.build(wanted, COURT, Seating.Shape.ANGULAR)
+			and career.home_ground().corner_shape == Seating.Shape.ROUND,
+			"and so are all that come after it")
+	check(_copy(career).home_ground().looks_like(career.home_ground()), "and after a break")
+	var values := career.home.to_dict()
+	values["stand_north"] = 0
+	check(HomeGround.from_dict(values).steps[HomeGround.Part.CORNER_NORTH_EAST] == 0,
+			"a saved corner without its stands is gone")
+
+
 func test_matches_bring_in_money() -> void:
 	var career := _career(3)
 	var pay: Array = Earnings.MATCH_PAY[career.season.division_of(OWN)]
@@ -150,8 +180,9 @@ func test_matches_bring_in_money() -> void:
 func test_those_who_watch_pay_at_home() -> void:
 	var career := _career(7)
 	career.money = 30000
-	check(career.build([9, 6, 3, 3, 3, 3, 3, 3, 3, 3]), "everything is built")
-	check(career.home.capacity() == 900 and career.home.is_complete(), "with room for 900")
+	check(career.build(FULL), "everything is built")
+	var room := career.home.capacity()
+	check(room == 1744 and career.home.is_complete(), "with room for 1744")
 	var had := career.money
 	var gates := 0
 	var last_day := -1
@@ -161,7 +192,7 @@ func test_those_who_watch_pay_at_home() -> void:
 			var crowd := career.crowd(career.season.day)
 			var kiosk := career.reputation.kiosk
 			var adverts := career.reputation.adverts
-			check(crowd == career.crowd(career.season.day) and crowd > 450 and crowd <= 900,
+			check(crowd == career.crowd(career.season.day) and crowd > room / 2 and crowd <= room,
 					"%d come" % crowd)
 			career.record_result(_result(career, 1, 0))
 			var paid := Earnings.sum(career.latest_income()) - _pay(career)
@@ -225,7 +256,7 @@ func test_ground_and_money_are_saved() -> void:
 	check(before != null and before.money == 0 and before.home.built() == 0,
 			"a career from before there was money starts on the lot")
 	var odd := HomeGround.from_dict({"goals": 99, "surface": -4, "boards": "x", "fence": 3})
-	check(odd.steps == ([9, 0, 0, 0, 0, 0, 0, 0, 0, 0] as Array[int]),
+	check(odd.steps == ([9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] as Array[int]),
 			"steps that do not exist are put right")
 
 

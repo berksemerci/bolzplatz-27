@@ -283,12 +283,13 @@ func usual_crowd() -> int:
 ## brought to the step `wanted` gives for it, see HomeGround.build(). Returns
 ## false, and changes nothing, if something stands in the way or there is not
 ## enough money.
-func build(wanted: Array[int], floor := HomeGround.Floor.COURT) -> bool:
+func build(wanted: Array[int], floor := HomeGround.Floor.COURT,
+		corners := Seating.Shape.ANGULAR) -> bool:
 	_catch_up()
 	if own_id == "" or home.problem(wanted) != "":
 		return false
 	var price := home.cost(wanted)
-	if price > money or not home.build(wanted, floor):
+	if price > money or not home.build(wanted, floor, corners):
 		return false
 	money -= price
 	return true

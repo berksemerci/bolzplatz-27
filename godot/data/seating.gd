@@ -13,13 +13,25 @@ extends RefCounted
 ##
 ## A stand is made of blocks: one behind each goal, two along each touchline.
 ## A block has rows of twenty seats, ten on each side of an aisle.
+##
+## A corner stand joins the two stands beside it. It has an arm along each of
+## its sides, which goes on where the stand there ends, an aisle at the end of
+## each arm, and the wedge between them, outside the corner of the cage. Only
+## the wedge differs with the shape: its rows run on to a right angle or
+## around the corner. Both shapes have the same number of seats.
 
 ## The camera of a match looks from the south; east is where x grows.
 enum Stand { NORTH, EAST, SOUTH, WEST }
 enum Kind { STANDING, BENCH, SEAT }
+## The corners. One lies between the side of its number, at the end where
+## `along` is greatest, and the side after it, at its other end.
+enum Quarter { NORTH_EAST, SOUTH_EAST, SOUTH_WEST, NORTH_WEST }
+enum Shape { ANGULAR, ROUND }
 
 const SIDE_KEYS: PackedStringArray = ["stand_north", "stand_east", "stand_south", "stand_west"]
 const SIDE_NAMES: PackedStringArray = ["North stand", "East stand", "South stand", "West stand"]
+const CORNER_KEYS: PackedStringArray = [
+	"corner_north_east", "corner_south_east", "corner_south_west", "corner_north_west"]
 const TIERS := 3
 
 ## People who come and stand there when nothing has been built.
@@ -43,7 +55,23 @@ const SEAT_HEIGHT := 0.44
 const STAND_DEPTH := 6.6
 const ROOF := 7.6
 
-## The benches of each step: the side they stand on and how far along it.
+## How many seats a row has on the arm of a corner along a touchline and on
+## the one behind a goal. They begin where the stand ends; what is left of the
+## arm is the aisle.
+const LONG_ARM := 14
+const SHORT_ARM := 9
+## For every tier how many seats its rows have in the wedge, half of them on
+## each side of a right angle.
+const WEDGE: Array[Array] = [[4, 6], [8, 10], [10, 12, 14]]
+## The teams come in through the north-west corner: how wide the way in is,
+## measured from the corner of the cage, and how many seats fewer the rows
+## under the upper tier have there.
+const TUNNEL := Seating.Quarter.NORTH_WEST
+const TUNNEL_WIDTH := 2.8
+const TUNNEL_SEATS := 2
+
+## The benches of each step: the side they stand on and how far along it. A
+## bench is gone once a stand is built where it was.
 ## Three to a bench of this kind would be mean: six fit.
 const BENCHES: Array[Array] = [
 	[[Stand.NORTH, -2.3], [Stand.NORTH, 2.3]],
@@ -57,6 +85,17 @@ const BENCH_WIDTH := 3.6
 ## half its width, its depth and its height.
 const KIOSK := Vector3(-18.6, 0.0, 4.2)
 const KIOSK_SIZE := Vector3(2.4, 2.9, 2.8)
+## Once there is a stand in the corner where it was, the kiosk stands behind
+## that corner, beside the way in: where, and the turn of its hatch, which looks
+## west from there.
+const KIOSK_BEHIND := Vector3(-16.6, 0.0, -23.0)
+const KIOSK_TURN := -PI / 2.0
+## Where the vendors with their trays stand then, along the north side: as
+## many of them as the kiosk has steps. They look at the people.
+const VENDORS: Array[float] = [3.4, -16.4, 17.6]
+const VENDOR_BACK := 0.62
+## How many steps a round wall is made of.
+const WEDGE_STEPS := 5
 ## Where the middles of the advertising boards are. They lean against the
 ## enclosure on the far side, inside it.
 const ADVERTS: Array[float] = [-4.4, 4.4, -13.2, 13.2]
@@ -71,6 +110,11 @@ class Place:
 	var kind := Kind.STANDING
 	var side := Stand.NORTH
 	var tier := 0
+	## The Quarter it is in, or -1. The wedge of a corner counts to the north or
+	## the south side.
+	var corner := -1
+	## How far it is from the cage.
+	var back := 0.0
 	var at := Transform3D.IDENTITY
 
 
@@ -107,6 +151,109 @@ static func tiers(ground: GroundData, side: Stand) -> int:
 	return int(ground.get(SIDE_KEYS[side])) if is_open(ground) else 0
 
 
+## The two sides a corner lies between, the one that ends there first.
+static func sides_of(corner: Quarter) -> Array[Stand]:
+	return [corner as int as Stand, (corner + 1) % 4 as Stand]
+
+
+## How many tiers the stand in a corner has: never more than those beside it,
+## which hold it.
+static func corner_tiers(ground: GroundData, corner: Quarter) -> int:
+	if not is_open(ground):
+		return 0
+	var sides := sides_of(corner)
+	return mini(int(ground.get(CORNER_KEYS[corner])),
+			mini(tiers(ground, sides[0]), tiers(ground, sides[1])))
+
+
+## Half the length of a side of the cage.
+static func half_side(side: Stand) -> float:
+	var pitch := Pitch.new()
+	return (pitch.half_length if side == Stand.NORTH or side == Stand.SOUTH else pitch.half_width) \
+			+ pitch.run_off + Pitch.FENCE_THICKNESS
+
+
+## Half the length of the stand on a side.
+static func half_stand(side: Stand) -> float:
+	return BLOCK_WIDTH * 0.5 * blocks(side).size()
+
+
+## True if a row of this tier makes way for the teams on this arm of a corner.
+static func has_tunnel(corner: Quarter, side: Stand) -> bool:
+	return corner == TUNNEL and side == Stand.NORTH
+
+
+## Where the seats of a row are on the arm a corner has along `side`.
+static func arm_seats(corner: Quarter, side: Stand, tier: int) -> PackedFloat32Array:
+	var count := LONG_ARM if side == Stand.NORTH or side == Stand.SOUTH else SHORT_ARM
+	if has_tunnel(corner, side) and tier < TIERS:
+		count -= TUNNEL_SEATS
+	var end := 1.0 if side == sides_of(corner)[0] else -1.0
+	var found := PackedFloat32Array()
+	for i in count:
+		found.append(end * (half_stand(side) + (i + 0.5) * SEAT_WIDTH))
+	return found
+
+
+## The corner of the cage, in the frame of the first side of a corner: along
+## goes on past the end of the side, back away from the pitch.
+static func corner_frame(corner: Quarter) -> Transform3D:
+	var side := sides_of(corner)[0]
+	return side_frame(side) * Transform3D(Basis.IDENTITY, Vector3(half_side(side), 0.0, 0.0))
+
+
+## Where the seats of a row are in the wedge of a corner, in `corner_frame`.
+static func wedge_seats(shape: Shape, tier: int, row: int) -> Array[Transform3D]:
+	var count: int = WEDGE[tier - 1][row]
+	var line: Vector2 = ROWS[tier - 1][row]
+	var found: Array[Transform3D] = []
+	for i in count:
+		if shape == Shape.ROUND:
+			var turn := PI * 0.5 * (i + 0.5) / count
+			found.append(Transform3D(Basis(Vector3.UP, -turn),
+					Vector3(line.x * sin(turn), line.y, -line.x * cos(turn))))
+		elif i < count / 2:
+			found.append(Transform3D(Basis.IDENTITY,
+					Vector3((i + 0.5) * SEAT_WIDTH, line.y, -line.x)))
+		else:
+			found.append(Transform3D(Basis(Vector3.UP, -PI * 0.5),
+					Vector3(line.x, line.y, -(count - i - 0.5) * SEAT_WIDTH)))
+	return found
+
+
+## The benches of a step that still stand: their sides and how far along.
+static func benches(ground: GroundData, step: int) -> Array[Array]:
+	var found: Array[Array] = []
+	if step > ground.side_benches or not is_open(ground):
+		return found
+	for bench: Array in BENCHES[step - 1]:
+		var side: Stand = bench[0]
+		var along: float = bench[1]
+		var here := tiers(ground, side)
+		if absf(along) > half_stand(side):
+			here = corner_tiers(ground, (side if along > 0.0 else (side + 3) % 4) as Quarter)
+		if here == 0:
+			found.append(bench)
+	return found
+
+
+## Where the kiosk stands, its hatch along positive z.
+static func kiosk_place(ground: GroundData) -> Transform3D:
+	if corner_tiers(ground, Quarter.NORTH_WEST) > 0:
+		return Transform3D(Basis(Vector3.UP, KIOSK_TURN), KIOSK_BEHIND)
+	return side_frame(Stand.NORTH) * Transform3D(Basis.IDENTITY, Vector3(KIOSK.x, 0.0, -KIOSK.z))
+
+
+## Where the vendors stand, looking along positive z.
+static func vendors(ground: GroundData) -> Array[Transform3D]:
+	var found: Array[Transform3D] = []
+	if corner_tiers(ground, Quarter.NORTH_WEST) > 0:
+		for i in mini(ground.kiosk, VENDORS.size()):
+			found.append(side_frame(Stand.NORTH) * Transform3D(Basis(Vector3.UP, PI),
+					Vector3(VENDORS[i], 0.0, -VENDOR_BACK)))
+	return found
+
+
 ## True if there is room around the pitch to build anything of this.
 static func is_open(ground: GroundData) -> bool:
 	return ground.setting == GroundData.Setting.LOT
@@ -127,8 +274,14 @@ static func tier_seats(side: Stand, tier: int) -> int:
 	return blocks(side).size() * (ROWS[tier - 1] as Array).size() * ROW_SEATS
 
 
-static func bench_seats(step: int) -> int:
-	return (BENCHES[step - 1] as Array).size() * BENCH_SEATS
+## The same for a tier in a corner.
+static func corner_seats(corner: Quarter, tier: int) -> int:
+	var count := 0
+	for row in (ROWS[tier - 1] as Array).size():
+		for side in sides_of(corner):
+			count += arm_seats(corner, side, tier).size()
+		count += WEDGE[tier - 1][row] as int
+	return count
 
 
 ## How many people can watch at this ground.
@@ -137,10 +290,13 @@ static func capacity(ground: GroundData) -> int:
 		return 0
 	var count := STANDING
 	for step in range(1, ground.side_benches + 1):
-		count += bench_seats(step)
+		count += benches(ground, step).size() * BENCH_SEATS
 	for side: Stand in Stand.values():
 		for tier in range(1, tiers(ground, side) + 1):
 			count += tier_seats(side, tier)
+	for corner: Quarter in Quarter.values():
+		for tier in range(1, corner_tiers(ground, corner) + 1):
+			count += corner_seats(corner, tier)
 	return count
 
 
@@ -155,7 +311,7 @@ static func places(ground: GroundData) -> Array[Place]:
 	var wish: Array[float] = []
 	_stand_along(rng, found, wish)
 	for step in range(1, ground.side_benches + 1):
-		for bench: Array in BENCHES[step - 1]:
+		for bench: Array in benches(ground, step):
 			for seat in BENCH_SEATS:
 				var along: float = bench[1] + (seat - (BENCH_SEATS - 1) * 0.5) * SEAT_WIDTH
 				_add(found, Kind.BENCH, bench[0], 0, Vector3(along, 0.0, BENCH_BACK))
@@ -164,6 +320,9 @@ static func places(ground: GroundData) -> Array[Place]:
 		for tier in range(1, tiers(ground, side) + 1):
 			for block in blocks(side):
 				_fill_block(rng, side, tier, block, found, wish)
+	for corner: Quarter in Quarter.values():
+		for tier in range(1, corner_tiers(ground, corner) + 1):
+			_fill_corner(rng, corner, ground.corner_shape, tier, found, wish)
 	var order: Array = range(found.size())
 	order.sort_custom(func(a: int, b: int) -> bool:
 		return wish[a] < wish[b] or (wish[a] == wish[b] and a < b))
@@ -186,22 +345,69 @@ static func walls(ground: GroundData) -> Array[AABB]:
 		return found
 	for side: Stand in Stand.values():
 		var reached := tiers(ground, side)
-		var half := BLOCK_WIDTH * 0.5 * blocks(side).size()
-		if reached >= 1:
-			found.append(_box(side, -half, half, 0.0, 0.8, 1.5, 3.2))
-		if reached >= 2:
-			found.append(_box(side, -half, half, 0.0, 1.7, 3.2, 4.9))
-		if reached >= 3:
-			found.append(_box(side, -half, half, 3.7, 5.0, 3.9, STAND_DEPTH))
-			found.append(_box(side, -half, half, 0.0, ROOF, STAND_DEPTH - 0.2, STAND_DEPTH))
+		var half := half_stand(side)
+		for body in _bodies(reached):
+			found.append(_box(side, -half, half, body.x, body.y, body.z, body.w))
+	for corner: Quarter in Quarter.values():
+		_wall_corner(corner, ground.corner_shape, corner_tiers(ground, corner), found)
 	for step in range(1, ground.side_benches + 1):
-		for bench: Array in BENCHES[step - 1]:
+		for bench: Array in benches(ground, step):
 			found.append(_box(bench[0], bench[1] - BENCH_WIDTH * 0.5, bench[1] + BENCH_WIDTH * 0.5,
 					0.0, SEAT_HEIGHT, BENCH_BACK - 0.2, BENCH_BACK + 0.2))
 	if ground.kiosk > 0:
-		found.append(_box(Stand.NORTH, KIOSK.x - KIOSK_SIZE.x, KIOSK.x + KIOSK_SIZE.x, 0.0,
-				KIOSK_SIZE.y, KIOSK.z - KIOSK_SIZE.z * 0.5, KIOSK.z + KIOSK_SIZE.z * 0.5))
+		found.append(kiosk_place(ground) * AABB(
+				Vector3(-KIOSK_SIZE.x, 0.0, -KIOSK_SIZE.z * 0.5),
+				Vector3(KIOSK_SIZE.x * 2.0, KIOSK_SIZE.y, KIOSK_SIZE.z)))
 	return found
+
+
+## What a stand with so many tiers is to the ball: for each body from which
+## height to which, and from how far back to how far.
+static func _bodies(reached: int) -> Array[Vector4]:
+	var found: Array[Vector4] = []
+	if reached >= 1:
+		found.append(Vector4(0.0, 0.8, 1.5, 3.2))
+	if reached >= 2:
+		found.append(Vector4(0.0, 1.7, 3.2, 4.9))
+	if reached >= 3:
+		found.append(Vector4(3.7, 5.0, 3.9, STAND_DEPTH))
+		found.append(Vector4(0.0, ROOF, STAND_DEPTH - 0.2, STAND_DEPTH))
+	return found
+
+
+## The arms of a corner stand and its wedge. There are no round walls, so a
+## round wedge is a few steps.
+static func _wall_corner(corner: Quarter, shape: Shape, reached: int, found: Array[AABB]) -> void:
+	var sides := sides_of(corner)
+	var frame := corner_frame(corner)
+	for body in _bodies(reached):
+		for side in sides:
+			var end := 1.0 if side == sides[0] else -1.0
+			var far := half_side(side)
+			# The way in is open up to the deck.
+			if has_tunnel(corner, side) and body.x < 1.0:
+				far -= TUNNEL_WIDTH
+			var from := end * half_stand(side)
+			found.append(_box(side, minf(from, end * far), maxf(from, end * far),
+					body.x, body.y, body.z, body.w))
+		if shape == Shape.ANGULAR:
+			found.append(_wedge_box(frame, 0.0, body.w, body, body.z, body.w))
+			found.append(_wedge_box(frame, body.z, body.w, body, 0.0, body.z))
+			continue
+		var step := body.w / WEDGE_STEPS
+		for i in WEDGE_STEPS:
+			var near := sqrt(maxf(body.z * body.z - step * step * i * i, 0.0))
+			var out := step * (i + 0.5)
+			found.append(_wedge_box(frame, step * i, step * (i + 1), body, near,
+					sqrt(body.w * body.w - out * out)))
+
+
+## A box in the wedge of a corner: from and to along, the height of `body`,
+## from and to back.
+static func _wedge_box(frame: Transform3D, left: float, right: float, body: Vector4,
+		near: float, far: float) -> AABB:
+	return frame * AABB(Vector3(left, body.x, -far),
+			Vector3(right - left, body.y - body.x, far - near))
 
 
 ## Those who stand: in small groups along the far side and behind the goals,
@@ -229,6 +435,30 @@ static func _fill_block(rng: RandomNumberGenerator, side: Stand, tier: int, bloc
 			wish.append(rng.randf() + 0.25 * absf(block + along) / BLOCK_WIDTH)
 
 
+## The arms first, then the wedge. The middle of a stand is the better place,
+## so that corners fill after it.
+static func _fill_corner(rng: RandomNumberGenerator, corner: Quarter, shape: Shape, tier: int,
+		found: Array[Place], wish: Array[float]) -> void:
+	var frame := corner_frame(corner)
+	var sides := sides_of(corner)
+	for row in (ROWS[tier - 1] as Array).size():
+		var line: Vector2 = ROWS[tier - 1][row]
+		for side in sides:
+			for along in arm_seats(corner, side, tier):
+				_add(found, Kind.SEAT, side, tier, Vector3(along, line.y, line.x)).corner = corner
+				wish.append(rng.randf() + 0.3)
+		for seat in wedge_seats(shape, tier, row):
+			var place := Place.new()
+			place.kind = Kind.SEAT
+			place.side = sides[0] if sides[0] in [Stand.NORTH, Stand.SOUTH] else sides[1]
+			place.tier = tier
+			place.corner = corner
+			place.back = line.x
+			place.at = frame * seat
+			found.append(place)
+			wish.append(rng.randf() + 0.35)
+
+
 ## `where` is along, up and back.
 static func _add(found: Array[Place], kind: Kind, side: Stand, tier: int,
 		where: Vector3) -> Place:
@@ -236,6 +466,7 @@ static func _add(found: Array[Place], kind: Kind, side: Stand, tier: int,
 	place.kind = kind
 	place.side = side
 	place.tier = tier
+	place.back = where.z
 	place.at = side_frame(side) * Transform3D(Basis.IDENTITY, Vector3(where.x, where.y, -where.z))
 	found.append(place)
 	return place
