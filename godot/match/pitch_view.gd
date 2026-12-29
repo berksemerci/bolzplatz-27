@@ -76,6 +76,11 @@ const BOARDS := {
 ## it gives way at most, in metres.
 const NET_SWING := 0.9
 const NET_GIVE := 0.42
+## Which side and which of its bays is the gate, and how far it opens, in
+## degrees.
+const GATE_SIDE := 1
+const GATE_BAY := 0
+const GATE_SWING := 90.0
 
 ## The parts, for whoever wants to look at them or hide one. Goals of bins
 ## have no nets, an open pitch has no fence, boards have no wire on them, and
@@ -86,6 +91,9 @@ var nets: MeshInstance3D
 var fence: MeshInstance3D
 var fence_wire: MeshInstance3D
 var pegs: MeshInstance3D
+## The first bay of the far side, through which the teams come in. It hangs
+## on the corner post and swings onto the pitch, see `open_gate`.
+var gate: Node3D
 
 ## The ground whose pitch and cage are drawn.
 var _look: GroundData
@@ -107,6 +115,7 @@ func build(pitch: Pitch, ground: GroundData = null) -> void:
 	fence = null
 	fence_wire = null
 	pegs = null
+	gate = null
 	_net_material = null
 	_swing = 0.0
 	_look = ground if ground != null else GroundData.new()
@@ -122,6 +131,12 @@ func build(pitch: Pitch, ground: GroundData = null) -> void:
 			_build_fence(pitch)
 	if _look.lines == GroundData.Lines.ROPE:
 		_build_pegs(pitch)
+
+
+## How far the gate in the corner is open, from 0 to 1.
+func open_gate(share: float) -> void:
+	if gate != null:
+		gate.rotation.y = -deg_to_rad(GATE_SWING) * share
 
 
 func _process(delta: float) -> void:
@@ -353,18 +368,20 @@ func _build_bins(pitch: Pitch) -> void:
 
 func _build_fence(pitch: Pitch) -> void:
 	var parts := CageParts.new(_look)
+	var leaf := CageParts.new(_look)
 	var wire := MeshBuilder.new()
 	var x := pitch.half_length + pitch.run_off
 	var z := pitch.half_width + pitch.run_off
 	for i in 3:
 		var side := FenceSide.new(pitch, i)
 		for j in side.bays:
-			parts.add("Bay", side.place(j), (j * 2 + i) % CageParts.CUTS)
-		parts.add("BraceFirst", side.place(0))
+			var is_gate := i == GATE_SIDE and j == GATE_BAY
+			(leaf if is_gate else parts).add("Bay", side.place(j), (j * 2 + i) % CageParts.CUTS)
+		(leaf if i == GATE_SIDE else parts).add("BraceFirst", side.place(0))
 		parts.add("BraceLast", side.place(side.bays - 1))
 		if i != 1:
 			parts.add("End", side.start() if i == 0 else side.end())
-		_add_wire(wire, side, pitch.fence_height)
+		_add_wire(wire, side, pitch.fence_height, _past_gate(side, i))
 	var stones := maxi(1, roundi(x * 2.0 / KERBSTONE))
 	var fit := Basis(Vector3.UP, PI) * Basis.from_scale(Vector3(x * 2.0 / stones, 1.0, 1.0))
 	for i in stones:
@@ -372,12 +389,14 @@ func _build_fence(pitch: Pitch) -> void:
 				i * 2 % CageParts.CUTS)
 	fence = _show("Fence", parts.commit(), null, true)
 	_show_wire(wire)
+	_hang_gate(pitch, leaf, true)
 
 
 ## Boards on all four sides, and wire above them on three if the fence is
 ## higher than they are. `made_of` is an entry of BOARDS.
 func _build_boards(pitch: Pitch, made_of: Dictionary) -> void:
 	var parts := CageParts.new(_look)
+	var leaf := CageParts.new(_look)
 	var wire := MeshBuilder.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = _look.details
@@ -394,9 +413,10 @@ func _build_boards(pitch: Pitch, made_of: Dictionary) -> void:
 			if kind == last and kinds.size() > 1:
 				kind = (kind + 1) % kinds.size()
 			last = kind
-			parts.add(kinds[kind], side.place(j), rng.randi_range(0, CageParts.CUTS - 1))
+			var made := leaf if i == GATE_SIDE and j == GATE_BAY else parts
+			made.add(kinds[kind], side.place(j), rng.randi_range(0, CageParts.CUTS - 1))
 			if upright != "":
-				parts.add(upright, side.place(j))
+				made.add(upright, side.place(j))
 		if near:
 			if made_of.has("near"):
 				parts.add(made_of["near"], side.end())
@@ -406,22 +426,50 @@ func _build_boards(pitch: Pitch, made_of: Dictionary) -> void:
 		if made_of.has("end") and (i != 1 or not wired):
 			parts.add(made_of["end"], side.start() if wired and i == 0 else side.end())
 		if made_of.has("brace"):
-			parts.add(str(made_of["brace"]) + "First", side.place(0))
+			(leaf if i == GATE_SIDE else parts).add(str(made_of["brace"]) + "First", side.place(0))
 			parts.add(str(made_of["brace"]) + "Last", side.place(side.bays - 1))
 		if wired:
-			_add_wire(wire, side, pitch.fence_height)
+			_add_wire(wire, side, pitch.fence_height, _past_gate(side, i))
 	fence = _show("Fence", parts.commit(), null, true)
 	if wired:
 		_show_wire(wire)
+	_hang_gate(pitch, leaf, wired)
 
 
-func _add_wire(wire: MeshBuilder, side: FenceSide, height: float) -> void:
-	var foot := side.from + side.out * BOARD_THICKNESS * 0.5 + Vector3.UP * BOARD_HEIGHT
-	var along := side.along * side.length
+## Hangs the gate on its post: `leaf` is what it is made of, still where it
+## stands when it is closed.
+func _hang_gate(pitch: Pitch, leaf: CageParts, wired: bool) -> void:
+	var side := FenceSide.new(pitch, GATE_SIDE)
+	gate = Node3D.new()
+	gate.name = "Gate"
+	gate.position = side.from
+	add_child(gate)
+	var made: Array[MeshInstance3D] = [_show("GateLeaf", leaf.commit(), null, true)]
+	if wired:
+		var wire := MeshBuilder.new()
+		_add_wire(wire, side, pitch.fence_height, 0.0, side.length / side.bays)
+		made.append(_show("GateWire", wire.commit(), fence_wire.material_override, false))
+	for part in made:
+		remove_child(part)
+		gate.add_child(part)
+		part.position = -side.from
+
+
+## The wire of a side, or of the part of it between `from` and `to`.
+func _add_wire(wire: MeshBuilder, side: FenceSide, height: float, from := 0.0,
+		to := -1.0) -> void:
+	var end := to if to >= 0.0 else side.length
+	var foot := side.from + side.along * from + side.out * BOARD_THICKNESS * 0.5 \
+			+ Vector3.UP * BOARD_HEIGHT
+	var along := side.along * (end - from)
 	var rise := Vector3.UP * (height - BOARD_HEIGHT)
 	wire.quad(foot, foot + along, foot + along + rise, foot + rise, Color.WHITE,
-			Vector2.ZERO, Vector2(side.length, 0.0), Vector2(side.length, rise.y),
-			Vector2(0.0, rise.y))
+			Vector2(from, 0.0), Vector2(end, 0.0), Vector2(end, rise.y), Vector2(from, rise.y))
+
+
+## Where on a side the wire begins that does not hang on the gate.
+static func _past_gate(side: FenceSide, number: int) -> float:
+	return side.length / side.bays if number == GATE_SIDE else 0.0
 
 
 func _show_wire(wire: MeshBuilder) -> void:

@@ -469,7 +469,7 @@ func test_a_ground_gives_the_pitch_and_the_cage_their_colours() -> void:
 			"the cage itself stands where it stands at every ground")
 	view.build(pitch)
 	turf = view.turf.material_override as ShaderMaterial
-	check(view.get_child_count() == 5 and turf.get_shader_parameter("colour_a") == usual.colour
+	check(view.get_child_count() == 6 and turf.get_shader_parameter("colour_a") == usual.colour
 			and _has_colour(view.fence, usual.fence_colour),
 			"building again puts the new cage in place of the old one")
 	view.free()

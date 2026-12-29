@@ -242,7 +242,7 @@ func test_every_ground_is_built_without_a_window() -> void:
 				"%s is drawn with five meshes around the cage" % ground.name)
 		var netted := pitch.netted and not pitch.bins and ground.has_nets()
 		var wired := pitch.fenced and pitch.fence_height > PitchView.BOARD_HEIGHT + 0.1
-		var parts := 2
+		var parts := 2 + int(pitch.fenced)
 		for there: bool in [netted, pitch.fenced, wired, ground.lines == GroundData.Lines.ROPE]:
 			parts += 1 if there else 0
 		check(cage.get_child_count() == parts and (cage.nets != null) == netted

@@ -84,6 +84,8 @@ var _equipped: Array[String] = []
 ## The camera that shows what is new at the ground before the kick-off, or
 ## null.
 var _tour: GroundTour
+## The teams on their way in before that, or null.
+var _entrance: MatchEntrance
 ## Whoever still hammers a button at the final whistle does not leave the match.
 var _end_guard := PressGuard.new()
 
@@ -130,18 +132,21 @@ func _ready() -> void:
 	_seat_people()
 	_build_world()
 	_start_match()
-	_start_tour()
+	_start_entrance()
 	_add_pause()
 	_watch_devices()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _tour != null:
+	if _tour != null or _entrance != null:
 		var pressed := event is InputEventKey or event is InputEventMouseButton \
 				or event is InputEventJoypadButton or event is InputEventScreenTouch
 		if pressed and event.is_pressed() and not event.is_echo() \
 				and not event.is_action_pressed(Ui.PAUSE_ACTION):
-			_tour.skip()
+			if _entrance != null:
+				_entrance.skip()
+			else:
+				_tour.skip()
 		return
 	if _hands_over():
 		if event.is_action_pressed("ui_accept") and sim.phase == MatchSim.Phase.FULL_TIME:
@@ -159,7 +164,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(_delta: float) -> void:
 	# Nobody plays before the camera is back.
-	if _tour != null:
+	if _tour != null or _entrance != null:
 		_remember()
 		return
 	for input in _inputs:
@@ -199,15 +204,26 @@ func _process(delta: float) -> void:
 	_ball_view.position = ball_position
 	if sim.held_by < 0:
 		_ball_view.spin_by(sim.ball.spin, delta)
+	if _entrance != null:
+		_entrance.follow(delta)
+	# It may just have ended.
+	if _entrance != null:
+		_pitch_view.open_gate(_entrance.gate_open())
 	for p in sim.players:
 		var view := _player_views[p.id]
+		if _entrance != null:
+			var walker := _entrance.walkers[p.id]
+			view.show_player(walker.position, walker.heading, walker, delta)
+			view.set_marker(false)
+			continue
 		var heading := _last_headings[p.id].slerp(p.heading, fraction) \
 				if _last_headings[p.id].dot(p.heading) > -0.99 else p.heading
 		view.show_player(_last_positions[p.id].lerp(p.position, fraction), heading, p, delta)
 		view.set_marker(false)
 		view.set_holding(sim.held_by == p.id)
 	for person in _inputs.size():
-		var id := sim.person_player(_inputs[person].team, _inputs[person].seat)
+		var id := sim.person_player(_inputs[person].team, _inputs[person].seat) \
+				if _entrance == null else -1
 		_tags[person].visible = _shows_tags and id >= 0
 		if id >= 0:
 			_player_views[id].set_marker(true, _colours[person])
@@ -219,7 +235,7 @@ func _process(delta: float) -> void:
 		_tour.follow(delta, _camera.transform, _camera.fov)
 	_update_hud()
 	_audio.update(sim, delta)
-	_spectators.update(ball_position, delta)
+	_spectators.update(ball_position if _entrance == null else _entrance.middle(), delta)
 
 
 func _build_world() -> void:
@@ -282,6 +298,39 @@ func _start_match() -> void:
 	_remember()
 	_camera.snap_to(sim.ball.position, sim.pitch)
 	_say_who_plays()
+
+
+## Lets the teams come in, where there is a way in, and then shows what is new.
+func _start_entrance() -> void:
+	if not setup.entrance or not Seating.is_open(_ground):
+		_start_tour()
+		return
+	_entrance = MatchEntrance.new(_ground, sim.players)
+	_entrance.announce(setup.title, "%s against %s" % [_names[0], _names[1]])
+	add_child(_entrance)
+	_entrance.came_out.connect(_welcome)
+	_entrance.finished.connect(_end_entrance)
+	_show_hud(false)
+	_show_all_stands(true)
+	_entrance.make_current()
+
+
+## Those who watch see the teams come out.
+func _welcome() -> void:
+	_audio.welcome()
+
+
+## The curtain is closed right now: whatever changes, nobody sees it change.
+func _end_entrance() -> void:
+	_pitch_view.open_gate(0.0)
+	_entrance.queue_free()
+	_entrance = null
+	_camera.make_current()
+	_show_all_stands(false)
+	_show_hud(true)
+	_start_tour()
+	if _tour == null:
+		_say_who_plays()
 
 
 ## Shows what is new at the ground, if anything is.

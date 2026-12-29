@@ -71,12 +71,13 @@ const TUNNEL_WIDTH := 2.8
 const TUNNEL_SEATS := 2
 
 ## The benches of each step: the side they stand on and how far along it. A
-## bench is gone once a stand is built where it was.
+## bench is gone once a stand is built where it was. The one in the north-west
+## leaves the way in free.
 ## Three to a bench of this kind would be mean: six fit.
 const BENCHES: Array[Array] = [
 	[[Stand.NORTH, -2.3], [Stand.NORTH, 2.3]],
 	[[Stand.SOUTH, -2.3], [Stand.SOUTH, 2.3]],
-	[[Stand.NORTH, -20.4], [Stand.NORTH, 20.4], [Stand.SOUTH, -20.4], [Stand.SOUTH, 20.4]]]
+	[[Stand.NORTH, -15.4], [Stand.NORTH, 20.4], [Stand.SOUTH, -20.4], [Stand.SOUTH, 20.4]]]
 const BENCH_BACK := 0.95
 const BENCH_SEATS := 6
 const BENCH_WIDTH := 3.6

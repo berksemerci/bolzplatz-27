@@ -27,6 +27,7 @@ func _ready() -> void:
 ## Starts this match. When it is over, the game goes back to `return_scene`.
 func play(match_setup: MatchSetup, return_scene := "") -> void:
 	setup = match_setup
+	setup.entrance = true
 	_return_scene = return_scene
 	get_tree().change_scene_to_file(MATCH_SCENE)
 

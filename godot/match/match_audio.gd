@@ -155,6 +155,12 @@ func _init() -> void:
 	_add_loop(_crowd, SoundBank.CROWD_LOOP, AudioSettings.CROWD, CROWD_CALM_GAIN)
 
 
+## The teams come out, and those who are there clap.
+func welcome() -> void:
+	_play_flat(SoundBank.CROWD_CHEER, AudioSettings.CROWD, APPLAUSE_GAIN)
+	_play_flat(SoundBank.CROWD_APPLAUSE, AudioSettings.CROWD, APPLAUSE_GAIN, 1.0, 0.5)
+
+
 ## Makes the crowd as loud as so many people are.
 func set_crowd(people: int) -> void:
 	crowd_size = clampf(pow(people / FULL_HOUSE, 0.4), 0.05, 1.0)
