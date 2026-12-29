@@ -231,8 +231,9 @@ func _refresh(at_once: bool) -> void:
 		_fixtures_of = _wanted
 	stadium.clear_away(_wanted)
 	lighting.show_ground(_wanted, _time)
-	for place: Node3D in [stadium, stands, spectators, floodlights, scoreboard]:
+	for place: Node3D in [stadium, stands, spectators, scoreboard]:
 		place.call(&"set_lights", lighting.lamps(), lighting.floodlights())
+	floodlights.set_lights(lighting.lamps(), lighting.masts_on())
 	_pending = waits
 	if first:
 		queue_redraw()

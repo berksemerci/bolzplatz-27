@@ -5,7 +5,11 @@ extends Node3D
 ## the evening one sun lights everything. At night the floodlights light the
 ## cage, and the streets around it are left to their lamps and the moon.
 ##
-## Only `key` casts shadows.
+## An empty lot has the floodlights that have been built there: each mast is
+## a light of its own, from where it stands. As long as there is none a match at
+## night has only the moon and the lamps of the street.
+##
+## By day only `key` casts shadows, at night on a lot every mast does.
 
 enum TimeOfDay { DAY, EVENING, NIGHT }
 
@@ -25,7 +29,29 @@ const SKIES: Array[Texture2D] = [
 ## light looks about the same there.
 const BROWSER_ENERGY := 0.36
 
+## For each step of the floodlights of a lot: how bright a mast makes the middle
+## of the pitch, and its colour.
+const MAST_POWER: Array[float] = [0.0, 0.72, 0.72, 0.72, 0.72, 0.95, 1.18]
+const SMALL_LAMP := Color(1.0, 0.86, 0.66)
+const STRONG_LAMP := Color(1.0, 0.95, 0.86)
+const STADIUM_LAMP := Color(0.93, 0.96, 1.0)
+const MOONLIGHT := Color(0.62, 0.74, 1.0)
+## How bright the pitch is for what stands around it at each of these steps.
+const FLOOD_OF: Array[float] = [0.0, 0.2, 0.35, 0.45, 0.55, 0.8, 1.0]
+## How much of that they give in the evening, when it is not dark yet.
+const AT_DUSK := 0.4
+## A lamp loses less on its way than the real ones do, or the corners under
+## it would be glaring.
+const MAST_DECAY := 0.7
+## A browser adds the lights up in written colours, where four of them come to
+## less than they do elsewhere.
+const BROWSER_MASTS := 1.3
+const MAST_RANGE := 75.0
+
 var time_of_day := TimeOfDay.DAY
+## The floodlights of an empty lot as GroundData.lights, or -1 for a ground that
+## is lit by `key` alone.
+var lights := -1
 ## False for a cage without floodlight masts. A night match there is lit by
 ## lamps that hang over it: warmer, and not as bright.
 var masts := true
@@ -36,6 +62,8 @@ var key := DirectionalLight3D.new()
 var fill := DirectionalLight3D.new()
 ## At night: a little moonlight on the neighbourhood.
 var moon := DirectionalLight3D.new()
+## The masts of a lot, by Seating.MASTS.
+var spots: Array[SpotLight3D] = []
 
 var _sky := PanoramaSkyMaterial.new()
 
@@ -83,6 +111,20 @@ func _init() -> void:
 	moon.light_color = Color(0.6, 0.7, 1.0)
 	_aim(moon, 55.0, 160.0)
 	add_child(moon)
+	for i in Seating.MASTS.size():
+		var spot := SpotLight3D.new()
+		spot.light_cull_mask = PITCH_LAYER
+		spot.shadow_caster_mask = PITCH_LAYER
+		spot.spot_range = MAST_RANGE
+		spot.spot_attenuation = MAST_DECAY
+		spot.spot_angle = 56.0
+		spot.spot_angle_attenuation = 0.8
+		spot.shadow_bias = 0.03
+		spot.shadow_normal_bias = 0.5
+		spot.shadow_blur = 0.8
+		spot.visible = false
+		add_child(spot)
+		spots.append(spot)
 	set_time_of_day(TimeOfDay.DAY)
 
 
@@ -114,16 +156,37 @@ func lamps() -> float:
 
 ## How much light spills out of the cage from its floodlights, from 0 to 1.
 func floodlights() -> float:
+	if lights >= 0:
+		return FLOOD_OF[lights] * masts_on()
 	if time_of_day != TimeOfDay.NIGHT:
 		return 0.0
 	return 1.0 if masts else 0.55
+
+
+## How brightly the lamps of the masts of a lot shine, from 0 to 1.
+func masts_on() -> float:
+	return [0.0, AT_DUSK, 1.0][time_of_day] if lights > 0 else 0.0
+
+
+## Takes over which floodlights a ground has, but not its time of day.
+func take_masts(ground: GroundData) -> void:
+	masts = ground == null or ground.masts
+	lights = ground.lights if ground != null and Seating.is_open(ground) else -1
+	if lights <= 0:
+		return
+	var places := Seating.masts(ground)
+	for i in places.size():
+		var lamp := places[i].origin + Vector3.UP * Seating.LAMP_HEIGHTS[lights]
+		# Across the pitch, a little short of its middle.
+		var aim := Vector3(lamp.x * 0.12, 0.0, lamp.z * 0.1)
+		spots[i].transform = Transform3D(Basis.looking_at(aim - lamp, Vector3.UP), lamp)
 
 
 ## Takes the light of a ground: whether it has masts, and the time of day it
 ## is usually played at, unless another one is given (as GroundData.Daytime
 ## counts it). Without a ground it is the usual one, by day.
 func show_ground(ground: GroundData, time := -1) -> void:
-	masts = ground == null or ground.masts
+	take_masts(ground)
 	var shown := int(ground.time_of_day) if ground != null else int(TimeOfDay.DAY)
 	if time >= 0 and time <= TimeOfDay.NIGHT:
 		shown = time
@@ -139,8 +202,11 @@ func set_time_of_day(time: TimeOfDay) -> void:
 	environment.glow_intensity = 0.05 if time == TimeOfDay.DAY else 0.55
 	key.light_cull_mask = 0xFFFFF
 	key.shadow_caster_mask = 0xFFFFFFFF
+	key.shadow_enabled = true
 	fill.light_cull_mask = 0xFFFFF
 	moon.visible = false
+	for i in spots.size():
+		spots[i].visible = i < lights and time != TimeOfDay.DAY
 	match time:
 		TimeOfDay.DAY:
 			_light(key, Color(1.0, 0.91, 0.78), 2.3, 40.0, -58.0)
@@ -165,6 +231,28 @@ func set_time_of_day(time: TimeOfDay) -> void:
 			moon.light_energy = 0.7
 			_air(Color(0.2, 0.25, 0.42), 0.5, Color(0.05, 0.07, 0.13), 0.002)
 			environment.tonemap_exposure = 1.0
+	if lights >= 0:
+		_light_lot()
+
+
+## What of the light at night comes from the masts that are there, and what
+## is left to the moon.
+func _light_lot() -> void:
+	var small := lights <= Seating.MASTS.size()
+	for spot in spots:
+		spot.light_color = SMALL_LAMP if small else STRONG_LAMP if lights == 5 else STADIUM_LAMP
+		spot.light_energy = MAST_POWER[lights] * masts_on() * pow(26.0, MAST_DECAY) \
+				* (BROWSER_ENERGY * BROWSER_MASTS if in_browser_renderer() else 1.0)
+		# In a browser every shadow would draw the whole ground once more.
+		spot.shadow_enabled = not in_browser_renderer() and time_of_day == TimeOfDay.NIGHT
+	if time_of_day == TimeOfDay.NIGHT:
+		# Where there is much light the moon is not seen, and the shadows of the
+		# masts are.
+		# That of the moon would be lost among them.
+		key.shadow_enabled = in_browser_renderer() or lights < 2
+		var moonlight := lerpf(1.0, 0.3, FLOOD_OF[lights])
+		_light(key, MOONLIGHT, 0.5 * moonlight, 56.0, -32.0)
+		_light(fill, MOONLIGHT, 0.2 * moonlight, 48.0, 150.0)
 
 
 func _light(light: DirectionalLight3D, colour: Color, energy: float, elevation: float,

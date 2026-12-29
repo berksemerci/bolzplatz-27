@@ -28,14 +28,15 @@ const VIEWS: Array[Array] = [
 	[Vector3(-7.0, 4.6, 1.5), Vector3(-24.4, 2.6, -14.6)],
 	LIGHT_VIEWS[0],
 	[Vector3(5.4, 2.6, -1.0), Vector3(10.2, 2.9, -16.0)]]
-## The mast that each step of the floodlights brings; at last all have new lamps.
+## The mast that each step of the floodlights brings, and the pitch it lights;
+## at last all four have new lamps.
 const LIGHT_VIEWS: Array[Array] = [
-	[Vector3(9.0, 2.2, -1.0), Vector3(23.4, 6.4, -13.6)],
-	[Vector3(-9.0, 2.2, 1.0), Vector3(-23.4, 6.4, 13.6)],
-	[Vector3(-9.0, 2.2, -1.0), Vector3(-23.4, 6.4, -13.6)],
-	[Vector3(9.0, 2.2, 1.0), Vector3(23.4, 6.4, 13.6)],
-	[Vector3(8.0, 2.2, 1.0), Vector3(23.4, 7.4, -13.6)],
-	[Vector3(4.0, 2.2, 3.0), Vector3(23.4, 8.0, -13.6)]]
+	[Vector3(-2.0, 4.2, 9.0), Vector3(15.0, 2.6, -9.0)],
+	[Vector3(2.0, 4.2, -9.0), Vector3(-15.0, 2.6, 9.0)],
+	[Vector3(2.0, 4.2, 9.0), Vector3(-15.0, 2.6, -9.0)],
+	[Vector3(-2.0, 4.2, -9.0), Vector3(15.0, 2.6, 9.0)],
+	[Vector3(-5.0, 4.2, 9.5), Vector3(14.0, 3.2, -9.0)],
+	[Vector3(-9.0, 4.2, 10.0), Vector3(12.0, 4.2, -9.0)]]
 ## The benches stand somewhere else at every step: first on the far side,
 ## then on the near one, then in the corners.
 const BENCH_VIEWS: Array[Array] = [

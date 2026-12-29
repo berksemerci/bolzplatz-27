@@ -793,6 +793,15 @@ the career:
   they come with a good reputation and go with a bad one
   (`career/reputation.gd`). Once there is a stand in the north-west corner,
   the kiosk is behind it and vendors with trays stand in front of the stands.
+- **Light.** Floodlights come one at a time, up to four, one in each corner;
+  then all four get strong lamps and at last those of a stadium. Two are
+  enough to play at home in the evening too, and four to play at night: the
+  matches at home are then played at one after the other of these times. A
+  scoreboard is a chalkboard at first, then has numbers to flip, then lamps.
+  Those are the last 9 of the 60 steps, for 4,640 of 31,570 coins, and like
+  everything else at the ground they bring more people. A team that wins
+  every match has built it all after four seasons, a good one after six to
+  eight, and one that is as good as its ratings after about ten.
 
 How good the youngsters who come to a team can become depends on its division,
 and a little on how good the team is within the town. A team that goes up is
@@ -895,7 +904,9 @@ season below the table and three sheets more:
   several steps at once if you like. A picture shows the ground as it would
   be. "Build" pays for all of it, and the next home match is played on it.
   The corner stands have a page of their own, where their shape, angular or
-  round, is picked first: it holds for all four and stays.
+  round, is picked first: it holds for all four and stays. The lights and the
+  scoreboard have one too, where the picture turns to night to show what the
+  lamps are worth.
 
 After the last matchday the summer follows, one step after another: the end
 of the season with whether the target was met; how everybody developed, with
@@ -1329,7 +1340,9 @@ into one mesh, and the other views use it for everything they draw.
   corner in the north-west; the kiosk and its yard are behind it. A complete
   ground has about 307 000 triangles in at most 37 draw calls.
 - **Light** (`match_lighting.gd`). One sun, or at night the floodlights, is
-  the only light that casts shadows. Ball and players also have a soft spot
+  the only light that casts shadows. At an empty lot every mast is a light of
+  its own, and each throws a shadow at night, but not in a browser, where the
+  moon does it for them. Ball and players also have a soft spot
   on the ground under them, which shows how high the ball is.
 - **Camera** (`camera_rig.gd`). From the side, as on television. It follows
   the ball with a delay, looks a little ahead of it, and draws back when the
