@@ -216,7 +216,7 @@ func _refresh(at_once: bool) -> void:
 		spectators.build(_wanted, -1, shirts, false)
 		_stands_of = _wanted
 		builds += int(Seating.is_open(_wanted))
-	stadium.clear_away(Seating.is_built_up(_wanted))
+	stadium.clear_away(_wanted)
 	lighting.show_ground(_wanted, _time)
 	for place: Node3D in [stadium, stands, spectators]:
 		place.call(&"set_lights", lighting.lamps(), lighting.floodlights())

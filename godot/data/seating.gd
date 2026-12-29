@@ -69,6 +69,8 @@ const WEDGE: Array[Array] = [[4, 6], [8, 10], [10, 12, 14]]
 const TUNNEL := Seating.Quarter.NORTH_WEST
 const TUNNEL_WIDTH := 2.8
 const TUNNEL_SEATS := 2
+## How far its floor reaches from the cage.
+const TUNNEL_DEPTH := 8.4
 
 ## The benches of each step: the side they stand on and how far along it. A
 ## bench is gone once a stand is built where it was. The one in the north-west
@@ -91,6 +93,8 @@ const KIOSK_SIZE := Vector3(2.4, 2.9, 2.8)
 ## west from there.
 const KIOSK_BEHIND := Vector3(-16.6, 0.0, -23.0)
 const KIOSK_TURN := -PI / 2.0
+## The yard in front of it: how wide it is and how far it reaches.
+const YARD := Vector2(5.6, 3.8)
 ## Where the vendors with their trays stand then, along the north side: as
 ## many of them as the kiosk has steps. They look at the people.
 const VENDORS: Array[float] = [3.4, -16.4, 17.6]
@@ -243,6 +247,19 @@ static func kiosk_place(ground: GroundData) -> Transform3D:
 	if corner_tiers(ground, Quarter.NORTH_WEST) > 0:
 		return Transform3D(Basis(Vector3.UP, KIOSK_TURN), KIOSK_BEHIND)
 	return side_frame(Stand.NORTH) * Transform3D(Basis.IDENTITY, Vector3(KIOSK.x, 0.0, -KIOSK.z))
+
+
+## The floors laid around the pitch, x and z: that of the way in and the yard
+## of the kiosk behind the stands.
+static func floors(ground: GroundData) -> Array[Rect2]:
+	var found: Array[Rect2] = []
+	if corner_tiers(ground, TUNNEL) > 0:
+		var pitch_edge := -half_side(Stand.WEST)
+		found.append(Rect2(-half_side(Stand.NORTH), pitch_edge - TUNNEL_DEPTH, TUNNEL_WIDTH,
+				TUNNEL_DEPTH))
+		found.append(Rect2(KIOSK_BEHIND.x - YARD.y, KIOSK_BEHIND.z - YARD.x * 0.5, YARD.y + 1.5,
+				YARD.x))
+	return found
 
 
 ## Where the vendors stand, looking along positive z.

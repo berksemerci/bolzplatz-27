@@ -27,7 +27,7 @@ const BRAKE := 5.0
 const BESIDE := 0.92
 const BEHIND := 1.35
 ## How far from the end of the way in the first of them are at the start.
-const LEAD := 12.4
+const LEAD := 13.5
 ## The middle of the way in, and where the pitch begins there.
 const GATE := Vector3(-21.8, 0.0, -13.2)
 ## The ways in: from far away to the gate, through the tunnel or past where it
@@ -47,7 +47,7 @@ const TUNNEL_SHOTS: Array[Array] = [
 	[6.2, Vector3(-21.8, 1.95, -20.8), Vector3(-21.7, 1.35, -13.0)],
 	[8.6, Vector3(-21.75, 1.9, -14.4), Vector3(-18.6, 1.4, -6.0)],
 	[10.0, Vector3(-21.3, 2.3, -11.6), Vector3(-6.0, 2.0, -1.0)],
-	[12.8, Vector3(-18.4, 3.9, -9.0), Vector3(4.0, 2.4, 1.6)]]
+	[13.2, Vector3(-18.4, 3.9, -9.0), Vector3(4.0, 2.4, 1.6)]]
 const PATH_SHOTS: Array[Array] = [
 	[0.0, Vector3(-50.0, 13.5, -43.0), Vector3(-14.0, 1.0, -10.0)],
 	[1.9, Vector3(-40.0, 7.4, -32.0), Vector3(-17.0, 1.0, -12.0)],
@@ -56,7 +56,7 @@ const PATH_SHOTS: Array[Array] = [
 	[6.2, Vector3(-26.6, 2.1, -18.6), Vector3(-19.4, 1.2, -9.6)],
 	[8.6, Vector3(-22.3, 2.1, -15.0), Vector3(-15.6, 1.2, -5.6)],
 	[10.0, Vector3(-21.4, 2.4, -12.2), Vector3(-6.0, 1.4, -1.0)],
-	[12.8, Vector3(-18.6, 3.9, -9.4), Vector3(4.0, 1.4, 1.6)]]
+	[13.2, Vector3(-18.6, 3.9, -9.4), Vector3(4.0, 1.4, 1.6)]]
 ## Seconds the curtain takes to close, and to open again.
 const CLOSE := 0.22
 const OPEN := 0.35

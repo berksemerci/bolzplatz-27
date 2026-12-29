@@ -418,6 +418,15 @@ func test_an_empty_lot_leaves_room_to_build() -> void:
 		for key in usual.get_section_keys("params"):
 			same = same and usual.get_value("params", key) == cleared.get_value("params", key)
 		check(same, "both light maps of time %d are imported alike" % time)
+	var tufts := (lot.get_node("Grass") as MultiMeshInstance3D).material_override as ShaderMaterial
+	view.clear_away(ground)
+	check(tufts.get_shader_parameter("floors")[0] == Vector4.ZERO, "grass grows everywhere")
+	for key: String in ["stand_north", "stand_west", "corner_north_west"]:
+		ground.set(key, 1)
+	view.clear_away(ground)
+	var laid: Vector4 = tufts.get_shader_parameter("floors")[0]
+	check(laid.x < -22.0 and laid.z > -21.6 and laid.y < -20.0 and laid.w > -14.0,
+			"but not in the way in (%s)" % laid)
 	view.free()
 
 

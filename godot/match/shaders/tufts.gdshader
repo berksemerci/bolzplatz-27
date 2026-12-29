@@ -16,12 +16,21 @@ render_mode fog_disabled;
 uniform vec3 light_u;
 uniform vec3 light_v;
 uniform float wind = 1.0;
+// Nothing grows where a floor has been laid: from x and z to x and z.
+const int FLOORS = 2;
+uniform vec4 floors[FLOORS];
 
 varying vec3 place;
 varying vec3 paint;
 varying vec4 ground_light;
 
 void vertex() {
+	vec2 root = MODEL_MATRIX[3].xz;
+	for (int i = 0; i < FLOORS; i++) {
+		if (all(greaterThan(root, floors[i].xy)) && all(lessThan(root, floors[i].zw))) {
+			VERTEX = vec3(0.0);
+		}
+	}
 	vec3 foot = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 tint = INSTANCE_CUSTOM.rgb * INSTANCE_CUSTOM.rgb;

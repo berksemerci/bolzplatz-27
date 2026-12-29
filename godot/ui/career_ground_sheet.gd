@@ -337,16 +337,12 @@ func _is_without_corners(wanted: Array[int]) -> bool:
 	return HomeGround.CORNERS.all(func(part: HomeGround.Part) -> bool: return wanted[part] == 0)
 
 
-## The same ground with a stand in every corner, and what holds them, to see
-## what shape they have before anything is picked.
+## The same ground with all its stands complete, to see what shape the corners
+## have before anything is picked.
 func _with_corners(wanted: Array[int]) -> Array[int]:
 	var shown := wanted.duplicate()
-	var least := HomeGround.STANDS.map(func(part: HomeGround.Part) -> int:
-		return maxi(wanted[part], 1)).min() as int
-	for part in HomeGround.STANDS:
-		shown[part] = maxi(wanted[part], 1)
-	for part in HomeGround.CORNERS:
-		shown[part] = least
+	for part in HomeGround.STANDS + HomeGround.CORNERS:
+		shown[part] = Seating.TIERS
 	return shown
 
 

@@ -49,6 +49,7 @@ const LANDMARK := Vector3(-27.0, 0.0, -92.0)
 ## What places.json says: where tufts stand, and where the ground has its
 ## light on the light map.
 var _sites := {}
+var _tufts: ShaderMaterial
 ## What trunks, cars and benches are drawn with.
 var _strewn: ShaderMaterial
 
@@ -59,6 +60,15 @@ func clear_away(gone := true) -> void:
 	(get_node("Clutter") as Node3D).visible = not gone
 	light_set = "cleared" if gone else "light"
 	_show_light()
+
+
+## Lets nothing grow where these floors have been laid: x and z.
+func lay_floors(floors: Array[Rect2]) -> void:
+	var places := PackedVector4Array()
+	for i in 2:
+		var there := floors[i] if i < floors.size() else Rect2()
+		places.append(Vector4(there.position.x, there.position.y, there.end.x, there.end.y))
+	_tufts.set_shader_parameter("floors", places)
 
 
 ## As StadiumView.set_lights. Nothing around the pitch keeps its light in at
@@ -126,6 +136,7 @@ func _place_extras() -> void:
 func _sow() -> void:
 	var material := ShaderMaterial.new()
 	material.shader = load(TUFTS_SHADER)
+	_tufts = material
 	var light: Array = _sites["light"]
 	material.set_shader_parameter("light_u", Vector3(light[0], light[1], light[2]))
 	material.set_shader_parameter("light_v", Vector3(light[3], light[4], light[5]))
