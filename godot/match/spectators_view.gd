@@ -58,7 +58,7 @@ const TROUSERS: Array[Color] = [Color(0.22, 0.29, 0.40), Color(0.29, 0.38, 0.50)
 const SHOES: Array[Color] = [Color(0.12, 0.11, 0.11), Color(0.78, 0.76, 0.72),
 	Color(0.30, 0.19, 0.12), Color(0.24, 0.27, 0.33), Color(0.55, 0.52, 0.48)]
 ## They are a little darker than the players, who are to be seen first.
-const TONE := 0.78
+const TONE := 0.95
 
 ## The most scarves, however many people there are.
 const SCARVES := 230
@@ -220,7 +220,7 @@ func _process(delta: float) -> void:
 func set_lights(lamps: float, flood: float) -> void:
 	# The floodlights are aimed at the pitch: around it there is less of them.
 	var night := lamps > 0.9
-	_material.set_shader_parameter(&"lit", (0.35 + 0.35 * flood) if night else 1.0)
+	_material.set_shader_parameter(&"reaches", (0.7 + 0.5 * flood) if night else 1.0)
 	var sun := SUN[2 if night else 1 if lamps > 0.0 else 0]
 	var bearing := deg_to_rad(sun.y)
 	_shade.set_shader_parameter(&"away", Vector2(-sin(bearing), -cos(bearing)))

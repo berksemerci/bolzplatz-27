@@ -94,7 +94,9 @@ uniform vec3 ball_before = vec3(0.0);
 // before that: when, what, how many of them, and for how many seconds.
 uniform vec4 moments[4];
 // How much of the light on the pitch reaches them.
-uniform float lit = 1.0;
+// (Not called `lit`: light() has a value of that name, and one of the renderers
+// would take this one for it.)
+uniform float reaches = 1.0;
 
 varying flat vec3 paint;
 varying flat vec3 other;
@@ -382,9 +384,12 @@ void fragment() {
 		ROUGHNESS = 0.55;
 	}
 	// Legs are in the shade of whoever sits in front, and of the seat.
-	float closed = shape.b * shape.b * clear * mix(0.55, 1.0, smoothstep(0.0, 0.62, height));
-	ALBEDO = as_colour(min(colour, vec3(0.8)) * mix(0.45, 1.0, closed) * lit);
+	float closed = pow(shape.b, 1.5) * clear * mix(0.55, 1.0, smoothstep(0.0, 0.62, height));
+	ALBEDO = as_colour(min(colour, vec3(0.8)) * mix(0.55, 1.0, closed) * reaches);
 	NORMAL_MAP = vec3(shape.rg, 1.0);
-	AO = closed * open_sky;
+	// Seen from so far away, all of it would look like clay.
+	NORMAL_MAP_DEPTH = part == HEAD ? 0.45 : 0.6;
+	// The sky is taken off in the way the renderer counts.
+	AO = as_colour(vec3(closed * open_sky)).r;
 	AO_LIGHT_AFFECT = 0.2;
 }
