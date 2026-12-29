@@ -28,8 +28,8 @@ uniform float decked = 0.0;
 uniform float lamps = 0.0;
 uniform float flood = 0.0;
 // Lamps of its own: each from one point to another, with its strength in w.
-uniform vec4 lamp_from[2];
-uniform vec4 lamp_to[2];
+uniform vec4 lamp_from[4];
+uniform vec4 lamp_to[4];
 uniform vec3 lamp_light : source_color = vec3(1.0, 0.84, 0.6);
 
 const int TIMBER = 0;
@@ -43,10 +43,12 @@ const int CLOTH = 7;
 const int PLATE = 8;
 const int SIGN = 9;
 const int LAMP = 10;
+const int GLASS = 11;
 // The colours of what is not painted, and of what shows where paint is gone.
 const vec3 BARE[9] = {vec3(0.0), vec3(0.62, 0.63, 0.63), vec3(0.6, 0.63, 0.66),
 		vec3(0.3, 0.16, 0.1), vec3(0.2), vec3(0.6, 0.63, 0.66), vec3(0.66, 0.64, 0.6),
 		vec3(0.8, 0.77, 0.7), vec3(0.6, 0.62, 0.64)};
+const vec3 MOON = vec3(0.09, 0.115, 0.19);
 const vec3 RUSTY = vec3(0.42, 0.25, 0.16);
 const vec3 OLD_RUST = vec3(0.3, 0.16, 0.1);
 const vec3 YOUNG_RUST = vec3(0.74, 0.42, 0.2);
@@ -163,6 +165,12 @@ void fragment() {
 		seen = vec3(0.75);
 		rough = 0.3;
 		slopes = vec2(0.0);
+	} else if (stuff == GLASS) {
+		// Panes with the dust of years: rough where it lies.
+		seen = paint * mix(0.75, 1.2, look.r);
+		rough = 0.18 + 0.3 * look.r;
+		gloss = 0.6;
+		slopes = vec2(0.0);
 	} else if (stuff == RUST) {
 		seen = mix(mix(written_to_light(OLD_RUST), written_to_light(YOUNG_RUST), look.r),
 				paint * tone * tone, look.g);
@@ -197,14 +205,17 @@ void fragment() {
 	float away = smoothstep(0.1, 0.7, dot(up_there, outward)) * smoothstep(0.6, 1.4, back);
 	float on_top_of_it = smoothstep(6.9, 7.5, world.y) * max(up_there.y, 0.0);
 	float reach = exp(-max(back - 2.0, 0.0) / 9.0) * (1.0 - 0.8 * max(away, on_top_of_it));
-	seen *= mix(1.0, reach, smoothstep(0.6, 1.0, lamps));
+	float dark = smoothstep(0.6, 1.0, lamps);
+	// There the moon is what is left, as on the houses behind.
+	vec3 moonlit = seen * MOON * (1.0 - reach) * (0.5 + 0.5 * up_there.y) * dark;
+	seen *= mix(1.0, reach, dark);
 
 	NORMAL = bend(smooth_normal, VERTEX, UV, slopes);
 	vec3 glow = vec3(0.0);
 	float lit = smoothstep(0.3, 1.0, lamps);
 	if (lit > 0.0) {
 		vec3 bent = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
-		for (int i = 0; i < 2; i++) {
+		for (int i = 0; i < 4; i++) {
 			if (lamp_from[i].w <= 0.0) {
 				continue;
 			}
@@ -219,7 +230,11 @@ void fragment() {
 		glow *= max(seen, vec3(0.0)) * lit * sqrt(seen_sky);
 		if (stuff == LAMP) {
 			glow = as_light(lamp_light) * 5.0 * smoothstep(0.3, 0.5, lamps);
+		} else if (stuff == GLASS) {
+			// The light inside, brighter near the ceiling.
+			glow += as_light(lamp_light) * (0.45 + 0.35 * look.r) * lit;
 		}
+		glow += moonlit;
 	}
 	ALBEDO = as_colour(seen * mix(0.72, 1.0, open));
 	EMISSION = on_top(glow, seen * 0.06);

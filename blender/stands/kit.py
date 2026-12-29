@@ -20,7 +20,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
-TIMBER, STEEL, ZINC, RUST, PLASTIC, SHEET, CONCRETE, CLOTH, PLATE, SIGN, LAMP = range(11)
+TIMBER, STEEL, ZINC, RUST, PLASTIC, SHEET, CONCRETE, CLOTH, PLATE, SIGN, LAMP, GLASS = range(12)
 BARE, BOARD, ACCENT, WHITE = (0, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 1)
 TILE = 2.0
 
@@ -307,6 +307,10 @@ def _rays(count):
     return np.stack([r * np.cos(a), r * np.sin(a), np.sqrt(1 - i / count)], -1)
 
 
+## Bars that cover a point of a sheet are no thicker than this.
+INSIDE = 0.2
+
+
 def open_sky(points, normals, wood, reach, count=48):
     """How much of its surroundings each point sees, up to `reach` metres."""
     ways = _rays(count)
@@ -318,7 +322,14 @@ def open_sky(points, normals, wood, reach, count=48):
         at = Vector(p + n * 0.006)
         seen = 0.0
         for d in ways @ np.stack([side, up, n]):
-            hit = cast(at, Vector(d), reach)[3]
+            d = Vector(d)
+            _, face, _, hit = cast(at, d, reach)
+            if hit is not None and hit < INSIDE and face.dot(d) > 0.0:
+                # The point is in a bar that was laid over its sheet: go on from
+                # where the way leaves the bar, or the dark in there would spread.
+                past = hit + 0.004
+                hit = cast(at + d * past, d, reach)[3]
+                hit = None if hit is None or hit + past > reach else hit + past
             seen += 1.0 if hit is None else 0.75 * (hit / reach) ** 1.5
         out[i] = seen / count
     return out

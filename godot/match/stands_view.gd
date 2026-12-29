@@ -30,15 +30,19 @@ const ADVERT_LEAN := 8.0
 ## The lamps under the roof and under the deck: how high, how far back.
 const ROOF_LAMP := Vector2(7.42, 4.42)
 const DECK_LAMP := Vector2(3.98, 4.7)
+## The lamp outside over the door of each block.
+const DOOR_LAMP := Vector2(7.1, 6.75)
+## The most lamps that light one material.
+const MOST_LAMPS := 4
 ## For every kiosk its lamp, from its middle: from one end to the other, how
 ## strong it is, and the pool of light on the ground: its middle and its size.
 const KIOSK_LAMPS: Array[Dictionary] = [
 	{"from": Vector3(-0.8, 0.92, 0.2), "to": Vector3(-0.8, 0.92, 0.2), "power": 0.5,
 			"pool": Vector3(-0.3, 0.0, 0.6), "size": 4.5},
 	{"from": Vector3(-0.15, 1.96, 1.0), "to": Vector3(-0.15, 1.96, 1.0), "power": 1.6,
-			"pool": Vector3(-0.15, 0.0, 1.5), "size": 6.5},
+			"pool": Vector3(-0.15, 0.0, 1.5), "size": 6.5, "inside": Vector3(0.0, 1.95, -0.4)},
 	{"from": Vector3(-1.7, 1.98, 1.36), "to": Vector3(0.4, 1.98, 1.36), "power": 1.9,
-			"pool": Vector3(-0.2, 0.0, 2.0), "size": 9.0}]
+			"pool": Vector3(-0.2, 0.0, 2.0), "size": 9.0, "inside": Vector3(-0.7, 2.2, -0.3)}]
 const LAMP_GLOW := Color(1.0, 0.86, 0.62)
 ## What a faded seat goes towards.
 const BLEACHED := Color(0.86, 0.85, 0.81)
@@ -147,7 +151,7 @@ func _build_stand(ground: GroundData, side: Seating.Stand, reached: int,
 	for kind: Array in kinds:
 		var material := _paint(SHADER, ground)
 		if decked:
-			_light_stand(material, frame, Seating.BLOCK_WIDTH * 0.5 * Seating.blocks(side).size())
+			_light_stand(material, side)
 		var made := _show(kind[0], _stand_mesh(kind[1], Seating.blocks(side)), material, frame)
 		if south and (kind[1] as Array).has("Upper"):
 			_over_camera.append(made)
@@ -215,8 +219,7 @@ func _show_seats(part: String, places: Array[Seating.Place], ground: GroundData,
 	node.material_override = _paint(SEATS_SHADER, ground)
 	(node.material_override as ShaderMaterial).set_shader_parameter("decked", float(decked))
 	if decked:
-		_light_stand(node.material_override, Seating.side_frame(places[0].side),
-				Seating.BLOCK_WIDTH * 0.5 * Seating.blocks(places[0].side).size())
+		_light_stand(node.material_override, places[0].side)
 	# The floor under them has their shade already.
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.custom_aabb = bounds.grow(0.9)
@@ -225,18 +228,24 @@ func _show_seats(part: String, places: Array[Seating.Place], ground: GroundData,
 
 
 ## Tells a material of the deck and the roof over it, and of their lamps.
-func _light_stand(material: ShaderMaterial, frame: Transform3D, half: float) -> void:
+func _light_stand(material: ShaderMaterial, side: Seating.Stand) -> void:
 	material.set_shader_parameter("decked", 1.0)
-	_light(material, [ROOF_LAMP, DECK_LAMP].map(func(lamp: Vector2) -> Array:
-		return [frame * Vector3(-half + 1.0, lamp.x, -lamp.y),
-				frame * Vector3(half - 1.0, lamp.x, -lamp.y), 1.1]))
+	var frame := Seating.side_frame(side)
+	var blocks := Seating.blocks(side)
+	var half := Seating.BLOCK_WIDTH * 0.5 * blocks.size() - 1.0
+	var lamps: Array = [ROOF_LAMP, DECK_LAMP].map(func(lamp: Vector2) -> Array:
+		return [frame * Vector3(-half, lamp.x, -lamp.y), frame * Vector3(half, lamp.x, -lamp.y), 1.1])
+	for block in blocks:
+		var at := frame * Vector3(block, DOOR_LAMP.x, -DOOR_LAMP.y)
+		lamps.append([at, at, 0.35])
+	_light(material, lamps)
 
 
-## Gives a material up to two lamps: from where, to where, how strong.
+## Gives a material up to MOST_LAMPS lamps: from where, to where, how strong.
 func _light(material: ShaderMaterial, lamps: Array) -> void:
 	var from := PackedVector4Array()
 	var to := PackedVector4Array()
-	for i in 2:
+	for i in MOST_LAMPS:
 		var lamp: Array = lamps[i] if i < lamps.size() else [Vector3.ZERO, Vector3.ZERO, 0.0]
 		var a: Vector3 = lamp[0]
 		var b: Vector3 = lamp[1]
@@ -275,8 +284,11 @@ func _build_kiosk(ground: GroundData) -> void:
 			Vector3(Seating.KIOSK.x, 0.0, -Seating.KIOSK.z))
 	var lamp := KIOSK_LAMPS[ground.kiosk - 1]
 	var material := _paint(SHADER, ground)
-	_light(material, [[at * (lamp["from"] as Vector3), at * (lamp["to"] as Vector3),
-			lamp["power"]]])
+	var lamps: Array = [[at * (lamp["from"] as Vector3), at * (lamp["to"] as Vector3), lamp["power"]]]
+	if lamp.has("inside"):
+		var inside := at * (lamp["inside"] as Vector3)
+		lamps.append([inside, inside, 0.8])
+	_light(material, lamps)
 	var kiosk := "Kiosk%d" % ground.kiosk
 	_show("Kiosk", _compose(kiosk, [[kiosk, Transform3D.IDENTITY]]), material, at)
 	var builder := MeshBuilder.new()

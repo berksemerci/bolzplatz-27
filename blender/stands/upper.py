@@ -7,13 +7,14 @@ back, so that nothing stands in anybody's view.
 import numpy as np
 
 import plan
-from kit import (ACCENT, BARE, BOARD, CLOTH, CONCRETE, LAMP, PLATE, SHEET, STEEL, WHITE, ZINC,
+from kit import (ACCENT, BARE, BOARD, CLOTH, CONCRETE, GLASS, LAMP, PLATE, SHEET, STEEL, WHITE, ZINC,
                  Shape)
 
 ROWS = plan.ROWS[2]
 H = plan.HALF
 GREY = (0.80, 0.81, 0.80)
 DARK = (0.17, 0.19, 0.21)
+PANE = (0.33, 0.42, 0.47)
 ## How wide the door in the wall behind the last row is, and how high.
 DOOR = (0.55, 2.05)
 
@@ -106,12 +107,17 @@ def wall(s):
     s.use(SHEET, BOARD)
     parts = [(-h, -wide, band, ceiling), (wide, h, band, ceiling), (-wide, wide, band, floor),
              (-wide, wide, floor + high, ceiling)]
-    for x0, x1, z0, z1 in parts:
-        cuts, rise = max(1, round((x1 - x0) / 1.1)), max(1, round((z1 - z0) / 0.7))
-        s.use(SHEET, BOARD)
-        s.panel((x1, b + 0.04, z0), (x0 - x1, 0, 0), (0, 0, z1 - z0), 1, (cuts, rise))
-        s.use(SHEET, GREY)
-        s.panel((x0, b, z0), (x1 - x0, 0, 0), (0, 0, z1 - z0), 1, (cuts, 3))
+    # Inside the floor of the last row parts what is dark below from the light.
+    inner = [(-h, h, band, floor - 0.2), (-h, -wide, floor, ceiling), (wide, h, floor, ceiling),
+             (-wide, wide, floor + high, ceiling)]
+    for look, y, sheets in ((BOARD, b + 0.04, parts), (GREY, b, inner)):
+        s.use(SHEET, look)
+        for x0, x1, z0, z1 in sheets:
+            cuts, rise = max(1, round((x1 - x0) / 1.1)), max(1, round((z1 - z0) / 0.7))
+            if look == BOARD:
+                s.panel((x1, y, z0), (x0 - x1, 0, 0), (0, 0, z1 - z0), 1, (cuts, rise))
+            else:
+                s.panel((x0, y, z0), (x1 - x0, 0, 0), (0, 0, z1 - z0), 1, (cuts, rise))
     s.use(STEEL, WHITE)
     s.beam((-h, b + 0.055, band), (h, b + 0.055, band), 0.12, 0.03, (0, 1, 0), 0.004, 6)
     s.beam((-h, b + 0.055, ceiling - 0.03), (h, b + 0.055, ceiling - 0.03), 0.1, 0.03, (0, 1, 0), 0.004,
@@ -125,17 +131,22 @@ def wall(s):
         s.use(STEEL, ACCENT)
         s.box((x - wide / 2 + 0.006, b + 0.0, floor + 0.01), (x + wide / 2 - 0.006, b + 0.045, floor + high), 0.005,
               grain=2)
-        s.use(STEEL, (0.33, 0.42, 0.47))
+        s.use(GLASS, PANE)
         s.panel((x - 0.13, b - 0.002, floor + 1.2), (0.26, 0, 0), (0, 0, 0.6), 0)
         s.panel((x + 0.13, b + 0.047, floor + 1.2), (-0.26, 0, 0), (0, 0, 0.6), 0)
     s.use(ZINC)
     for y in (b - 0.04, b + 0.08):
         s.box((0.05, y - 0.012, floor + 1.0), (0.17, y + 0.012, floor + 1.03), 0.004)
+    # A lamp over the door, for those who come up the stair.
+    s.use(STEEL, DARK)
+    s.box((-0.17, b + 0.04, floor + high + 0.16), (0.17, b + 0.20, floor + high + 0.22), 0.006)
+    s.use(LAMP, WHITE)
+    s.box((-0.14, b + 0.07, floor + high + 0.115), (0.14, b + 0.17, floor + high + 0.16), 0.012)
     # Two bands of glass, blind from the dust.
     for x in (-4.4, 4.4):
         s.use(STEEL, WHITE)
         s.box((x - 1.3, b + 0.03, 6.30), (x + 1.3, b + 0.075, 6.98), 0.006)
-        s.use(STEEL, (0.33, 0.42, 0.47))
+        s.use(GLASS, PANE)
         for i in range(3):
             left = x + 1.24 - 0.84 * i
             s.panel((left, b + 0.0775, 6.36), (-0.79, 0, 0), (0, 0, 0.56), 0)
@@ -286,7 +297,7 @@ def end(right, seed=53):
         z = 3.72 if i == 0 else 4.0
         side_panel(edges[i], edges[i + 1] + (0.05 if i == 2 else 0), z, row[1] + 0.12, BOARD, 1)
         s.use(STEEL, WHITE)
-        s.beam((out, edges[i] - 0.03, row[1] + 0.13), (out, edges[i + 1] + 0.03, row[1] + 0.13), 0.05,
+        s.beam((out, edges[i] + (0.05 if i == 0 else -0.03), row[1] + 0.13), (out, edges[i + 1] + 0.03, row[1] + 0.13), 0.05,
                0.06, chamfer=0.004)
     s.use(STEEL, BOARD)
     s.box((min(x, out + side * 0.02), plan.DECK_FRONT - 0.014, plan.DECK_UNDER),

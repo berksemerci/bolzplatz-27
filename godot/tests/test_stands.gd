@@ -24,7 +24,8 @@ func test_people_sit_on_what_is_built() -> void:
 			# found from above is the one or the other.
 			var bench := place.kind == Seating.Kind.BENCH
 			var plank := bench or reached == 1
-			var from := place.at.origin + Vector3.UP * (0.62 if plank else 0.3)
+			# A little in front of the middle, where two planks may meet.
+			var from := place.at * Vector3(0.0, 0.62 if plank else 0.3, 0.04)
 			var names: PackedStringArray = ["Small"] if bench else PackedStringArray(
 					[_node_of(place.side, place.tier)])
 			var height := _under(view, solid, names[0], from)
@@ -56,11 +57,11 @@ func test_every_seat_is_a_place() -> void:
 func test_everything_keeps_to_its_room() -> void:
 	var kiosk := Seating.KIOSK_SIZE
 	for step in range(1, 4):
-		var box := StandsView.model("Kiosk%d" % step).get_aabb()
+		var box := _size("Kiosk%d" % step)
 		check(box.position.x >= -kiosk.x - 0.05 and box.end.x <= kiosk.x + 0.05
 				and box.end.y <= kiosk.y + 0.4,
 				"kiosk %d is no larger than its room (%s)" % [step, box])
-		var bench := StandsView.model("Bench%d" % step).get_aabb()
+		var bench := _size("Bench%d" % step)
 		check_between(bench.size.x, Seating.BENCH_WIDTH - 0.1, Seating.BENCH_WIDTH + 0.1,
 				"bench %d is as long as six people are wide" % step)
 	for kind in range(1, StandsView.ADVERT_KINDS + 1):
@@ -178,6 +179,16 @@ func _build(ground: GroundData) -> StandsView:
 	var view := StandsView.new()
 	view.build(ground, false)
 	return view
+
+
+## The room a part takes up, without the shade it lays on the ground.
+func _size(part: String) -> AABB:
+	var mesh := StandsView.model(part)
+	var points: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var box := AABB(points[0], Vector3.ZERO)
+	for point in points:
+		box = box.expand(point)
+	return box
 
 
 ## The node that has a tier of a side.
