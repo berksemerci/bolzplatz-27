@@ -360,17 +360,17 @@ func test_a_season_follows_from_its_seed() -> void:
 func test_a_season_survives_being_saved_in_the_middle_of_a_matchday() -> void:
 	var season := _season(21)
 	var own_rng := _rng(2)
-	_play_on(season, own_rng, 9)
+	_play_on(season, own_rng, 10)
 	var before_the_match := _copy(season)
 	var setup := season.next_setup()
 	var result := QuickMatch.play(setup.teams[0], setup.teams[1], own_rng)
-	check(season.record_result(result), "the person's match of the tenth day is played")
+	check(season.record_result(result), "the person's match of the eleventh day is played")
 	var copy := _copy(season)
 	check(copy != null and before_the_match != null, "the season can be read again")
 	if copy == null or before_the_match == null:
 		return
-	check(copy.day == 9 and copy.number == 1 and copy.own_id == OWN and copy.news == season.news,
-			"it is the tenth matchday of the same season")
+	check(copy.day == 10 and copy.number == 1 and copy.own_id == OWN and copy.news == season.news,
+			"it is the eleventh matchday of the same season")
 	check(not copy.awaits_result() and copy.next_fixture().is_played()
 			and copy.next_fixture().result.score == result.score,
 			"the person's match is played in the copy too")

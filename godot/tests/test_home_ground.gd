@@ -249,3 +249,21 @@ func test_home_matches_are_played_on_it() -> void:
 			career.record_result(career.quick_result())
 		career.finish_matchday()
 	check(at_home >= 7 and away >= 7, "both happen (%d, %d)" % [at_home, away])
+
+
+func test_a_better_division_pays_better() -> void:
+	for rows: Array[Array] in [Earnings.MATCH_PAY, Earnings.PRIZES]:
+		check(rows.size() == Season.DIVISION_NAMES.size(), "every division has its row")
+		for division in rows.size():
+			var row := rows[division]
+			for i in row.size():
+				check(row[i] > 0 and (i == 0 or row[i] <= row[i - 1]),
+						"a better result is never worth less")
+				check(division == 0 or row[i] < rows[division - 1][i],
+						"and it is worth more a division higher")
+	check(Earnings.CROWDS.size() == Season.DIVISION_NAMES.size(), "every division draws its crowd")
+	for division in range(1, Earnings.CROWDS.size()):
+		check(Earnings.crowd(1000, 1.0, division, 1.0) < Earnings.crowd(1000, 1.0, division - 1,
+				1.0), "more people come a division higher")
+	check(Earnings.season_lines(3, 1, "").size() == 1 and Earnings.season_lines(3, 8, "").is_empty(),
+			"the last of all go home with nothing")

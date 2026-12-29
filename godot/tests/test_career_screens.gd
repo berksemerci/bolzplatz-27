@@ -200,14 +200,22 @@ func test_a_new_career_is_set_up_and_saved() -> void:
 	var screen := _start(store)
 	_check_walkable(screen, "a new career")
 	check(screen.is_setting_up() and screen.rows.is_empty(), "without careers, a new one")
-	check(screen.board.tiles.size() == 16 and screen.first_focus() == screen.board.tiles[0]
-			and screen.chosen_team() != null, "there are sixteen teams, and one is picked")
+	check(screen.board.tiles.size() == 32 and screen.first_focus() == screen.board.tiles[0]
+			and screen.chosen_team() != null, "there are thirty-two teams, and one is picked")
 	check(not screen.fresh.visible and not screen.delete_button.visible,
 			"there is nothing to delete yet")
 	check(screen.name_field.text == screen.chosen_team().name,
 			"the career is named after the team")
+	check(screen.board.captions.is_empty() and screen.board.tiles.all(
+			func(shown: TeamTile) -> bool: return not shown.rated),
+			"without divisions and ratings, as all of them start equal")
+	check("\n".join(_texts(screen)).contains("Every career starts in the Third Division"),
+			"which the screen says")
 	var tile := screen.board.tiles[9]
 	tile.button_pressed = true
+	check(screen.card.tag.text == "YOUR TEAM  ·  THIRD DIVISION" and screen.card.rating.text
+			== str(roundi(Career.beginner(tile.team, screen.entrants).rating() * 100.0)),
+			"the card shows the team as it will begin (%s)" % screen.card.tag.text)
 	check(screen.chosen_team() == tile.team and screen.card.title.text == tile.team.name
 			and screen.name_field.text == tile.team.name,
 			"another team is picked, shown, and gives its name")
@@ -291,7 +299,7 @@ func test_saved_careers_are_listed_and_continued() -> void:
 			"the focus starts on the one that is chosen")
 	screen.select(NAME)
 	check(screen.current.name == NAME and screen.current.season.day == 7, "one is chosen")
-	check(screen.saved_lines[0] == "Season 1  ·  matchday 8 of 18"
+	check(screen.saved_lines[0] == "Season 1  ·  matchday 8 of 19"
 			and screen.saved_lines.has("Target: %s" % CareerText.lower(first.target["text"])),
 			"and the card says where it stands (%s)" % [screen.saved_lines])
 	screen.select("In the summer")
@@ -380,6 +388,36 @@ func test_a_file_that_cannot_be_read_does_no_harm() -> void:
 	_clean_up()
 
 
+func test_careers_with_two_divisions_are_refused_and_kept() -> void:
+	var store := _store()
+	DirAccess.make_dir_recursive_absolute(FOLDER)
+	var old := _career().to_dict()
+	old["version"] = 1
+	old["season"]["divisions"] = old["season"]["divisions"].slice(0, 2)
+	var text := JSON.stringify(old)
+	var file := FileAccess.open(FOLDER.path_join("old.json"), FileAccess.WRITE)
+	file.store_string(text)
+	file.close()
+	var screen := _start(store)
+	_check_walkable(screen, "a folder with an old career")
+	check(store.outdated == 1 and store.passed_over == 1 and screen.is_setting_up()
+			and screen.hint.text == "1 career of an earlier version, with two divisions, "
+			+ "cannot go on and is left alone.", "the screen says so (%s)" % screen.hint.text)
+	screen.free()
+	file = FileAccess.open(FOLDER.path_join("cut.json"), FileAccess.WRITE)
+	file.store_string(text.left(300))
+	file.close()
+	screen = _start(store)
+	check(store.outdated == 1 and store.passed_over == 2
+			and screen.unread_text().contains("1 career of an earlier version")
+			and screen.unread_text().contains("1 file in the folder"),
+			"and tells it from one that is damaged (%s)" % screen.unread_text())
+	check(FileAccess.get_file_as_string(FOLDER.path_join("old.json")) == text,
+			"the file stays as it is")
+	screen.free()
+	_clean_up()
+
+
 func test_a_career_that_cannot_be_saved_says_so() -> void:
 	var store := _store()
 	var career := _career()
@@ -427,8 +465,8 @@ func test_a_career_that_cannot_be_deleted_is_still_listed() -> void:
 func test_teams_somebody_made_take_part_if_they_keep_to_the_budget() -> void:
 	var database := TeamDatabase.new()
 	var usual := SeasonStartScreen.teams_for_a_season(database)
-	check(usual.size() == 16 and CareerStartScreen.left_out(database).is_empty(),
-			"a career has the sixteen teams of the game")
+	check(usual.size() == 32 and CareerStartScreen.left_out(database).is_empty(),
+			"a career has the thirty-two teams of the game")
 	var weakest := usual[-1]
 	var made := TeamData.from_dict(weakest.to_dict())
 	made.id = "made-by-hand"
@@ -449,7 +487,7 @@ func test_teams_somebody_made_take_part_if_they_keep_to_the_budget() -> void:
 	var ids := {}
 	for team in teams:
 		ids[team.id] = team
-	check(teams.size() == 16 and ids.size() == 16, "there are always sixteen")
+	check(teams.size() == 32 and ids.size() == 32, "there are always thirty-two")
 	check(ids.get("made-by-hand") == made and not ids.has(weakest.id),
 			"a team that keeps to the budget takes the place of the weakest")
 	check(not ids.has("dream-team"), "one that does not is left out")
@@ -467,7 +505,7 @@ func test_teams_somebody_made_take_part_if_they_keep_to_the_budget() -> void:
 
 func test_a_new_career_says_which_teams_find_no_room() -> void:
 	var database := TeamDatabase.new()
-	for i in 18:
+	for i in 34:
 		var made := TeamData.from_dict(database.teams[8 + i % 8].to_dict())
 		made.id = "made-%d" % i
 		made.name = "Made %d" % i
@@ -730,10 +768,15 @@ func test_the_club_knows_what_was_won() -> void:
 	var sheet := hub.extras[1] as CareerClubSheet
 	var won := career.honours()
 	check(sheet.target_title.text == career.target["text"], "the target is named")
-	check(sheet.honours[0][1].text == str(won["titles"])
-			and sheet.honours[2][1].text == str(won["cups"])
-			and sheet.honours[5][1].text == "%d of 12" % won["targets_met"],
-			"and what was won")
+	for i in 4:
+		check(sheet.honours[i][0].text == "Titles, %s" % Season.DIVISION_NAMES[i]
+				and sheet.honours[i][1].text == str(won["titles"][i]),
+				"and what was won in the %s" % Season.DIVISION_NAMES[i])
+	check(sheet.honours[4][1].text == str(won["cups"])
+			and sheet.honours[5][1].text == str(won["promotions"])
+			and sheet.honours[6][1].text == str(won["relegations"])
+			and sheet.honours[7][1].text == "%d of 12" % won["targets_met"],
+			"with the cup, the ups and downs and the targets")
 	var scorers := career.all_time_scorers(10)
 	check(sheet.table.lines.size() == scorers.size()
 			and sheet.table.lines[0]["cells"][1] == scorers[0]["name"]
@@ -823,7 +866,7 @@ func test_the_end_of_a_season_has_room_for_wide_names() -> void:
 			check(label.autowrap_mode == TextServer.AUTOWRAP_OFF or label.max_lines_visible == 3,
 					"no more than three lines about a team")
 	var movers := screen.body.get_child(-1).get_child(0) as Control
-	check(movers.get_combined_minimum_size().x <= 300.0,
+	check(movers.get_combined_minimum_size().x <= 440.0,
 			"the names of those who go up and down take the room there is (%s)"
 			% movers.get_combined_minimum_size())
 	screen.free()
@@ -845,8 +888,8 @@ func test_a_season_and_its_summer_are_played_through_the_screens() -> void:
 			result.close()
 		else:
 			hub.go_on()
-	check(session.season.day == 18 and career.due() == Career.Stage.SUMMARY,
-			"eighteen matchdays later the season is over")
+	check(session.season.day == 19 and career.due() == Career.Stage.SUMMARY,
+			"nineteen matchdays later the season is over")
 	check(_text(store.load_career(NAME)) == _text(career), "saved as it ended")
 	var report := career.season_report()
 	hub.go_on()
@@ -1387,7 +1430,7 @@ func test_numbers_are_written_as_people_read_them() -> void:
 			"one is not many")
 	check(CareerText.lower("Stay up") == "stay up" and CareerText.lower("") == "",
 			"a target fits into a sentence")
-	check(CareerText.division(7) == Season.DIVISION_NAMES[-1], "there are two divisions")
+	check(CareerText.division(7) == Season.DIVISION_NAMES[-1], "there is nothing below the last")
 	check(CareerSquadRow.tally(0, 0) == CareerText.NO_CHANGE
 			and CareerSquadRow.tally(12, 3) == "12 · 3", "nothing played is a dash")
 	var member := CareerPlayer.new()
