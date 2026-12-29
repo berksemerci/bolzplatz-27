@@ -75,11 +75,10 @@ func lay_floors(floors: Array[Rect2]) -> void:
 ## night, so it runs out over the ground.
 func set_lights(lamps: float, flood: float) -> void:
 	super(lamps, flood)
-	var masts := flood > 0.8
 	for material in _baked:
-		material.set_shader_parameter("pool", 0.0 if flood <= 0.0 else (1.7 if masts else 1.45))
-		material.set_shader_parameter("pool_light", Color(0.92, 0.96, 1.0) if masts
-				else Color(1.0, 0.9, 0.74))
+		material.set_shader_parameter("pool", 1.7 * flood)
+		material.set_shader_parameter("pool_light",
+				Color(1.0, 0.88, 0.7).lerp(Color(0.93, 0.96, 1.0), smoothstep(0.5, 1.0, flood)))
 	# Their light is that of open ground by day. Few of them stand near a lamp.
 	if _strewn != null and lamps > 0.8:
 		_strewn.set_shader_parameter("night_strength", 0.35)

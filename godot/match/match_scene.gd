@@ -259,7 +259,7 @@ func _build_world() -> void:
 	_floodlights.build(_ground)
 	add_child(_scoreboard)
 	_scoreboard.build(_ground, [setup.teams[0].short_name, setup.teams[1].short_name])
-	_lighting.masts = _ground.masts
+	_lighting.take_masts(_ground)
 	set_time_of_day(_time_of_day)
 	add_child(_ball_view)
 	for team in 2:
@@ -291,8 +291,9 @@ func _build_world() -> void:
 func set_time_of_day(time: MatchLighting.TimeOfDay) -> void:
 	_time_of_day = time
 	_lighting.set_time_of_day(time)
-	for place: Node3D in [_stadium, _stands, _spectators, _floodlights, _scoreboard]:
+	for place: Node3D in [_stadium, _stands, _spectators, _scoreboard]:
 		place.call(&"set_lights", _lighting.lamps(), _lighting.floodlights())
+	_floodlights.set_lights(_lighting.lamps(), _lighting.masts_on())
 	# The birds are heard while there is daylight.
 	_audio.daytime = time != MatchLighting.TimeOfDay.NIGHT
 

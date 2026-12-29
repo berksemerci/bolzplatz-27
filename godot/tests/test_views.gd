@@ -981,3 +981,32 @@ func test_bins_are_drawn_where_they_stand() -> void:
 	view.build(usual)
 	check(view.nets != null and view.fence != null, "building again brings goals and fence back")
 	view.free()
+
+
+func test_every_mast_of_a_lot_is_a_light() -> void:
+	var lighting := MatchLighting.new()
+	var ground := GroundData.new()
+	ground.setting = GroundData.Setting.LOT
+	ground.masts = false
+	var before := -1.0
+	for step in 7:
+		ground.lights = step
+		lighting.show_ground(ground, GroundData.Daytime.NIGHT)
+		var shining := lighting.spots.filter(func(spot: SpotLight3D) -> bool: return spot.visible)
+		check(shining.size() == mini(step, 4), "step %d has %d lights" % [step, shining.size()])
+		check(lighting.floodlights() > before, "and is brighter than the one before")
+		before = lighting.floodlights()
+		for spot: SpotLight3D in shining:
+			var down := -spot.transform.basis.z
+			var meets := spot.position - down * (spot.position.y / down.y)
+			check(absf(meets.x) < 5.0 and absf(meets.z) < 5.0, "each shines at the middle")
+			check_near(spot.position.y, Seating.LAMP_HEIGHTS[step], 0.01, "from its lamp")
+	check_near(before, 1.0, 0.001, "at last it is a stadium")
+	lighting.show_ground(ground, GroundData.Daytime.DAY)
+	check(lighting.masts_on() == 0.0 and not lighting.spots[0].visible, "by day they are off")
+	lighting.show_ground(ground, GroundData.Daytime.EVENING)
+	check(lighting.spots[3].visible and lighting.masts_on() < 1.0, "at dusk they help a little")
+	lighting.show_ground(null, GroundData.Daytime.NIGHT)
+	check(not lighting.spots[0].visible and lighting.floodlights() == 1.0,
+			"any other ground is lit as before")
+	lighting.free()
