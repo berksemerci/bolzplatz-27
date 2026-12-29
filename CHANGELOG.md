@@ -24,8 +24,8 @@ code nor data.
 
 ### Around the match
 
-- Sixteen invented teams with eight players each, their own kits and ratings.
-- Leagues, cups and a season of two divisions and a cup, with quick results
+- Thirty-two invented teams with eight players each, their own kits and ratings.
+- Leagues, cups and a season of four divisions and a cup, with quick results
   for the matches nobody plays.
 - A main menu, a quick match, a pause menu, the result with its figures,
   settings for display and sound, and the credits with all licences.

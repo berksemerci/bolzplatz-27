@@ -13,12 +13,13 @@ var session: SeasonSession
 var leave: Button
 var next: Button
 ## What the screen says, for those who want to know without reading the
-## controls: the champions, the cup winners, the two teams that go up, the
-## two that go down, and the line about the person's team.
+## controls: the champions, the cup winners, for every division the teams
+## that go up and those that go down from it, and the line about the person's
+## team.
 var champion_text := ""
 var cup_text := ""
-var up_text := ""
-var down_text := ""
+var up_names: Array[PackedStringArray] = []
+var down_names: Array[PackedStringArray] = []
 var own_text := ""
 ## The lines of the list of seasons, each with the season, the champions, the
 ## cup winners and where the person's team finished.
@@ -26,6 +27,7 @@ var history_lines: Array[PackedStringArray] = []
 
 var _cards: Array[Control] = []
 var _kits: Array[KitView] = []
+var _move_lines: Control
 
 
 func _init() -> void:
@@ -53,7 +55,7 @@ func build() -> void:
 
 	var cards := Ui.row(14)
 	body.add_child(cards)
-	_add_card(cards, "Champions", season.team(summary["champion"]), champion_text,
+	_add_card(cards, "Champions", season.team(summary["champions"][0]), champion_text,
 			"%s  ·  %d points" % [season.divisions[0].name,
 			season.divisions[0].table()[0].points()])
 	var final: Fixture = season.cup.fixtures(season.cup.round_count() - 1)[0]
@@ -69,19 +71,9 @@ func build() -> void:
 	body.add_child(lower)
 	var moves := PanelContainer.new()
 	moves.theme_type_variation = UiTheme.SLAB
-	moves.custom_minimum_size.x = 300.0
+	moves.custom_minimum_size.x = 440.0
 	lower.add_child(moves)
-	var move_lines := Ui.column(4)
-	moves.add_child(move_lines)
-	move_lines.add_child(Ui.label(Ui.caps("Going up"), UiTheme.CAPTION))
-	for id: String in summary["promoted"]:
-		move_lines.add_child(_mover(season.team_name(id), UiTheme.COURT))
-	var gap := Control.new()
-	gap.custom_minimum_size.y = 6.0
-	move_lines.add_child(gap)
-	move_lines.add_child(Ui.label(Ui.caps("Going down"), UiTheme.CAPTION))
-	for id: String in summary["relegated"]:
-		move_lines.add_child(_mover(season.team_name(id), UiTheme.BRICK))
+	_fill_moves(moves)
 
 	var past := PanelContainer.new()
 	past.theme_type_variation = UiTheme.SLAB
@@ -100,6 +92,8 @@ func first_focus() -> Control:
 func fit() -> void:
 	for kit in _kits:
 		kit.custom_minimum_size = Vector2(40.0, 80.0) if is_roomy() else Vector2(28.0, 56.0)
+	if _move_lines != null:
+		_move_lines.add_theme_constant_override(&"separation", 6 if is_roomy() else 1)
 
 
 ## Begins the season after this one. If nothing follows, the season is left.
@@ -108,6 +102,31 @@ func go_on() -> void:
 		close()
 	else:
 		Ui.go(session.exit_scene)
+
+
+## The panel of the teams that change division: for each division those that
+## leave it, upwards on the left and downwards on the right.
+func _fill_moves(moves: Control) -> void:
+	_move_lines = Ui.column(2)
+	moves.add_child(_move_lines)
+	var heading_line := Ui.row(10)
+	_move_lines.add_child(heading_line)
+	for title: String in ["Going up", "Going down"]:
+		var caption := Ui.label(Ui.caps(title), UiTheme.CAPTION)
+		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		heading_line.add_child(caption)
+	for division in up_names.size():
+		var from := Ui.label(Season.DIVISION_NAMES[division], UiTheme.SMALL)
+		_move_lines.add_child(from)
+		var pair := Ui.row(10)
+		_move_lines.add_child(pair)
+		for side: Array in [[up_names[division], UiTheme.COURT],
+				[down_names[division], UiTheme.BRICK]]:
+			var column := Ui.column(0)
+			column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			pair.add_child(column)
+			for team_name: String in side[0]:
+				column.add_child(_mover(team_name, side[1]))
 
 
 ## The large panel beside the teams that go up and down: the seasons so far.
@@ -132,21 +151,22 @@ func _fill_past(past_lines: Control) -> void:
 
 
 func _write_texts(season: Season, summary: Dictionary) -> void:
-	champion_text = season.team_name(summary["champion"])
+	champion_text = season.team_name(summary["champions"][0])
 	cup_text = season.team_name(summary["cup_winner"])
-	var up: Array[String] = []
-	for id: String in summary["promoted"]:
-		up.append(season.team_name(id))
-	var down: Array[String] = []
-	for id: String in summary["relegated"]:
-		down.append(season.team_name(id))
-	up_text = " and ".join(up)
-	down_text = " and ".join(down)
+	for division in season.divisions.size():
+		var up := PackedStringArray()
+		for id: String in summary["promoted"][division]:
+			up.append(season.team_name(id))
+		var down := PackedStringArray()
+		for id: String in summary["relegated"][division]:
+			down.append(season.team_name(id))
+		up_names.append(up)
+		down_names.append(down)
 	own_text = _own_line(summary)
 	var entries := season.history.slice(maxi(season.history.size() - HISTORY_LINES, 0))
 	for entry: Dictionary in entries:
 		history_lines.append(PackedStringArray([str(entry["season"]),
-				_name(season, entry["champion"]), _name(season, entry["cup_winner"]),
+				_name(season, entry["champions"][0]), _name(season, entry["cup_winner"]),
 				_own_place(entry)]))
 
 
@@ -154,15 +174,15 @@ func _write_texts(season: Season, summary: Dictionary) -> void:
 func _own_line(summary: Dictionary) -> String:
 	if int(summary["own_division"]) < 0:
 		return ""
-	var division: int = clampi(summary["own_division"], 0, 1)
+	var division: int = summary["own_division"]
 	var place := "%s in the %s" % [Season.ordinal(summary["own_position"]),
-			Season.DIVISION_NAMES[division]]
+			CareerText.division(division)]
 	var own_id: String = summary["own_team"]
-	if summary["champion"] == own_id:
+	if summary["champions"][0] == own_id:
 		place = "Champions"
-	elif (summary["promoted"] as Array).has(own_id):
+	elif (summary["promoted"][division] as Array).has(own_id):
 		place += ": promoted"
-	elif (summary["relegated"] as Array).has(own_id):
+	elif (summary["relegated"][division] as Array).has(own_id):
 		place += ": relegated"
 	var cup: String = summary["own_cup"]
 	if cup == "Winner":
@@ -175,7 +195,7 @@ func _own_place(entry: Dictionary) -> String:
 	if int(entry["own_division"]) < 0:
 		return "none"
 	return "%s, %s" % [Season.ordinal(entry["own_position"]),
-			Season.DIVISION_NAMES[clampi(entry["own_division"], 0, 1)]]
+			CareerText.division(entry["own_division"])]
 
 
 ## The name of a team of the past, or its id if it plays no more.
@@ -222,8 +242,8 @@ func _mover(team_name: String, colour: Color) -> Control:
 	var line := Ui.row(8)
 	var mark := ColorRect.new()
 	mark.color = colour
-	mark.custom_minimum_size = Vector2(5.0, 18.0)
+	mark.custom_minimum_size = Vector2(5.0, 16.0)
 	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.add_child(mark)
-	line.add_child(FitLabel.new(team_name, UiTheme.SIZE_BODY))
+	line.add_child(FitLabel.new(team_name, UiTheme.SIZE_SMALL))
 	return line

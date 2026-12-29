@@ -66,7 +66,7 @@ func _init(shown: CareerSession = null) -> void:
 	_won = Ui.column(3)
 	slab.add_child(_won)
 	_won.add_child(Ui.label(Ui.caps("Honours"), UiTheme.CAPTION))
-	for i in 6:
+	for i in Season.DIVISION_NAMES.size() + 4:
 		_add_honour(_won)
 	_form = Ui.column(4)
 	_left.add_child(_form)
@@ -108,12 +108,12 @@ func refresh() -> void:
 				Season.ordinal(target["rank"]), Season.DIVISION_SIZE,
 				CareerText.division(target["division"])]
 	var won := career.honours()
-	var shown: Array[Array] = [
-		["Champions, %s" % Season.DIVISION_NAMES[0], won["titles"]],
-		["Champions, %s" % Season.DIVISION_NAMES[1], won["second_titles"]],
-		["Winners, %s" % session.season.cup.name, won["cups"]],
-		["Promotions", won["promotions"]], ["Relegations", won["relegations"]],
-		["Targets met", "%d of %d" % [won["targets_met"], won["seasons"]]]]
+	var shown: Array[Array] = []
+	for division in Season.DIVISION_NAMES.size():
+		shown.append(["Titles, %s" % Season.DIVISION_NAMES[division], won["titles"][division]])
+	shown.append_array([["Titles, %s" % session.season.cup.name, won["cups"]],
+			["Promotions", won["promotions"]], ["Relegations", won["relegations"]],
+			["Targets met", "%d of %d" % [won["targets_met"], won["seasons"]]]])
 	for i in honours.size():
 		(honours[i][0] as Label).text = shown[i][0]
 		(honours[i][1] as Label).text = str(shown[i][1])
@@ -132,10 +132,10 @@ func refresh() -> void:
 func fit(roomy: bool) -> void:
 	_left.add_theme_constant_override(&"separation", 10 if roomy else 6)
 	_target.add_theme_constant_override(&"separation", 2 if roomy else 0)
-	_won.add_theme_constant_override(&"separation", 3 if roomy else 0)
+	_won.add_theme_constant_override(&"separation", 1 if roomy else 0)
 	for line in honours:
 		(line[1] as Label).add_theme_font_size_override(&"font_size",
-				UiTheme.SIZE_BODY if roomy else UiTheme.SIZE_SMALL)
+				UiTheme.SIZE_SMALL + 1 if roomy else UiTheme.SIZE_SMALL)
 	_form_caption.visible = roomy
 	for chooser: UiChooser in [half, level]:
 		chooser.custom_minimum_size.y = UiChooser.HEIGHT if roomy else 26.0

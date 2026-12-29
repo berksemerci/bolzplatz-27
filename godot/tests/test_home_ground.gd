@@ -161,7 +161,7 @@ func test_those_who_watch_pay_at_home() -> void:
 			var crowd := career.crowd(career.season.day)
 			var kiosk := career.reputation.kiosk
 			var adverts := career.reputation.adverts
-			check(crowd == career.crowd(career.season.day) and crowd > 500 and crowd <= 900,
+			check(crowd == career.crowd(career.season.day) and crowd > 450 and crowd <= 900,
 					"%d come" % crowd)
 			career.record_result(_result(career, 1, 0))
 			var paid := Earnings.sum(career.latest_income()) - _pay(career)
@@ -170,7 +170,7 @@ func test_those_who_watch_pay_at_home() -> void:
 			gates += paid
 			last_day = career.season.day
 		career.finish_matchday()
-	check(last_day > 0 and gates > 7 * 500 and career.money - had > gates,
+	check(last_day > 0 and gates > 7 * 450 and career.money - had > gates,
 			"the gate is a good part of the income (%d of %d)" % [gates, career.money - had])
 	check(career.reputation.kiosk == 3 and career.reputation.adverts == 4,
 			"and who wins all the time has it all")
@@ -225,7 +225,8 @@ func test_ground_and_money_are_saved() -> void:
 	check(before != null and before.money == 0 and before.home.built() == 0,
 			"a career from before there was money starts on the lot")
 	var odd := HomeGround.from_dict({"goals": 99, "surface": -4, "boards": "x", "fence": 3})
-	check(odd.steps == ([9, 0, 0, 0, 0, 0, 0, 0, 0, 0] as Array[int]), "steps that do not exist are put right")
+	check(odd.steps == ([9, 0, 0, 0, 0, 0, 0, 0, 0, 0] as Array[int]),
+			"steps that do not exist are put right")
 
 
 func test_home_matches_are_played_on_it() -> void:
@@ -249,3 +250,22 @@ func test_home_matches_are_played_on_it() -> void:
 			career.record_result(career.quick_result())
 		career.finish_matchday()
 	check(at_home >= 7 and away >= 7, "both happen (%d, %d)" % [at_home, away])
+
+
+func test_a_better_division_pays_better() -> void:
+	for rows: Array[Array] in [Earnings.MATCH_PAY, Earnings.PRIZES]:
+		check(rows.size() == Season.DIVISION_NAMES.size(), "every division has its row")
+		for division in rows.size():
+			var row := rows[division]
+			for i in row.size():
+				check(row[i] > 0 and (i == 0 or row[i] <= row[i - 1]),
+						"a better result is never worth less")
+				check(division == 0 or row[i] < rows[division - 1][i],
+						"and it is worth more a division higher")
+	check(Earnings.CROWDS.size() == Season.DIVISION_NAMES.size(), "every division draws its crowd")
+	for division in range(1, Earnings.CROWDS.size()):
+		check(Earnings.crowd(1000, 1.0, division, 1.0) < Earnings.crowd(1000, 1.0, division - 1,
+				1.0), "more people come a division higher")
+	check(Earnings.season_lines(3, 1, "").size() == 1
+			and Earnings.season_lines(3, 8, "").is_empty(),
+			"the last of all go home with nothing")

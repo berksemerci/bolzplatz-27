@@ -424,8 +424,9 @@ their energy lies) and not by ear.
 
 ## Teams
 
-The game comes with sixteen teams from the same invented town, from the
-Harbour Herons down to the Underpass Echoes. The teams, their colours and
+The game comes with thirty-two teams from the same invented town, from the
+Harbour Herons, rated 73, down to the weakest of the lowest division, rated 37.
+The teams, their colours and
 their players are made up for this game; none stands for a real club or a
 real person. Each has a squad of eight: five who play and three on the bench.
 A player has a position and seven ratings from 0 to 1 (pace, acceleration,
@@ -482,7 +483,7 @@ of a goalkeeper costs what the goalkeeper costs. The five who start may cost
 from 20 to 95. That is what the best team of the game costs, rounded up (its
 five cost 368 points and its bench 210), so a team that spends everything has
 a rating of 74, a point above the Harbour Herons; the teams of the game go
-from 52 to 73. A new team starts at about 64 and has points left to give. The
+from 37 to 73. A new team starts at about 64 and has points left to give. The
 rule is in `data/team_budget.gd`.
 
 "No limit on ratings" lifts the budget for a team, and its ratings then go
@@ -509,10 +510,10 @@ it is played. What a ground has of its own is
   in the second colour), how worn it is, and the colour of its lines;
 - the cage: the colours of the goal frames, the fence posts, the wire and
   the boards;
-- what stands around it: one of twelve kinds of surroundings (blocks of
+- what stands around it: one of thirteen kinds of surroundings (blocks of
   flats, terraced houses, a park, a harbour, a canal, a works yard, a tram
   depot, a schoolyard, allotment gardens, an underpass, a rooftop, a market
-  square), what the houses are built of, a colour of paint, a landmark on
+  square, an empty lot between houses), what the houses are built of, a colour of paint, a landmark on
   the skyline (chimneys, a gas holder, a windmill, a crane, a water tower, a
   clock tower, or none), the kind of trees, how many trees, cars and benches
   there are, and whether the cage has floodlight masts;
@@ -521,15 +522,19 @@ it is played. What a ground has of its own is
 
 Nothing at a ground carries lettering, and none stands for a real place.
 
-Each of the sixteen teams has a home ground, and no two share one: the
+Each of the thirty-two teams has a home ground, and no two share one: the
 Harbour Herons play on a painted court on the quay, the Allotment Moles on a
 meadow between garden huts, the Rooftop Pigeons on top of a tall house. The
 home grounds were made the way the teams were, as a table in
 `data/ground_database.gd` with a line or two for each: a kind of
 surroundings, a surface and colours that fit the name and the shirts of the
 team. Each was then looked at in the match camera by day, in the evening
-and at night, and the table changed until it held up. A seventeenth ground,
-The Cage, belongs to nobody. It is the place the game always had, and a
+and at night, and the table changed until it held up. The grounds of the
+lower half are lots between the houses, told apart by their surfaces, colours
+and what stands on them: the teams of the Second Division have the better ones,
+those of the Third play on worn earth, ash and asphalt. Two more grounds
+belong to nobody. One is The Empty Lot, on which a career begins, the other
+The Cage. It is the place the game always had, and a
 match is played there when a team names no ground or one that is gone, so a
 match always has a ground.
 
@@ -567,17 +572,19 @@ are described in [Playing a season and a cup](#playing-a-season-and-a-cup).
   win is three points, a draw one. The table is ordered by points, then by
   goal difference, then by goals scored, then by the matches between the
   teams that are still level, and at last by name.
-- **Cup.** A knockout for 4, 8 or 16 teams with one match per tie. The whole
+- **Cup.** A knockout for 4, 8, 16 or 32 teams with one match per tie. The whole
   tree is drawn at random before the first round. A tie cannot end level:
   on the pitch it goes to extra time and then to penalties, and a quick
   result that is level goes straight to a shoot-out of five penalties each
   and then one each until one team is ahead.
-- **Season.** The sixteen teams play in two divisions of eight, the better
-  half in the first. Each division is a league of fourteen rounds, and the
-  four rounds of the Town Cup, in which all sixteen play, lie between them.
-  At the end the last two of the first division change places with the
-  first two of the second, and the next season starts with a history of the
-  ones before: champions, cup winners and where your own team finished.
+- **Season.** The thirty-two teams play in four divisions of eight, sorted by
+  how good they are: the Champions Division, the First, the Second and the
+  Third Division. Each is a league of fourteen rounds, and the five rounds of
+  the Town Cup, in which all thirty-two play, lie between them, so a season
+  has nineteen matchdays. At the end the last two of every division change
+  places with the first two of the one below, and the next season starts with
+  a history of the ones before: the champions of every division, the cup
+  winners, who went up and down, and where your own team finished.
 
 One team of a season can be your own. Its matches are played on the pitch;
 all other matches of a matchday get a quick result. A league, a cup and a
@@ -589,7 +596,7 @@ played to its end.
 ### Quick results
 
 A match of two halves of two and a half minutes takes the simulation several
-seconds, too long for the seven other matches of a matchday. `QuickMatch`
+seconds, too long for the fifteen other matches of a matchday. `QuickMatch`
 makes a result from the ratings of the two teams instead, drawn so that it
 looks like one the simulation would have given them:
 
@@ -628,9 +635,9 @@ of the goal difference.
 | 0.40 | real | 3.05 : 0.49 | 89 % | 8 % | 3 % | 1.78 |
 | | quick | 3.07 : 0.47 | 90 % | 7 % | 3 % | 1.69 |
 
-The teams of the game are rated from 0.52 to 0.73: in the first season two
-teams of one division are at most 0.11 apart, the best and the worst of the
-cup 0.22. The mean of 300 matches is only known to within about 0.2 goals,
+The teams of the game are rated from 0.37 to 0.73: in the first season two
+teams of one division are at most 0.12 apart, the best and the worst of the
+cup 0.36. The mean of 300 matches is only known to within about 0.2 goals,
 and a share of them to within about 6 points. The quick results differ from
 the real ones by at most 0.12 goals and 3 points in any row. A hundred more
 matches per gap, played after the constants were fitted, are matched as
@@ -653,18 +660,20 @@ will not have the same number of goals.
 ## Playing a season and a cup
 
 "Season" in the main menu sets up a season with a team of your own: one of
-the sixteen teams, how long a half lasts and how well the computer plays. If
+the thirty-two teams, how long a half lasts and how well the computer plays.
+The teams are shown by division, and yours starts in the one it is good enough
+for. If
 a season is saved, it offers to continue it or to start a new one in its
 place. From there the season is played from one screen with four sheets:
 
 - **Overview.** What comes next, with both kits and whether it is at home or
   away, and the buttons to play it. Beside it the table of your division,
   with your team and the places that go up and down marked (the other
-  division is one press away), and the news of the last matchday.
+  divisions are a press or two away), and the news of the last matchday.
 - **Matchday.** The results of the matchday that was played last and the
   fixtures of the next one.
 - **Cup.** The Town Cup as a tree, with the way of your team through it.
-- **Calendar.** The eighteen matchdays of the season and how yours went.
+- **Calendar.** The nineteen matchdays of the season and how yours went.
 
 Your match of a matchday is played on the pitch, or it gets a quick result
 like every other match. The pause menu of such a match has no restart, and
@@ -680,15 +689,16 @@ leads to the next one.
 
 The season is saved after every matchday, with the length of a half and the
 level of the computer, in `season.json` in the game's user data, next to
-`settings.cfg`. There is one saved season, and its file holds the sixteen
+`settings.cfg`. There is one saved season, and its file holds the thirty-two
 teams as they were when it began: changing or deleting a team of your own
 does nothing to a season that is under way. A match on the pitch is not saved:
 if the game is closed during one, the season stands where it stood before. If
 the season cannot be saved, the hub says so until it can. If the file cannot
 be read, the screen says so before a new season begins, and the file is kept
-as `season.damaged.json`.
+as `season.damaged.json`. A season from before there were four divisions cannot
+go on either; the screen says that, and the file is kept in the same way.
 
-"Cup" in the main menu sets up a cup on its own: 4, 8 or 16 teams, picked or
+"Cup" in the main menu sets up a cup on its own: 4, 8, 16 or 32 teams, picked or
 drawn at random, with a team of your own among them or without. It is played
 from its tree. With a team of your own you play its tie of each round, on
 the pitch or as a quick result, and the rest of the round follows by itself.
@@ -714,22 +724,26 @@ whose players grow, slow down, stop and are followed by others. It is rules
 and data; the screens for it are in `ui/`, see
 [Playing a career](#playing-a-career).
 
-A career plays season after season with copies of the sixteen teams, so the
+A career plays season after season with copies of the thirty-two teams, so the
 teams of the game and the ones you made stay as they are. When it starts,
 every player is given an age from 17 to 33, and every squad has young and
 old. The age belongs to the career and not to the team file: outside a
-career no time passes. Between matches you decide which five start and
-where; a match counts for the five who start it, and goals are counted for
-the player and not for his name.
+career no time passes. Whichever team you pick begins in the Third Division:
+its players keep their names, faces, positions and who is better than whom,
+but all their ratings are moved until the team is as good as the seven others
+there are on average, about 0.40. Between matches you decide which five
+start and where; a match counts for the five who start it, and goals are
+counted for the player and not for his name.
 
 After the last matchday the summer comes in steps, and each can be left to
 the career:
 
 - **Summary.** Before a season your team is given a target from where it is
   rated among the eight of its division: finish in the top two, in the top
-  half or stay up, and in the second division win promotion, finish in the
-  top half or stay off the bottom. It is rated by the best five it has,
-  whoever is lined up. Now it hears whether it met it.
+  half or stay up. Below the Champions Division the first of these is to win
+  promotion, and in the Third the last is to stay off the bottom. It is rated
+  by the best five it has, whoever is lined up. Now it hears whether it met
+  it.
 - **Development.** Everybody is a year older. The young grow towards what
   they can become: up to nineteen by 38 % of the way in a summer, then less
   each year, and from twenty-eight not at all. Who started every match grows
@@ -755,8 +769,9 @@ the career:
   youth for experience. You may also ask for one player a summer in
   exchange for one of yours, and get him if yours is worth at least as much
   in the whole points the screens show. No money changes hands.
-- **Money.** Every match pays: a win 130 coins in the first division and 70 in
-  the second, a draw 70 and 40, a defeat 40 and 20; 5 more for each goal up
+- **Money.** Every match pays: a win 170 coins in the Champions Division, 130
+  in the First, 95 in the Second and 70 in the Third, a draw 90, 70, 52 and 40,
+  a defeat 50, 40, 28 and 20; 5 more for each goal up
   to the fifth, 10 for a clean sheet, and 15 for every win from the third in
   a row on. A match you give up pays nothing. A season ends with a prize for
   the place in the table and for the cup. The figures are in
@@ -770,44 +785,59 @@ the career:
   A better ground plays truer, for both teams alike, and makes nobody
   stronger.
 
-The better a team is, the better the youngsters who come to it, but they are
-not quite as good as the team: that keeps the teams apart and still lets
-them change places. Measured over fifty seasons of quick results in twenty
-careers in which all sixteen teams manage themselves, the ratings of the
+How good the youngsters who come to a team can become depends on its division,
+and a little on how good the team is within the town. A team that goes up is
+at first weaker than its new neighbours and then draws better youngsters; one
+that goes down draws worse ones. That keeps the divisions apart and still lets
+teams change places. Measured over fifty seasons of quick results in twenty
+careers in which all thirty-two teams manage themselves, the ratings of the
 teams as a season starts:
 
-| Season | Mean | Spread | Lowest | Highest |
-|---|---|---|---|---|
-| 1 | 0.620 | 0.062 | 0.515 | 0.732 |
-| 10 | 0.628 | 0.063 | 0.515 | 0.735 |
-| 20 | 0.621 | 0.064 | 0.507 | 0.737 |
-| 30 | 0.617 | 0.060 | 0.504 | 0.729 |
-| 50 | 0.617 | 0.062 | 0.504 | 0.727 |
+| Season | Mean | Spread | Lowest | Highest | Champions | First | Second | Third |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 0.527 | 0.107 | 0.370 | 0.732 | 0.671 | 0.569 | 0.468 | 0.399 |
+| 10 | 0.536 | 0.106 | 0.373 | 0.727 | 0.662 | 0.579 | 0.481 | 0.420 |
+| 20 | 0.529 | 0.102 | 0.357 | 0.725 | 0.652 | 0.563 | 0.486 | 0.416 |
+| 30 | 0.529 | 0.102 | 0.353 | 0.721 | 0.647 | 0.573 | 0.478 | 0.416 |
+| 50 | 0.528 | 0.101 | 0.345 | 0.709 | 0.641 | 0.575 | 0.484 | 0.413 |
 
-"Spread" is the standard deviation. In no season of any career was a team
-rated below 0.41 or above 0.80, and the best and the worst were between
-0.118 and 0.355 apart. In the fifty seasons of a career 9.9 different teams
-win the title (7 to 14), the most successful 16.7 times (12 to 26), and 15.9
-of the sixteen play in the first division (15 to 16). The team that rises
-most gains 0.12 within ten seasons, the one that falls most loses 0.13.
-Ratings ten seasons apart go together with r = 0.80, those of the first and
-the fiftieth season with r = 0.40. The five who start are 26.7 years old on
-average and the bench 21.7; 0.30 players a team stop each summer, at 35.2
-years, and a team takes 0.68 of the 2.59 newcomers who come. The best player
-of all careers was rated 0.92.
+"Spread" is the standard deviation, and the last four columns are the means of
+the divisions. In no season of any career was a team rated below 0.27 or above
+0.82, and the best and the worst were between 0.284 and 0.507 apart. In the
+fifty seasons of a career 10.2 different teams win the Champions Division (8 to
+12), the most successful 13.8 times (9 to 19), and 18.6 of the thirty-two play
+in it (16 to 21). A team that comes up goes straight down again in 43 % of the
+cases. The team that rises most gains 0.14 within ten seasons, the one that
+falls most loses 0.15. Ratings ten seasons apart go together with r = 0.92,
+those of the first and the fiftieth season with r = 0.69. The five who start
+are 26.6 years old on average and the bench 21.8; 0.29 players a team stop each
+summer, at 35.3 years, and a team takes 0.69 of the 2.59 newcomers who come.
+The best player of all careers was rated 0.92.
 
-A team of your own that is left to the career, with its best five each
-summer, plays 49 % of its seasons in the first division and wins the title
-in 6.1 % (32 careers, each team twice); it is offered a swap every summer,
-1.5 on average, and meets its target in 60 % of its seasons (16 careers of
-25 seasons).
+How far a team of your own climbs depends on how well you play. The report can
+let a team play its matches as if all its ratings were higher than they are,
+while its youngsters, its best five every summer and one swap a summer are
+those anybody gets. Over twenty seasons, in 24 careers each:
+
+| Plays better by | Second | First | Champions | Seasons there | Relegated |
+|---|---|---|---|---|---|
+| 0.15 (wins 62 % against equals) | season 2 | season 4 | season 7, all | 59 % | 7 % |
+| 0.07 | season 2 | season 5, 92 % | season 12, 38 % | 14 % | 19 % |
+| 0.00 | season 4 | season 10, 42 % | never | 0 % | 15 % |
+
+The seasons are those in which the division is reached for the first time, in
+the middle of the careers that reach it, with how many of them do. "Relegated"
+is the share of seasons that end with going down.
 
 `tools/career_report.gd` plays such careers and prints these figures and
-more. It takes about a quarter of a minute:
+more. It takes a minute or two:
 
 ```
 godot --headless --path . --script res://tools/career_report.gd -- 50 20
 ```
+
+With `--own` one team is somebody's own, `--better=0.15` makes it play better
+than it is, and `--swaps` lets it ask for a swap every summer.
 
 A career can be written to JSON and read again at any point, also in the
 middle of a matchday or of a summer. `CareerStore` keeps careers by name in
@@ -816,21 +846,23 @@ read, which it never writes over. If two files hold a career of the same name,
 a copy for example, the one with the shorter file name goes by it and the
 other one by the name with a number after it. The length of a half and the
 level of the computer are kept with the career; a file from before they were
-is read with the usual ones.
+is read with the usual ones. A career from before there were four divisions
+cannot go on; its file is left alone, and the screen says how many there are.
 
 ## Playing a career
 
 "Career" in the main menu lists the careers that are saved, the one played
 last first, each with its team, its season and when it was saved, and beside
 the list where the chosen one stands. A career is continued, deleted (the
-game asks first) or begun: a name, one of sixteen teams, how long a half
+game asks first) or begun: a name, one of thirty-two teams, how long a half
 lasts and how well the computer plays. The last two can be changed at any
-time.
+time. The teams are shown without divisions and ratings, as all of them start
+equal, and the screen says that every career starts in the Third Division.
 
 The teams you made take part as they do in a season, and the weakest teams of
 the game make room for them. A team without a limit on its ratings is left
 out, and the screen says so. If such a team stands in for one of the game,
-the team of the game plays in its place. If you made more than sixteen, the
+the team of the game plays in its place. If you made more than thirty-two, the
 weakest of them are left out, here and in a season, and both screens name
 them.
 

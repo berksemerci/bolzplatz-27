@@ -58,8 +58,8 @@ func _copy(career: Career) -> Career:
 ## Every fixture of the season that has been played.
 func _played(career: Career) -> Array[Fixture]:
 	var result: Array[Fixture] = []
-	var competitions: Array[Competition] = [career.season.divisions[0],
-			career.season.divisions[1], career.season.cup]
+	var competitions: Array[Competition] = [career.season.cup]
+	competitions.append_array(career.season.divisions)
 	for competition in competitions:
 		for round_fixtures in competition.rounds:
 			for fixture: Fixture in round_fixtures:
@@ -116,8 +116,8 @@ func test_a_career_has_copies_of_the_teams_and_leaves_the_originals_alone() -> v
 	for team in originals:
 		before.append(JSON.stringify(team.to_dict()))
 	var career := Career.create(originals, OWN, 3, "Copies")
-	check(career != null and career.teams.size() == 16 and career.name == "Copies",
-			"a career has sixteen teams")
+	check(career != null and career.teams.size() == 32 and career.name == "Copies",
+			"a career has thirty-two teams")
 	if career == null:
 		return
 	for i in originals.size():
@@ -129,8 +129,9 @@ func test_a_career_has_copies_of_the_teams_and_leaves_the_originals_alone() -> v
 		check(copy != originals[i] and not shared and copy.id == originals[i].id
 				and copy.name == originals[i].name and copy.shirt == originals[i].shirt,
 				"%s is a copy with players of its own" % copy.name)
-		check_near(copy.rating(), originals[i].rating(), 0.001,
-				"%s is as good as in the game" % copy.name)
+		if copy.id != OWN:
+			check_near(copy.rating(), originals[i].rating(), 0.001,
+					"%s is as good as in the game" % copy.name)
 	check(career.change_places(3, 7), "the person changes the line-up")
 	_play_seasons(career, 3)
 	career.pick_best_five()
@@ -142,12 +143,49 @@ func test_a_career_has_copies_of_the_teams_and_leaves_the_originals_alone() -> v
 		if JSON.stringify(career.teams[i].to_dict()) != before[i]:
 			moved += 1
 	check(unchanged, "three seasons and three summers leave the teams of the game as they were")
-	check(moved == 16, "while every team of the career has changed (%d)" % moved)
+	check(moved == 32, "while every team of the career has changed (%d)" % moved)
 
 
-func test_a_career_needs_sixteen_teams_that_can_play() -> void:
-	check(Career.create(TeamDatabase.built_in_teams().slice(0, 15), OWN, 1) == null,
-			"fifteen teams make no career")
+func test_every_career_starts_at_the_bottom() -> void:
+	var teams := TeamDatabase.built_in_teams()
+	for id: String in ["harbour-herons", OWN, "underpass-echoes", "laundry-lane-pegs"]:
+		var career := _career(2, id)
+		var original: TeamData = null
+		var opponents := 0.0
+		for team in teams:
+			if team.id == id:
+				original = team
+		for team in career.season.divisions[3].teams:
+			if team.id != id:
+				opponents += team.rating() / 7.0
+		var own := career.own_team()
+		check(career.season.division_of(id) == 3 and career.target["division"] == 3,
+				"%s start in the Third Division" % own.name)
+		check_near(own.rating(), opponents, 0.01, "as good as their opponents")
+		check_near(own.rating(), Career.starting_level(id, teams), 0.01, "which can be asked for")
+		check(own.shirt == original.shirt and own.name == original.name, "in their kit")
+		check(career.home.built() == 0 and career.money == 0, "with nothing but a lot")
+		for i in own.players.size():
+			var player := own.players[i]
+			var before := original.players[i]
+			check(player.name == before.name and player.look == before.look
+					and player.role == before.role and player.number == before.number,
+					"%s is still himself" % before.name)
+			for j in own.players.size():
+				if before.rating() > original.players[j].rating() + 0.02 \
+						and CareerPlayer.group_of(before.role) \
+						== CareerPlayer.group_of(original.players[j].role):
+					check(player.rating() > own.players[j].rating(),
+							"and still better than %s" % original.players[j].name)
+	var watched := _career(2, "")
+	for i in teams.size():
+		check(watched.teams[i].rating() == teams[i].rating() or absf(watched.teams[i].rating()
+				- teams[i].rating()) < 0.001, "with nobody's team everybody is as in the game")
+
+
+func test_a_career_needs_thirty_two_teams_that_can_play() -> void:
+	check(Career.create(TeamDatabase.built_in_teams().slice(0, 16), OWN, 1) == null,
+			"sixteen teams make no career")
 	var doubled := TeamDatabase.built_in_teams()
 	doubled[3] = TeamData.from_dict(doubled[2].to_dict())
 	check(Career.create(doubled, OWN, 1) == null, "nor do two teams with one id")
@@ -181,7 +219,7 @@ func test_everybody_is_given_an_age() -> void:
 		check(sound, "%s: eight players, each with an age and a record" % team.name)
 		check(youngest <= 19 and oldest >= 32,
 				"%s has young and old (%d to %d)" % [team.name, youngest, oldest])
-	check(keys.size() == 128, "every player has a key of his own")
+	check(keys.size() == 256, "every player has a key of his own")
 	var ages_differ := false
 	var other := _career(6)
 	for team in career.teams:
@@ -296,9 +334,9 @@ func test_results_handed_to_the_season_are_counted_as_well() -> void:
 
 func test_matches_and_goals_add_up_with_the_results() -> void:
 	var career := _career(6)
-	_play_on(career, 9)
-	_check_tallies(career, "after nine matchdays")
-	check(career.record_result(career.quick_result()), "the person's match of the tenth is played")
+	_play_on(career, 10)
+	_check_tallies(career, "after ten matchdays")
+	check(career.record_result(career.quick_result()), "the person's match of the next is played")
 	_check_tallies(career, "in the middle of a matchday")
 	_check_tallies(_copy(career), "read again in the middle of a matchday")
 	var own_goals := 0
@@ -455,20 +493,30 @@ func test_the_line_up_of_the_own_team_can_be_changed_between_matches() -> void:
 
 
 func test_the_target_follows_from_where_the_team_stands() -> void:
-	var expected := {
-		"harbour-herons": [0, 2, "Finish in the top two"],
-		"parkside-hedgehogs": [0, 4, "Finish in the top half"],
-		"canalside-otters": [0, 6, "Stay up"],
-		"old-market-jugglers": [1, 2, "Win promotion"],
-		"corner-kiosk-crew": [1, 4, "Finish in the top half"],
-		"schoolyard-scribblers": [1, 7, "Stay off the bottom"]}
-	for id: String in expected:
-		var career := _career(1, id)
-		check(career.target["division"] == expected[id][0]
-				and career.target["position"] == expected[id][1]
-				and career.target["text"] == expected[id][2],
-				"%s: %s" % [id, career.target])
-		check(career.target["rank"] >= 1 and career.target["rank"] <= 8, "it has its rank")
+	# For every division what is asked of a strong, an ordinary and a weak team.
+	var expected := [
+		["Finish in the top two", "Finish in the top half", "Stay up"],
+		["Win promotion", "Finish in the top half", "Stay up"],
+		["Win promotion", "Finish in the top half", "Stay up"],
+		["Win promotion", "Finish in the top half", "Stay off the bottom"]]
+	var career := _career(1)
+	for division: int in [3, 2, 1, 0]:
+		check(career.season.division_of(OWN) == division, "a team that wins everything climbs "
+				+ "one division a season (%d)" % career.season.division_of(OWN))
+		var others: Array[float] = []
+		for team in career.season.divisions[division].teams:
+			if team.id != OWN:
+				others.append(team.rating())
+		others.sort()
+		for i in 3:
+			Development.set_level(career.own_team(), others[3] + [0.15, 0.0, -0.15][i])
+			var target := career._expectation()
+			check(target["division"] == division and target["text"] == expected[division][i]
+					and target["position"] == [2, 4, 7 if division == 3 else 6][i]
+					and target["rank"] >= 1 and target["rank"] <= 8, "%s" % [target])
+		_play_decided(career, true)
+		career.finish_summer()
+	check(career.season.division_of(OWN) == 0, "until there is nothing above")
 
 
 func test_the_target_does_not_ask_who_is_lined_up() -> void:
@@ -503,13 +551,13 @@ func test_a_season_is_judged_against_its_target() -> void:
 	check(career.due() == Career.Stage.SUMMARY, "after the last matchday the summary is due")
 	var report := career.season_report()
 	var summary := career.season.summary()
-	check(report == career.seasons[0] and report["season"] == 1 and report["division"] == 0
+	check(report == career.seasons[0] and report["season"] == 1 and report["division"] == 3
 			and report["position"] == summary["own_position"]
 			and report["cup"] == summary["own_cup"]
-			and report["target"] == "Stay up" and report["target_position"] == 6
-			and report["met"] == (report["position"] <= 6), "the season is in the history: %s"
+			and report["target"] == "Finish in the top half" and report["target_position"] == 4
+			and report["met"] == (report["position"] <= 4), "the season is in the history: %s"
 			% [report])
-	check(report["verdict"].begins_with("Asked to stay up")
+	check(report["verdict"].begins_with("Asked to finish in the top half")
 			and report["verdict"].contains(" came %s" % Season.ordinal(report["position"])),
 			"with a sentence on it (%s)" % report["verdict"])
 
@@ -536,7 +584,7 @@ func test_the_verdict_says_what_the_place_is_worth() -> void:
 
 func test_honours_add_up_over_the_seasons() -> void:
 	var career := _career(7)
-	check(career.honours() == {"seasons": 0, "titles": 0, "second_titles": 0, "cups": 0,
+	check(career.honours() == {"seasons": 0, "titles": [0, 0, 0, 0], "cups": 0,
 			"promotions": 0, "relegations": 0, "targets_met": 0}, "a career starts with nothing")
 	_play_decided(career, true)
 	var first := career.season_report()
@@ -544,28 +592,30 @@ func test_honours_add_up_over_the_seasons() -> void:
 			and first["verdict"].ends_with("far better than asked."),
 			"a team that wins everything is champion and cup winner (%s)" % first["verdict"])
 	career.finish_summer()
-	check(career.target["division"] == 0 and [2, 4, 6].has(career.target["position"])
+	check(career.target["division"] == 2 and [2, 4, 6].has(career.target["position"])
 			and career.season.number == 2,
 			"the next season has a target of its own (%s)" % [career.target])
 	_play_decided(career, false)
 	var second := career.season_report()
-	check(second["position"] == 8 and not second["met"] and second["division"] == 0
+	check(second["position"] == 8 and not second["met"] and second["division"] == 2
 			and second["verdict"].ends_with(", but came 8th."),
 			"a team that loses everything is last (%s)" % second["verdict"])
 	career.finish_summer()
-	check(career.season.division_of(OWN) == 1 and career.target["division"] == 1,
+	check(career.season.division_of(OWN) == 3 and career.target["division"] == 3,
 			"and goes down")
 	_play_decided(career, true)
-	var third := career.season_report()
-	check(third["division"] == 1 and third["position"] == 1 and third["met"],
-			"where it wins the second division")
-	check(career.honours() == {"seasons": 3, "titles": 1, "second_titles": 1, "cups": 2,
-			"promotions": 1, "relegations": 1, "targets_met": 2},
-			"the honours of three seasons: %s" % [career.honours()])
 	career.finish_summer()
-	check(career.season.division_of(OWN) == 0 and career.seasons.size() == 3
-			and career.season.history.size() == 3 and career.season_report().is_empty(),
-			"and comes up again")
+	_play_decided(career, true)
+	var fourth := career.season_report()
+	check(fourth["division"] == 2 and fourth["position"] == 1 and fourth["met"],
+			"it comes up again and wins the Second Division")
+	check(career.honours() == {"seasons": 4, "titles": [0, 0, 1, 2], "cups": 3,
+			"promotions": 3, "relegations": 1, "targets_met": 3},
+			"the honours of four seasons: %s" % [career.honours()])
+	career.finish_summer()
+	check(career.season.division_of(OWN) == 1 and career.seasons.size() == 4
+			and career.season.history.size() == 4 and career.season_report().is_empty(),
+			"and goes on in the First Division")
 	var copy := _copy(career)
 	check(copy.honours() == career.honours() and copy.seasons == career.seasons
 			and typeof(copy.seasons[0]["position"]) == TYPE_INT
@@ -697,6 +747,8 @@ func test_what_is_not_a_career_is_not_read_as_one() -> void:
 	var newer := saved.duplicate(true)
 	newer["version"] = Career.SAVE_VERSION + 1
 	check(Career.from_dict(newer) == null, "a career of another version is not read")
+	newer["version"] = 1
+	check(Career.from_dict(newer) == null, "nor one of the version that had two divisions")
 	var few := saved.duplicate(true)
 	few["teams"] = few["teams"].slice(0, 12)
 	check(Career.from_dict(few) == null, "nor one of twelve teams")
@@ -710,7 +762,7 @@ func test_what_is_not_a_career_is_not_read_as_one() -> void:
 	twice["teams"][1] = twice["teams"][0]
 	check(Career.from_dict(twice) == null, "nor one with a team twice")
 	var strangers: Array[TeamData] = []
-	for i in 16:
+	for i in 32:
 		strangers.append(Competition.stand_in("stranger-%02d" % i))
 	var elsewhere := saved.duplicate(true)
 	elsewhere["season"] = Season.create(strangers, "", 1).to_dict()
@@ -728,7 +780,8 @@ func test_what_is_not_a_career_is_not_read_as_one() -> void:
 	nobodys["season"]["own"] = "nobody"
 	var read := Career.from_dict(nobodys)
 	check(read != null and read.own_id == "" and read.own_team() == null
-			and read.target.is_empty(), "a team that plays nowhere is nobody's own, and has no target")
+			and read.target.is_empty(),
+			"a team that plays nowhere is nobody's own, and has no target")
 	var sparse := saved.duplicate(true)
 	for key: String in ["target", "seasons", "records", "retired", "newcomers", "offers",
 			"asked", "last_id", "tallied_days", "own_tallied", "rng_seed", "rng_state", "name"]:
@@ -741,5 +794,5 @@ func test_what_is_not_a_career_is_not_read_as_one() -> void:
 	for team in read.teams:
 		for member in read.squad(team.id):
 			keys[member.id] = true
-	check(keys.size() == 128 and read.season.number == 3,
+	check(keys.size() == 256 and read.season.number == 3,
 			"and it can be played on, with a key of his own for every newcomer")

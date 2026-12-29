@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 class_name TeamDatabase
 extends RefCounted
-## All teams there are to play with: the sixteen that come with the game and
-## the ones people have made themselves.
+## All teams there are to play with: the thirty-two that come with the game
+## and the ones people have made themselves.
 ##
 ## The teams that come with the game are invented, and so are their players.
 ## They are made here from a short table and a random generator with a fixed
@@ -22,7 +22,9 @@ const BENCH_GAP := 0.04
 
 ## Name, three letters, home, shirt, shorts, socks, second shirt, second
 ## shorts, and the average rating of the players. The home is also the name
-## of the team's ground in GroundDatabase.BUILT_IN.
+## of the team's ground in GroundDatabase.BUILT_IN. Eight make a division. The
+## players are made one team after the other: a new team goes to the end, or
+## all behind it get other players.
 const BUILT_IN: Array[Array] = [
 	["Harbour Herons", "HAR", "Old Harbour",
 			"1f6fb2", "f2f2f2", "1f6fb2", "f2f2f2", "1f3a5c", 0.70],
@@ -56,6 +58,38 @@ const BUILT_IN: Array[Array] = [
 			"f2f2f2", "1f6fb2", "f2f2f2", "f2d21f", "1f6fb2", 0.50],
 	["Underpass Echoes", "UND", "The Underpass",
 			"5a5a66", "c7f000", "5a5a66", "c7f000", "5a5a66", 0.48],
+	["Toll Gate Tortoises", "TOL", "Toll Gate",
+			"9caf6a", "4a3a24", "9caf6a", "f2f2f2", "4a3a24", 0.47],
+	["Lantern Lane Fireflies", "LAN", "Lantern Lane",
+			"1c2b6b", "f7e35a", "1c2b6b", "f7e35a", "1c2b6b", 0.46],
+	["Button Factory Bobbins", "BOB", "Button Factory",
+			"c79be0", "4b2a5e", "c79be0", "4b2a5e", "c79be0", 0.455],
+	["Weighbridge Walruses", "WEI", "The Weighbridge",
+			"6f8ea3", "22303a", "e9e2d0", "e9e2d0", "22303a", 0.445],
+	["Umbrella Works Ducks", "UMB", "Umbrella Works",
+			"f6e86b", "2a5fa5", "f28c1b", "2a5fa5", "f6e86b", 0.435],
+	["Pump House Splashers", "PUM", "Pump House",
+			"35c3e6", "f2f2f2", "0d4f6b", "0d4f6b", "35c3e6", 0.43],
+	["Ropewalk Knots", "KNO", "The Ropewalk",
+			"d9c08a", "7a1f2b", "d9c08a", "7a1f2b", "d9c08a", 0.435],
+	["Orchard Row Dormice", "DOR", "Orchard Row",
+			"f0a35e", "5a3b1f", "f0a35e", "3f6b35", "f2e6c8", 0.415],
+	["Ice House Mittens", "ICE", "Ice House",
+			"bfeee6", "c2334d", "c2334d", "c2334d", "bfeee6", 0.39],
+	["Tannery Row Slippers", "TAN", "Tannery Row",
+			"6b3e26", "e6b17a", "6b3e26", "e6b17a", "6b3e26", 0.39],
+	["Cycle Shed Sparrows", "CYC", "Cycle Sheds",
+			"a6d63a", "24242b", "a6d63a", "24242b", "a6d63a", 0.385],
+	["Pickle Works Crickets", "PIC", "Pickle Works",
+			"1f5f3f", "c6e26b", "1f5f3f", "c6e26b", "1f5f3f", 0.375],
+	["Tin Shed Rattles", "TIN", "Tin Sheds",
+			"b9bec6", "d9482b", "b9bec6", "d9482b", "2b2b33", 0.365],
+	["Laundry Lane Pegs", "PEG", "Laundry Lane",
+			"f5b8c4", "3c7fc1", "f2f2f2", "3c7fc1", "f5b8c4", 0.36],
+	["Nettle Bank Beetles", "NET", "Nettle Bank",
+			"3d2a8c", "8fd14f", "3d2a8c", "8fd14f", "3d2a8c", 0.35],
+	["Sandpit Lane Shovels", "SAN", "The Sandpit",
+			"a3339a", "f3d9a0", "a3339a", "f3d9a0", "a3339a", 0.34],
 ]
 
 const FIRST_NAMES: Array[String] = [
@@ -249,7 +283,7 @@ static func make_id(name: String) -> String:
 	return id.trim_suffix("-")
 
 
-## The sixteen teams that come with the game, the same every time.
+## The teams that come with the game, the same every time.
 static func built_in_teams() -> Array[TeamData]:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2027

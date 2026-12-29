@@ -39,9 +39,9 @@ func _files() -> Array:
 	return Array(DirAccess.get_files_at(TEST_FOLDER))
 
 
-func test_the_game_comes_with_sixteen_complete_teams() -> void:
+func test_the_game_comes_with_thirty_two_complete_teams() -> void:
 	var teams := TeamDatabase.built_in_teams()
-	check(teams.size() == 16, "there are sixteen teams")
+	check(teams.size() == 32, "there are thirty-two teams")
 	var ids := {}
 	var names := {}
 	var short_names := {}
@@ -51,7 +51,8 @@ func test_the_game_comes_with_sixteen_complete_teams() -> void:
 		names[team.name] = true
 		short_names[team.short_name] = true
 		check(team.problem() == "", "%s can play (%s)" % [team.name, team.problem()])
-		check(team.id == TeamDatabase.make_id(team.name), "%s: the id is made from the name" % team.name)
+		check(team.id == TeamDatabase.make_id(team.name),
+				"%s: the id is made from the name" % team.name)
 		check(team.short_name.length() == 3 and team.short_name == team.short_name.to_upper(),
 				"%s: the short name is three capital letters" % team.name)
 		check(team.players.size() == TeamDatabase.SQUAD_SIZE, "%s has a full squad" % team.name)
@@ -60,14 +61,15 @@ func test_the_game_comes_with_sixteen_complete_teams() -> void:
 		for i in team.players.size():
 			var player := team.players[i]
 			player_names[player.name] = true
-			check(int(player.role) == TeamDatabase.ROLES[i], "%s: player %d has his role" % [team.name, i])
+			check(int(player.role) == TeamDatabase.ROLES[i],
+					"%s: player %d has his role" % [team.name, i])
 			for rating in PlayerAttributes.NAMES:
 				var value: float = player.attributes.get(rating)
 				check(value >= 0.2 and value <= 0.95,
 						"%s, %s: %s is in range (%.2f)" % [team.name, player.name, rating, value])
-	check(ids.size() == 16 and names.size() == 16 and short_names.size() == 16,
+	check(ids.size() == 32 and names.size() == 32 and short_names.size() == 32,
 			"ids, names and short names are all different")
-	check(player_names.size() == 16 * TeamDatabase.SQUAD_SIZE, "no two players share a name")
+	check(player_names.size() == 32 * TeamDatabase.SQUAD_SIZE, "no two players share a name")
 
 
 func test_the_teams_are_the_same_every_time() -> void:
@@ -83,9 +85,9 @@ func test_the_teams_are_the_same_every_time() -> void:
 
 func test_the_table_orders_the_teams_by_strength() -> void:
 	var teams := TeamDatabase.built_in_teams()
-	check(teams[0].rating() > teams[15].rating() + 0.15,
+	check(teams[0].rating() > teams[31].rating() + 0.3,
 			"the first team is clearly better than the last (%.2f against %.2f)" % [
-			teams[0].rating(), teams[15].rating()])
+			teams[0].rating(), teams[31].rating()])
 	for team in teams:
 		var keeper := team.players[0]
 		var forward := team.players[3]
@@ -136,14 +138,14 @@ func test_teams_people_make_are_saved_and_found_again() -> void:
 	var other := TeamDatabase.new()
 	other.user_folder = TEST_FOLDER
 	other.load_user_teams()
-	check(other.teams.size() == 17, "another database finds it")
+	check(other.teams.size() == 33, "another database finds it")
 	var found := other.find(team.id)
 	check(found != null and found.name == team.name and not found.built_in, "with its name")
 
 	var changed := TeamData.from_dict(database.teams[0].to_dict())
 	changed.name = "Harbour Herons Reloaded"
 	check(other.save_user_team(changed) == "", "a changed team of the game is saved")
-	check(other.teams.size() == 17 and other.find(changed.id).name == changed.name,
+	check(other.teams.size() == 33 and other.find(changed.id).name == changed.name,
 			"and takes the place of the original")
 
 	var broken := TeamData.new()
@@ -151,7 +153,7 @@ func test_teams_people_make_are_saved_and_found_again() -> void:
 
 	other.delete_user_team(changed.id)
 	other.delete_user_team(team.id)
-	check(other.teams.size() == 16, "deleted teams are gone")
+	check(other.teams.size() == 32, "deleted teams are gone")
 	check(other.find(changed.id).name == "Harbour Herons", "and the original is back")
 	_empty_test_folder()
 
@@ -167,11 +169,11 @@ func test_a_team_stays_in_the_file_it_came_from() -> void:
 	check(database.save_user_team(team) == "" and _files() == ["From a Friend.JSON"],
 			"the team is saved to the file it came from (%s)" % [_files()])
 	database = _database()
-	check(database.find("cool-team").name == "Cooler Team" and database.teams.size() == 17,
+	check(database.find("cool-team").name == "Cooler Team" and database.teams.size() == 33,
 			"and is there as it was saved when the game starts the next time")
 	check(database.delete_user_team("cool-team") == "" and _files().is_empty()
 			and database.find("cool-team") == null, "deleting it deletes that file")
-	check(_database().teams.size() == 16, "for good")
+	check(_database().teams.size() == 32, "for good")
 	_empty_test_folder()
 
 
@@ -183,7 +185,7 @@ func test_two_files_with_the_same_id_are_two_teams() -> void:
 	_write("harbour.json", JSON.stringify(_own_team("Mine", "harbour-herons").to_dict()))
 	_write("harbour too.json", JSON.stringify(_own_team("Mine Too", "harbour-herons").to_dict()))
 	var database := _database()
-	check(database.teams.size() == 20 and database.refused.is_empty(),
+	check(database.teams.size() == 36 and database.refused.is_empty(),
 			"none of them is lost (%d teams)" % database.teams.size())
 	check(database.find("twins").name == "Twins", "the file named after the id keeps it")
 	check(database.find("twins-2").name == "The Copy" and database.find("twins-3").name
@@ -212,7 +214,7 @@ func test_what_cannot_be_used_is_named_and_left_alone() -> void:
 	for file: String in contents:
 		_write(file, contents[file])
 	var database := _database()
-	check(database.teams.size() == 16, "none of them is a team")
+	check(database.teams.size() == 32, "none of them is a team")
 	var reasons := {}
 	for entry in database.refused:
 		reasons[entry["file"]] = entry["reason"]
@@ -250,7 +252,7 @@ func test_any_name_can_be_saved() -> void:
 		check(not SavedFolder.RESERVED.has(file.get_basename().to_lower()),
 				"%s is a name for a file anywhere" % file)
 	database = _database()
-	check(database.teams.size() == 16 + names.size() and database.refused.is_empty(),
+	check(database.teams.size() == 32 + names.size() and database.refused.is_empty(),
 			"all are there when the game starts the next time")
 	var found := {}
 	for team in database.teams:

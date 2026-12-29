@@ -183,7 +183,7 @@ func test_a_missing_file_is_no_season() -> void:
 
 func test_a_damaged_file_is_no_season() -> void:
 	var store := _store()
-	var whole := JSON.stringify({"version": 1, "half_seconds": 150.0,
+	var whole := JSON.stringify({"version": SeasonStore.SAVE_VERSION, "half_seconds": 150.0,
 			"season": _session(7).season.to_dict()})
 	var texts: Array[String] = ["", "not a season at all", "{", whole.left(whole.length() / 2),
 			whole.replace("\"number\":1", "\"number\":null"),
@@ -294,6 +294,35 @@ func test_a_season_that_cannot_be_read_is_kept() -> void:
 			and FileAccess.get_file_as_string(FOLDER + "/season.damaged.json") == cut
 			and FileAccess.get_file_as_string(FOLDER + "/season.damaged-2.json") == "{",
 			"so that both are kept")
+	SeasonSession.current = null
+	_clean_up()
+
+
+func test_a_season_of_two_divisions_is_refused_and_kept() -> void:
+	var store := _store()
+	store.save(_session(7).season)
+	var old: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(STORE_PATH))
+	old["version"] = 1
+	old["season"]["version"] = 1
+	old["season"]["divisions"] = old["season"]["divisions"].slice(0, 2)
+	var text := JSON.stringify(old)
+	_write(text)
+	SeasonStartScreen.remembered = {}
+	SeasonSession.current = null
+	var screen := SeasonStartScreen.new()
+	screen.store = SeasonStore.new(STORE_PATH)
+	screen.database = TeamDatabase.new()
+	_check_walkable(screen, "a season of two divisions")
+	check(screen.is_setting_up() and screen.store.outdated
+			and screen.hint.text == SeasonStartScreen.OUTDATED % "season.damaged.json"
+			and screen.hint.text.contains("two divisions"),
+			"the screen says why it cannot go on (%s)" % screen.hint.text)
+	check(FileAccess.get_file_as_string(STORE_PATH) == text, "and leaves the file alone")
+	screen.go_on()
+	screen.free()
+	check(store.load_season(TeamDatabase.new()).day == 0 and not store.outdated
+			and FileAccess.get_file_as_string(FOLDER + "/season.damaged.json") == text,
+			"a new season keeps the old one beside it")
 	SeasonSession.current = null
 	_clean_up()
 
@@ -409,7 +438,7 @@ func test_the_main_menu_leads_to_the_season_and_the_cup() -> void:
 func test_the_teams_of_a_season_make_room_for_new_ones() -> void:
 	var database := TeamDatabase.new()
 	var usual := SeasonStartScreen.teams_for_a_season(database)
-	check(usual.size() == 16, "a season has sixteen teams")
+	check(usual.size() == 32, "a season has thirty-two teams")
 	for i in range(1, usual.size()):
 		check(usual[i - 1].rating() >= usual[i].rating(), "the best come first (%d)" % i)
 	var weakest := usual[-1]
@@ -419,7 +448,7 @@ func test_the_teams_of_a_season_make_room_for_new_ones() -> void:
 	made.built_in = false
 	database.teams.append(made)
 	var with_new := SeasonStartScreen.teams_for_a_season(database)
-	check(with_new.size() == 16 and with_new.has(made), "a team somebody made takes part")
+	check(with_new.size() == 32 and with_new.has(made), "a team somebody made takes part")
 	check(not with_new.has(weakest), "and the weakest of the others makes room")
 	made.unlimited = true
 	check(SeasonStartScreen.teams_for_a_season(database) == usual,
@@ -427,7 +456,7 @@ func test_the_teams_of_a_season_make_room_for_new_ones() -> void:
 	made.id = usual[0].id
 	database.teams.erase(usual[0])
 	var without := SeasonStartScreen.teams_for_a_season(database)
-	check(without.size() == 16 and not without.has(made) and without[0].id == usual[0].id
+	check(without.size() == 32 and not without.has(made) and without[0].id == usual[0].id
 			and without[0].built_in, "and the team of the game plays where it stands in for one")
 
 
@@ -435,18 +464,18 @@ func test_teams_without_a_place_in_the_season_are_named() -> void:
 	var database := TeamDatabase.new()
 	check(SeasonStartScreen.crowded_out(database).is_empty(), "the teams of the game have room")
 	var made: Array[TeamData] = []
-	for i in 21:
+	for i in 37:
 		var team := TeamData.from_dict(database.teams[i % 8].to_dict())
 		team.id = "made-%d" % i
 		team.name = "Made %d" % i
 		team.built_in = false
 		made.append(team)
-	database.teams.append_array(made.slice(0, 16))
-	check(SeasonStartScreen.crowded_out(database).is_empty(), "sixteen of one's own have room")
-	database.teams.append_array(made.slice(16))
+	database.teams.append_array(made.slice(0, 32))
+	check(SeasonStartScreen.crowded_out(database).is_empty(), "thirty-two of one's own have room")
+	database.teams.append_array(made.slice(32))
 	var chosen := SeasonStartScreen.teams_for_a_season(database)
 	var names := SeasonStartScreen.crowded_out(database)
-	check(names.size() == 5, "of twenty-one, five have not")
+	check(names.size() == 5, "of thirty-seven, five have not")
 	for team in made:
 		check(chosen.has(team) != names.has(team.name), "%s is one or the other" % team.name)
 	var screen := SeasonStartScreen.new()
@@ -502,10 +531,11 @@ func test_a_new_season_is_set_up_and_saved() -> void:
 	screen.database = TeamDatabase.new()
 	_check_walkable(screen, "a new season")
 	check(screen.is_setting_up() and screen.saved == null, "without a saved season, a new one")
-	check(screen.board.tiles.size() == 16 and screen.board.captions.size() == 2,
-			"all sixteen teams, in their two divisions")
-	check(screen.board.captions[0].text == "FIRST DIVISION"
-			and screen.board.captions[1].text == "SECOND DIVISION", "which are named")
+	check(screen.board.tiles.size() == 32 and screen.board.captions.size() == 4,
+			"all thirty-two teams, in their four divisions")
+	for i in screen.board.captions.size():
+		check(screen.board.captions[i].text == Season.DIVISION_NAMES[i].to_upper(),
+				"which are named (%s)" % screen.board.captions[i].text)
 	check(screen.first_focus() == screen.board.tiles[0] and screen.chosen_team() != null,
 			"the focus starts on the team that is picked")
 	check(not screen.fresh.visible, "there is nothing to replace")
@@ -514,7 +544,7 @@ func test_a_new_season_is_set_up_and_saved() -> void:
 	check(screen.chosen_team() == tile.team and screen.board.picked().size() == 1,
 			"pressing a team picks it and lets go of the other")
 	check(screen.card.title.text == tile.team.name
-			and screen.card.tag.text == "YOUR TEAM  ·  SECOND DIVISION",
+			and screen.card.tag.text == "YOUR TEAM  ·  FIRST DIVISION",
 			"the card shows it and where it starts (%s)" % screen.card.tag.text)
 	screen.half.step(-1)
 	check(screen.level.index == QuickMatchScreen.NORMAL_LEVEL, "the computer starts out normal")
@@ -556,7 +586,7 @@ func test_a_saved_season_is_continued_or_replaced() -> void:
 	check(not screen.is_setting_up() and screen.saved != null, "a saved season is shown")
 	check(screen.first_focus() == screen.go and screen.go.text == SeasonStartScreen.CONTINUE,
 			"with the button to continue under the focus")
-	check(screen.saved_lines[0] == "Season 1  ·  matchday 8 of 18",
+	check(screen.saved_lines[0] == "Season 1  ·  matchday 8 of 19",
 			"and where it stands (%s)" % [screen.saved_lines])
 	Ui.wanted_scene = ""
 	screen.go_on()
@@ -651,7 +681,7 @@ func test_every_screen_of_a_season_can_be_built_and_walked() -> void:
 
 
 func test_the_hub_shows_the_next_match() -> void:
-	for day: int in [0, 2, 4, 9, 13]:
+	for day: int in [0, 2, 4, 8, 14]:
 		var session := _session(day)
 		var season := session.season
 		var hub := _hub(session)
@@ -662,7 +692,7 @@ func test_the_hub_shows_the_next_match() -> void:
 				% day)
 		check(hub.next_title.text == season.next_title(), "matchday %d: it says what it is (%s)"
 				% [day, hub.next_title.text])
-		check(hub.next_caption.text == "SEASON 1  ·  MATCHDAY %d OF 18" % (day + 1),
+		check(hub.next_caption.text == "SEASON 1  ·  MATCHDAY %d OF 19" % (day + 1),
 				"matchday %d: and where in the season (%s)" % [day, hub.next_caption.text])
 		var sides: Array[String] = [fixture.home, fixture.away]
 		for side in 2:
@@ -676,7 +706,7 @@ func test_the_hub_shows_the_next_match() -> void:
 					"matchday %d: and it says who plays it (%s)" % [day, below.text])
 		check(season.is_cup_day(day) == hub.next_title.text.begins_with(season.cup.name),
 				"matchday %d: league or cup" % day)
-		check(hub.strip.days.size() == 18 and hub.strip.days[day]["next"]
+		check(hub.strip.days.size() == 19 and hub.strip.days[day]["next"]
 				and hub.calendar.days[day]["opponent"] == season.team_name(
 				fixture.opponent_of(OWN)), "matchday %d: the calendar points at it" % day)
 		var own_lines := 0
@@ -693,7 +723,7 @@ func test_the_hub_shows_the_next_match() -> void:
 func test_the_hub_goes_on_without_a_match_of_ones_own() -> void:
 	var found: SeasonSession = null
 	for seed_value in range(1, 60):
-		var session := _session(6, seed_value)
+		var session := _session(5, seed_value)
 		if session.season.next_kind() == Season.Next.NO_MATCH:
 			found = session
 			break
@@ -710,14 +740,14 @@ func test_the_hub_goes_on_without_a_match_of_ones_own() -> void:
 			"and the hub says why (%s)" % hub.next_note.text)
 	_check_walkable(hub, "the hub on a matchday without a match")
 	hub.go_on()
-	check(found.season.day == 7 and found.last_result == null, "going on plays the matchday")
+	check(found.season.day == 6 and found.last_result == null, "going on plays the matchday")
 	check(hub.sheet() == SeasonHubScreen.Sheet.MATCHDAY and hub.above() == null,
 			"and shows its results, without a result of one's own")
 	for line in hub.played.matches():
 		check(line["score"] != "", "every tie has a result (%s v %s)" % [line["home"],
 				line["away"]])
 	var read := store.load_season(TeamDatabase.new())
-	check(read != null and read.day == 7, "and the season is saved")
+	check(read != null and read.day == 6, "and the season is saved")
 	hub.free()
 	_clean_up()
 
@@ -748,9 +778,9 @@ func test_the_table_is_in_the_order_of_the_league() -> void:
 						and line["figures"][0] == str(table[i].played),
 						"%s: with its points and matches" % what)
 				var moves := 0
-				if shown == 0 and i >= standings.size() - Season.PROMOTED:
+				if shown < 3 and i >= 6:
 					moves = -1
-				elif shown == 1 and i < Season.PROMOTED:
+				elif shown > 0 and i < 2:
 					moves = 1
 				check(line["moves"] == moves, "%s, division %d: place %d moves %d" % [what,
 						shown, i + 1, moves])
@@ -763,7 +793,7 @@ func test_the_tree_has_the_right_names() -> void:
 		var session: SeasonSession = sessions[what]
 		var cup := session.season.cup
 		var hub := _hub(session)
-		check(hub.tree.rounds.size() == cup.round_count() and hub.tree.rounds.size() == 4,
+		check(hub.tree.rounds.size() == cup.round_count() and hub.tree.rounds.size() == 5,
 				"%s: the tree has the rounds of the cup" % what)
 		for round_index in cup.round_count():
 			var ties := cup.fixtures(round_index)
@@ -811,12 +841,12 @@ func test_a_quick_result_moves_the_season_on_and_saves_it() -> void:
 		over.close()
 	check(hub.above() == null and hub.sheet() == SeasonHubScreen.Sheet.MATCHDAY,
 			"then the hub shows the matchday")
-	check(hub.played.matches().size() == 8, "with all its matches")
+	check(hub.played.matches().size() == 16, "with all its matches")
 	for line in hub.played.matches():
 		check(line["score"] != "", "%s v %s has a result" % [line["home"], line["away"]])
 	check(hub.news.plain.strip_edges() == "\n".join(session.season.news)
 			and not session.season.news.is_empty(), "and the news of the matchday")
-	check(hub.next_caption.text == "SEASON 1  ·  MATCHDAY 2 OF 18", "the next match is up")
+	check(hub.next_caption.text == "SEASON 1  ·  MATCHDAY 2 OF 19", "the next match is up")
 	var read := store.load_season(TeamDatabase.new())
 	check(read != null and read.day == 1 and _text(read) == _text(session.season),
 			"and the season is saved")
@@ -1004,17 +1034,26 @@ func test_the_end_of_a_season_leads_to_the_next() -> void:
 		hub.free()
 		return
 	end.ensure_built()
-	check(end.champion_text == season.team_name(summary["champion"])
+	check(end.champion_text == season.team_name(summary["champions"][0])
 			and end.champion_text == season.team_name(season.divisions[0].standings()[0]),
-			"the champions are the first of the first division (%s)" % end.champion_text)
+			"the champions are the first of the best division (%s)" % end.champion_text)
 	check(end.cup_text == season.team_name(season.cup.winner_id()),
 			"the cup winners are the winners of the final (%s)" % end.cup_text)
 	var second := season.divisions[1].standings()
 	var first := season.divisions[0].standings()
-	check(end.up_text == "%s and %s" % [season.team_name(second[0]), season.team_name(second[1])],
-			"the first two of the second division go up (%s)" % end.up_text)
-	check(end.down_text == "%s and %s" % [season.team_name(first[6]), season.team_name(first[7])],
-			"the last two of the first division go down (%s)" % end.down_text)
+	for i in season.divisions.size():
+		var names := PackedStringArray()
+		for id in season.divisions[i].standings():
+			names.append(season.team_name(id))
+		var up := names.slice(0, 2) if i > 0 else PackedStringArray()
+		var down := names.slice(6) if i < 3 else PackedStringArray()
+		check(end.up_names[i] == up, "the first two of the %s go up (%s)" % [
+				season.divisions[i].name, end.up_names[i]])
+		check(end.down_names[i] == down, "and its last two go down (%s)" % end.down_names[i])
+		for mover in up + down:
+			check(not end.find_children("*", "FitLabel", true, false).filter(
+					func(label: FitLabel) -> bool: return label.text == mover).is_empty(),
+					"%s can be read there" % mover)
 	var place := "%s in the %s" % [Season.ordinal(season.own_league().position_of(OWN)),
 			season.own_league().name]
 	check(end.own_text.begins_with(place) or end.own_text.begins_with("Champions"),
@@ -1032,7 +1071,7 @@ func test_the_end_of_a_season_leads_to_the_next() -> void:
 			"with the divisions as they are after going up and down")
 	check(hub.step() != SeasonHubScreen.Step.REVIEW
 			and hub.sheet() == SeasonHubScreen.Sheet.OVERVIEW
-			and hub.next_caption.text == "SEASON 2  ·  MATCHDAY 1 OF 18",
+			and hub.next_caption.text == "SEASON 2  ·  MATCHDAY 1 OF 19",
 			"and the hub shows the new season (%s)" % hub.next_caption.text)
 	check(hub.news.plain.contains("Season 2 begins")
 			and hub.news.plain.contains(end.champion_text),
@@ -1071,7 +1110,7 @@ func test_the_history_of_earlier_seasons_is_shown() -> void:
 	for i in end.history_lines.size():
 		var entry: Dictionary = session.season.history[i]
 		check(end.history_lines[i][0] == str(i + 1)
-				and end.history_lines[i][1] == session.season.team_name(entry["champion"])
+				and end.history_lines[i][1] == session.season.team_name(entry["champions"][0])
 				and end.history_lines[i][2] == session.season.team_name(entry["cup_winner"]),
 				"season %d: its champions and cup winners (%s)" % [i + 1, end.history_lines[i]])
 		check(end.history_lines[i][3].contains("Division"), "season %d: and one's own place" % (
@@ -1093,7 +1132,7 @@ func test_a_cup_is_set_up_as_its_controls_say() -> void:
 	screen.database = TeamDatabase.new()
 	screen.rng.seed = 3
 	_check_walkable(screen, "a new cup")
-	check(screen.board.tiles.size() == 16, "all sixteen teams can be picked")
+	check(screen.board.tiles.size() == 32, "all thirty-two teams can be picked")
 	check(screen.wanted() == 8 and screen.picked().size() == 8 and screen.own_id() == "",
 			"it starts with eight teams at random and none of one's own")
 	check(screen.begin.focus_mode == Control.FOCUS_ALL and screen.first_focus() == screen.begin,
@@ -1108,7 +1147,7 @@ func test_a_cup_is_set_up_as_its_controls_say() -> void:
 				"asked for %d teams, it picks as many" % Cup.SIZES[size_index])
 		_check_walkable(screen, "a cup of %d" % Cup.SIZES[size_index])
 	check(screen.board.tiles[0].focus_mode == Control.FOCUS_NONE,
-			"with all sixteen in, there is nothing to pick")
+			"with all of them in, there is nothing to pick")
 	screen.teams.index = 0
 	screen.teams.changed.emit(0)
 	var inside := screen.picked()
