@@ -11,6 +11,15 @@ those of godot/data/seating.gd; x runs along a side, -z away from the pitch.
                                       closes the stand at its ends
     Steel, SteelLeft, SteelRight      the same with two tiers
     Upper, UpperLeft, UpperRight      what a third one adds
+    PlanksBesideLeft, ...             what stands beside an end nothing is built on
+    PlanksLongLeft, PlanksLongRight, PlanksShortLeft, PlanksShortRight, ...
+                                      the arms of a corner, at the end of a stand
+                                      along a touchline and behind a goal
+    PlanksWay, ...                    PlanksLongLeft with room for the way in
+    PlanksTunnel, ...                 the way in
+    PlanksAngular, PlanksRound, ...   the wedge of a corner
+    UpperCutLeft, UpperCutRight       what closes a short arm whose wedge is hidden
+    Yard                              what is around the kiosk behind a corner
     Seat                              one seat, its floor under the origin
     Bench1, Bench2, Bench3            benches
     Advert1 to Advert8, AdvertFeet    boards
@@ -20,9 +29,13 @@ those of godot/data/seating.gd; x runs along a side, -z away from the pitch.
 import os
 import sys
 
+import numpy as np
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "blender", "common"))
 sys.path.insert(0, os.path.join(ROOT, "blender", "stands"))
+import corner  # noqa: E402
+import entrance  # noqa: E402
 import kiosk  # noqa: E402
 import kit  # noqa: E402
 import plan  # noqa: E402
@@ -73,6 +86,65 @@ def stand(parts, name, block, end, depth, under=None):
     parts[name], parts[name + "Left"], parts[name + "Right"] = middle, left, right
 
 
+## The second arm of a corner as its wedge sees it.
+def _beyond(long):
+    return np.array(((0.0, 1.0, 0.0, 0.0), (-1.0, 0.0, 0.0, -long), (0.0, 0.0, 1.0, 0.0),
+                     (0.0, 0.0, 0.0, 1.0)))
+
+
+def corners(parts, look, block, depth, under=None):
+    """The arms and wedges of one look, and the way in. `under` is what the
+    upper tier stands over: the name of the look that is below it."""
+    wide, long = depth + plan.SHADE, plan.ARMS["Long"][0]
+    block = block()
+    wedges = [corner.wedge(look, round_) for round_ in (False, True)]
+    arms = {(name, right): corner.arm(look, name, right) for name in plan.ARMS for right in (False, True)}
+    arms["Way", False] = corner.arm(look, "Long", False, True)
+    way_in = entrance.LOOKS[look]()
+    low = {key: corner.arm(under, key[0].replace("Way", "Long"), key[1], key[0] == "Way")
+           for key in arms} if under else {}
+    low_wedges = [corner.wedge(under, round_) for round_ in (False, True)] if under else []
+    for (name, right), shape in arms.items():
+        far = plan.ARMS["Long" if name == "Way" else name][0]
+        beside = [(block, -plan.HALF), (wedges[0], far)]
+        if under:
+            beside += [(low[name, right], 0.0), (low_wedges[0], far)]
+        if name == "Way":
+            beside.append((way_in, 0.0))
+        kit.shade(shape, beside)
+        ends = far - (plan.TUNNEL_WIDTH if name == "Way" else 0.0)
+        kit.shade_on_ground(shape, kit.tree([(shape, 0.0)] + beside), 0.0, ends,
+                            wide if under else 0.55, plan.STAND_DEPTH + 2.2 if under else wide)
+    for i, shape in enumerate(wedges):
+        beside = [(arms["Long", True], -long), (arms["Long", True], _beyond(0.0) @ _flip(long))]
+        if under:
+            beside += [(low["Long", True], -long), (low_wedges[i], 0.0),
+                       (low["Long", True], _beyond(0.0) @ _flip(long))]
+        kit.shade(shape, beside)
+        far = plan.STAND_DEPTH + 2.2 if under else wide
+        kit.shade_on_ground(shape, kit.tree([(shape, 0.0)] + beside), 0.0, far, 0.0, far)
+    beside = [(arms["Way", False], 0.0), (wedges[0], long)]
+    if under:
+        beside += [(low["Way", False], 0.0), (low_wedges[0], long)]
+    # Light comes in at its mouths alone.
+    kit.shade(way_in, beside, 5.0)
+    for (name, right), shape in arms.items():
+        if name == "Way":
+            parts[look + "Way"] = kit.mirrored(shape)
+        else:
+            parts[look + name + ("Right" if right else "Left")] = \
+                shape if right else kit.mirrored(shape)
+    parts[look + "Angular"], parts[look + "Round"] = wedges
+    parts[look + "Tunnel"] = kit.mirrored(way_in)
+
+
+def _flip(long):
+    """An arm at a left end: grown from where the corner is towards its stand."""
+    flip = np.eye(4)
+    flip[0, 0], flip[0, 3] = -1.0, long
+    return flip
+
+
 def alone(parts, name, shape, room, step=0.25):
     kit.shade(shape)
     if room:
@@ -86,6 +158,19 @@ def models():
     stand(parts, "Steel", steel.block, steel.end, 4.9)
     below = steel.block()
     stand(parts, "Upper", upper.block, upper.end, 4.9, below)
+    for right, name in enumerate(("Left", "Right")):
+        for look, make in (("Planks", planks.things), ("Steel", steel.things)):
+            shape = make(right)
+            kit.shade(shape)
+            parts[look + "Beside" + name] = shape
+    corners(parts, "Planks", planks.block, 3.2)
+    corners(parts, "Steel", steel.block, 4.9)
+    corners(parts, "Upper", upper.block, 4.9, "Steel")
+    for name in ("Left", "Right"):
+        # Both have the frame that a wedge would bring.
+        shape = upper.end(True, flagged=False)
+        kit.shade(shape, [(upper.block(), 0.0), (below, 0.0)])
+        parts["UpperCut" + name] = shape if name == "Right" else kit.mirrored(shape)
     seat = steel.seat()
     kit.shade(seat)
     parts["Seat"] = seat
@@ -97,6 +182,9 @@ def models():
     alone(parts, "AdvertFeet", small.advert_feet(), None)
     for i, make in enumerate((kiosk.first, kiosk.second, kiosk.third)):
         alone(parts, "Kiosk%d" % (i + 1), make(), (-3.0, 3.0, -2.0, 2.2), 0.3)
+    yard = entrance.yard()
+    kit.shade(yard, [(kiosk.second(), 0.0)])
+    parts["Yard"] = yard
     for name, shape in parts.items():
         kit.check(name, shape)
     kit.write(os.path.join(OUT, "stands.glb"), parts)

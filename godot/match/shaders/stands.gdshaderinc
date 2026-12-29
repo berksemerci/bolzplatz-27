@@ -24,12 +24,16 @@ uniform vec3 grey_wood : source_color = vec3(0.55, 0.51, 0.45);
 uniform vec2 cage = vec2(23.2, 13.2);
 // 1 for a stand with an upper tier, which keeps light from the rows below.
 uniform float decked = 0.0;
+// 1 where the rows run around the corner of the cage and not to a right angle.
+uniform float round_corners = 0.0;
 // From 0 by day to 1 at night, and how much light spills from the pitch.
 uniform float lamps = 0.0;
 uniform float flood = 0.0;
+// How bright its own lamps are by day.
+uniform float own_lamps = 0.0;
 // Lamps of its own: each from one point to another, with its strength in w.
-uniform vec4 lamp_from[4];
-uniform vec4 lamp_to[4];
+uniform vec4 lamp_from[6];
+uniform vec4 lamp_to[6];
 uniform vec3 lamp_light : source_color = vec3(1.0, 0.84, 0.6);
 
 const int TIMBER = 0;
@@ -192,6 +196,10 @@ void fragment() {
 	bool at_end = out_there.x > out_there.y;
 	float back = max(out_there.x, out_there.y);
 	vec3 outward = at_end ? vec3(sign(world.x), 0.0, 0.0) : vec3(0.0, 0.0, sign(world.z));
+	if (round_corners > 0.5 && min(out_there.x, out_there.y) > 0.0) {
+		back = length(out_there);
+		outward = vec3(out_there.x * sign(world.x), 0.0, out_there.y * sign(world.z)) / back;
+	}
 	vec3 up_there = normalize((INV_VIEW_MATRIX * vec4(smooth_normal, 0.0)).xyz);
 	// At the edge of a face a point may lie a little outside it.
 	float seen_sky = clamp(sky, 0.0, 1.0);
@@ -212,10 +220,10 @@ void fragment() {
 
 	NORMAL = bend(smooth_normal, VERTEX, UV, slopes);
 	vec3 glow = vec3(0.0);
-	float lit = smoothstep(0.3, 1.0, lamps);
+	float lit = smoothstep(0.3, 1.0, max(lamps, own_lamps));
 	if (lit > 0.0) {
 		vec3 bent = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
-		for (int i = 0; i < 4; i++) {
+		for (int i = 0; i < 6; i++) {
 			if (lamp_from[i].w <= 0.0) {
 				continue;
 			}
@@ -229,7 +237,7 @@ void fragment() {
 		}
 		glow *= max(seen, vec3(0.0)) * lit * sqrt(seen_sky);
 		if (stuff == LAMP) {
-			glow = as_light(lamp_light) * 5.0 * smoothstep(0.3, 0.5, lamps);
+			glow = as_light(lamp_light) * 5.0 * smoothstep(0.3, 0.5, max(lamps, own_lamps));
 		} else if (stuff == GLASS) {
 			// The light inside, brighter near the ceiling.
 			glow += as_light(lamp_light) * (0.45 + 0.35 * look.r) * lit;

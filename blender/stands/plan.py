@@ -24,6 +24,15 @@ BENCH_SEATS = 6
 KIOSK_SIZE = (2.4, 2.9, 2.8)
 ADVERT_SIZE = (6.0, 0.9)
 
+## The arms of a corner: how long they are and how many seats a row has there,
+## along a touchline and behind a goal. What is left of an arm is its aisle.
+ARMS = {"Long": (10.0, 14), "Short": (6.6, 9)}
+## The way in, from the corner of the cage, and the seats of the rows beside it.
+TUNNEL_WIDTH = 2.8
+TUNNEL_SEATS = 12
+## The seats of every row in the wedge, half of them on each side of an angle.
+WEDGE = [[4, 6], [8, 10], [10, 12, 14]]
+
 # --- what only the models know ---------------------------------------------------
 
 HALF = BLOCK_WIDTH / 2

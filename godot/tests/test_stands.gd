@@ -5,9 +5,9 @@ extends TestCase
 
 const FOLDER := "res://art/models/stands"
 ## What a complete ground may cost.
-const MOST_TRIANGLES := 180000
-const MOST_DRAWS := 25
-const MOST_BYTES := 5 * 1024 * 1024
+const MOST_TRIANGLES := 330000
+const MOST_DRAWS := 40
+const MOST_BYTES := 7 * 1024 * 1024
 
 
 func test_people_sit_on_what_is_built() -> void:

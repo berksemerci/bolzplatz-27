@@ -291,13 +291,28 @@ class Shape:
         return len(self.faces) + len(self.veil[2])
 
 
+def mirrored(shape):
+    """Turns a shape round so that its right is its left."""
+    flip = np.array((-1.0, 1.0, 1.0))
+    shape.points = [p * flip for p in shape.points]
+    shape.normals = [n * flip for n in shape.normals]
+    shape.middles = [m * flip for m in shape.middles]
+    shape.faces = [f[::-1] for f in shape.faces]
+    points, colours, faces = shape.veil
+    shape.veil = ([p * flip for p in points], colours, [f[::-1] for f in faces])
+    return shape
+
+
 def tree(shapes):
-    """What keeps the sky off: shapes, each with how far along x it is moved."""
+    """What keeps the sky off: shapes, each with how far along x it is moved, or
+    with the matrix that moves it."""
     points, faces, count = [], [], 0
     for shape, x in shapes:
-        p = np.concatenate(shape.points) + (x, 0, 0)
+        p = np.concatenate(shape.points)
+        p = p + (x, 0, 0) if np.ndim(x) == 0 else p @ x[:3, :3].T + x[:3, 3]
         points.append(p)
-        faces += [tuple(i + count for i in f) for f in shape.faces]
+        turned = np.ndim(x) > 0 and np.linalg.det(x[:3, :3]) < 0
+        faces += [tuple(i + count for i in (f[::-1] if turned else f)) for f in shape.faces]
         count += len(p)
     ground = [(-60, -60, 0), (60, -60, 0), (60, 60, 0), (-60, 60, 0)]
     faces += [(count, count + 1, count + 2), (count, count + 2, count + 3)]

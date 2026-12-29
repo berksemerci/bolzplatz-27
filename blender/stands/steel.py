@@ -19,15 +19,17 @@ def _edges():
     return [plan.edge(row) for row in ROWS] + [END]
 
 
-def frame(s, x):
-    """A frame across the stand: a slanting beam on posts."""
+def frame(s, x, wide=1.0):
+    """A frame across the stand: a slanting beam on posts. `wide` stretches
+    it, for the diagonal of a corner."""
     s.use(STEEL, BOARD)
+    front, back = FRONT * wide, END * wide
     # As steep as the rows, and just below the back edge of every floor.
-    low, high = np.array((x, 1.98, 0.10)), np.array((x, END - 0.03, 1.558))
-    s.beam((x, FRONT + 0.12, 0.06), (x, FRONT + 0.12, ROWS[0][1] - 0.02), 0.05, 0.05, (0, -1, 0), 0.0,
+    low, high = np.array((x, 1.98 * wide, 0.10)), np.array((x, back - 0.03, 1.558))
+    s.beam((x, front + 0.12, 0.06), (x, front + 0.12, ROWS[0][1] - 0.02), 0.05, 0.05, (0, -1, 0), 0.0,
            ends=False)
     s.beam(low, high, 0.06, 0.11, chamfer=0.0, cuts=3)
-    s.beam((x, FRONT + 0.1, 0.09), (x, END - 0.03, 0.09), 0.05, 0.05, chamfer=0.0, cuts=3)
+    s.beam((x, front + 0.1, 0.09), (x, back - 0.03, 0.09), 0.05, 0.05, chamfer=0.0, cuts=3)
     for t in (0.36, 0.70, 0.985):
         p = low + (high - low) * t
         s.beam((x, p[1], 0.06), (x, p[1], p[2] - 0.04), 0.05, 0.05, (0, -1, 0), 0.0, ends=False)
@@ -35,7 +37,7 @@ def frame(s, x):
     s.beam((x, a[1], a[2] - 0.05), (x, b[1], 0.11), 0.035, 0.035, chamfer=0.0, ends=False)
     s.beam((x, b[1], b[2] - 0.05), (x, high[1] - 0.05, 0.11), 0.035, 0.035, chamfer=0.0, ends=False)
     s.use(CONCRETE)
-    for y in (FRONT + 0.16, END - 0.16):
+    for y in (front + 0.16, back - 0.16):
         s.box((x - 0.15, y - 0.17, -0.03), (x + 0.15, y + 0.17, 0.065), 0.012, back=False)
 
 
@@ -170,10 +172,17 @@ def end(right, seed=43):
     for y, floor, top in ((first[1], first[2], 0.82), (2.72, 0.75, 1.13), (3.62, 1.2, 1.13),
                           (last[1], last[2], 0.98)):
         s.tube([(out, y, floor), (out, y, floor + top)], 0.022, 7, True)
+    return s
+
+
+def things(right, seed=46):
+    """What stands beside the end of a stand as long as nothing is built on."""
+    s = Shape(seed + right)
+    s.coat = 0.5
     if right:
-        litter(s.put(x + 0.55, 1.9, 0))
+        litter(s.put(plan.HALF + 0.55, 1.9, 0))
     else:
-        fire_bucket(s, x - 0.1, 2.95, 1.1)
+        fire_bucket(s, -plan.HALF - 0.1, 2.95, 1.1)
     s.put()
     return s
 

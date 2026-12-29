@@ -59,10 +59,13 @@ def pole(s, a, b, cuts=1):
     s.tube([a + (b - a) * t for t in np.linspace(0, 1, cuts + 1)], TUBE, 6, True)
 
 
-def frame(s, x, brace):
+def frame(s, x, brace, wide=1.0):
+    """`wide` stretches it, for the diagonal of a corner."""
+    line = [(y * wide, z) for y, z in ((FRONT, plan.ROWS[0][0][1] - 0.01),
+                                       (MIDDLE, plan.ROWS[0][1][1] - 0.01), (REAR, POLE))]
     floor = [z for _, z in plan.ROWS[0]]
     lean = s.rng.uniform(-0.012, 0.012, 3)
-    for i, (y, top) in enumerate(((FRONT, floor[0] - 0.01), (MIDDLE, floor[1] - 0.01), (REAR, POLE))):
+    for i, (y, top) in enumerate(line):
         pole(s, (x, y, 0.03), (x + lean[i], y, top), 1 if top < 1 else 3)
         s.use(ZINC)
         s.box((x - 0.07, y - 0.07, 0.022), (x + 0.07, y + 0.07, 0.03), 0.002, back=False)
@@ -71,12 +74,12 @@ def frame(s, x, brace):
     # What the boards lie on, clamped beside the uprights.
     beside = x + 0.052
     for z, y0, y1 in ((floor[0] - THICK - TUBE, 1.36, 3.24), (floor[1] - THICK - TUBE, 2.14, 3.26)):
-        pole(s, (beside, y0, z), (beside, y1, z))
-        for y in (FRONT, MIDDLE, REAR):
-            if y0 < y < y1:
+        pole(s, (beside, y0 * wide, z), (beside, y1 * wide, z))
+        for y, _ in line:
+            if y0 * wide < y < y1 * wide:
                 clamp(s, x + 0.026, y, z)
     if brace:
-        pole(s, (x - 0.05, FRONT - 0.05, 0.08), (x - 0.05, REAR + 0.1, 0.95))
+        pole(s, (x - 0.05, (FRONT - 0.05) * wide, 0.08), (x - 0.05, (REAR + 0.1) * wide, 0.95))
 
 
 def rows(s, x0, x1):
@@ -200,6 +203,13 @@ def end(right, seed=32):
     s.use(TIMBER, BARE, 0.0, 0.5)
     s.beam((out - side * 0.03, MIDDLE - 0.1, 0.86), (out - side * 0.03, REAR + 0.1, 0.86), 0.16, 0.024,
            (side, 0, 0))
+    return s
+
+
+def things(right, seed=36):
+    """What stands beside the end of a stand as long as nothing is built on."""
+    s = Shape(seed + right)
+    x = plan.HALF if right else -plan.HALF
     if right:
         barrel(s.put(x + 0.62, 2.7, 0.0))
     else:

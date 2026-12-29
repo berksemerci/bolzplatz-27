@@ -23,20 +23,23 @@ def _edges():
     return [plan.DECK_FRONT] + [plan.edge(row) for row in ROWS[1:]] + [plan.BACK]
 
 
-def column(s, x):
-    """What holds the deck and the roof at one place along the stand."""
-    b = plan.BACK
+def column(s, x, wide=1.0):
+    """What holds the deck and the roof at one place along the stand. `wide`
+    stretches it, for the diagonal of a corner."""
+    b = (plan.BACK + 0.12) * wide - 0.12
+    front, inner = plan.DECK_FRONT * wide, plan.COLUMN * wide
     s.use(STEEL, WHITE)
-    s.beam((x, plan.COLUMN, 0.05), (x, plan.COLUMN, 3.9), 0.12, 0.12, (0, -1, 0), 0.008, 3)
+    s.beam((x, inner, 0.05), (x, inner, 3.9), 0.12, 0.12, (0, -1, 0), 0.008, 3)
     s.beam((x, b + 0.12, 0.05), (x, b + 0.12, plan.MAST), 0.14, 0.14, (0, -1, 0), 0.01, 6)
     # The beam under the rows, and the arm that reaches out to the parapet.
-    s.beam((x, b + 0.05, 4.72), (x, plan.DECK_FRONT + 0.06, 3.72), 0.09, 0.2, chamfer=0.006, cuts=3)
-    s.beam((x, plan.COLUMN, 2.95), (x, plan.DECK_FRONT + 0.5, 3.74), 0.07, 0.09, chamfer=0.005)
+    s.beam((x, b + 0.05, 4.72), (x, front + 0.06, 3.72), 0.09, 0.2, chamfer=0.006, cuts=3)
+    s.beam((x, inner, 2.95), (x, front + 0.5, 3.74), 0.07, 0.09, chamfer=0.005)
     s.use(CONCRETE)
-    for y in (plan.COLUMN, b + 0.12):
+    for y in (inner, b + 0.12):
         s.box((x - 0.24, y - 0.24, -0.03), (x + 0.24, y + 0.24, 0.12), 0.015, back=False)
     # The roof: a slender rib over the sheets, held by rods from the mast.
     (y0, z0), (y1, z1) = plan.ROOF_FRONT, plan.ROOF_BACK
+    y0, y1 = y0 * wide, y1 * wide
     s.use(STEEL, WHITE)
     s.beam((x, y1, z1 + 0.09), (x, y0 + 0.04, z0 + 0.07), 0.07, 0.15, chamfer=0.006, cuts=3)
     top = (x, b + 0.12, plan.MAST - 0.12)
@@ -269,7 +272,7 @@ def block(seed=51):
     return s
 
 
-def end(right, seed=53):
+def end(right, seed=53, flagged=True):
     """The side of the upper tier: a wall under it, glass over it, and the edge
     of the roof."""
     s = Shape(seed + right)
@@ -278,7 +281,8 @@ def end(right, seed=53):
     x = side * H
     if right:
         column(s, x)
-        flag(s, x)
+        if flagged:
+            flag(s, x)
     out = x + side * 0.09
     b = plan.BACK
     edges = _edges()
