@@ -9,7 +9,8 @@ import numpy as np
 
 import plan
 import signs
-from kit import (ACCENT, BOARD, CONCRETE, GLASS, LAMP, PLATE, SHEET, STEEL, TIMBER, WHITE, ZINC, BARE)
+from kit import (ACCENT, BOARD, CONCRETE, GLASS, LAMP, PLASTIC, PLATE, SHEET, STEEL, TIMBER, WHITE, ZINC,
+                 BARE)
 from runs import band, bar
 
 GREY = (0.80, 0.81, 0.80)
@@ -252,6 +253,25 @@ def meters(s, x=0.0, z=0.85):
     s.tube([(x + 0.33, B + 0.12, z + 0.18), (x + 0.33, B + 0.12, 0.0)], 0.018, 5)
     s.use(STEEL, (0.93, 0.79, 0.22))
     s.panel((x + 0.0, B + 0.262, z + 0.40), (-0.18, 0, 0), (0, 0, 0.16), 0)
+
+
+def bin(s, x, out, turn, open_=False):
+    """A bin on two wheels, its lid shut or thrown back against the wall."""
+    was = s.at
+    s.put(x, B + 0.52 + out, 0.0, turn)
+    paint = (0.20, 0.27, 0.25)
+    s.use(PLASTIC, paint, 0.9)
+    s.beam((0, 0, 1.0), (0, 0, 0.06), 0.56, 0.64, (0, 1, 0), 0.03, narrow=0.82)
+    s.box((-0.30, -0.35, 0.96), (0.30, 0.35, 1.02), 0.012)
+    if open_:
+        s.beam((0, -0.34, 1.03), (0, -0.44, 1.60), 0.58, 0.035, (0, 1, 0), 0.012)
+    else:
+        s.beam((0, -0.36, 1.075), (0, 0.37, 1.04), 0.60, 0.05, (0, 0, 1), 0.02)
+    s.tube([(-0.24, -0.41, 0.98), (0.24, -0.41, 0.98)], 0.016, 5)
+    s.use(PLASTIC, DARK, 0.9)
+    for side in (-1, 1):
+        s.tube([(side * 0.22, -0.27, 0.1), (side * 0.29, -0.27, 0.1)], 0.1, 10, True)
+    s.at = was
 
 
 def poster(s, name, x=0.0, z=0.98, wide=0.92, turned=False, y=None):

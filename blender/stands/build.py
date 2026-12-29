@@ -11,6 +11,7 @@ those of godot/data/seating.gd; x runs along a side, -z away from the pitch.
                                       closes the stand at its ends
     Steel, SteelLeft, SteelRight      the same with two tiers
     Upper, UpperLeft, UpperRight      what a third one adds
+    Foot1 to Foot4                    what is at the foot of the wall behind a third one
     PlanksBesideLeft, ...             what stands beside an end nothing is built on
     PlanksLong, PlanksShort, ...      the arms of a corner, at the right end of a stand
                                       along a touchline and behind a goal; at a left
@@ -165,6 +166,10 @@ def models():
     corners(parts, "Planks", planks.block, 3.2)
     corners(parts, "Steel", steel.block, 4.9)
     corners(parts, "Upper", upper.block, 4.9, "Steel")
+    for i in range(4):
+        foot = upper.foot(i)
+        kit.shade(foot, [(upper.block(), 0.0), (below, 0.0)])
+        parts["Foot%d" % (i + 1)] = foot
     # It has the frame that a wedge would bring.
     cut = upper.end(True, flagged=False)
     kit.shade(cut, [(upper.block(), 0.0), (below, 0.0)])
