@@ -24,6 +24,7 @@ const BODIES: PackedStringArray = ["body_jacket", "body_jumper", "body_puffer", 
 const HEADS: PackedStringArray = ["head_short", "head_beard", "head_cap", "head_long",
 	"head_curls", "head_woolly"]
 const SCARF := "scarf"
+const SHADE := "shade"
 ## Every one of them is in the model twice: as it is, and with this behind its
 ## name with few triangles, which are enough for the distance of a match.
 const FAR := "_far"
@@ -125,46 +126,18 @@ func build(ground: GroundData, crowd: int, shirts: Array[Color], in_match: bool)
 	_titles.clear()
 	if not Seating.is_open(ground) or crowd == 0:
 		return
-	var places := Seating.places(ground)
-	if crowd > 0:
-		places = places.slice(0, crowd)
 	_material.set_shader_parameter(&"palette", _palette(shirts))
-	# Those on the south side come last, so that they can be left out.
-	var order: Array[Seating.Place] = []
-	order.append_array(places.filter(func(p: Seating.Place) -> bool:
-		return p.side != Seating.Stand.SOUTH))
-	var in_sight := order.size()
-	order.append_array(places.filter(func(p: Seating.Place) -> bool:
-		return p.side == Seating.Stand.SOUTH))
-	var lines: Dictionary[String, PackedFloat32Array] = {}
-	var seen: Dictionary[String, int] = {}
-	var guests := _guests(ground, order)
-	var shade := PackedFloat32Array()
-	var scarves := 0
-	for i in order.size():
-		if i == in_sight:
-			for name in lines:
-				seen[name] = lines[name].size() / FLOATS
-		var person := _person(guests[i])
-		for name: String in person["parts"]:
-			if name == SCARF:
-				if scarves >= SCARVES:
-					continue
-				scarves += 1
-			if not lines.has(name):
-				lines[name] = PackedFloat32Array()
-			lines[name].append_array(person["place"])
-			lines[name].append_array(person["parts"][name])
-			lines[name].append_array(person["numbers"])
-		shade.append_array(_shade_line(guests[i]))
+	var written := _write_all(ground, crowd)
+	var lines: Dictionary[String, PackedFloat32Array] = written[0]
+	var counts: Dictionary[String, Vector2i] = written[1]
 	for name in lines:
-		var all := lines[name].size() / FLOATS
-		var many := _add(name, _mesh(name), _material, lines[name],
-				Vector2i(all, seen.get(name, 0) if in_sight < order.size() else all))
-		_titles[many] = name
-	var quad := PlaneMesh.new()
-	quad.size = Vector2(2.0, 2.0)
-	_add("shade", quad, _shade, shade, Vector2i(order.size(), in_sight))
+		if name == SHADE:
+			var quad := PlaneMesh.new()
+			quad.size = Vector2(2.0, 2.0)
+			_add(name, quad, _shade, lines[name], counts[name])
+		else:
+			var many := _add(name, _mesh(name), _material, lines[name], counts[name])
+			_titles[many] = name
 	set_in_match(in_match)
 
 
@@ -273,6 +246,41 @@ func _is_shot_on_its_way() -> bool:
 
 
 # --- who sits where ----------------------------------------------------------
+
+## Everybody who comes, as the lines of the MultiMeshes: for each of them by
+## name, and how many there are with and without the south side.
+func _write_all(ground: GroundData, crowd: int) -> Array:
+	var places := Seating.places(ground)
+	if crowd > 0:
+		places = places.slice(0, crowd)
+	# Those on the south side come last, so that they can be left out.
+	var order: Array[Seating.Place] = []
+	order.append_array(places.filter(func(p: Seating.Place) -> bool:
+		return p.side != Seating.Stand.SOUTH))
+	var in_sight := order.size()
+	order.append_array(places.filter(func(p: Seating.Place) -> bool:
+		return p.side == Seating.Stand.SOUTH))
+	var lines: Dictionary[String, PackedFloat32Array] = {}
+	var counts: Dictionary[String, Vector2i] = {}
+	var guests := _guests(ground, order)
+	for i in guests.size():
+		var person := _person(guests[i])
+		for name: String in person["parts"]:
+			if name == SCARF and counts.get(name, Vector2i.ZERO).x >= SCARVES:
+				continue
+			if not lines.has(name):
+				lines[name] = PackedFloat32Array()
+				counts[name] = Vector2i.ZERO
+			lines[name].append_array(person["place"])
+			lines[name].append_array(person["parts"][name])
+			lines[name].append_array(person["numbers"])
+			counts[name] += Vector2i(1, int(i < in_sight))
+		if not lines.has(SHADE):
+			lines[SHADE] = PackedFloat32Array()
+			counts[SHADE] = Vector2i(guests.size(), in_sight)
+		lines[SHADE].append_array(_shade_line(guests[i]))
+	return [lines, counts]
+
 
 ## Somebody who has come, before he is drawn.
 class Guest:

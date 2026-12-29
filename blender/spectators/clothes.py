@@ -107,8 +107,8 @@ def torso(kind, rows, figure, seed, shoulders=.062):
     g.d[:] = np.minimum(g.d, lofted(rows)(*g.grid()).astype(F32))
     s = shoulders
     for x in (1, -1):
-        g.add(capsule([0, figure.neck[1] - .045, -.022], top * [x * .66, 1, 1]
-                      + [0, -.010 * s / .058, 0], s * 1.02, s * .98), .05, .03)
+        g.add(capsule([0, figure.neck[1] - .045, -.022], top * [x * .80, 1, 1]
+                      + [0, -.016 * s / .058, 0], s * 1.02, s * .98), .05, .03)
     g.add(capsule([0, figure.neck[1] - .06, -.016], [0, figure.neck[1] + .012, -.012],
                   .058, .056), .025, .03)
     g.soften(4)

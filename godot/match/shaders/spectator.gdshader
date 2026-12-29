@@ -357,7 +357,7 @@ void fragment() {
 		vec2 mouth = at_rest.xy - vec2(0.0, MOUTH - 0.007 * shouts);
 		float edge = length(mouth / vec2(0.019, 0.004 + 0.016 * shouts));
 		float blur = fwidth(edge) + 0.12;
-		vec3 inside = mix(vec3(0.10, 0.02, 0.02), vec3(0.50, 0.46, 0.42),
+		vec3 inside = mix(vec3(0.10, 0.02, 0.02), vec3(0.22, 0.21, 0.19),
 				smoothstep(0.004, 0.006, mouth.y - 0.002 * shouts) * step(0.3, shouts));
 		colour = mix(inside, colour, smoothstep(1.0 - blur, 1.0 + blur, edge));
 	}
@@ -368,7 +368,7 @@ void fragment() {
 	if (part == HEAD) {
 		skin_like = painted;
 		cloth_like = 0.0;
-		ROUGHNESS = mix(0.55, 0.62, painted);
+		ROUGHNESS = mix(0.68, 0.62, painted);
 	} else if (part == SKIN) {
 		skin_like = 1.0;
 		cloth_like = 0.0;

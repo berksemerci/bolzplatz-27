@@ -122,8 +122,8 @@ def body(plan, seed):
     m, n = f.arm, f.forearm
     rings = []
     for p, axis, v, w, swell, main in (
-            (at + np.array([-.020, .006, 0]) * size, K.unit(d + [1.1, .2, 0]), .06,
-             between('CHEST', 'ARM_L', .30), 1.0, 1),
+            (at + np.array([-.018, -.006, 0]) * size, K.unit(d + [1.1, .2, 0]), .06,
+             between('CHEST', 'ARM_L', .30), .96, 1),
             (at + d * .030 * size, K.unit(d + [.35, 0, 0]), 0, between('CHEST', 'ARM_L', .70), 1.02, 0),
             (at + d * .085 * size, d, 0, between('CHEST', 'ARM_L', .92), 1.03, 0),
             (at + d * m * .55, d, .30, [('ARM_L', 1)], 1.04, 1),
@@ -135,7 +135,7 @@ def body(plan, seed):
         rings.append((s.ring(p, *square(axis), around8, v, w, swell), main))
     s.tube(rings)
     # The top of the shoulder is a point inside the body.
-    s.close(rings[0][0], at + np.array([-.056, .020, 0]) * size, 0,
+    s.close(rings[0][0], at + np.array([-.060, .006, 0]) * size, 0,
             between('CHEST', 'ARM_L', .2))
     shells.append((s.finish(), 'sleeve'))
 

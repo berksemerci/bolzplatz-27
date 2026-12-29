@@ -96,7 +96,8 @@ def face(number):
         r = np.linalg.norm(at(eye), axis=1)
         e = which == EYE
         dark = smoothstep(IRIS + .0008, IRIS - .0004, r)[:, None]
-        white = np.array([.98, .95, .92]) * .92
+        # What is painted here is seen through the colour of the skin.
+        white = np.array([.88, 1.36, 1.55])
         out[e, :3] = (white * (1 - dark) + .10 * dark)[e]
         out[e, 3] = 1
         out[which == LASH] = [.14, .10, .09, 1]
@@ -182,7 +183,7 @@ def long_hair():
 def woolly_hat():
     """A knitted hat with a turned-up brim and a bobble."""
     g = Field([-.14, 1.66, -.17], [.14, 1.93, .14], .0022)
-    g.add(ellipsoid([0, 1.736, -.012], [.111, .130, .134]), 0, .05)
+    g.add(ellipsoid([0, 1.732, -.012], [.101, .130, .125]), 0, .05)
     g.cut(lambda x, y, z: y - (1.722 - .10 * (z + .012) * -.55), .004)
     g.soften(2)
 
