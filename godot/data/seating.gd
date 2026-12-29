@@ -120,9 +120,10 @@ const MASTS: Array[Quarter] = [
 const MAST_OUT := 0.7
 const LAMP_HEIGHTS: Array[float] = [0.0, 8.6, 8.6, 8.6, 8.6, 10.6, 13.5]
 const MAST_WIDTH := 0.35
-## The scoreboard is on the north side: how far along, and for each of its
+## The scoreboard is on the north side: how far along, where a post of the cage
+## seldom stands before a figure in the picture of a match, and for each of its
 ## steps how large the board is.
-const SCOREBOARD_ALONG := 10.2
+const SCOREBOARD_ALONG := 11.4
 const SCOREBOARD_SIZES: Array[Vector2] = [
 	Vector2.ZERO, Vector2(1.7, 1.1), Vector2(3.0, 1.3), Vector2(4.4, 1.5)]
 ## How far back and how high its lower edge is, for each number of tiers of the

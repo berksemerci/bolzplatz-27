@@ -27,7 +27,7 @@ const VIEWS: Array[Array] = [
 	[Vector3(-7.0, 4.6, -1.5), Vector3(-24.4, 2.6, 14.6)],
 	[Vector3(-7.0, 4.6, 1.5), Vector3(-24.4, 2.6, -14.6)],
 	LIGHT_VIEWS[0],
-	[Vector3(5.4, 2.6, -1.0), Vector3(10.2, 2.9, -16.0)]]
+	[Vector3(6.6, 2.6, -1.0), Vector3(11.4, 2.9, -16.0)]]
 ## The mast that each step of the floodlights brings, and the pitch it lights;
 ## at last all four have new lamps.
 const LIGHT_VIEWS: Array[Array] = [
