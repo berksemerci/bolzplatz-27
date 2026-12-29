@@ -17,7 +17,7 @@ const LEFT_OUT_SHORT := "Over the budget: %s."
 const NOT_DELETED := "The career could not be deleted."
 const PASSED_OVER := "%d file%s in the folder of the careers cannot be read and %s left alone."
 ## For careers that were saved before there were four divisions.
-const OUTDATED := "%d career%s of an earlier version, with two divisions, cannot go on and %s left alone."
+const OUTDATED_CAREERS := "%d career%s of an earlier version, with two divisions, cannot go on and %s left alone."
 const FROM_THE_BOTTOM := "Every career starts in the %s, on an empty lot. Your team keeps its " \
 		+ "name, its kit and its people, but they play at the level of that division."
 
@@ -101,7 +101,7 @@ func warning() -> String:
 ## Says which files hold no career that can go on, or "".
 func unread_text() -> String:
 	var notes := PackedStringArray()
-	for note: Array in [[OUTDATED, careers.outdated],
+	for note: Array in [[OUTDATED_CAREERS, careers.outdated],
 			[PASSED_OVER, careers.passed_over - careers.outdated]]:
 		var count: int = note[1]
 		if count > 0:
