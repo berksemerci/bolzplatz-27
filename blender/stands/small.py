@@ -100,5 +100,6 @@ def advert_feet():
         s.beam(head, (x + 0.05, 0.62, 0.02), 0.05, 0.03, (1, 0, 0), 0.004)
         s.beam((x + 0.05, 0.02, 0.03), (x + 0.05, 0.68, 0.03), 0.05, 0.03, (1, 0, 0), 0.004)
         s.use(CONCRETE)
-        s.box((x - 0.12, 0.42, 0.05), (x + 0.24, 0.60, 0.2), 0.012, back=False)
+        # It lies across the beam, clear of the strut above it.
+        s.box((x - 0.13, 0.20, 0.044), (x + 0.23, 0.38, 0.19), 0.012)
     return s

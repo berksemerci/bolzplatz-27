@@ -135,8 +135,12 @@ class Shape:
                 loop = [first, first + 1, first + 2, first + 3]
                 faces.append(loop[::-1] if way < 0 else loop)
                 if c > 0:
-                    for k in range(4 if back else 1):
+                    for k in range(4) if back else (0, 1, 3):
                         q = (loop[k], loop[(k + 1) % 4], ring + 2 * k + 1, ring + 2 * k)
+                        faces.append(q[::-1] if way > 0 else q)
+                    # The tips of the corners, where they are large enough to see.
+                    for k in (range(4) if back else (0, 3)) if c >= 0.01 else ():
+                        q = (loop[(k + 1) % 4], ring + (2 * k + 2) % 8, ring + 2 * k + 1)
                         faces.append(q[::-1] if way > 0 else q)
         self.add(points, normals, uvs, faces)
 
