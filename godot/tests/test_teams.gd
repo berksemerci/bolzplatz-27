@@ -51,7 +51,8 @@ func test_the_game_comes_with_thirty_two_complete_teams() -> void:
 		names[team.name] = true
 		short_names[team.short_name] = true
 		check(team.problem() == "", "%s can play (%s)" % [team.name, team.problem()])
-		check(team.id == TeamDatabase.make_id(team.name), "%s: the id is made from the name" % team.name)
+		check(team.id == TeamDatabase.make_id(team.name),
+				"%s: the id is made from the name" % team.name)
 		check(team.short_name.length() == 3 and team.short_name == team.short_name.to_upper(),
 				"%s: the short name is three capital letters" % team.name)
 		check(team.players.size() == TeamDatabase.SQUAD_SIZE, "%s has a full squad" % team.name)
@@ -60,7 +61,8 @@ func test_the_game_comes_with_thirty_two_complete_teams() -> void:
 		for i in team.players.size():
 			var player := team.players[i]
 			player_names[player.name] = true
-			check(int(player.role) == TeamDatabase.ROLES[i], "%s: player %d has his role" % [team.name, i])
+			check(int(player.role) == TeamDatabase.ROLES[i],
+					"%s: player %d has his role" % [team.name, i])
 			for rating in PlayerAttributes.NAMES:
 				var value: float = player.attributes.get(rating)
 				check(value >= 0.2 and value <= 0.95,

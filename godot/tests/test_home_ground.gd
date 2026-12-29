@@ -225,7 +225,8 @@ func test_ground_and_money_are_saved() -> void:
 	check(before != null and before.money == 0 and before.home.built() == 0,
 			"a career from before there was money starts on the lot")
 	var odd := HomeGround.from_dict({"goals": 99, "surface": -4, "boards": "x", "fence": 3})
-	check(odd.steps == ([9, 0, 0, 0, 0, 0, 0, 0, 0, 0] as Array[int]), "steps that do not exist are put right")
+	check(odd.steps == ([9, 0, 0, 0, 0, 0, 0, 0, 0, 0] as Array[int]),
+			"steps that do not exist are put right")
 
 
 func test_home_matches_are_played_on_it() -> void:
@@ -265,5 +266,6 @@ func test_a_better_division_pays_better() -> void:
 	for division in range(1, Earnings.CROWDS.size()):
 		check(Earnings.crowd(1000, 1.0, division, 1.0) < Earnings.crowd(1000, 1.0, division - 1,
 				1.0), "more people come a division higher")
-	check(Earnings.season_lines(3, 1, "").size() == 1 and Earnings.season_lines(3, 8, "").is_empty(),
+	check(Earnings.season_lines(3, 1, "").size() == 1
+			and Earnings.season_lines(3, 8, "").is_empty(),
 			"the last of all go home with nothing")

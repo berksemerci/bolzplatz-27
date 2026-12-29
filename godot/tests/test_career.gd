@@ -780,7 +780,8 @@ func test_what_is_not_a_career_is_not_read_as_one() -> void:
 	nobodys["season"]["own"] = "nobody"
 	var read := Career.from_dict(nobodys)
 	check(read != null and read.own_id == "" and read.own_team() == null
-			and read.target.is_empty(), "a team that plays nowhere is nobody's own, and has no target")
+			and read.target.is_empty(),
+			"a team that plays nowhere is nobody's own, and has no target")
 	var sparse := saved.duplicate(true)
 	for key: String in ["target", "seasons", "records", "retired", "newcomers", "offers",
 			"asked", "last_id", "tallied_days", "own_tallied", "rng_seed", "rng_state", "name"]:

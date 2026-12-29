@@ -194,7 +194,8 @@ func test_the_season_says_what_comes_next() -> void:
 			"the news start with the person's own match (%s)" % [season.news])
 	check(season.news[1].contains("in the Champions Division"), "and say where his team stands")
 	check(season.next_kind() == Season.Next.LEAGUE_MATCH
-			and season.next_title() == "Champions Division, round 2 of 14", "the second round is next")
+			and season.next_title() == "Champions Division, round 2 of 14",
+			"the second round is next")
 
 
 func test_a_team_that_is_out_of_the_cup_has_a_free_day() -> void:

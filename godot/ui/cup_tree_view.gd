@@ -145,7 +145,8 @@ func _draw() -> void:
 		var score_width := UiDraw.width_of(strong, "8", letters) + (4.0 if folded else 8.0)
 		var penalty_width := UiDraw.width_of(plain, "(8)", letters - 1) + (1.0 if folded else 4.0) \
 				if _has_penalties(r if folded else -1) else 0.0
-		var name_width := first.size.x - 14.0 - score_width - penalty_width - (3.0 if folded else 6.0)
+		var name_width := first.size.x - 14.0 - score_width - penalty_width \
+				- (3.0 if folded else 6.0)
 		var short := r > 0 if folded else not _names_fit(plain, name_width, letters)
 		var headings := [first]
 		if folded and ties.size() > 1:

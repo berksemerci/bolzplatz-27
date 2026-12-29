@@ -254,8 +254,9 @@ func next_setup(control := "p1") -> MatchSetup:
 
 ## Takes the result of the match the person's team has just played. A cup
 ## tie on the pitch goes to extra time and penalties by itself; a result
-## that still comes in level is given a quick shoot-out here. Returns false, and changes nothing, if no match
-## was waiting for a result or the result is that of two other teams.
+## that still comes in level is given a quick shoot-out here. Returns false,
+## and changes nothing, if no match was waiting for a result or the result is
+## that of two other teams.
 func record_result(result: MatchResult) -> bool:
 	if not awaits_result() or result == null:
 		return false
