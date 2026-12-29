@@ -29,6 +29,8 @@ const VIEW_DOWN := 44.0
 const VIEW_CLOSE := 52.0
 ## The least seconds between two times the surroundings are built.
 const REST := 0.25
+## What the visitors among the spectators wear.
+const GUESTS := Color("d4ccbd")
 ## Seconds the camera takes to go to another place.
 const WALK := 0.7
 ## The most pixels the picture is drawn with along its longer side.
@@ -63,7 +65,7 @@ var pitch_view := PitchView.new()
 var stands := StandsView.new()
 var spectators := SpectatorsView.new()
 ## The colours the spectators wear: those of the home and the away team.
-var shirts: Array[Color] = [Color("1f6fb2"), Color("d4ccbd")]
+var shirts: Array[Color] = [Color("1f6fb2"), GUESTS]
 
 var _pitch := Pitch.new()
 ## The ground and the time of day asked for last.

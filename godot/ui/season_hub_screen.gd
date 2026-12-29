@@ -492,6 +492,11 @@ func show_hint() -> void:
 		hint.text = HINT_WIDE if size.x >= 1200.0 else HINT_NARROW
 
 
+## Leads the focus anew through a sheet that shows other lines than before.
+func link_sheet() -> void:
+	_link_focus()
+
+
 ## Many names stand closer together where there is not much room for them.
 func _fit_bar() -> void:
 	if bar == null or extras.is_empty():
