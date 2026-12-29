@@ -119,9 +119,9 @@ func _init() -> void:
 		spot.spot_attenuation = MAST_DECAY
 		spot.spot_angle = 56.0
 		spot.spot_angle_attenuation = 0.8
-		spot.shadow_bias = 0.06
-		spot.shadow_normal_bias = 1.6
-		spot.shadow_blur = 1.4
+		spot.shadow_bias = 0.03
+		spot.shadow_normal_bias = 0.5
+		spot.shadow_blur = 0.8
 		spot.visible = false
 		add_child(spot)
 		spots.append(spot)
@@ -202,6 +202,7 @@ func set_time_of_day(time: TimeOfDay) -> void:
 	environment.glow_intensity = 0.05 if time == TimeOfDay.DAY else 0.55
 	key.light_cull_mask = 0xFFFFF
 	key.shadow_caster_mask = 0xFFFFFFFF
+	key.shadow_enabled = true
 	fill.light_cull_mask = 0xFFFFF
 	moon.visible = false
 	for i in spots.size():
@@ -247,6 +248,8 @@ func _light_lot() -> void:
 	if time_of_day == TimeOfDay.NIGHT:
 		# Where there is much light the moon is not seen, and the shadows of the
 		# masts are.
+		# That of the moon would be lost among them.
+		key.shadow_enabled = in_browser_renderer() or lights < 2
 		var moonlight := lerpf(1.0, 0.3, FLOOD_OF[lights])
 		_light(key, MOONLIGHT, 0.5 * moonlight, 56.0, -32.0)
 		_light(fill, MOONLIGHT, 0.2 * moonlight, 48.0, 150.0)
