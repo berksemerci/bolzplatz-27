@@ -83,7 +83,9 @@ func test_they_stay_cheap() -> void:
 		var full := _view(ground, -1, true)
 		var all := _triangles(full)
 		check(all <= TRIANGLES, "a full ground has %d triangles" % all)
-		check(full.get_child_count() <= DRAW_CALLS, "in %d draw calls" % full.get_child_count())
+		var calls := full.get_children().filter(func(part: Node3D) -> bool:
+			return part.visible).size()
+		check(calls <= DRAW_CALLS, "in %d draw calls" % calls)
 		full.free()
 	# Few people may have all the triangles there are, during a match too.
 	var ground := _full(Seating.Shape.ROUND)
@@ -230,11 +232,13 @@ func test_vendors_and_guests_of_the_kiosk() -> void:
 		check(drinking == [0, 2, 2, 4][step], "%d have a cup" % drinking)
 		check(marks.size() == room + selling + guests, "they come on top of those who watch")
 		var in_match := _count(view, "Body")
+		check(_count(view, "Kiosk") == 0, "during a match nobody is at the kiosk")
 		view.set_in_match(false)
-		check(_count(view, "Body") == room + selling + guests, "all of them are there before it")
+		check(_count(view, "Body") == room + selling, "everybody is there before it")
+		check(_count(view, "KioskBody") == guests, "and so are the guests of the kiosk")
 		var south := Seating.places(ground).filter(func(p: Seating.Place) -> bool:
 			return p.side == Seating.Stand.SOUTH).size()
-		check(in_match == room + selling - south, "during a match nobody is at the kiosk")
+		check(in_match == room + selling - south, "during a match the south side is left out")
 		view.free()
 	# Where the kiosk stands beside the pitch the ball may come, so nobody is there.
 	var open := _ground(3, 3)
@@ -303,11 +307,13 @@ func _spot(at: Vector3) -> Vector2i:
 ## Where everybody is, and the marks he has (`SpectatorsView.Mark`).
 func _people(ground: GroundData, crowd: int) -> Dictionary[Transform3D, int]:
 	var view := SpectatorsView.new()
-	var lines: Dictionary = view._write_all(ground, crowd)[0]
-	view.free()
 	var found: Dictionary[Transform3D, int] = {}
-	for title: String in lines:
-		if title.begins_with("body"):
+	for written: Array in [view._write_all(ground, crowd),
+			view._write(view._at_kiosk(ground, crowd), 0)]:
+		var lines: Dictionary = written[0]
+		for title: String in lines:
+			if not title.begins_with("body"):
+				continue
 			var all: PackedFloat32Array = lines[title]
 			for i in range(0, all.size(), SpectatorsView.FLOATS):
 				var at := Transform3D(Vector3(all[i], all[i + 4], all[i + 8]),
@@ -315,6 +321,7 @@ func _people(ground: GroundData, crowd: int) -> Dictionary[Transform3D, int]:
 						Vector3(all[i + 2], all[i + 6], all[i + 10]),
 						Vector3(all[i + 3], all[i + 7], all[i + 11]))
 				found[at] = roundi(all[i + 17])
+	view.free()
 	return found
 
 
@@ -336,7 +343,7 @@ func _count(view: SpectatorsView, title: String) -> int:
 func _triangles(view: SpectatorsView) -> int:
 	var count := 0
 	for part: MultiMeshInstance3D in view.get_children():
-		count += part.multimesh.visible_instance_count * (2 if part.name == &"Shade" else
+		count += part.multimesh.visible_instance_count * (2 if part.name.ends_with("Shade") else
 				SpectatorsView._triangles(part.multimesh.mesh))
 	return count
 

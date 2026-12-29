@@ -28,6 +28,8 @@ const HEADS: PackedStringArray = ["head_short", "head_beard", "head_cap", "head_
 	"head_curls", "head_woolly"]
 const SCARF := "scarf"
 const SHADE := "shade"
+## What the parts of those at the kiosk are called before that.
+const AT_THE_KIOSK := "kiosk_"
 ## Every one of them is in the model three times: as it is, and with these
 ## behind its name with fewer and fewer triangles, which are enough for the
 ## distance of a match.
@@ -117,10 +119,11 @@ var _shot_by := 0
 var _shot_speed := 0.0
 var _material := ShaderMaterial.new()
 var _shade := ShaderMaterial.new()
-## How many instances each MultiMesh has with and without the south side.
-var _counts: Dictionary[MultiMesh, Vector2i] = {}
-## The name of what each of them draws.
-var _titles: Dictionary[MultiMesh, String] = {}
+## How many instances each part has in all, and how many during a match.
+var _counts: Dictionary[MultiMeshInstance3D, Vector2i] = {}
+## The name of the mesh of each part that has fewer triangles when there are
+## many people.
+var _titles: Dictionary[MultiMeshInstance3D, String] = {}
 
 static var _meshes: Dictionary[String, Mesh] = {}
 
@@ -154,18 +157,26 @@ func build(ground: GroundData, crowd: int, shirts: Array[Color], in_match: bool)
 	if not Seating.is_open(ground) or crowd == 0:
 		return
 	_material.set_shader_parameter(&"palette", _palette(shirts, ground.accent))
-	var written := _write_all(ground, crowd)
+	_put_up(_write_all(ground, crowd), "")
+	# A camera comes close to these before a match, and they are few: they have
+	# parts of their own that never lose a triangle, and that a match hides.
+	_put_up(_write(_at_kiosk(ground, crowd), 0), AT_THE_KIOSK)
+	set_in_match(in_match)
+
+
+## Makes the parts for what `_write` returned.
+func _put_up(written: Array, whose: String) -> void:
 	var lines: Dictionary[String, PackedFloat32Array] = written[0]
 	var counts: Dictionary[String, Vector2i] = written[1]
 	for name in lines:
 		if name == SHADE:
 			var quad := PlaneMesh.new()
 			quad.size = Vector2(2.0, 2.0)
-			_add(name, quad, _shade, lines[name], counts[name])
+			_add(whose + name, quad, _shade, lines[name], counts[name])
 		else:
-			var many := _add(name, _mesh(name), _material, lines[name], counts[name])
-			_titles[many] = name
-	set_in_match(in_match)
+			var part := _add(whose + name, _mesh(name), _material, lines[name], counts[name])
+			if whose.is_empty():
+				_titles[part] = name
 
 
 ## For a match it hides the people on the south side, whom its camera cannot
@@ -173,18 +184,21 @@ func build(ground: GroundData, crowd: int, shirts: Array[Color], in_match: bool)
 ## they are many. For every other camera it shows everybody, and most crowds
 ## as good as they are. Nothing is built anew.
 func set_in_match(in_match: bool) -> void:
-	for many in _counts:
-		many.visible_instance_count = _counts[many].y if in_match else _counts[many].x
+	for part in _counts:
+		var count := _counts[part].y if in_match else _counts[part].x
+		part.multimesh.visible_instance_count = count
+		part.visible = count > 0
 	var level := ""
 	for fewer in LEVELS:
 		level = fewer
 		var triangles := 0
-		for many in _titles:
-			triangles += many.visible_instance_count * _triangles(_mesh(_titles[many] + level))
+		for part in _titles:
+			triangles += part.multimesh.visible_instance_count \
+					* _triangles(_mesh(_titles[part] + level))
 		if triangles <= (MOST_TRIANGLES if in_match else MOST_ELSEWHERE):
 			break
-	for many in _titles:
-		many.mesh = _mesh(_titles[many] + level)
+	for part in _titles:
+		part.multimesh.mesh = _mesh(_titles[part] + level)
 
 
 ## The teams come out: most people rise, one after the other, and clap for some
@@ -286,21 +300,25 @@ func _is_shot_on_its_way() -> bool:
 
 # --- who sits where ----------------------------------------------------------
 
-## Everybody who comes, as the lines of the MultiMeshes: for each of them by
-## name, and how many there are in all and during a match.
+## Everybody who watches or sells, as `_write` returns them.
 func _write_all(ground: GroundData, crowd: int) -> Array:
 	var places := Seating.places(ground)
 	if crowd > 0:
 		places = places.slice(0, crowd)
 	var all := _guests(ground, places)
-	# Whom a match leaves out comes last: the south side and the kiosk.
+	# Whom a match leaves out comes last: the south side.
 	var guests: Array[Guest] = all.filter(func(g: Guest) -> bool:
 		return g.place.side != Seating.Stand.SOUTH)
 	guests.append_array(_vendors(ground))
 	var in_sight := guests.size()
 	guests.append_array(all.filter(func(g: Guest) -> bool:
 		return g.place.side == Seating.Stand.SOUTH))
-	guests.append_array(_at_kiosk(ground, places.size()))
+	return _write(guests, in_sight)
+
+
+## These people as the lines of the MultiMeshes: for each of them by name, and
+## how many there are in all and during a match, which are the first `in_sight`.
+func _write(guests: Array[Guest], in_sight: int) -> Array:
 	var lines: Dictionary[String, PackedFloat32Array] = {}
 	var counts: Dictionary[String, Vector2i] = {}
 	for i in guests.size():
@@ -327,6 +345,9 @@ class Guest:
 	extends RefCounted
 	var place: Seating.Place
 	var job := Job.WATCHES
+	## Those who do not watch are few and stand together, so that no two of them
+	## may look alike: which of them he is.
+	var number := 0
 	## Mark.LEFT or RIGHT if he has a neighbour to talk to, and the number
 	## both of them share.
 	var talks := 0
@@ -437,30 +458,32 @@ func _find_visitors(guests: Array[Guest], in_corner: bool) -> void:
 func _vendors(ground: GroundData) -> Array[Guest]:
 	var found: Array[Guest] = []
 	for at in Seating.vendors(ground):
-		found.append(_somebody(Job.SELLS, at))
+		found.append(_somebody(Job.SELLS, at, found.size()))
 		# The fence is behind him.
 		found.back().place.back = Seating.VENDOR_BACK
 	return found
 
 
 ## Those at the kiosk, if it stands behind the stands: nobody plays in front of
-## it there. If only few people have come, few of them are here.
+## it there. If only few people have come (`crowd`, less than 0 for all), few of
+## them are here.
 func _at_kiosk(ground: GroundData, crowd: int) -> Array[Guest]:
 	var found: Array[Guest] = []
 	if ground.kiosk <= 0 or Seating.corner_tiers(ground, Seating.Quarter.NORTH_WEST) == 0:
 		return found
 	var kiosk := Seating.kiosk_place(ground)
 	var all := AT_KIOSK[mini(ground.kiosk, AT_KIOSK.size()) - 1]
-	for one: Array in all.slice(0, ceili(crowd / 12.0)):
+	for one: Array in all.slice(0, ceili(crowd / 12.0) if crowd >= 0 else all.size()):
 		var where: Vector2 = one[1]
 		found.append(_somebody(one[0], kiosk * Transform3D(Basis(Vector3.UP, one[2]),
-				Vector3(where.x, 0.0, where.y))))
+				Vector3(where.x, 0.0, where.y)), found.size()))
 	return found
 
 
-func _somebody(job: Job, at: Transform3D) -> Guest:
+func _somebody(job: Job, at: Transform3D, number: int) -> Guest:
 	var guest := Guest.new()
 	guest.job = job
+	guest.number = number
 	guest.place = Seating.Place.new()
 	guest.place.at = at
 	guest.pair = _dice(guest.place, 7)
@@ -475,6 +498,8 @@ func _person(guest: Guest) -> Dictionary:
 	var drinks := guest.job == Job.DRINKS
 	var child := _dice(place, 1) < 0.13 and not sells and not drinks
 	var woman := _dice(place, 2) < 0.46
+	if guest.job != Job.WATCHES:
+		woman = guest.number % 2 == 1
 	var old := not child and _dice(place, 3) < 0.22
 	var fan := guest.visits or _dice(place, 4) < 0.46
 	var own := int(guest.visits)
@@ -493,6 +518,8 @@ func _person(guest: Guest) -> Dictionary:
 	var clothes := 2 + SKINS.size() + HAIR.size()
 	var top := clothes + int(_dice(place, 14) * CLOTHES.size())
 	var hat := clothes + int(_dice(place, 15) * CLOTHES.size())
+	if guest.job != Job.WATCHES:
+		top = clothes + (guest.number * 5 + 8) % CLOTHES.size()
 	if fan and body != "body_skirt" and _dice(place, 16) < (0.6 if body != "body_puffer" else 0.25):
 		top = own
 	if fan and _dice(place, 17) < 0.7 and head == "head_woolly":
@@ -616,7 +643,7 @@ func _palette(shirts: Array[Color], paint: Color) -> PackedVector3Array:
 
 
 func _add(title: String, mesh: Mesh, material: Material, lines: PackedFloat32Array,
-		count: Vector2i) -> MultiMesh:
+		count: Vector2i) -> MultiMeshInstance3D:
 	var many := MultiMesh.new()
 	many.transform_format = MultiMesh.TRANSFORM_3D
 	many.use_colors = true
@@ -624,7 +651,6 @@ func _add(title: String, mesh: Mesh, material: Material, lines: PackedFloat32Arr
 	many.mesh = mesh
 	many.instance_count = count.x
 	many.buffer = lines
-	_counts[many] = count
 	var view := MultiMeshInstance3D.new()
 	view.name = title.to_pascal_case()
 	view.multimesh = many
@@ -633,7 +659,8 @@ func _add(title: String, mesh: Mesh, material: Material, lines: PackedFloat32Arr
 	# The shader moves them out of the boxes their meshes would have.
 	view.custom_aabb = _reach(lines)
 	add_child(view)
-	return many
+	_counts[view] = count
+	return view
 
 
 ## A box around all these people, whatever they do.
