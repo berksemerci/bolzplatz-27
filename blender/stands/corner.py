@@ -7,128 +7,22 @@ An arm begins at x = 0 and grows along x, as at the right end of a stand; the
 arms at a left end are the same turned round. The wedge has the corner of the
 cage in its origin and goes from the y axis (behind the first side) to the x
 axis.
-
-What runs along a stand is drawn along a `Run`: from `t` = 0 to 1 it leads
-along the stand, for any distance from the cage.
 """
 
 import numpy as np
 
+import outside
 import planks
 import plan
 import steel
 import upper
 from kit import (ACCENT, BARE, BOARD, CLOTH, GLASS, LAMP, PLATE, SHEET, STEEL, TIMBER, WHITE, ZINC,
                  Shape, unit)
+from runs import around, band, bar, legs, pipe, slab, straight
 
+B = plan.BACK
 DIAGONAL = 2 ** 0.5
 LINE = (0.93, 0.79, 0.22)
-
-
-class Run:
-    """A way along a stand: `at` gives a point for `t` and a distance from the
-    cage, `out` the way that leads away from the pitch there."""
-
-    def __init__(self, at, out, cuts, long):
-        self.at, self.out, self.cuts, self.long = at, out, cuts, long
-
-    def stops(self, cuts=None, t0=0.0, t1=1.0):
-        return np.linspace(t0, t1, (cuts or self.cuts) + 1)
-
-
-def straight(x0, x1):
-    long = x1 - x0
-    return Run(lambda t, y: (x0 + long * t, y), lambda t: (0.0, 1.0), max(1, round(long / 2.2)),
-               lambda y: long)
-
-
-def around(cuts=12):
-    a = np.pi / 2
-    return Run(lambda t, y: (y * np.sin(a * t), y * np.cos(a * t)),
-               lambda t: (np.sin(a * t), np.cos(a * t)), cuts, lambda y: a * y)
-
-
-def legs(cuts=2):
-    """The two sides of an angular wedge, which meet on the diagonal."""
-    return [Run(lambda t, y: (t * y, y), lambda t: (0.0, 1.0), cuts, lambda y: y),
-            Run(lambda t, y: (y, (1 - t) * y), lambda t: (1.0, 0.0), cuts, lambda y: y)]
-
-
-def band(s, run, p, q, grain=0, back=False, rise=1, cuts=None, t0=0.0, t1=1.0):
-    """A sheet between two lines along the stand, each (distance, height). It is
-    seen from the pitch or from above, or with `back` from the other side. Its
-    grain runs along the stand (0) or across it (1)."""
-    ts = run.stops(cuts, t0, t1)
-    rows, uv = [], []
-    for k in np.linspace(0, 1, rise + 1):
-        y, z = p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k
-        rows.append([(*run.at(t, y), z) for t in ts])
-        across = k * np.hypot(q[0] - p[0], q[1] - p[1])
-        uv.append([(run.long(y) * t, across)[::-1 if grain else 1] for t in ts])
-    s.grid(rows, uv, flip=back)
-
-
-def bar(s, run, y0, y1, z0, z1, chamfer=0.004, cuts=None, t0=0.0, t1=1.0, caps=False):
-    """A bar along the stand, from one distance and height to the other."""
-    c = min(chamfer, (y1 - y0) * 0.35, (z1 - z0) * 0.35)
-    sides = [((y0 + c, z1), (y1 - c, z1), (0, 1)), ((y1, z1 - c), (y1, z0 + c), (1, 0)),
-             ((y1 - c, z0), (y0 + c, z0), (0, -1)), ((y0, z0 + c), (y0, z1 - c), (-1, 0))]
-    ts = run.stops(cuts, t0, t1)
-    points, normals, uvs, faces = [], [], [], []
-    wide = (y1 - y0, z1 - z0)
-    for t in ts:
-        out = np.array((*run.out(t), 0.0))
-        for k, (p, q, n) in enumerate(sides):
-            for j, (y, z) in enumerate((p, q)):
-                points.append((*run.at(t, y), z))
-                normals.append(out * n[0] + np.array((0, 0, n[1])))
-                uvs.append((run.long((y0 + y1) / 2) * t, k * 0.31 + j * wide[k % 2]))
-    for i in range(len(ts) - 1):
-        o, p = i * 8, (i + 1) * 8
-        for k in range(4):
-            faces.append((p + 2 * k, p + 2 * k + 1, o + 2 * k + 1, o + 2 * k))
-            if c > 0:
-                m, n = 2 * k + 1, (2 * k + 2) % 8
-                faces.append((p + m, p + n, o + n, o + m))
-    s.add(points, normals, uvs, faces)
-    if caps:
-        for t, way in ((t0, -1), (t1, 1)):
-            out = run.out(t)
-            along = np.array((out[1], -out[0], 0.0)) * way
-            loop = [(*run.at(t, y), z) for y, z in ((y0, z0), (y1, z0), (y1, z1), (y0, z1))]
-            s.add(loop, [along] * 4, [(p[2], 0.1 * k) for k, p in enumerate(loop)],
-                  [(0, 1, 2, 3) if way > 0 else (3, 2, 1, 0)])
-
-
-def pipe(s, run, y, z, radius, sides=6, cuts=None, t0=0.0, t1=1.0, caps=False):
-    s.tube([(*run.at(t, y), z) for t in run.stops(cuts, t0, t1)], radius, sides, caps)
-
-
-def slab(s, run, t0, t1, y0, y1, top, thick, gap=0.006):
-    """A board cut to fit between two ways across the stand."""
-    g0, g1 = gap / max(run.long(y0), 0.1), gap / max(run.long(y1), 0.1)
-    corners = [np.array((*run.at(t, y), 0.0)) for t, y in
-               ((t0 + g0, y0), (t1 - g0, y0), (t1 - g1, y1), (t0 + g1, y1))]
-    up, points, normals, uvs, faces = np.array((0, 0, 1.0)), [], [], [], []
-
-    def face(loop, normal, uv):
-        o = len(points)
-        points.extend(loop)
-        normals.extend([normal] * 4)
-        uvs.extend(uv)
-        faces.append((o, o + 1, o + 2, o + 3))
-
-    long = np.linalg.norm(corners[2] - corners[3])
-    flat = [(0, 0), (long, 0), (long, y1 - y0), (0, y1 - y0)]
-    face([c + up * top for c in corners], up, flat)
-    face([c + up * (top - thick) for c in corners[::-1]], -up, flat)
-    for i in range(4):
-        a, b = corners[i], corners[(i + 1) % 4]
-        long = np.linalg.norm(b - a)
-        way = unit(np.cross(b - a, up))
-        face([a + up * (top - thick), b + up * (top - thick), b + up * top, a + up * top], way,
-             [(0, 0), (long, 0), (long, thick), (0, thick)])
-    s.add(points, normals, uvs, faces)
 
 
 class Arm:
@@ -145,15 +39,13 @@ class Arm:
         self.half = (self.long - self.seats) / 2
         self.run = straight(0.0, self.long)
 
-    def frames(self, first, step=plan.FRAME):
-        """Where frames stand. At x = 0 the stand has one already unless this
-        arm is the `first` thing after its last block. The one at the end
-        belongs to the wedge."""
+    def frames(self, step=plan.FRAME):
+        """Where frames stand. The one at x = 0 is a part of its own, `post`,
+        as the stand may have it already; the one at the end belongs to the
+        wedge."""
         count = max(1, round(self.long / step))
-        places = [self.long * i / count for i in range(count)]
-        if self.tunnel:
-            places.append(self.long - 0.06)
-        return places[0 if first else 1:]
+        places = [self.long * i / count for i in range(1, count)]
+        return places + ([self.long - 0.06] if self.tunnel else [])
 
 
 def wedge_ways(round_):
@@ -179,7 +71,10 @@ def _piece(s, run, t0, t1, y0, y1, top, seat=False):
         s.use(TIMBER, paint, left, s.rng.uniform(0.2, 0.6))
     else:
         s.use(TIMBER, BARE, 0.0, s.rng.uniform(0.15, 0.9))
-    slab(s, run, t0, t1, y0, y1, top - s.rng.uniform(0.0, 0.004), planks.THICK)
+    # A straight board lies nearer to the middle of a bend than its ends.
+    turn = np.arccos(np.clip(np.dot(run.out(t0), run.out(t1)), -1, 1))
+    grow = 2.0 / (1.0 + np.cos(turn / 2))
+    slab(s, run, t0, t1, y0 * grow, y1 * grow, top - s.rng.uniform(0.0, 0.004), planks.THICK)
 
 
 def _scraps(s, run, long, cut):
@@ -221,11 +116,11 @@ def _rails(s, run, cuts):
         pipe(s, run, y, z, planks.TUBE, 6, cuts)
 
 
-def planks_arm(arm, first, tunnel=False, seed=61):
-    s = Shape(seed + first)
-    for i, x in enumerate(arm.frames(first)):
+def planks_arm(arm, tunnel=False, seed=61):
+    s = Shape(seed)
+    for i, x in enumerate(arm.frames()):
         planks.frame(s, x, i % 2 == 1)
-    ends = arm.frames(True) + ([] if tunnel else [arm.long])
+    ends = [0.0] + arm.frames() + ([] if tunnel else [arm.long])
     _rails(s, arm.run, 4)
     for row in plan.ROWS[0]:
         for k in range(4):
@@ -315,12 +210,18 @@ def _steel_front(s, run, t0=0.0, t1=1.0):
     bar(s, run, y - 0.026, y - 0.006, z1 - 0.001, z1 + 0.049, 0.004, t0=t0, t1=t1)
 
 
+def _steel_post(s, run, t):
+    y, z = steel.END - 0.03, steel.ROWS[3][1]
+    at, out = run.at(t, y), run.out(t)
+    s.use(STEEL, WHITE)
+    s.beam((*at, z - 0.25), (*at, z + steel.RAIL), 0.045, 0.045, (-out[0], -out[1], 0), 0.004)
+
+
 def _steel_back(s, run, posts):
     y, z = steel.END - 0.03, steel.ROWS[3][1]
-    s.use(STEEL, WHITE)
     for t in posts:
-        at, out = run.at(t, y), run.out(t)
-        s.beam((*at, z - 0.25), (*at, z + steel.RAIL), 0.045, 0.045, (-out[0], -out[1], 0), 0.004)
+        _steel_post(s, run, t)
+    s.use(STEEL, WHITE)
     pipe(s, run, y, z + steel.RAIL + 0.02, 0.024, 7)
     s.use(STEEL, ACCENT)
     band(s, run, (y - 0.026, z + 0.16), (y - 0.026, z + 0.74))
@@ -331,10 +232,10 @@ def _steel_back(s, run, posts):
         bar(s, run, y - 0.022, y + 0.022, z - 0.022, z + 0.022, 0.0)
 
 
-def steel_arm(arm, first, tunnel=False, seed=71):
-    s = Shape(seed + first)
+def steel_arm(arm, tunnel=False, seed=71):
+    s = Shape(seed)
     s.coat = 0.5
-    places = arm.frames(first)
+    places = arm.frames()
     for x in places:
         steel.frame(s, x)
     _steel_rows(s, arm.run, arm.aisle)
@@ -388,12 +289,9 @@ def steel_wedge(round_, seed=75):
 
 # --- the upper tier -------------------------------------------------------------------------
 
-BAND, CEILING = 2.6, 7.44
-
-
 def _deck(s, run, aisle=None):
     edges = upper._edges()
-    grey, rows = upper.GREY, upper.ROWS
+    grey, rows = outside.GREY, upper.ROWS
     low = None
     for i, row in enumerate(rows):
         y0, y1, z = edges[i], edges[i + 1], row[1]
@@ -423,44 +321,12 @@ def _deck(s, run, aisle=None):
     s.use(STEEL, WHITE)
     bar(s, run, y - 0.035, y + 0.075, top - 0.025, top + 0.025, 0.01)
     # Thin joints between its plates.
-    s.use(STEEL, upper.DARK)
+    s.use(STEEL, outside.DARK)
     count = max(1, round(run.long(y) / 2.2))
     for i in range(count):
         t = i / count
         band(s, run, (y - 0.0015, low + 0.15), (y - 0.0015, top - 0.03), cuts=1, t0=t,
              t1=t + 0.008 / run.long(y))
-
-
-def _wall(s, run, open_from=1.0):
-    """The back of the stand in both paints. From `open_from` on it is open
-    below, for the way in."""
-    b, floor = plan.BACK, upper.ROWS[2][1]
-
-    def cuts(share):
-        return max(2, round(run.long(b) * share / 1.1))
-
-    s.use(SHEET, ACCENT)
-    band(s, run, (b + 0.04, 0.06), (b + 0.04, BAND), 1, True, 4, cuts(open_from), 0.0, open_from)
-    band(s, run, (b, 0.06), (b, BAND), 1, False, 2, cuts(open_from), 0.0, open_from)
-    s.use(SHEET, BOARD)
-    band(s, run, (b + 0.04, BAND), (b + 0.04, CEILING), 1, True, 7, cuts(1.0))
-    s.use(SHEET, upper.GREY)
-    band(s, run, (b, BAND), (b, floor - 0.2), 1, False, 3, cuts(1.0))
-    band(s, run, (b, floor), (b, CEILING), 1, False, 3, cuts(1.0))
-    s.use(STEEL, WHITE)
-    for z0, z1 in ((BAND - 0.06, BAND + 0.06), (CEILING - 0.08, CEILING + 0.02)):
-        bar(s, run, b + 0.04, b + 0.07, z0, z1)
-
-
-def _window(s, wide=1.3):
-    """A band of blind glass in the wall, about the origin."""
-    b, panes = plan.BACK, round(wide * 2 / 0.86)
-    s.use(STEEL, WHITE)
-    s.box((-wide, b + 0.03, 6.30), (wide, b + 0.075, 6.98), 0.006)
-    s.use(GLASS, upper.PANE)
-    step = (wide * 2 - 0.08) / panes
-    for i in range(panes):
-        s.panel((wide - 0.06 - step * i, b + 0.0775, 6.36), (-(step - 0.05), 0, 0), (0, 0, 0.56), 0)
 
 
 def _roof(s, run):
@@ -469,7 +335,7 @@ def _roof(s, run):
     def on(t, lift=0.0):
         return y0 + (y1 - y0) * t, z0 + (z1 - z0) * t + lift
 
-    s.use(SHEET, upper.GREY)
+    s.use(SHEET, outside.GREY)
     band(s, run, on(0.0), on(1.0), 1, False, 2)
     s.use(SHEET, (0.90, 0.90, 0.87))
     band(s, run, on(0.0, -0.03), on(1.0, -0.03), 1, True, 2)
@@ -483,57 +349,17 @@ def _roof(s, run):
     bar(s, run, y1 - 0.01, y1 + 0.11, z1 - 0.075, z1 + 0.015, 0.02)
 
 
-def _pipe_down(s, x):
-    y1, z1 = plan.ROOF_BACK
-    s.use(ZINC)
-    s.tube([(x, y1 + 0.05, z1 - 0.06), (x, plan.BACK + 0.12, z1 - 0.35), (x, plan.BACK + 0.12, 0.05)],
-           0.04, 6)
-
-
 def _lamps(s, x=0.0):
     (y0, z0), (y1, z1) = plan.ROOF_FRONT, plan.ROOF_BACK
     for y, z in ((4.42, z0 + (z1 - z0) * (4.42 - y0) / (y1 - y0) - 0.16), (4.70, 4.02)):
-        s.use(STEEL, upper.GREY)
+        s.use(STEEL, outside.GREY)
         s.box((x - 0.62, y - 0.055, z), (x + 0.62, y + 0.055, z + 0.05), 0.005)
         s.use(LAMP, WHITE)
         s.box((x - 0.58, y - 0.035, z - 0.03), (x + 0.58, y + 0.035, z), 0.01)
 
 
-def _wall_lamp(s, x, z=3.05):
-    """A lamp on the outside of the wall, for those who come."""
-    b = plan.BACK
-    s.use(STEEL, upper.DARK)
-    s.box((x - 0.17, b + 0.04, z + 0.045), (x + 0.17, b + 0.22, z + 0.10), 0.006)
-    s.use(LAMP, WHITE)
-    s.box((x - 0.14, b + 0.07, z), (x + 0.14, b + 0.19, z + 0.045), 0.012)
-
-
-def _door(s, x):
-    """The door behind an aisle, and the stair that leads up to it from the
-    side of the stand."""
-    s.put(x)
-    b, (wide, high), floor = plan.BACK, upper.DOOR, upper.ROWS[2][1]
-    s.use(STEEL, WHITE)
-    for y0, y1 in ((b - 0.035, b - 0.004), (b + 0.044, b + 0.085)):
-        for side in (-1, 1):
-            a, c = sorted((side * (wide - 0.01), side * (wide + 0.07)))
-            s.box((a, y0, floor), (c, y1, floor + high + 0.05), 0.005, grain=2)
-        s.box((-wide - 0.07, y0, floor + high), (wide + 0.07, y1, floor + high + 0.07), 0.005)
-    for side in (-1, 1):
-        m = side * wide / 2
-        for y, way in ((b - 0.012, 1), (b + 0.052, -1)):
-            s.use(STEEL, ACCENT)
-            s.panel((m - way * (wide / 2 - 0.006), y, floor + 0.01), (way * (wide - 0.012), 0, 0),
-                    (0, 0, high - 0.02))
-            s.use(GLASS, upper.PANE)
-            s.panel((m - way * 0.13, y - way * 0.003, floor + 1.2), (way * 0.26, 0, 0), (0, 0, 0.6), 0)
-    upper.stair(s)
-    s.put()
-    _wall_lamp(s, x, floor + high + 0.115)
-
-
-def upper_arm(arm, first, tunnel=False, seed=81):
-    s = Shape(seed + first)
+def upper_arm(arm, tunnel=False, seed=81):
+    s = Shape(seed)
     s.coat = 0.93
     count = max(1, round(arm.long / plan.COLUMNS))
     places = [arm.long * i / count for i in range(count)]
@@ -541,30 +367,37 @@ def upper_arm(arm, first, tunnel=False, seed=81):
     if tunnel:
         # None of them stands in the way in.
         places = [0.0, 3.6, edge - 0.12]
-    for x in places[0 if first else 1:]:
+    for x in places[1:]:
         upper.column(s, x)
     _deck(s, arm.run, arm.aisle)
-    _wall(s, arm.run, edge / arm.long if tunnel else 1.0)
+    outside.wall(s, arm.run, edge / arm.long if tunnel else 1.0)
     _roof(s, arm.run)
     upper.rail(s.put(arm.aisle))
     s.put()
     for x in (2.5, 7.5) if arm.name == "Long" else (3.3,):
         _lamps(s, x)
     if arm.name == "Short":
-        _window(s.put(1.9))
-        _window(s.put(4.9))
-        _wall_lamp(s.put(), 3.3)
+        for x in (1.65, 4.95):
+            outside.window(s.put(x))
+        s.put()
+        outside.vent(s, 4.4)
+        outside.lamp(s, 1.65, 4.2)
     elif tunnel:
-        _window(s.put(2.0))
-        _window(s.put(5.4))
-        _window(s.put(8.6), 0.86)
-        _wall_lamp(s.put(), 1.8)
-        _wall_lamp(s, 5.4)
+        for x in (1.8, 5.35):
+            outside.window(s.put(x))
+        outside.window(s.put(8.6), 0.86)
+        s.put()
+        for x, name in ((4.28, "rain"), (5.34, "lost"), (6.40, "buns")):
+            outside.poster(s, name, x, turned=True)
+        for x in (1.8, 5.34):
+            outside.lamp(s, x, 4.2)
     else:
-        _door(s, arm.aisle)
-        _window(s.put(3.4))
-    s.put()
-    _pipe_down(s, 0.3)
+        outside.aisle_door(s, arm.aisle, -1)
+        outside.window(s.put(6.6))
+        outside.window(s.put(1.6))
+        s.put()
+        outside.meters(s, 1.5)
+    outside.pipe_down(s, 0.3)
     return s
 
 
@@ -585,27 +418,43 @@ def upper_wedge(round_, seed=91):
     s.put()
     for run in runs:
         _deck(s, run)
-        _wall(s, run)
+        outside.wall(s, run)
         _roof(s, run)
     if round_:
         for angle in (15.0, 45.0, 75.0):
             _lamps(s.put(0, 0, 0, -angle))
         for angle in (30.0, 60.0):
-            _wall_lamp(s.put(0, 0, 0, -angle - 6), 0.0)
-            _pipe_down(s.put(0, 0, 0, -angle), 0.24)
+            outside.pipe_down(s.put(0, 0, 0, -angle), 0.24)
+        outside.shutter(s.put(0, 0, 0, -15))
+        outside.door(s.put(0, 0, 0, -45))
+        outside.poster(s.put(0, 0, 0, -69), "rain", y=B + 0.06)
+        outside.poster(s.put(0, 0, 0, -79), "buns", y=B + 0.06)
+        for angle in (15.0, 74.0):
+            outside.lamp(s.put(0, 0, 0, -angle), 0.0)
         s.put()
         for angle in (18.0, 45.0, 72.0):
-            _round_window(s, runs[0], angle)
+            outside.round_window(s, runs[0], angle)
         upper.flag(s.put(0, 0, 0, -30), 0.0)
         s.put()
         return s
     for turn, way in ((0.0, 1), (-90.0, -1)):
         s.put(0, 0, 0, turn)
         _lamps(s, way * 2.0)
-        _wall_lamp(s, way * 3.0)
+        outside.pipe_down(s, way * 3.4 + 0.24)
         for x in (1.75, 5.0):
             s.put(x if way > 0 else 0.0, 0.0 if way > 0 else x, 0.0, turn)
-            _window(s)
+            outside.window(s)
+            if way > 0 and x < 3:
+                outside.shutter(s)
+                outside.lamp(s, 0.0)
+            elif way > 0:
+                outside.vent(s)
+            elif x < 3:
+                outside.poster(s, "rain", 0.56)
+                outside.poster(s, "buns", -0.56)
+                outside.lamp(s, 0.0)
+            else:
+                outside.door(s)
     s.put()
     _ridge(s)
     _cabin(s)
@@ -614,19 +463,6 @@ def upper_wedge(round_, seed=91):
     upper.flag(s.put(shift, shift, 0, -45), 0.0)
     s.put()
     return s
-
-
-def _round_window(s, run, angle):
-    """As `_window`, but it follows the wall."""
-    b, half = plan.BACK, 11.0
-    t0, t1 = (angle - half) / 90, (angle + half) / 90
-    s.use(STEEL, WHITE)
-    bar(s, run, b + 0.03, b + 0.075, 6.30, 6.98, 0.006, 6, t0, t1, True)
-    s.use(GLASS, upper.PANE)
-    step = (t1 - t0) / 3
-    for i in range(3):
-        band(s, run, (b + 0.0785, 6.36), (b + 0.0785, 6.92), 0, True, 1, 2,
-             t0 + step * (i + 0.04), t0 + step * (i + 0.96))
 
 
 def _ridge(s):
@@ -649,12 +485,12 @@ def _cabin(s):
     half = (x0 + x1) / 2
     for x, y in ((x0, x0), (x1 - 0.06, x0), (x0, x1 - 0.06), (half, x0), (x0, half)):
         s.box((x, y, middle + 0.05), (x + 0.06, y + 0.06, z1), 0.004, grain=2, back=False)
-    s.use(GLASS, upper.PANE)
+    s.use(GLASS, outside.PANE)
     s.panel((x0, x0 + 0.03, middle + 0.05), (x1 - x0, 0, 0), (0, 0, z1 - middle - 0.05), 0, (2, 1))
     s.panel((x0 + 0.03, x1, middle + 0.05), (0, x0 - x1, 0), (0, 0, z1 - middle - 0.05), 0, (2, 1))
     s.use(STEEL, ACCENT)
     s.box((x0 - 0.16, x0 - 0.16, z1), (x1, x1, z1 + 0.09), 0.012)
-    s.use(STEEL, upper.DARK)
+    s.use(STEEL, outside.DARK)
     at = np.array((x0 - 0.05, x0 - 0.05, z1 - 0.12))
     for way in (unit((-1.0, 0.25, 0)), unit((0.25, -1.0, 0))):
         s.tube([at, at + way * 0.12, at + way * 0.30], [0.045, 0.06, 0.16], 9)
@@ -664,10 +500,25 @@ LOOKS = {"Planks": (planks_arm, planks_wedge), "Steel": (steel_arm, steel_wedge)
          "Upper": (upper_arm, upper_wedge)}
 
 
-def arm(look, name, right, tunnel=False):
-    """An arm for the right or the left end of a stand; the latter has still to
-    be turned round. Only the upper tier goes on over the way in."""
-    return LOOKS[look][0](Arm(name, tunnel and look != "Upper"), right, tunnel)
+def arm(look, name, tunnel=False):
+    """An arm at the right end of a stand; for the left one it is turned round.
+    Only the upper tier goes on over the way in."""
+    return LOOKS[look][0](Arm(name, tunnel and look != "Upper"), tunnel)
+
+
+def post(look):
+    """What holds an arm where it begins."""
+    s = Shape(77)
+    if look == "Planks":
+        planks.frame(s, 0.0, True)
+    elif look == "Steel":
+        s.coat = 0.5
+        steel.frame(s, 0.0)
+        _steel_post(s, straight(0.0, 1.0), 0.0)
+    else:
+        s.coat = 0.93
+        upper.column(s, 0.0)
+    return s
 
 
 def wedge(look, round_):

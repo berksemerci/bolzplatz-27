@@ -32,8 +32,8 @@ uniform float flood = 0.0;
 // How bright its own lamps are by day.
 uniform float own_lamps = 0.0;
 // Lamps of its own: each from one point to another, with its strength in w.
-uniform vec4 lamp_from[6];
-uniform vec4 lamp_to[6];
+uniform vec4 lamp_from[8];
+uniform vec4 lamp_to[8];
 uniform vec3 lamp_light : source_color = vec3(1.0, 0.84, 0.6);
 
 const int TIMBER = 0;
@@ -223,7 +223,7 @@ void fragment() {
 	float lit = smoothstep(0.3, 1.0, max(lamps, own_lamps));
 	if (lit > 0.0) {
 		vec3 bent = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
-		for (int i = 0; i < 6; i++) {
+		for (int i = 0; i < 8; i++) {
 			if (lamp_from[i].w <= 0.0) {
 				continue;
 			}

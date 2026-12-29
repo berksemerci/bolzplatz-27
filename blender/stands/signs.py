@@ -29,7 +29,8 @@ def advert_box(number):
 
 
 PLACES = {"tea": (0, 624, 448, 192), "snacks": (448, 624, 640, 184), "edge": (0, 832, 1216, 88),
-          "slate": (1248, 624, 256, 384)}
+          "slate": (1248, 624, 256, 384), "lost": (1512, 628, 176, 256),
+          "rain": (1692, 628, 176, 256), "buns": (1868, 628, 176, 256), "studs": (1512, 892, 532, 124)}
 BOXES = {name: _box(*place) for name, place in PLACES.items()}
 
 
@@ -427,6 +428,67 @@ def slate(w, h):
     return c
 
 
+# --- on the walls -------------------------------------------------------------------------
+
+def lost(w, h):
+    c = Canvas(w, h, "efe6cc")
+    c.frame(6, 4, "a8392b")
+    c.text("LOST", 20, 64, 42, 10, "a8392b", fit=136, power=3.0)
+    x, y, r = 88, 118, 38
+    c.oval(x, y, r + 3, r + 3, "2c2a28")
+    c.oval(x, y, r, r, "f7f3e6")
+    c.shape([(x + 14 * np.sin(a), y - 14 * np.cos(a)) for a in np.linspace(0, 2 * np.pi, 6)[:-1]], "2c2a28")
+    for a in np.linspace(0, 2 * np.pi, 6)[:-1]:
+        c.stroke([(x + 14 * np.sin(a), y - 14 * np.cos(a)), (x + 27 * np.sin(a), y - 27 * np.cos(a))], 3,
+                 "2c2a28")
+        c.oval(x + 35 * np.sin(a), y - 35 * np.cos(a), 6, 6, "2c2a28")
+    c.text("ONE BALL", 26, 186, 20, 4.4, "2c2a28", fit=124)
+    c.text("LAST SEEN", 34, 210, 13, 2.8, "4a4236", fit=108)
+    c.text("OVER THE GARAGES", 20, 232, 13, 2.8, "4a4236", fit=136)
+    return c.aged(221, 0.3, "cfc6ac")
+
+
+def rain(w, h):
+    c = Canvas(w, h, "2d5872")
+    for i in range(26):
+        x, y = (i * 47.3) % w, (i * 71.7) % h
+        c.stroke([(x, y), (x - 4, y + 13)], 2.4, "6f9bb0", strength=0.8)
+    c.text("RAIN SOON", 14, 46, 28, 6.6, "f1e7d0", fit=148)
+    cx, cy = 88, 142
+    c.shape(_circle(cx, cy, 68, 0, 180, 40, 0.95), "e8b23a")
+    for k in range(5):
+        c.oval(cx - 54.4 + 27.2 * k, cy + 2, 13.6, 10, "2d5872")
+    c.stroke([(cx, cy - 72), (cx, cy + 40)] + [(cx + 10 - 10 * np.cos(a), cy + 40 + 11 * np.sin(a))
+                                               for a in np.linspace(0, np.pi, 9)], 5, "f1e7d0")
+    c.text("PUDDLE & SONS", 14, 224, 18, 4.0, "f1e7d0", fit=148)
+    c.text("UMBRELLAS", 34, 244, 12, 2.8, "e8b23a", fit=108)
+    return c.aged(231, 0.3, "cfc6ac")
+
+
+def buns(w, h):
+    c = Canvas(w, h, "d9812f")
+    cx, cy = 88, 176
+    for k in range(13):
+        a, b = np.radians(180 * k / 13 + 3), np.radians(180 * (k + 0.55) / 13 + 3)
+        c.shape([(cx, cy), (cx + 300 * np.cos(a), cy - 300 * np.sin(a)),
+                 (cx + 300 * np.cos(b), cy - 300 * np.sin(b))], "e29a43")
+    c.shape(_circle(cx, cy - 4, 62, 0, 180, 40, 0.86) + [(cx - 58, cy + 5), (cx + 58, cy + 5)], "7d4119")
+    c.shape(_circle(cx, cy - 4, 56, 0, 180, 40, 0.84), "b66a2a")
+    c.shape(_circle(cx - 6, cy - 18, 38, 8, 172, 30, 0.72), "cd8a43")
+    c.text("HOT", 22, 66, 46, 11, "fbeed2", fit=132, power=3.2, shadow=("7d3d12", 3, 3))
+    c.text("AT SIX", 44, 98, 21, 5, "5b3016", fit=88)
+    c.box(0, 192, w, h, "5b3016")
+    c.text("THE EARLY BUN", 14, 230, 20, 4.4, "fbeed2", fit=148)
+    return c.aged(241, 0.3, "cfc6ac")
+
+
+def studs(w, h):
+    c = Canvas(w, h, "f0e8d2")
+    c.frame(6, 5, "2c3330")
+    c.text("WIPE YOUR STUDS", 34, 88, 50, 10.5, "2c3330", fit=464, power=3.0)
+    return c.aged(251, 0.3, "8a8f8c")
+
+
 ADVERTS = [umbrellas, wool, bakery, bicycles, plumbing, locksmith, removals, paints]
 
 
@@ -439,7 +501,8 @@ def main():
 
     for i, paint in enumerate(ADVERTS):
         lay(paint(), i % 2 * AW, i // 2 * AH)
-    for name, paint in (("tea", tea_card), ("snacks", snacks), ("edge", edge), ("slate", slate)):
+    for name, paint in (("tea", tea_card), ("snacks", snacks), ("edge", edge), ("slate", slate), ("lost", lost),
+                        ("rain", rain), ("buns", buns), ("studs", studs)):
         x, y, w, h = PLACES[name]
         lay(paint(w, h), x, y)
     out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else \
