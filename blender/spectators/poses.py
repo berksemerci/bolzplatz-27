@@ -279,7 +279,10 @@ def sitting(m):
                        palms=[[0, .2, -1], [0, .2, -1]], fingers=[[-.75, .75, -.30], [.75, .75, -.30]])
                  for a in around(24)], 6, 12, arc=.10)
     add('slump', [m.sit(lean=.24, spine=(.62 + .02 * np.sin(a), 0, 0), head=(.32, .10 * np.sin(a), 0),
-                        space='pelvis', hands=[[.13 * k, .09 * k, .33 * k], [-.13 * k, .09 * k, .33 * k]],
+                        space='world',
+                        hands=[[(.115 + .012 * i) * j * k, m.hip + .095 * k, r['feet'][0][2] - .02 * k]
+                               for i, j in ((0, 1), (1, -1))],
+                        palms=[[-1, .1, .3], [1, .1, .3]], fingers=[[-.10, -.25, 1], [.10, -.25, 1]],
                         elbows=[[1, -.2, -.4], [-1, -.2, -.4]]) for a in around(24)], 9, 14)
     add('gasp', [m.sit(pelvis=[0, m.hip + (.155 + .012 * np.sin(a)) * k, .115], lean=.50,
                        spine=(.12, 0, 0), head=(-.50, 0, 0), feet=up['feet'], space='chest',

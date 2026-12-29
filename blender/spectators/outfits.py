@@ -123,9 +123,9 @@ def body(plan, seed):
     rings = []
     for p, axis, v, w, swell, main in (
             (at + np.array([-.018, -.006, 0]) * size, K.unit(d + [1.1, .2, 0]), .06,
-             between('CHEST', 'ARM_L', .30), .96, 1),
-            (at + d * .030 * size, K.unit(d + [.35, 0, 0]), 0, between('CHEST', 'ARM_L', .70), 1.02, 0),
-            (at + d * .085 * size, d, 0, between('CHEST', 'ARM_L', .92), 1.03, 0),
+             between('CHEST', 'ARM_L', .30), .84, 1),
+            (at + d * .030 * size, K.unit(d + [.35, 0, 0]), 0, between('CHEST', 'ARM_L', .70), .91, 0),
+            (at + d * .085 * size, d, 0, between('CHEST', 'ARM_L', .92), .98, 0),
             (at + d * m * .55, d, .30, [('ARM_L', 1)], 1.04, 1),
             (elbow - d * .050 * size, d, 0, between('ARM_L', 'FOREARM_L', .15), 1.03, 0),
             (elbow, K.unit(d + e), .53, between('ARM_L', 'FOREARM_L', .5), 1.06, 1),
@@ -289,7 +289,7 @@ def head(plan):
     s.tube(rings)
     if not hat:
         p = whole.solid.outermost(np.array([0, 1.70, -.015]), np.array([0, 1.0, 0]))
-        s.close(rings[-1][0], p, 1, on)
+        s.close(rings[-1][0], p, .97, on)
     shells.append((s.finish(), 'head'))
     if hat:
         solid = cover.solid
@@ -314,7 +314,7 @@ def head(plan):
                                               (.030, .008, 0, .40, 1), (.046, .010, 0, .62, 1))]
             s.tube(rings)
             p = solid.outermost(np.array([0, 1.74, .01]), np.array([0, 1.0, 0]))
-            s.close(rings[-1][0], p, 1, on)
+            s.close(rings[-1][0], p, .97, on)
         shells.append((s.finish(), 'hat'))
     return shells, solids
 

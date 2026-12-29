@@ -30,7 +30,7 @@ const SHADE := "shade"
 const FAR := "_far"
 ## As long as all that is drawn has no more triangles than this, everybody is
 ## drawn with all of them during a match as well.
-const MOST_TRIANGLES := 200_000
+const MOST_TRIANGLES := 250_000
 
 ## What a person is, as the shader reads it (`CHILD` and so on there).
 enum Mark { CHILD = 1, STANDS = 2, AWAY = 4, LEFT = 8, RIGHT = 16, STRIPES = 32 }

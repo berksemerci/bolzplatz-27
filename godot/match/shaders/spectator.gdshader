@@ -344,6 +344,10 @@ void fragment() {
 	vec3 shape = texture(shape_map, UV).rgb;
 	vec4 look = texture(look_map, UV);
 	float painted = clamp((look.a - 0.08) / 0.92, 0.0, 1.0);
+	if (part == HEAD) {
+		// On top there is only hair. The picture is too narrow there to say so.
+		painted *= 1.0 - smoothstep(1.765, 1.775, at_rest.y);
+	}
 	vec3 bright = look.rgb * look.rgb * 1.6;
 	vec3 cloth = paint;
 	if (stripes.a > 0.5) {
