@@ -35,12 +35,18 @@ const ADVERT_LEAN := 8.0
 ## The lamps under the roof and under the deck: how high, how far back.
 const ROOF_LAMP := Vector2(7.42, 4.42)
 const DECK_LAMP := Vector2(3.98, 4.7)
-## The lamp outside over the door of each block, and those on the back wall of
-## a corner.
+## The lamp outside over the door of each block.
 const DOOR_LAMP := Vector2(7.1, 6.75)
-const WALL_LAMP := Vector2(2.95, 7.1)
+## The lamps on the back wall of a corner: along each of its arms, from where it
+## begins, and in both halves of its wedge, from the corner of the cage: how far
+## for an angular one, at which angle for a round one.
+const ARM_LAMPS := {"Way": [1.8, 5.34], "Short": [1.65, 1.65]}
+const ARM_LAMP := Vector2(4.05, 6.95)
+const WEDGE_LAMP := Vector2(2.9, 7.05)
+const WEDGE_ALONG := 1.75
+const WEDGE_ANGLES: Array[float] = [15.0, 74.0]
 ## The most lamps that light one material.
-const MOST_LAMPS := 6
+const MOST_LAMPS := 8
 ## The lamps in the way in, for every tier of its corner: how high, how far
 ## back the first and the last one are, and how strong.
 const TUNNEL_LAMPS: Array[Vector4] = [
@@ -63,6 +69,16 @@ const KIOSK_LAMPS: Array[Dictionary] = [
 const LAMP_GLOW := Color(1.0, 0.86, 0.62)
 ## What a faded seat goes towards.
 const BLEACHED := Color(0.86, 0.85, 0.81)
+
+## Banners of the businesses that have a board at the pitch hang outside, on the
+## wall of a stand with three tiers: how high, how far back, how large and where
+## in a block or on an arm.
+const BANNER := Vector2(3.32, 6.64)
+const BANNER_SIZE := 0.62
+const BANNER_BLOCK := -4.4
+const BANNER_WAY := -1.85
+## What says that a part is turned round, so that its right is its left.
+const TURNED := " turned"
 
 ## The modelled parts by name, and what was put together from them: the same
 ## stand is needed again whenever something else at the ground changes.
@@ -165,7 +181,29 @@ static func model(part: String) -> Mesh:
 		for node in scene.find_children("*", "MeshInstance3D", true, false):
 			_parts[str(node.name)] = (node as MeshInstance3D).mesh
 		scene.free()
+	if not _parts.has(part):
+		_parts[part] = _turned(_parts[part.trim_suffix(TURNED)])
 	return _parts[part]
+
+
+## The same mesh with its right on its left.
+static func _turned(mesh: ArrayMesh) -> ArrayMesh:
+	var made := ArrayMesh.new()
+	for surface in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(surface)
+		for kind: int in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL]:
+			var from: PackedVector3Array = arrays[kind]
+			for i in from.size():
+				from[i].x = -from[i].x
+			arrays[kind] = from
+		# What was seen from the front would be seen from behind.
+		var order: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		order.reverse()
+		arrays[Mesh.ARRAY_INDEX] = order
+		arrays[Mesh.ARRAY_TANGENT] = null
+		made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		made.surface_set_material(surface, mesh.surface_get_material(surface))
+	return made
 
 
 func _build_stand(ground: GroundData, side: Seating.Stand, reached: int,
@@ -211,9 +249,14 @@ static func _stand_mesh(looks: Array, ground: GroundData, side: Seating.Stand) -
 			"Right": _corner_looks(ground, side as int as Seating.Quarter)}
 	var parts: Array[Array] = []
 	var key := " ".join(PackedStringArray(looks)) + " %d" % blocks.size()
+	var banners := adverts(ground)
 	for look: String in looks:
-		for block in blocks:
-			parts.append([look, _along(block)])
+		for i in blocks.size():
+			parts.append([look, _along(blocks[i])])
+			if look == "Upper" and not banners.is_empty():
+				var kind := banners[(side + i * 2) % banners.size()]
+				parts.append(_banner(kind, blocks[i] + BANNER_BLOCK))
+				key += " %d" % kind
 		for end: String in beside:
 			var at := _along(blocks[0] if end == "Left" else blocks[-1])
 			var goes_on: PackedStringArray = beside[end]
@@ -224,6 +267,12 @@ static func _stand_mesh(looks: Array, ground: GroundData, side: Seating.Stand) -
 				parts.append([look + "Beside" + end, at])
 				key += " Beside" + end
 	return _compose(key, parts)
+
+
+## An advertising board on the outside of the wall.
+static func _banner(kind: int, along: float) -> Array:
+	return ["Advert%d" % kind, Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * BANNER_SIZE),
+			Vector3(along, BANNER.x, -BANNER.y))]
 
 
 ## The looks a stand with so many tiers is made of.
@@ -255,14 +304,25 @@ func _build_corner(ground: GroundData, corner: Seating.Quarter, reached: int,
 	var here: Array[Array] = []
 	var over: Array[Array] = []
 	var key := "%s %d %s" % [part, reached, wedge]
+	var banners := adverts(ground)
 	for look in _looks(reached):
 		var hidden := south and look == "Upper"
 		for i in 2:
 			var long := sides[i] == Seating.Stand.NORTH or sides[i] == Seating.Stand.SOUTH
-			var arm := look + ("Long" if long else "Short") + ("Right" if i == 0 else "Left")
+			var arm := look + ("Long" if long else "Short") + ("" if i == 0 else TURNED)
+			var at := _arm_place(corner, i)
+			var list := over if hidden and long else here
 			if Seating.has_tunnel(corner, sides[i]):
 				arm = look + "Way"
-			(over if hidden and long else here).append([arm, _arm_place(corner, i)])
+				if look == "Upper" and not banners.is_empty():
+					var banner := _banner(banners[-1], BANNER_WAY)
+					list.append([banner[0], at * (banner[1] as Transform3D)])
+					key += " %d" % banners[-1]
+			list.append([arm, at])
+			# The last frame of the stand holds the arm as well, if it has one.
+			if i == 0 or not _looks(Seating.tiers(ground, sides[i])).has(look):
+				list.append([look + "Post", at])
+				key += " Post%d" % i
 		(over if hidden else here).append([look + wedge, Transform3D.IDENTITY])
 	var material := _paint(SHADER, ground)
 	material.set_shader_parameter("round_corners", float(round_one))
@@ -272,7 +332,7 @@ func _build_corner(ground: GroundData, corner: Seating.Quarter, reached: int,
 	if south:
 		_over_camera.append(_show(part + "_upper", _compose(key + " over", over), material, frame))
 		var end := 0 if sides[1] == Seating.Stand.SOUTH else 1
-		var cut := "UpperCut" + ("Right" if end == 0 else "Left")
+		var cut := "UpperCut" + ("" if end == 0 else TURNED)
 		_cuts.append(_show(part + "_cut", _compose(key + " cut", [[cut, _arm_place(corner, end)]]),
 				material, frame))
 	if reached < 2:
@@ -379,13 +439,27 @@ func _light_corner(material: ShaderMaterial, corner: Seating.Quarter, round_one:
 	var frame := Seating.corner_frame(corner)
 	var lamps: Array = []
 	for lamp: Vector3 in [Vector3(ROOF_LAMP.x, ROOF_LAMP.y, 1.1),
-			Vector3(DECK_LAMP.x, DECK_LAMP.y, 1.1), Vector3(WALL_LAMP.x, WALL_LAMP.y, 0.6)]:
+			Vector3(DECK_LAMP.x, DECK_LAMP.y, 1.1)]:
 		var far := lamp.y * (0.8 if round_one else 1.0)
 		var middle := frame * Vector3(far, lamp.x, -far)
 		for i in 2:
 			var side := Seating.sides_of(corner)[i]
 			var start := (Seating.half_stand(side) + 1.0) * (1.0 if i == 0 else -1.0)
 			lamps.append([Seating.side_frame(side) * Vector3(start, lamp.x, -lamp.y), middle, lamp.z])
+	for i in 2:
+		var spot := Vector3(WEDGE_ALONG, WEDGE_LAMP.x, -WEDGE_LAMP.y) if i == 0 \
+				else Vector3(WEDGE_LAMP.y, WEDGE_LAMP.x, -WEDGE_ALONG)
+		if round_one:
+			spot = Vector3(0.0, WEDGE_LAMP.x, -WEDGE_LAMP.y).rotated(Vector3.UP,
+					-deg_to_rad(WEDGE_ANGLES[i]))
+		lamps.append([frame * spot, frame * spot, 1.3])
+		var side := Seating.sides_of(corner)[i]
+		var arm := "Way" if Seating.has_tunnel(corner, side) else "Short"
+		if arm == "Way" or Seating.half_side(side) < 20.0:
+			var at := frame * _arm_place(corner, i)
+			var ends: Array = ARM_LAMPS[arm].map(func(along: float) -> Vector3:
+				return at * Vector3(along * (1.0 if i == 0 else -1.0), ARM_LAMP.x, -ARM_LAMP.y))
+			lamps.append([ends[0], ends[1], 0.7])
 	_light(material, lamps)
 
 

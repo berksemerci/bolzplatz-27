@@ -1316,14 +1316,18 @@ into one mesh, and the other views use it for everything they draw.
   kiosk, street lamps, parked cars and blocks of flats, merged into five
   meshes. Nothing tall stands between the camera and the pitch.
 - **Stands** (`stands_view.gd`). Benches, a stand with one to three tiers on
-  each side, a kiosk and advertising boards at an empty lot that is built up.
+  each side and in each corner, a kiosk and advertising boards at an empty lot
+  that is built up.
   The parts are modelled by the scripts in [`blender/stands`](../blender/stands)
   and lie in `art/models/stands`; where they go says `data/seating.gd`, which
   `plan.py` repeats. One shader draws all their materials, so that a stand is
   one mesh, one more for its seats, and one surface for glass and the shade on
   the ground. During a match the upper tier of the south stand is hidden: the
-  camera looks over what is left. A complete ground has about 142 000 triangles
-  in 20 draw calls.
+  camera looks over what is left. A corner is put together from two arms and a
+  wedge, which is there twice, angular and round. Where it goes on in the look
+  of the stand beside it, that one has no end. The teams come in through the
+  corner in the north-west; the kiosk and its yard are behind it. A complete
+  ground has about 307 000 triangles in at most 37 draw calls.
 - **Light** (`match_lighting.gd`). One sun, or at night the floodlights, is
   the only light that casts shadows. Ball and players also have a soft spot
   on the ground under them, which shows how high the ball is.

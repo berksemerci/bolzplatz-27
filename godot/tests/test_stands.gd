@@ -11,8 +11,9 @@ const MOST_BYTES := 7 * 1024 * 1024
 
 
 func test_people_sit_on_what_is_built() -> void:
-	for reached in range(1, Seating.TIERS + 1):
-		var ground := _full(reached)
+	for kind in range(2, 2 * Seating.TIERS + 2):
+		var reached := kind / 2
+		var ground := _full(reached, kind % 2)
 		var view := _build(ground)
 		var solid := {}
 		var off := 0
@@ -27,31 +28,100 @@ func test_people_sit_on_what_is_built() -> void:
 			# A little in front of the middle, where two planks may meet.
 			var from := place.at * Vector3(0.0, 0.62 if plank else 0.3, 0.04)
 			var names: PackedStringArray = ["Small"] if bench else PackedStringArray(
-					[_node_of(place.side, place.tier)])
+					[_node_of(place)])
 			var height := _under(view, solid, names[0], from)
 			var wanted := place.at.origin.y + (Seating.SEAT_HEIGHT if plank else 0.0)
 			worst = maxf(worst, absf(height - wanted))
 			off += int(absf(height - wanted) > 0.04)
-		check(off == 0, "with %d tiers every place is built (%d are not, up to %.2f m off)"
-				% [reached, off, worst])
+		check(off == 0, "with %d tiers and shape %d every place is built (%d are not, up to %.2f m off)"
+				% [reached, kind % 2, off, worst])
 		view.free()
 
 
 func test_every_seat_is_a_place() -> void:
-	var ground := _full(3)
-	var view := _build(ground)
-	var wanted := {}
-	for place in Seating.places(ground):
-		if place.kind == Seating.Kind.SEAT:
-			wanted[place.at.origin.snappedf(0.01)] = place.at.basis.z
-	var found := 0
-	for seat in view.seats:
-		var looks: Vector3 = wanted.get(seat.origin.snappedf(0.01), Vector3.ZERO)
-		found += int(looks.dot(seat.basis.z) > 0.99)
-	check(view.seats.size() == wanted.size() and found == wanted.size(),
-			"a plastic seat for every place, looking at the pitch (%d of %d)"
-			% [found, wanted.size()])
-	view.free()
+	for shape: Seating.Shape in Seating.Shape.values():
+		var ground := _full(3, shape)
+		var view := _build(ground)
+		var wanted := {}
+		for place in Seating.places(ground):
+			if place.kind == Seating.Kind.SEAT:
+				wanted[place.at.origin.snappedf(0.01)] = place.at.basis.z
+		var found := 0
+		for seat in view.seats:
+			var looks: Vector3 = wanted.get(seat.origin.snappedf(0.01), Vector3.ZERO)
+			found += int(looks.dot(seat.basis.z) > 0.99)
+		check(view.seats.size() == wanted.size() and found == wanted.size(),
+				"a plastic seat for every place, looking at the pitch (%d of %d)"
+				% [found, wanted.size()])
+		view.free()
+
+
+func test_a_stand_ends_where_no_corner_goes_on() -> void:
+	# The north stand between corners that are higher and lower than each other:
+	# its ends are there or not, and with them what stands beside them.
+	for case: Array in [
+			[1, 0, ["PlanksLeft", "PlanksRight", "PlanksBesideLeft", "PlanksBesideRight"]],
+			[1, 1, []],
+			[2, 0, ["SteelLeft", "SteelRight", "SteelBesideLeft", "SteelBesideRight"]],
+			[2, 1, ["SteelLeft", "SteelRight"]],
+			[2, 2, []],
+			[3, 1, ["SteelLeft", "SteelRight", "UpperLeft", "UpperRight"]],
+			[3, 2, ["UpperLeft", "UpperRight"]],
+			[3, 3, []]]:
+		var reached: int = case[0]
+		var ground := _full(reached)
+		ground.adverts = 0
+		for key in Seating.CORNER_KEYS:
+			ground.set(key, case[1])
+		var view := _build(ground)
+		var wanted := 0
+		for look: String in [["Planks"], ["Steel"], ["Steel", "Upper"]][reached - 1]:
+			wanted += 2 * _triangles(StandsView.model(look))
+		for part: String in case[2]:
+			wanted += _triangles(StandsView.model(part))
+		var built := _triangles((view.get_node("StandNorth") as MeshInstance3D).mesh)
+		check(built == wanted, "%d tiers beside corners with %d (%d triangles, not %d)"
+				% [reached, case[1], built, wanted])
+		view.free()
+
+
+func test_the_teams_can_come_in() -> void:
+	for kind in range(2, 2 * Seating.TIERS + 2):
+		var view := _build(_full(kind / 2, kind % 2))
+		var hits := 0
+		for node in ["CornerNorthWest", "StandNorth", "StandWest", "Tunnel", "Kiosk"]:
+			var part := view.get_node(node) as MeshInstance3D
+			var solid := part.mesh.generate_triangle_mesh()
+			var back := part.transform.affine_inverse()
+			for across in 13:
+				for up in 12:
+					var at := Vector3(-22.98 + across * 2.36 / 12.0, 0.1 + up * 2.38 / 11.0, 0.0)
+					var from := back * (at + Vector3(0.0, 0.0, -26.0))
+					var to := back * (at + Vector3(0.0, 0.0, -13.25))
+					hits += int(not solid.intersect_segment(from, to).is_empty())
+		check(hits == 0, "nothing stands in the way in with %d tiers (%d hits)" % [kind / 2, hits])
+		view.free()
+
+
+func test_there_is_room_for_masts() -> void:
+	# Between the corners of the cage and the first row of the corners.
+	for kind in range(2, 2 * Seating.TIERS + 2):
+		var view := _build(_full(kind / 2, kind % 2))
+		var hits := 0
+		for node: Node in view.get_children():
+			if node is MultiMeshInstance3D or node.name == "KioskLight":
+				continue
+			var part := node as MeshInstance3D
+			var solid := part.mesh.generate_triangle_mesh()
+			var back := part.transform.affine_inverse()
+			for i in 16:
+				var corner := Vector2(-1.0 if i & 1 else 1.0, -1.0 if i & 2 else 1.0)
+				var off := Vector2(-0.16 if i & 4 else 0.16, -0.16 if i & 8 else 0.16)
+				var at := Vector3(corner.x * 23.9 + off.x, 0.0, corner.y * 13.9 + off.y)
+				hits += int(not solid.intersect_segment(back * (at + Vector3.UP * 14.0),
+						back * (at + Vector3.UP * 0.05)).is_empty())
+		check(hits == 0, "a mast fits with %d tiers (%d hits)" % [kind / 2, hits])
+		view.free()
 
 
 func test_everything_keeps_to_its_room() -> void:
@@ -69,15 +139,19 @@ func test_everything_keeps_to_its_room() -> void:
 		check(absf(board.size.x - Seating.ADVERT_SIZE.x) < 0.05
 				and absf(board.size.y - Seating.ADVERT_SIZE.y) < 0.05,
 				"board %d has its size" % kind)
-	for reached in range(1, Seating.TIERS + 1):
-		var view := _build(_full(reached))
+	for kind in range(2, 2 * Seating.TIERS + 2):
+		var view := _build(_full(kind / 2, kind % 2))
 		var pitch := Pitch.new()
 		var room := AABB(Vector3(-pitch.half_length, 0.05, -pitch.half_width),
 				Vector3(pitch.half_length * 2.0, 20.0, pitch.half_width * 2.0))
 		for node: Node in view.get_children():
-			var box := (node as Node3D).transform * (node as GeometryInstance3D).get_aabb()
-			if node.name != "Small" and node.name != "KioskLight":
-				check(not box.intersects(room), "%s stays off the pitch" % node.name)
+			if node.name == "Small" or node.name == "KioskLight" or node is MultiMeshInstance3D:
+				continue
+			var inside := 0
+			for point: Vector3 in (node as MeshInstance3D).mesh.surface_get_arrays(0)[
+					Mesh.ARRAY_VERTEX]:
+				inside += int(room.has_point((node as Node3D).transform * point))
+			check(inside == 0, "%s stays off the pitch" % node.name)
 		view.free()
 
 
@@ -88,8 +162,12 @@ func test_a_match_is_seen_over_the_south_stand() -> void:
 	var over := _height(view, "South")
 	check(over < 3.2, "nothing of the south stand is in front of the lens (%.1f m)" % over)
 	check(_height(view, "North") > 7.0, "the stand opposite has its roof")
+	var cut := view.get_node("CornerSouthEastCut") as Node3D
+	var upper := view.get_node("CornerSouthEastUpper") as Node3D
+	check(cut.visible and not upper.visible, "what is left of a corner has an end")
 	view.set_in_match(false)
 	check(_height(view, "South") > 7.0, "before a match the south stand is complete")
+	check(upper.visible and not cut.visible, "and so are its corners")
 	view.set_in_match(true)
 	check(_height(view, "South") == over, "and is out of the way again when it begins")
 	view.free()
@@ -99,18 +177,25 @@ func test_nothing_of_the_south_stand_is_in_the_picture() -> void:
 	# Of all that is in it only how high and how far back it is matters: what
 	# would come into the picture anywhere along the stand is too much.
 	var outline := {}
-	for reached in range(1, Seating.TIERS + 1):
+	# Of its corners it matters where they are: the arms behind the goals may be
+	# seen, as they are beside the pitch and not before it.
+	var corners := {}
+	for kind in range(2, 2 * Seating.TIERS + 2):
 		var view := StandsView.new()
-		view.build(_full(reached), true)
+		view.build(_full(kind / 2, kind % 2), true)
 		for node: Node in view.get_children():
-			if not str(node.name).begins_with("StandSouth") or not (node as Node3D).visible \
+			var corner := str(node.name).begins_with("CornerSouth")
+			if not (corner or str(node.name).begins_with("StandSouth")) or not (node as Node3D).visible \
 					or node is MultiMeshInstance3D:
 				continue
 			var points: PackedVector3Array = \
 					(node as MeshInstance3D).mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 			for point in points:
 				var at := (node as Node3D).transform * point
-				outline[Vector2(at.z, at.y).snappedf(0.05)] = true
+				if corner and at.z > 13.3:
+					corners[at.snappedf(0.25)] = true
+				elif not corner:
+					outline[Vector2(at.z, at.y).snappedf(0.05)] = true
 		view.free()
 	for row: Vector2 in Seating.ROWS[0] + Seating.ROWS[1]:
 		var seat := Seating.point(Seating.Stand.SOUTH, 0.0, row.y + 0.9, row.x + 0.3)
@@ -137,6 +222,16 @@ func test_nothing_of_the_south_stand_is_in_the_picture() -> void:
 					seen += int(at.z < 0.0 and absf(at.y) < -at.z * half)
 	check(not outline.is_empty() and seen == 0,
 			"wherever the ball is and whatever is built (%d points are in the picture)" % seen)
+	seen = 0
+	for x: float in [-pitch.half_length, -12.0, 12.0, pitch.half_length]:
+		for z: float in [-pitch.half_width, 0.0, pitch.half_width]:
+			camera.snap_to(Vector3(x, 0.2, z), pitch)
+			var back := camera.transform.affine_inverse()
+			for spot: Vector3 in corners:
+				var at := back * spot
+				seen += int(at.z < 0.0 and absf(at.y) < -at.z * half
+						and absf(at.x) < -at.z * half * 16.0 / 9.0)
+	check(not corners.is_empty() and seen == 0, "nor of its corners (%d points are)" % seen)
 	camera.free()
 
 
@@ -163,7 +258,7 @@ func test_another_step_replaces_the_one_before() -> void:
 	var view := _build(_full(3))
 	var ground := _full(1)
 	view.build(ground, false)
-	check(view.seats.is_empty() and view.find_child("SouthUpper*", false, false) == null,
+	check(view.seats.is_empty() and view.find_child("*South*Upper*", false, false) == null,
 			"nothing is left of what was there")
 	ground = _full(0)
 	ground.side_benches = 0
@@ -184,6 +279,9 @@ func test_a_complete_ground_is_cheap_enough() -> void:
 	var triangles := 0
 	var draws := 0
 	for node in view.get_children():
+		# What closes a corner in a match is there instead of another part.
+		if not (node as Node3D).visible:
+			continue
 		var copies := 1
 		var mesh: Mesh
 		if node is MultiMeshInstance3D:
@@ -209,11 +307,14 @@ func test_a_complete_ground_is_cheap_enough() -> void:
 	check(bytes > 0 and bytes <= MOST_BYTES, "the files are %d bytes" % bytes)
 
 
-func _full(reached: int) -> GroundData:
+func _full(reached: int, shape := Seating.Shape.ANGULAR) -> GroundData:
 	var ground := GroundData.new()
 	ground.setting = GroundData.Setting.LOT
 	for key in Seating.SIDE_KEYS:
 		ground.set(key, reached)
+	for key in Seating.CORNER_KEYS:
+		ground.set(key, reached)
+	ground.corner_shape = shape
 	ground.side_benches = 3
 	ground.kiosk = 3
 	ground.adverts = Seating.ADVERTS.size()
@@ -236,10 +337,16 @@ func _size(part: String) -> AABB:
 	return box
 
 
-## The node that has a tier of a side.
-func _node_of(side: Seating.Stand, tier: int) -> String:
-	var node := Seating.SIDE_KEYS[side].to_pascal_case()
-	return node + "Upper" if tier == Seating.TIERS and side == Seating.Stand.SOUTH else node
+func _triangles(mesh: Mesh) -> int:
+	return (mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+
+
+## The node that has the tier of a place.
+func _node_of(place: Seating.Place) -> String:
+	var node := (Seating.SIDE_KEYS[place.side] if place.corner < 0
+			else Seating.CORNER_KEYS[place.corner]).to_pascal_case()
+	var over := place.tier == Seating.TIERS and place.side == Seating.Stand.SOUTH
+	return node + "Upper" if over else node
 
 
 ## How high what is under a point is, or a long way down if there is nothing.

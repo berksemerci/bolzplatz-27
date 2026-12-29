@@ -6,17 +6,14 @@ back, so that nothing stands in anybody's view.
 
 import numpy as np
 
+import outside
 import plan
-from kit import (ACCENT, BARE, BOARD, CLOTH, CONCRETE, GLASS, LAMP, PLATE, SHEET, STEEL, WHITE, ZINC,
-                 Shape)
+from kit import ACCENT, BOARD, CLOTH, CONCRETE, LAMP, PLATE, SHEET, STEEL, WHITE, ZINC, Shape
+from outside import DARK, GREY
+from runs import straight
 
 ROWS = plan.ROWS[2]
 H = plan.HALF
-GREY = (0.80, 0.81, 0.80)
-DARK = (0.17, 0.19, 0.21)
-PANE = (0.33, 0.42, 0.47)
-## How wide the door in the wall behind the last row is, and how high.
-DOOR = (0.55, 2.05)
 
 
 def _edges():
@@ -95,104 +92,17 @@ def deck(s):
         s.panel((x - 0.004, y - 0.0015, low + 0.15), (0.008, 0, 0), (0, 0, top - low - 0.18))
 
 
-def wall(s):
-    """The back of the stand, in both paints, with a door at the end of the
-    aisle and a window on either side."""
-    b, h = plan.BACK, H
-    wide, high = DOOR
-    floor = ROWS[2][1]
-    ceiling = 7.44
-    band = 2.6
-    # Outside: from below to the band in one paint, above it in the other.
-    s.use(SHEET, ACCENT)
-    s.panel((h, b + 0.04, 0.06), (-2 * h, 0, 0), (0, 0, band - 0.06), 1, (12, 4))
-    s.panel((-h, b, 0.06), (2 * h, 0, 0), (0, 0, band - 0.06), 1, (6, 2))
-    s.use(SHEET, BOARD)
-    parts = [(-h, -wide, band, ceiling), (wide, h, band, ceiling), (-wide, wide, band, floor),
-             (-wide, wide, floor + high, ceiling)]
-    # Inside the floor of the last row parts what is dark below from the light.
-    inner = [(-h, h, band, floor - 0.2), (-h, -wide, floor, ceiling), (wide, h, floor, ceiling),
-             (-wide, wide, floor + high, ceiling)]
-    for look, y, sheets in ((BOARD, b + 0.04, parts), (GREY, b, inner)):
-        s.use(SHEET, look)
-        for x0, x1, z0, z1 in sheets:
-            cuts, rise = max(1, round((x1 - x0) / 1.1)), max(1, round((z1 - z0) / 0.7))
-            if look == BOARD:
-                s.panel((x1, y, z0), (x0 - x1, 0, 0), (0, 0, z1 - z0), 1, (cuts, rise))
-            else:
-                s.panel((x0, y, z0), (x1 - x0, 0, 0), (0, 0, z1 - z0), 1, (cuts, rise))
-    s.use(STEEL, WHITE)
-    s.beam((-h, b + 0.055, band), (h, b + 0.055, band), 0.12, 0.03, (0, 1, 0), 0.004, 6)
-    s.beam((-h, b + 0.055, ceiling - 0.03), (h, b + 0.055, ceiling - 0.03), 0.1, 0.03, (0, 1, 0), 0.004,
-           6)
-    # The frame of the door.
-    for x in (-wide - 0.03, wide + 0.03):
-        s.box((x - 0.04, b - 0.03, floor), (x + 0.04, b + 0.08, floor + high + 0.05), 0.005, grain=2)
-    s.box((-wide - 0.07, b - 0.03, floor + high), (wide + 0.07, b + 0.08, floor + high + 0.07), 0.005)
-    # Its two leaves, with a pane in each.
-    for x in (-wide / 2, wide / 2):
-        s.use(STEEL, ACCENT)
-        s.box((x - wide / 2 + 0.006, b + 0.0, floor + 0.01), (x + wide / 2 - 0.006, b + 0.045, floor + high), 0.005,
-              grain=2)
-        s.use(GLASS, PANE)
-        s.panel((x - 0.13, b - 0.002, floor + 1.2), (0.26, 0, 0), (0, 0, 0.6), 0)
-        s.panel((x + 0.13, b + 0.047, floor + 1.2), (-0.26, 0, 0), (0, 0, 0.6), 0)
-    s.use(ZINC)
-    for y in (b - 0.04, b + 0.08):
-        s.box((0.05, y - 0.012, floor + 1.0), (0.17, y + 0.012, floor + 1.03), 0.004)
-    # A lamp over the door, for those who come up the stair.
-    s.use(STEEL, DARK)
-    s.box((-0.17, b + 0.04, floor + high + 0.16), (0.17, b + 0.20, floor + high + 0.22), 0.006)
-    s.use(LAMP, WHITE)
-    s.box((-0.14, b + 0.07, floor + high + 0.115), (0.14, b + 0.17, floor + high + 0.16), 0.012)
-    # Two bands of glass, blind from the dust.
+def back(s):
+    """The wall behind a block, and what is on it."""
+    outside.wall(s, straight(-H, H))
+    outside.aisle_door(s, 0.0)
     for x in (-4.4, 4.4):
-        s.use(STEEL, WHITE)
-        s.box((x - 1.3, b + 0.03, 6.30), (x + 1.3, b + 0.075, 6.98), 0.006)
-        s.use(GLASS, PANE)
-        for i in range(3):
-            left = x + 1.24 - 0.84 * i
-            s.panel((left, b + 0.0775, 6.36), (-0.79, 0, 0), (0, 0, 0.56), 0)
-
-
-def stair(s):
-    """The way up, outside along the wall: from the right end of a block to the
-    door in its middle."""
-    near, far = plan.BACK + 0.24, plan.BACK + 1.16
-    top = ROWS[2][1]
-    x0, x1 = 6.45, 0.72
-    steps = 22
-    s.use(PLATE)
-    s.box((-1.75, near - 0.02, top - 0.05), (x1, far, top), 0.004, 2)
-    for i in range(1, steps):
-        t = i / steps
-        x, z = x0 + (x1 - x0) * t, top * t
-        s.box((x - 0.15, near, z - 0.03), (x + 0.15, far, z), 0.0)
-    s.use(STEEL, WHITE)
-    slope = np.array((x1 - x0, 0, top))
-    for y in (near - 0.02, far + 0.02):
-        a = np.array((x0 + 0.12, y, 0.0))
-        s.beam(a, a + slope, 0.05, 0.2, chamfer=0.005, cuts=3)
-        s.beam((x1 + 0.02, y, top - 0.08), (-1.77, y, top - 0.08), 0.05, 0.16, chamfer=0.005)
-    # What the landing and the middle of the flight stand on.
-    for x, z in ((-1.7, top - 0.1), (0.6, top - 0.1), (3.6, top * 0.5 - 0.12)):
-        for y in (near + 0.02, far):
-            s.beam((x, y, 0.0), (x, y, z), 0.07, 0.07, (0, -1, 0), 0.005, ends=False)
-    s.beam((-1.7, far, 0.2), (0.6, far, top - 0.3), 0.03, 0.03, chamfer=0.0, ends=False)
-    s.beam((0.6, far, 0.2), (-1.7, far, top - 0.3), 0.03, 0.03, chamfer=0.0, ends=False)
-    # Rails on the outer side, and around the landing.
-    outer = np.array((x0 + 0.12, far + 0.02, 0.0))
-    for up in (0.5, 0.98):
-        lift = np.array((0, 0, up))
-        s.tube([outer + lift, outer + slope + lift, np.array((-1.75, far + 0.02, top + up)),
-                np.array((-1.75, near, top + up))], 0.02, 6)
-    for t in np.linspace(0.02, 0.98, 6):
-        p = outer + slope * t
-        s.tube([p, p + (0, 0, 0.98)], 0.018, 5)
-    for x, y in ((-0.5, far + 0.02), (-1.75, far + 0.02), (-1.75, near)):
-        s.tube([(x, y, top), (x, y, top + 0.98)], 0.018, 5)
-    s.use(CONCRETE)
-    s.box((x0 - 0.25, near - 0.05, -0.03), (x0 + 0.35, far + 0.08, 0.05), 0.012, back=False)
+        outside.window(s.put(x))
+    s.put()
+    outside.door(s, -0.55, lit=False)
+    outside.vent(s, -5.55)
+    outside.poster(s, "lost", -3.35)
+    outside.lamp(s, -4.4, 4.2)
 
 
 def roof(s):
@@ -219,8 +129,7 @@ def roof(s):
         s.beam((-h, y, z), (h, y, z), 0.05, 0.08, chamfer=0.0, cuts=6)
     s.use(ZINC)
     s.beam((-h, y1 + 0.05, z1 - 0.03), (h, y1 + 0.05, z1 - 0.03), 0.12, 0.09, chamfer=0.02, cuts=6)
-    s.tube([(-h + 0.3, y1 + 0.05, z1 - 0.06), (-h + 0.3, plan.BACK + 0.12, z1 - 0.35),
-            (-h + 0.3, plan.BACK + 0.12, 0.05)], 0.04, 6)
+    outside.pipe_down(s, -h + 0.3)
     # Lamps: under the roof, and for the rows below under the deck.
     for x in (-4.4, 0.0, 4.4):
         for y, z in ((4.42, z0 + (z1 - z0) * (4.42 - y0) / (y1 - y0) - 0.16), (4.70, 4.02)):
@@ -265,8 +174,7 @@ def block(seed=51):
     for x in plan.columns():
         column(s, x)
     deck(s)
-    wall(s)
-    stair(s)
+    back(s)
     roof(s)
     rail(s)
     return s

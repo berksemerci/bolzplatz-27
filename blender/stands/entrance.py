@@ -9,14 +9,14 @@ the kiosk: who buys something stands at -y.
 
 import numpy as np
 
+import outside
 import planks
 import plan
-import upper
 from kit import (ACCENT, BARE, BOARD, CLOTH, CONCRETE, LAMP, PLASTIC, PLATE, SHEET, STEEL, TIMBER,
                  WHITE, ZINC, Shape)
 
 ## The inner sides of the way in, the middle between them, and how high it is.
-WAY = (plan.ARMS["Long"][0] - plan.TUNNEL_WIDTH + 0.2, plan.ARMS["Long"][0] - 0.2)
+WAY = (plan.ARMS["Long"][0] - plan.TUNNEL_WIDTH + 0.14, plan.ARMS["Long"][0] - 0.14)
 MIDDLE = sum(WAY) / 2
 HEAD = 2.55
 FRONT = 1.2
@@ -25,14 +25,14 @@ FRONT = 1.2
 def _floor(s, far):
     wide = WAY[1] - WAY[0]
     s.use(CONCRETE)
-    s.panel((WAY[0] - 0.02, 0.35, 0.012), (wide + 0.04, 0, 0), (0, far - 0.35, 0), 1, (3, 10))
+    s.panel((WAY[0] - 0.02, 0.0, 0.012), (wide + 0.04, 0, 0), (0, far, 0), 1, (3, 10))
     # A runner in the paint of the team, worn by studs.
     s.use(PLATE, ACCENT)
-    s.panel((WAY[0] + 0.45, 0.35, 0.016), (wide - 0.9, 0, 0), (0, far - 0.35, 0), 1, (2, 10))
+    s.panel((WAY[0] + 0.45, 0.0, 0.016), (wide - 0.9, 0, 0), (0, far, 0), 1, (2, 10))
 
 
 def _bulb(s, x, y, z):
-    s.use(STEEL, upper.DARK)
+    s.use(STEEL, outside.DARK)
     s.box((x - 0.09, y - 0.09, z + 0.03), (x + 0.09, y + 0.09, z + 0.07), 0.006)
     s.use(LAMP, WHITE)
     s.lathe([(0.0, -0.045), (0.05, -0.02), (0.06, 0.03)], 8, (x, y, z))
@@ -110,7 +110,7 @@ def of_steel(seed=97):
         s.use(STEEL, WHITE)
         a, b = sorted((x + way * 0.012, x - way * 0.042))
         s.box((a, y0, 1.12), (b, y1, 1.18), 0.004, 3, 1)
-        s.tube([(x + way * 0.05, y0 + 0.2, 0.95), (x + way * 0.05, y1 - 0.2, 0.95)], 0.018, 6, True)
+        s.tube([(x + way * 0.042, y0 + 0.2, 0.95), (x + way * 0.042, y1 - 0.2, 0.95)], 0.016, 6, True)
     for y in np.linspace(y0, y1, 4):
         s.use(STEEL, WHITE)
         for x in (WAY[0] - 0.1, WAY[1] + 0.1):
@@ -123,7 +123,7 @@ def of_steel(seed=97):
         s.use(STEEL, ACCENT)
         s.grid([[(p[0], y, 2.58) for p in top], top], both=True, flip=back)
     for y in (2.1, 4.2):
-        s.use(STEEL, upper.DARK)
+        s.use(STEEL, outside.DARK)
         s.box((MIDDLE - 0.32, y - 0.06, 2.92), (MIDDLE + 0.32, y + 0.06, 2.98), 0.006)
         s.use(LAMP, WHITE)
         s.box((MIDDLE - 0.28, y - 0.04, 2.885), (MIDDLE + 0.28, y + 0.04, 2.92), 0.01)
@@ -138,34 +138,35 @@ def under_deck(seed=99):
     _floor(s, y1 + 0.5)
     for x, way in ((WAY[0], 1), (WAY[1], -1)):
         near, far = (y0, y1) if way > 0 else (y1, y0)
-        for z0, z1, paint in ((0.0, 0.16, upper.DARK), (0.16, 1.30, ACCENT), (1.30, 1.42, WHITE),
+        for z0, z1, paint in ((0.0, 0.16, outside.DARK), (0.16, 1.30, ACCENT), (1.30, 1.42, WHITE),
                               (1.42, HEAD + 0.02, BOARD)):
             s.use(STEEL, paint)
             s.panel((x, near, z0), (0, far - near, 0), (0, 0, z1 - z0), 0, (cuts, 1))
         # Its outer side, where the rows leave it bare.
         s.use(SHEET, BOARD)
-        s.panel((x - way * 0.19, far, 0.0), (0, near - far, 0), (0, 0, HEAD + 0.12), 1, (6, 2))
+        s.panel((x - way * 0.13, far, 0.0), (0, near - far, 0), (0, 0, HEAD + 0.12), 1, (6, 2))
         s.use(STEEL, WHITE)
-        s.tube([(x + way * 0.06, y0 + 0.3, 0.98), (x + way * 0.06, y1 - 0.3, 0.98)], 0.02, 6, True)
+        s.tube([(x + way * 0.042, y0 + 0.3, 0.98), (x + way * 0.042, y1 - 0.3, 0.98)], 0.016, 6, True)
         for y in np.linspace(y0 + 0.5, y1 - 0.5, 5):
-            s.tube([(x, y, 0.95), (x + way * 0.06, y, 0.98)], 0.012, 5)
+            s.tube([(x, y, 0.95), (x + way * 0.042, y, 0.98)], 0.01, 5)
     wide = WAY[1] - WAY[0]
     s.use(STEEL, (0.30, 0.32, 0.34))
     s.panel((WAY[1] + 0.02, y0, HEAD + 0.02), (-wide - 0.04, 0, 0), (0, y1 - y0, 0), 1, (2, cuts))
     s.use(SHEET, BOARD)
-    s.panel((WAY[0] - 0.2, y0, HEAD + 0.13), (wide + 0.4, 0, 0), (0, y1 - y0, 0), 1, (2, 6))
+    s.panel((WAY[0] - 0.13, y0, HEAD + 0.13), (wide + 0.26, 0, 0), (0, y1 - y0, 0), 1, (2, 6))
     # The frames of its two mouths.
     for y, way in ((y0, -1), (y1, 1)):
         a, b = sorted((y - way * 0.05, y + way * 0.14))
         s.use(STEEL, ACCENT)
-        for x in (WAY[0] - 0.1, WAY[1] + 0.1):
-            s.box((x - 0.1, a, 0.0), (x + 0.1, b, HEAD + 0.16), 0.012, grain=2, back=False)
-        s.box((WAY[0] - 0.24, a - 0.02, HEAD), (WAY[1] + 0.24, b + 0.02, HEAD + 0.36), 0.014)
+        for x in (WAY[0] - 0.07, WAY[1] + 0.07):
+            s.box((x - 0.07, a, 0.0), (x + 0.07, b, HEAD + 0.16), 0.012, grain=2, back=False)
+        s.box((WAY[0] - 0.16, a - 0.02, HEAD), (WAY[1] + 0.16, b + 0.02, HEAD + 0.36), 0.014)
         s.use(STEEL, WHITE)
-        s.box((WAY[0] - 0.26, a - 0.03, HEAD + 0.36), (WAY[1] + 0.26, b + 0.03, HEAD + 0.41), 0.01)
+        s.box((WAY[0] - 0.18, a - 0.03, HEAD + 0.36), (WAY[1] + 0.18, b + 0.03, HEAD + 0.41), 0.01)
+    outside.poster(s, "studs", MIDDLE, HEAD + 0.05, 1.18, True, y1 + 0.135)
     # Bars of light across the ceiling, few enough to leave it dark between them.
     for y in (2.3, 4.3, 6.2):
-        s.use(STEEL, upper.DARK)
+        s.use(STEEL, outside.DARK)
         s.box((MIDDLE - 0.7, y - 0.07, HEAD - 0.012), (MIDDLE + 0.7, y + 0.07, HEAD + 0.02), 0.004)
         s.use(LAMP, WHITE)
         s.box((MIDDLE - 0.66, y - 0.04, HEAD - 0.03), (MIDDLE + 0.66, y + 0.04, HEAD - 0.012), 0.006)
@@ -230,7 +231,7 @@ def yard(seed=101):
     s.use(STEEL, BOARD, 0.8)
     s.lathe([(0.2, 0.03), (0.24, 0.08), (0.25, 0.82), (0.27, 0.85), (0.24, 0.85), (0.21, 0.2)], 14,
             (-1.75, -2.75, 0))
-    s.use(STEEL, upper.DARK)
+    s.use(STEEL, outside.DARK)
     s.lathe([(0.23, 0.62), (0.0, 0.66)], 14, (-1.75, -2.75, 0))
     # Tubs with something green in them, where the yard ends.
     for x, y in ((-2.75, -1.6), (2.62, -2.1)):
