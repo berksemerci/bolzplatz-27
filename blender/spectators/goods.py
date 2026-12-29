@@ -72,6 +72,7 @@ def cup():
     rim = rings[1][0]
     s.least += [[rim[k], rim[k + 2], s.point([0, .096, 0], [(k + 1) / 8, 1], CHEST)]
                 for k in range(0, 8, 2)]
+    rounder(s, rings[0][0], rim, [0, .092, 0])
     return s.finish(), (solid, paint)
 
 
@@ -89,7 +90,16 @@ def bun():
              for y, r, v, main in ((.001, .037, 0, 2), (.013, .0445, .3, 0), (.030, .0405, .65, 1))]
     s.tube(rings)
     s.close(rings[-1][0], np.array([0, .048, 0]), 1, CHEST, False)
+    rounder(s, rings[0][0], rings[2][0], [0, .048, 0])
     return s.finish(), (solid, paint)
+
+
+def rounder(s, low, high, top):
+    """From further away a cup and a bun are still round: two rings with all
+    their points and a flat top."""
+    s.far = []
+    s.join(low, high, s.far)
+    s.far += [[high[k], high[k + 1], s.point(top, [(k + .5) / 8, 1], CHEST)] for k in range(8)]
 
 
 def held(shell):
@@ -184,7 +194,7 @@ def apron(body):
         light = light * (1 - .35 * C.bell(pocket, .0025))
         light = light * (1 - .30 * C.bell(y - waist - .022, .002) - .30 * C.bell(y - waist + .022, .002))
         # A light border along the top.
-        edge = (y > 1.262) & (y < 1.283)
+        edge = (y > 1.287) & (y < 1.308)
         rgb = np.where(edge[:, None], WHITE, np.repeat(light[:, None], 3, 1))
         return np.c_[rgb, np.where(edge, 0, 1)]
 
@@ -199,7 +209,7 @@ def apron(body):
         return [('THIGH_L', k * down), ('THIGH_R', (1 - k) * down), ('PELVIS', 1 - down)]
 
     s = Shell('apron', GOODS, solid, (.010, .400, .780, .590))
-    path = ((np.array([0, 1.29, -.004]), Z, .60, 1, 2), (np.array([0, 1.18, -.004]), Z, .72, 0, 0),
+    path = ((np.array([0, 1.315, -.004]), Z, .56, 1, 2), (np.array([0, 1.18, -.004]), Z, .72, 0, 0),
             (np.array([0, waist + .03, -.004]), Z, 1.05, .62, 1),
             (np.array([0, .97, -.004]), Z, 1.30, 0, 0),
             (np.array([0, .89, .03]), K.unit([0, .45, 1]), 1.25, .36, 2),
@@ -266,8 +276,8 @@ def everything():
     # Cups on one half of the tray, buns on the other, some already sold.
     for k, (x, z) in enumerate(((-.190, .075), (-.105, .080), (-.020, .075), (-.185, -.010),
                                 (-.100, -.005), (-.190, -.090), (-.020, -.010))):
-        carried.append(moved(one, K.yaw(k * 1.3), on + [x, 0, z], CHEST, k in (0, 2)))
+        carried.append(moved(one, K.yaw(k * 1.3), on + [x, 0, z], CHEST, k == 2))
     for k, (x, z) in enumerate(((.075, .080), (.175, .075), (.080, -.015), (.180, -.020),
                                 (.085, -.095))):
-        carried.append(moved(other, K.yaw(k * 1.7), on + [x, 0, z], CHEST, k in (1, 2)))
+        carried.append(moved(other, K.yaw(k * 1.7), on + [x, 0, z], CHEST, k == 2))
     return drawn, carried, [held(one)], solids

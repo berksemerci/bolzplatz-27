@@ -35,6 +35,8 @@ const LEVELS: PackedStringArray = ["", "_far", "_least"]
 ## During a match everybody is drawn with as many triangles as possible, so that
 ## all of them together have no more than this.
 const MOST_TRIANGLES := 256_000
+## The same for all other cameras, some of which come close.
+const MOST_ELSEWHERE := 1_500_000
 
 ## What a person is, as the shader reads it (`CHILD` and so on there). Who is
 ## ASIDE takes no notice of the match.
@@ -168,20 +170,19 @@ func build(ground: GroundData, crowd: int, shirts: Array[Color], in_match: bool)
 
 ## For a match it hides the people on the south side, whom its camera cannot
 ## see, and those at the kiosk, and draws all others with fewer triangles if
-## they are many. For every other camera it shows everybody as good as they
-## are. Nothing is built anew.
+## they are many. For every other camera it shows everybody, and most crowds
+## as good as they are. Nothing is built anew.
 func set_in_match(in_match: bool) -> void:
 	for many in _counts:
 		many.visible_instance_count = _counts[many].y if in_match else _counts[many].x
-	var level := LEVELS[0]
-	if in_match:
-		for fewer in LEVELS:
-			level = fewer
-			var triangles := 0
-			for many in _titles:
-				triangles += many.visible_instance_count * _triangles(_mesh(_titles[many] + level))
-			if triangles <= MOST_TRIANGLES:
-				break
+	var level := ""
+	for fewer in LEVELS:
+		level = fewer
+		var triangles := 0
+		for many in _titles:
+			triangles += many.visible_instance_count * _triangles(_mesh(_titles[many] + level))
+		if triangles <= (MOST_TRIANGLES if in_match else MOST_ELSEWHERE):
+			break
 	for many in _titles:
 		many.mesh = _mesh(_titles[many] + level)
 

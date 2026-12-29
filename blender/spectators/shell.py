@@ -118,12 +118,12 @@ class Shell:
     def tube(self, rings, few=None):
         """Joins rings one after the other. Each is a pair: the numbers of its
         points, and 0, or 1 if it is a main ring, or 2 if it is one of the least
-        as well. Where the others lie in the picture follows from how far they
+        as well, or 3 if it is only that. Where the others lie in the picture follows from how far they
         are between the main ones. `few` says which points of a ring the least
         need, if not every other."""
         for (a, _), (b, _) in zip(rings, rings[1:]):
             self.join(a, b)
-        main = [k for k, (_, m) in enumerate(rings) if m]
+        main = [k for k, (_, m) in enumerate(rings) if m in (1, 2)]
         middles = np.array([np.mean([self.v[i] for i in r], 0) for r, _ in rings])
         for j, k in zip(main, main[1:]):
             self.join(rings[j][0][::2], rings[k][0][::2], self.far)
@@ -133,7 +133,7 @@ class Shell:
                 for i in rings[m][0]:
                     self.uv[i][1] = low + (high - low) * way[m - j] / way[-1]
         few = few or list(range(0, len(rings[0][0]), 2))
-        least = [[r[i] for i in few] for r, m in rings if m == 2]
+        least = [[r[i] for i in few] for r, m in rings if m in (2, 3)]
         for a, b in zip(least, least[1:]):
             self.join(a, b, self.least)
 

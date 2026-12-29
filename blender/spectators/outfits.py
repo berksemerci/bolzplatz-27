@@ -286,8 +286,8 @@ def head(plan):
                 (1.602, .08, 0, 0), (1.638, 0, .66, 1), (1.672, 0, 0, 0), (1.735, 0, 1, 2)]
     else:
         rows = [(1.462, 0, 0, 2), (1.515, .10, 0, 0), (1.548, .24, 0, 0), (1.575, .20, .24, 2),
-                (1.602, .08, 0, 0), (1.638, 0, .46, 1), (1.672, 0, 0, 0), (1.704, 0, .68, 2),
-                (1.738, 0, 0, 0), (1.766, 0, .90, 1)]
+                (1.602, .08, 0, 0), (1.638, 0, .46, 1), (1.672, 0, 0, 0), (1.704, 0, .68, 1),
+                (1.738, 0, 0, 3), (1.766, 0, .90, 1)]
     if long:
         rows[0] = (1.450, 0, 0, 2)
     rings = [level(*r) for r in rows]
@@ -296,7 +296,7 @@ def head(plan):
         p = whole.solid.outermost(np.array([0, 1.70, -.015]), np.array([0, 1.0, 0]))
         s.close(rings[-1][0], p, .97, on, False)
         # The least have one point fewer on the way to the top.
-        last = rings[-3][0]
+        last = rings[-2][0]
         s.least += [[last[k], last[k + 2], s.point(p, [(k + 1) / 16, .97], on)]
                     for k in range(0, 16, 2)]
     shells.append((s.finish(), 'head'))
