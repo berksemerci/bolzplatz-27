@@ -43,8 +43,12 @@ const CAGE_GROUPS: PackedStringArray = ["Pitch", "Cage"]
 const STANDS_GROUP := "Stands on an empty lot"
 ## The properties that change the light and nothing that is built.
 const LIGHT_KEYS: PackedStringArray = ["time_of_day"]
+## Those the floodlights and the scoreboard are built from, and those only they
+## are.
+const FIXTURE_KEYS: PackedStringArray = ["lights", "scoreboard", "stand_north", "setting"]
+const ONLY_FIXTURES: PackedStringArray = ["lights", "scoreboard"]
 
-enum Part { CAGE, AROUND, STANDS }
+enum Part { CAGE, AROUND, STANDS, FIXTURES }
 
 ## How often a ground was asked for, and how often something was built.
 var requests := 0
@@ -64,6 +68,8 @@ var stadium := StadiumView.new()
 var pitch_view := PitchView.new()
 var stands := StandsView.new()
 var spectators := SpectatorsView.new()
+var floodlights := FloodlightsView.new()
+var scoreboard := ScoreboardView.new()
 ## The colours the spectators wear: those of the home and the away team.
 var shirts: Array[Color] = [Color("1f6fb2"), GUESTS]
 
@@ -75,6 +81,7 @@ var _time := -1
 var _cage_of: GroundData
 var _around_of: GroundData
 var _stands_of: GroundData
+var _fixtures_of: GroundData
 var _pending := false
 ## Where the camera has been sent and where it comes from, how far it has got
 ## on the way (0 to 1), and whether it is to circle again.
@@ -103,6 +110,8 @@ func _init() -> void:
 	viewport.add_child(pitch_view)
 	viewport.add_child(stands)
 	viewport.add_child(spectators)
+	viewport.add_child(floodlights)
+	viewport.add_child(scoreboard)
 	camera.far = 600.0
 	camera.near = 1.0
 	viewport.add_child(camera)
@@ -216,9 +225,13 @@ func _refresh(at_once: bool) -> void:
 		spectators.build(_wanted, -1, shirts, false)
 		_stands_of = _wanted
 		builds += int(Seating.is_open(_wanted))
+	if _fixtures_of == null or _differs(_fixtures_of, _wanted, Part.FIXTURES):
+		floodlights.build(_wanted)
+		scoreboard.build(_wanted)
+		_fixtures_of = _wanted
 	stadium.clear_away(_wanted)
 	lighting.show_ground(_wanted, _time)
-	for place: Node3D in [stadium, stands, spectators]:
+	for place: Node3D in [stadium, stands, spectators, floodlights, scoreboard]:
 		place.call(&"set_lights", lighting.lamps(), lighting.floodlights())
 	_pending = waits
 	if first:
@@ -228,7 +241,9 @@ func _refresh(at_once: bool) -> void:
 ## True if the two grounds differ in what this part is built from.
 func _differs(shown: GroundData, wanted: GroundData, part: Part) -> bool:
 	for key in shown.differences(wanted):
-		if LIGHT_KEYS.has(key):
+		if part == Part.FIXTURES and FIXTURE_KEYS.has(key):
+			return true
+		if LIGHT_KEYS.has(key) or part == Part.FIXTURES or ONLY_FIXTURES.has(key):
 			continue
 		var group: String = GroundData.field(key).get("group", "")
 		var of := Part.AROUND

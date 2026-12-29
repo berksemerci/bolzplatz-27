@@ -7,7 +7,7 @@ extends TestCase
 const OWN := "canalside-otters"
 const COURT := HomeGround.Floor.COURT
 const TURF := HomeGround.Floor.TURF
-const FULL: Array[int] = [9, 6, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3]
+const FULL: Array[int] = [9, 6, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 6, 3]
 
 
 func _career(seed_value := 1, own := OWN) -> Career:
@@ -60,12 +60,12 @@ func test_a_career_starts_on_an_empty_lot() -> void:
 			and ground.enclosure == GroundData.Enclosure.OPEN
 			and ground.setting == GroundData.Setting.LOT,
 			"bins, earth, lines scraped with a heel and nothing around")
-	check(HomeGround.all_steps() == 51 and not career.home.is_complete(),
-			"there are 51 steps to build (%d)" % HomeGround.all_steps())
+	check(HomeGround.all_steps() == 60 and not career.home.is_complete(),
+			"there are 60 steps to build (%d)" % HomeGround.all_steps())
 	var cost := career.home.cost([9, 6, 3, 3, 3])
 	check(cost == 8610, "those of the pitch cost 8,610 (%d)" % cost)
 	cost = career.home.cost(FULL)
-	check(cost == 26930, "and all of them 26,930 (%d)" % cost)
+	check(cost == 31570, "and all of them 31,570 (%d)" % cost)
 	check(career.home.capacity() == Seating.STANDING and career.usual_crowd() > 0,
 			"and a few people come all the same")
 
@@ -135,7 +135,7 @@ func test_the_floor_is_chosen_once() -> void:
 
 func test_a_corner_needs_its_neighbours_and_one_shape() -> void:
 	var career := _career()
-	career.money = 30000
+	career.money = 35000
 	var wanted: Array[int] = [0, 0, 0, 0, 0, 3, 1, 0, 0, 0, 1, 0]
 	check(career.home.problem(wanted) == HomeGround.NEEDS_NEIGHBOURS
 			and not career.build(wanted), "the east stand is missing")
@@ -179,7 +179,7 @@ func test_matches_bring_in_money() -> void:
 
 func test_those_who_watch_pay_at_home() -> void:
 	var career := _career(7)
-	career.money = 30000
+	career.money = 35000
 	check(career.build(FULL), "everything is built")
 	var room := career.home.capacity()
 	check(room == 1732 and career.home.is_complete(), "with room for 1732")
@@ -256,7 +256,7 @@ func test_ground_and_money_are_saved() -> void:
 	check(before != null and before.money == 0 and before.home.built() == 0,
 			"a career from before there was money starts on the lot")
 	var odd := HomeGround.from_dict({"goals": 99, "surface": -4, "boards": "x", "fence": 3})
-	check(odd.steps == ([9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] as Array[int]),
+	check(odd.steps == ([9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] as Array[int]),
 			"steps that do not exist are put right")
 
 
@@ -300,3 +300,25 @@ func test_a_better_division_pays_better() -> void:
 	check(Earnings.season_lines(3, 1, "").size() == 1
 			and Earnings.season_lines(3, 8, "").is_empty(),
 			"the last of all go home with nothing")
+
+
+func test_lights_let_matches_be_played_later() -> void:
+	var home := HomeGround.new()
+	var played := func() -> Array:
+		var found := {}
+		for day in 14:
+			found[home.time_on(day)] = true
+		var keys := found.keys()
+		keys.sort()
+		return keys
+	for lights in 7:
+		home.steps[HomeGround.Part.FLOODLIGHTS] = lights
+		var wanted := range(1 if lights < 2 else 2 if lights < 4 else 3)
+		check(played.call() == wanted, "%d lights: %s" % [lights, played.call()])
+	var ground := home.ground()
+	check(ground.lights == 6 and ground.scoreboard == 0, "the ground has them")
+	home.steps[HomeGround.Part.SCOREBOARD] = 2
+	check(home.ground().scoreboard == 2, "and a scoreboard")
+	check(HomeGround.from_dict(home.to_dict()).steps == home.steps, "both are saved")
+	home.steps.assign(FULL)
+	check_between(home.appeal(), 0.95, 1.0, "a complete ground is nearly full")

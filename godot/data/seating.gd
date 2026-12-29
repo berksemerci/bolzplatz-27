@@ -110,6 +110,27 @@ const WEDGE_STEPS := 5
 ## enclosure on the far side, inside it.
 const ADVERTS: Array[float] = [-4.4, 4.4, -13.2, 13.2]
 const ADVERT_SIZE := Vector2(6.0, 0.9)
+## The corners of the cage in the order in which they get a floodlight. The
+## first two stand across from each other, the very first where the camera of a
+## match sees it.
+const MASTS: Array[Quarter] = [
+	Quarter.NORTH_EAST, Quarter.SOUTH_WEST, Quarter.NORTH_WEST, Quarter.SOUTH_EAST]
+## How far a mast is from the corner of the cage, along and across, and how
+## high the lamps hang at each step of the lights.
+const MAST_OUT := 0.7
+const LAMP_HEIGHTS: Array[float] = [0.0, 8.6, 8.6, 8.6, 8.6, 10.6, 13.5]
+const MAST_WIDTH := 0.35
+## The scoreboard is on the north side: how far along, and for each of its
+## steps how large the board is.
+const SCOREBOARD_ALONG := 10.2
+const SCOREBOARD_SIZES: Array[Vector2] = [
+	Vector2.ZERO, Vector2(1.7, 1.1), Vector2(3.0, 1.3), Vector2(4.4, 1.5)]
+## How far back and how high its lower edge is, for each number of tiers of the
+## north stand: on legs behind the last row, or on the front of the upper tier.
+const SCOREBOARD_PLACES: Array[Vector2] = [
+	Vector2(1.6, 2.3), Vector2(3.9, 3.0), Vector2(5.5, 3.6), Vector2(3.55, 3.25)]
+## A chalkboard with no stand behind it is low enough to write on.
+const CHALKBOARD_PLACE := Vector2(1.25, 0.95)
 
 ## Who watches from where: the kind of place, the side it is on, its tier (0
 ## for a place that is not in a stand) and where, looking along positive z of
@@ -272,6 +293,34 @@ static func floors(ground: GroundData) -> Array[Rect2]:
 	return found
 
 
+## Where the floodlight masts stand, looking at the middle of the pitch along
+## positive z.
+static func masts(ground: GroundData) -> Array[Transform3D]:
+	var found: Array[Transform3D] = []
+	if not is_open(ground):
+		return found
+	for i in mini(ground.lights, MASTS.size()):
+		var foot := corner_frame(MASTS[i]) * Vector3(MAST_OUT, 0.0, -MAST_OUT)
+		found.append(Transform3D(Basis.looking_at(foot, Vector3.UP), foot))
+	return found
+
+
+## Where the scoreboard is: the middle of its lower edge, looking along
+## positive z.
+static func scoreboard_place(ground: GroundData) -> Transform3D:
+	var reached := tiers(ground, Stand.NORTH)
+	var where := SCOREBOARD_PLACES[reached]
+	if ground.scoreboard == 1 and reached == 0:
+		where = CHALKBOARD_PLACE
+	return side_frame(Stand.NORTH) * Transform3D(Basis.IDENTITY,
+			Vector3(SCOREBOARD_ALONG, where.y, -where.x))
+
+
+## True if the scoreboard stands on legs. It hangs on an upper tier.
+static func has_scoreboard_legs(ground: GroundData) -> bool:
+	return tiers(ground, Stand.NORTH) < TIERS
+
+
 ## Where the vendors stand, looking along positive z.
 static func vendors(ground: GroundData) -> Array[Transform3D]:
 	var found: Array[Transform3D] = []
@@ -294,7 +343,8 @@ static func is_built_up(ground: GroundData) -> bool:
 	for key in SIDE_KEYS:
 		if int(ground.get(key)) > 0:
 			return true
-	return ground.side_benches > 0 or ground.kiosk > 0
+	return ground.side_benches > 0 or ground.kiosk > 0 or ground.lights > 0 \
+			or ground.scoreboard > 0
 
 
 ## How many people one more tier on this side has room for.
@@ -389,6 +439,13 @@ static func walls(ground: GroundData) -> Array[AABB]:
 		found.append(kiosk_place(ground) * AABB(
 				Vector3(-KIOSK_SIZE.x, 0.0, -KIOSK_SIZE.z * 0.5),
 				Vector3(KIOSK_SIZE.x * 2.0, KIOSK_SIZE.y, KIOSK_SIZE.z)))
+	for mast in masts(ground):
+		found.append(AABB(mast.origin - Vector3(MAST_WIDTH * 0.5, 0.0, MAST_WIDTH * 0.5),
+				Vector3(MAST_WIDTH, LAMP_HEIGHTS[ground.lights], MAST_WIDTH)))
+	if ground.scoreboard > 0:
+		var size := SCOREBOARD_SIZES[ground.scoreboard]
+		found.append(scoreboard_place(ground) * AABB(Vector3(-size.x * 0.5, 0.0, -0.1),
+				Vector3(size.x, size.y, 0.2)))
 	return found
 
 

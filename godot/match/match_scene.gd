@@ -65,6 +65,8 @@ var _stadium := StadiumView.new()
 var _pitch_view := PitchView.new()
 var _stands := StandsView.new()
 var _spectators := SpectatorsView.new()
+var _floodlights := FloodlightsView.new()
+var _scoreboard := ScoreboardView.new()
 var _time_of_day := MatchLighting.TimeOfDay.DAY
 ## The ground the match is played at.
 var _ground: GroundData
@@ -253,6 +255,10 @@ func _build_world() -> void:
 	_stands.build(_ground, true)
 	add_child(_spectators)
 	_spectators.build(_ground, setup.crowd, shirts, true)
+	add_child(_floodlights)
+	_floodlights.build(_ground)
+	add_child(_scoreboard)
+	_scoreboard.build(_ground, [setup.teams[0].short_name, setup.teams[1].short_name])
 	_lighting.masts = _ground.masts
 	set_time_of_day(_time_of_day)
 	add_child(_ball_view)
@@ -285,7 +291,7 @@ func _build_world() -> void:
 func set_time_of_day(time: MatchLighting.TimeOfDay) -> void:
 	_time_of_day = time
 	_lighting.set_time_of_day(time)
-	for place: Node3D in [_stadium, _stands, _spectators]:
+	for place: Node3D in [_stadium, _stands, _spectators, _floodlights, _scoreboard]:
 		place.call(&"set_lights", _lighting.lamps(), _lighting.floodlights())
 	# The birds are heard while there is daylight.
 	_audio.daytime = time != MatchLighting.TimeOfDay.NIGHT
@@ -655,6 +661,7 @@ func _celebrate(team: int, scorer: int, seconds: float) -> void:
 
 func _update_hud() -> void:
 	_hud.show_match(sim.score, sim.display_minutes(), sim.half, sim.shootout_score)
+	_scoreboard.show_score(sim.score[0], sim.score[1], floori(sim.display_minutes()))
 	var hint := ""
 	for team in 2:
 		_hud.show_red_cards(team, sim.sent_off_count(team))

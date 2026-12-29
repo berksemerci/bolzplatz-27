@@ -16,7 +16,7 @@ extends RefCounted
 
 enum Part { GOALS, SURFACE, LINES, BOARDS, FENCE, BENCHES, STAND_NORTH, STAND_EAST,
 		STAND_SOUTH, STAND_WEST, CORNER_NORTH_EAST, CORNER_SOUTH_EAST, CORNER_SOUTH_WEST,
-		CORNER_NORTH_WEST }
+		CORNER_NORTH_WEST, FLOODLIGHTS, SCOREBOARD }
 ## What the pitch is laid with once asphalt is not good enough any more. It
 ## is chosen when the first of the two steps is built, and stays.
 enum Floor { COURT, TURF }
@@ -57,6 +57,11 @@ const PARTS: Array[Dictionary] = [
 			["One tier", 300], ["Two tiers", 550], ["Three tiers", 900]]},
 	{"key": "corner_north_west", "name": "North-west corner", "start": "None", "steps": [
 			["One tier", 300], ["Two tiers", 550], ["Three tiers", 900]]},
+	{"key": "floodlights", "name": "Floodlights", "start": "None", "steps": [
+			["One light", 250], ["Two lights", 350], ["Three lights", 450], ["Four lights", 550],
+			["Strong lamps", 600], ["Stadium lamps", 900]]},
+	{"key": "scoreboard", "name": "Scoreboard", "start": "None", "steps": [
+			["Chalkboard", 40], ["Flip numbers", 300], ["Lit scoreboard", 1200]]},
 ]
 const FLOOR_KEYS: PackedStringArray = ["court", "turf"]
 const FLOOR_NAMES: PackedStringArray = ["Hard court", "Artificial turf"]
@@ -79,12 +84,15 @@ const CORNERS: Array[Part] = [Part.CORNER_NORTH_EAST, Part.CORNER_SOUTH_EAST,
 	Part.CORNER_SOUTH_WEST, Part.CORNER_NORTH_WEST]
 const NEEDS_NEIGHBOURS := "A corner needs the stands on both its sides first."
 const TOO_HIGH := "A corner can be no higher than the stands on both its sides."
+## So many floodlights it takes to play in the evening, and at night.
+const EVENING_NEEDS := 2
+const NIGHT_NEEDS := 4
 const NOTHING := "Nothing is picked."
 ## How much of the room there is fills up at an empty lot, and what every
 ## step of a part adds to that. Seats are no reason to come.
 const APPEAL := 0.35
 const APPEAL_OF: Array[float] = [0.022, 0.035, 0.01, 0.01, 0.01, 0.0, 0.0, 0.0, 0.0, 0.0,
-	0.0, 0.0, 0.0, 0.0]
+	0.0, 0.0, 0.0, 0.0, 0.015, 0.015]
 const ID := "home-ground"
 
 const GOALS: Array[GroundData.Goals] = [
@@ -111,7 +119,7 @@ const FENCES: Array[GroundData.Enclosure] = [
 	GroundData.Enclosure.CAGE]
 
 ## The step every part has reached, by Part.
-var steps: Array[int] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+var steps: Array[int] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 var floor := Floor.COURT
 ## The shape of all the corner stands. It is chosen when the first of them is
 ## built, and stays.
@@ -269,6 +277,24 @@ func capacity() -> int:
 	return Seating.capacity(ground())
 
 
+## The times of day a match can be played at here, as GroundData.Daytime counts
+## them. Without light it is over before dusk.
+func times() -> Array[GroundData.Daytime]:
+	var found: Array[GroundData.Daytime] = [GroundData.Daytime.DAY]
+	if steps[Part.FLOODLIGHTS] >= EVENING_NEEDS:
+		found.append(GroundData.Daytime.EVENING)
+	if steps[Part.FLOODLIGHTS] >= NIGHT_NEEDS:
+		found.append(GroundData.Daytime.NIGHT)
+	return found
+
+
+## When the match of a matchday is played: at one after the other of the times
+## there are. There is a match at home about every other matchday.
+func time_on(day: int) -> GroundData.Daytime:
+	var possible := times()
+	return possible[possible.size() - 1 - (day / 2) % possible.size()]
+
+
 ## The ground a match is played at, in the colours of a team.
 func ground(team: TeamData = null) -> GroundData:
 	var made := GroundDatabase.new().find(GroundDatabase.LOT_ID).copy(ID)
@@ -288,6 +314,8 @@ func ground(team: TeamData = null) -> GroundData:
 	for corner in CORNERS.size():
 		made.set(Seating.CORNER_KEYS[corner], steps[CORNERS[corner]])
 	made.corner_shape = corners
+	made.lights = steps[Part.FLOODLIGHTS]
+	made.scoreboard = steps[Part.SCOREBOARD]
 	made.fence_colour = Color("2e6b4f")
 	made.wire_colour = Color("8b8f94")
 	made.board_colour = Color("d4ccbd")

@@ -81,7 +81,7 @@ func test_every_property_is_written_and_read() -> void:
 	var usual := GroundData.new()
 	var written := usual.to_dict()
 	check(written.has("id") and written.has("name"), "the id and the name are written")
-	check(GroundData.FIELDS.size() == 38, "a ground has 38 properties")
+	check(GroundData.FIELDS.size() == 40, "a ground has 40 properties")
 	for field in GroundData.FIELDS:
 		var key: String = field["key"]
 		check(written.has(key), "%s is written" % key)

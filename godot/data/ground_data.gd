@@ -158,6 +158,10 @@ const FIELDS: Array[Dictionary] = [
 			"kind": Kind.NUMBER, "low": 0, "high": 3},
 	{"key": "adverts", "label": "Advertising boards", "group": "Stands on an empty lot",
 			"kind": Kind.NUMBER, "low": 0, "high": 4},
+	{"key": "lights", "label": "Floodlights", "group": "Stands on an empty lot",
+			"kind": Kind.NUMBER, "low": 0, "high": 6},
+	{"key": "scoreboard", "label": "Scoreboard", "group": "Stands on an empty lot",
+			"kind": Kind.NUMBER, "low": 0, "high": 3},
 	{"key": "time_of_day", "label": "Usually played by", "group": "Light", "kind": Kind.CHOICE,
 			"keys": TIME_KEYS, "names": TIME_NAMES},
 	{"key": "details", "label": "Details", "group": "Light", "kind": Kind.NUMBER,
@@ -239,7 +243,8 @@ var tree_kind := Trees.GREEN
 var trees := 0.5
 var cars := 0.5
 var benches := 0.5
-## True if a floodlight mast stands at every corner of the cage.
+## True if a floodlight mast stands at every corner of the cage. An empty lot
+## has `lights` instead.
 var masts := true
 
 ## What has been built for those who watch, see Seating: how many steps of
@@ -258,6 +263,11 @@ var corner_north_west := 0
 var corner_shape := Seating.Shape.ANGULAR
 var kiosk := 0
 var adverts := 0
+## The floodlights of an empty lot: up to 4 so many masts with a small lamp, then
+## four with strong lamps and four with those of a stadium. And its scoreboard:
+## a chalkboard, numbers to flip, or lamps.
+var lights := 0
+var scoreboard := 0
 
 ## The time of day the ground is usually played at.
 var time_of_day := Daytime.DAY

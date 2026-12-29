@@ -1488,7 +1488,7 @@ func test_the_ground_is_built_up_on_its_sheet() -> void:
 	check(career.money == 400 and career.home.built() == 0, "and is not")
 	sheet.choosers[HomeGround.Part.FENCE].step(-1)
 	sheet.choosers[HomeGround.Part.LINES].step(1)
-	check(sheet.picked() == ([1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] as Array[int])
+	check(sheet.picked() == ([1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] as Array[int])
 			and sheet.build.text == "Build for 80 coins", "two steps are picked (%s)"
 			% sheet.build.text)
 	check(sheet.preview.ground().goals == GroundData.Goals.OLD_PLANKS and career.money == 400,
@@ -1546,5 +1546,18 @@ func test_the_ground_is_built_up_on_its_sheet() -> void:
 	sheet.build.pressed.emit()
 	check(career.home.corners == Seating.Shape.ROUND and career.home.capacity() > 100
 			and not sheet.chain().has(sheet.shape), "then the shape is no question any more")
+	sheet.page.step(1)
+	var lights := HomeGround.Part.FLOODLIGHTS
+	check(sheet.chain().slice(0, 3) == ([sheet.page, sheet.choosers[lights],
+			sheet.choosers[HomeGround.Part.SCOREBOARD]] as Array[Control]),
+			"the last page is the lights and the scoreboard")
+	check(sheet.reputation.text == CareerGroundSheet.LIGHT, "and says what light is good for")
+	career.money = 700
+	sheet.choosers[lights].step(1)
+	sheet.choosers[lights].step(1)
+	check(sheet.build.text == "Build for 600 coins" and sheet.preview.ground().lights == 2,
+			"two lights are picked (%s)" % sheet.build.text)
+	sheet.build.pressed.emit()
+	check(career.home.times().has(GroundData.Daytime.EVENING), "and are enough for the evening")
 	hub.free()
 	_clean_up()

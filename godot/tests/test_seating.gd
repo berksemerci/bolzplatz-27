@@ -132,6 +132,34 @@ func test_the_places_fill_the_same_way_every_time() -> void:
 	check(not first.any(stands), "nobody stands in front of the seats of a complete ground")
 
 
+func test_lights_and_the_scoreboard_have_room() -> void:
+	for tiers in Seating.TIERS + 1:
+		var ground := _lot()
+		ground.side_benches = 3
+		ground.kiosk = 3
+		for key in Seating.SIDE_KEYS + Seating.CORNER_KEYS:
+			ground.set(key, tiers)
+		var before := Seating.walls(ground)
+		var places := Seating.places(ground)
+		for lights in range(1, 7):
+			ground.lights = lights
+			ground.scoreboard = mini(lights, 3)
+			var added := Seating.walls(ground).slice(before.size())
+			check(added.size() == mini(lights, 4) + 1, "a body for every mast and the board")
+			var met := 0
+			for body: AABB in added:
+				check(maxf(body.position.x, -body.end.x) > 23.1
+						or maxf(body.position.z, -body.end.z) > 13.1, "none in the cage")
+				for other in before:
+					met += int(body.intersects(other))
+				for place in places:
+					var head := place.at.origin + Vector3.UP * (1.6 if place.kind
+							== Seating.Kind.STANDING else 0.8)
+					met += int(body.grow(0.15).has_point(head))
+			check(met == 0, "nothing and nobody is in their way (%d tiers, step %d: %d)"
+					% [tiers, lights, met])
+
+
 func test_a_ball_stops_at_what_is_built() -> void:
 	var ground := _full()
 	ground.enclosure = GroundData.Enclosure.OPEN

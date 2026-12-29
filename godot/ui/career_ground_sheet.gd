@@ -3,9 +3,10 @@ class_name CareerGroundSheet
 extends HubSheet
 ## The ground of a career in the hub: the money, where the last of it came
 ## from, and for every part of the ground a line to pick how far it is to be
-## built up: on one page what the match is played on, on the next what those
-## who watch get, with the reputation of the team, and on the last the stands
-## in the corners. The picture beside them shows the ground as it would be.
+## built up. One page is for what the match is played on, one for those who
+## watch, with the reputation of the team, one for the stands in the corners,
+## and the last for the lights and the scoreboard. The picture beside them
+## shows the ground as it would be.
 ## Nothing is paid before "Build" is pressed, and any number of parts can be
 ## built at once.
 
@@ -16,9 +17,11 @@ const TOO_MUCH := "%s. You need %s more."
 const COSTS := "%s. That leaves %s."
 const BUILT := "Built: %s."
 const NO_INCOME := "Every match brings money in, and a win brings the most."
-const PAGES: PackedStringArray = ["Pitch", "Spectators", "Corners"]
+const PAGES: PackedStringArray = ["Pitch", "Spectators", "Corners", "Lights"]
 ## The first part on each page.
-const PAGE_FROM: Array[int] = [0, HomeGround.Part.BENCHES, HomeGround.Part.CORNER_NORTH_EAST]
+const PAGE_FROM: Array[int] = [0, HomeGround.Part.BENCHES, HomeGround.Part.CORNER_NORTH_EAST,
+	HomeGround.Part.FLOODLIGHTS]
+const LIGHT := "Two lights are enough to play in the evening too, and four to play at night."
 const EXAMPLE := "%s corners would look like this. The shape is chosen once, for all four."
 const REPUTATION := "Reputation %d of %d. %s"
 const ROOM := "Room for %d, about %d come."
@@ -128,7 +131,6 @@ func refresh() -> void:
 	_caption.text = Ui.caps("Your ground  ·  %d of %d steps built" % [home.built(),
 			HomeGround.all_steps()])
 	money.text = CareerText.money(career.money)
-	reputation.text = _reputation_text()
 	if not home.is_floor_open():
 		floor.index = home.floor
 	if not home.is_shape_open():
@@ -239,6 +241,11 @@ func _add_part(part: HomeGround.Part) -> void:
 	chooser.changed.connect(_on_picked.unbind(1))
 	chooser.changed.connect(_look_at.bind(int(part)).unbind(1))
 	chooser.focus_entered.connect(_look_at.bind(int(part)))
+	if part == HomeGround.Part.FLOODLIGHTS:
+		chooser.focus_entered.connect(_show_picked)
+		chooser.focus_exited.connect(func() -> void:
+			if session != null:
+				_show_picked())
 	choosers.append(chooser)
 	var line := UiRow.new(
 			(HomeGround.PARTS[part]["name"] as String).trim_suffix(" corner"), chooser)
@@ -294,8 +301,12 @@ func _show_picked() -> void:
 			price += HomeGround.price(part as HomeGround.Part, step)
 		_prices[part].text = CareerText.thousands(price) if price > 0 else ""
 	var example := shape.has_focus() and _is_without_corners(wanted)
+	# What a lamp is worth is seen at night.
+	var lights := HomeGround.Part.FLOODLIGHTS
+	var dark := choosers[lights].has_focus() and wanted[lights] > 0
 	preview.show_ground(career.home_ground(home.preview(_with_corners(wanted) if example
-			else wanted, floor.index as HomeGround.Floor, shape.index as Seating.Shape)))
+			else wanted, floor.index as HomeGround.Floor, shape.index as Seating.Shape)),
+			GroundData.Daytime.NIGHT if dark else GroundData.Daytime.DAY)
 	var cost := home.cost(wanted)
 	build.text = "Build" if cost == 0 else "Build for %s" % CareerText.money(cost)
 	if example:
@@ -325,6 +336,7 @@ func _show_page() -> void:
 	_floor_line.visible = page.index == 0 and session.career.home.is_floor_open()
 	_shape_line.visible = page.index == 2 and session.career.home.is_shape_open()
 	reputation.visible = page.index > 0
+	reputation.text = LIGHT if page.index == 3 else _reputation_text()
 
 
 func _is_on_page(part: int) -> bool:

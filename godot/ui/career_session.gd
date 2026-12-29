@@ -100,6 +100,7 @@ func make_setup() -> MatchSetup:
 	if setup != null and setup.teams[0].id == career.own_id:
 		setup.ground = career.home_ground()
 		setup.crowd = career.crowd(season.day)
+		setup.time_of_day = career.home.time_on(season.day)
 		setup.news = _news_of_the_ground()
 		setup.news_outside = _news_outside()
 	return setup
