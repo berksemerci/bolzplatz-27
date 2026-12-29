@@ -34,6 +34,9 @@ const BENCH_VIEWS: Array[Array] = [
 	[Vector3(14.0, 6.0, -5.5), Vector3(20.0, 0.0, -13.8)]]
 ## The same for what a good reputation brings.
 const KIOSK_VIEW: Array[Vector3] = [Vector3(-11.6, 2.8, -8.0), Vector3(-18.6, 1.2, -17.4)]
+const KIOSK_BEHIND_VIEW: Array[Vector3] = [Vector3(-27.6, 3.4, -24.2), Vector3(-17.4, 1.3, -22.6)]
+## From where one sees what shape the corners have: from above.
+const SHAPE_VIEW: Array[Vector3] = [Vector3(5.0, 17.0, 9.0), Vector3(21.5, 1.0, -12.0)]
 const ADVERTS_VIEW: Array[Vector3] = [Vector3(5.0, 2.6, -2.6), Vector3(-4.0, 0.4, -12.9)]
 
 const FIELD := 48.0
@@ -86,6 +89,12 @@ static func view(part: int, step: int) -> Array:
 	if part == HomeGround.Part.BENCHES:
 		return BENCH_VIEWS[clampi(step, 1, BENCH_VIEWS.size()) - 1]
 	return VIEWS[part]
+
+
+## The same for the kiosk of a ground, which may have moved.
+static func kiosk_view(ground: GroundData) -> Array[Vector3]:
+	var behind := Seating.kiosk_place(ground).origin.is_equal_approx(Seating.KIOSK_BEHIND)
+	return KIOSK_BEHIND_VIEW if behind else KIOSK_VIEW
 
 
 func start() -> void:

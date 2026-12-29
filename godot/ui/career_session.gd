@@ -118,7 +118,8 @@ func _news_of_the_ground() -> Array[Dictionary]:
 		found.push_front(GroundTour.stop(GroundTour.ADVERTS_VIEW[0], GroundTour.ADVERTS_VIEW[1],
 				"Another advertiser" if fame.seen_adverts > 0 else "The first advertiser"))
 	if fame.kiosk > fame.seen_kiosk:
-		found.push_front(GroundTour.stop(GroundTour.KIOSK_VIEW[0], GroundTour.KIOSK_VIEW[1],
+		var view := GroundTour.kiosk_view(career.home_ground())
+		found.push_front(GroundTour.stop(view[0], view[1],
 				"Kiosk: %s" % CareerText.lower(Reputation.KIOSK_NAMES[fame.kiosk])))
 	return found
 

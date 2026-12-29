@@ -224,7 +224,7 @@ func _add_shape() -> void:
 	shape.changed.connect(_on_picked.unbind(1))
 	shape.focus_entered.connect(func() -> void:
 		_show_picked()
-		_look_at(HomeGround.Part.CORNER_NORTH_EAST))
+		preview.aim(GroundTour.SHAPE_VIEW[0], GroundTour.SHAPE_VIEW[1]))
 	shape.focus_exited.connect(func() -> void:
 		if session != null:
 			_show_picked())
@@ -240,7 +240,8 @@ func _add_part(part: HomeGround.Part) -> void:
 	chooser.changed.connect(_look_at.bind(int(part)).unbind(1))
 	chooser.focus_entered.connect(_look_at.bind(int(part)))
 	choosers.append(chooser)
-	var line := UiRow.new(HomeGround.PARTS[part]["name"], chooser)
+	var line := UiRow.new(
+			(HomeGround.PARTS[part]["name"] as String).trim_suffix(" corner"), chooser)
 	var pips := StepPips.new(HomeGround.step_count(part))
 	var inner := chooser.get_parent()
 	inner.add_child(pips)
