@@ -42,7 +42,7 @@ const KIOSK_LAMPS: Array[Dictionary] = [
 	{"from": Vector3(-0.15, 1.96, 1.0), "to": Vector3(-0.15, 1.96, 1.0), "power": 1.6,
 			"pool": Vector3(-0.15, 0.0, 1.5), "size": 6.5, "inside": Vector3(0.0, 1.95, -0.4)},
 	{"from": Vector3(-1.7, 1.98, 1.36), "to": Vector3(0.4, 1.98, 1.36), "power": 1.9,
-			"pool": Vector3(-0.2, 0.0, 2.0), "size": 9.0, "inside": Vector3(-0.7, 2.2, -0.3)}]
+			"pool": Vector3(-0.2, 0.0, 1.6), "size": 7.0, "inside": Vector3(-0.7, 2.2, -0.3)}]
 const LAMP_GLOW := Color(1.0, 0.86, 0.62)
 ## What a faded seat goes towards.
 const BLEACHED := Color(0.86, 0.85, 0.81)
