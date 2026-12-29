@@ -24,11 +24,13 @@ const vec4 METRES = vec4(3.0, 2.6, 1.8, 2.6);
 
 // On the pitch the shade of an evening is warmer than the sky makes it.
 const vec3 EVENING = vec3(1.14, 0.96, 0.74);
-// The pitch comes out a little paler in the renderer for browsers.
+// The pitch comes out paler by day in the renderer for browsers, redder in the
+// evening and darker at night. The ground around it follows.
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
-const vec3 LIKE_THE_PITCH = vec3(1.18, 1.24, 1.38);
+const vec3 LIKE_THE_PITCH[3] = {
+		vec3(1.18, 1.24, 1.38), vec3(1.56, 1.25, 1.0), vec3(0.76, 0.65, 0.66)};
 #else
-const vec3 LIKE_THE_PITCH = vec3(1.0);
+const vec3 LIKE_THE_PITCH[3] = {vec3(1.0), vec3(1.0), vec3(1.0)};
 #endif
 
 varying vec3 place;
@@ -76,7 +78,7 @@ void fragment() {
 
 	seen *= mix(0.72, 1.2, clamp(broad * 0.5, 0.0, 1.0));
 	seen *= mix(vec3(0.6, 0.56, 0.52), vec3(1.0), here.a);
-	seen *= LIKE_THE_PITCH;
+	seen *= LIKE_THE_PITCH[light_time];
 	float roughness = surface.r;
 	float damp = smoothstep(0.08, 0.5, here.g);
 	float water = smoothstep(0.56, 0.7, here.g + (1.0 - surface.b) * 0.12);
