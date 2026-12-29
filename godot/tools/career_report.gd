@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 extends SceneTree
 ## Career report: lets careers run for many seasons with quick results and
-## prints what becomes of the sixteen teams: how far their ratings lie
-## apart, who wins, who goes up and down, and how the players age. The
+## prints what becomes of the teams: how far their ratings and those of the
+## divisions lie apart, who wins, who goes up and down, and how the players
+## age. The
 ## constants of Development are tuned on this report.
 ##
 ## Run it from the godot folder:
@@ -14,12 +15,17 @@ extends SceneTree
 ##
 ##   --seed=N   the seed of the first career; 1 if left out
 ##   --own      one team of every career is somebody's own, a different one
-##              each time: it gets quick results too, takes the newcomers
-##              the career suggests, declines all swaps and lines up its
-##              best five every summer
+##              each time, and starts at the bottom: it gets quick results
+##              too, takes the newcomers the career suggests, declines all
+##              swaps and lines up its best five every summer
+##   --better=N the same, but it plays its matches as if every rating of its
+##              players were N higher: somebody who plays better than the
+##              computer. 0.15 wins 62 % of the matches against equals
+##   --swaps    the same, but it also asks for one swap every summer: the one
+##              that makes its best five strongest at once
 ##
-## Without --own nobody has a team and all sixteen manage themselves. Two
-## runs with the same arguments print the same report.
+## Without them nobody has a team and all of them manage themselves. Two runs
+## with the same arguments print the same report.
 
 ## The seasons whose ratings are printed, as far as the careers are long.
 const SHOWN: Array[int] = [1, 2, 3, 5, 10, 15, 20, 30, 40, 50, 75, 100]
@@ -30,12 +36,12 @@ const AGES_SHOWN: Array[int] = [17, 19, 21, 23, 25, 27, 29, 31, 33, 35]
 
 ## What is kept of one career.
 class Run:
-	## For every season the ratings of the sixteen teams when it started, in
-	## the order of the career's teams.
+	## For every season the ratings of the teams when it started, in the
+	## order of the career's teams.
 	var ratings: Array[Array] = []
 	## For every season the division each team played in.
 	var divisions: Array[Array] = []
-	## For every season the team that won the first division and the one that
+	## For every season the team that won the best division and the one that
 	## won the cup, as places in the career's list of teams.
 	var champions: Array[int] = []
 	var cup_winners: Array[int] = []
@@ -49,6 +55,8 @@ var seasons := 50
 var careers := 20
 var first_seed := 1
 var with_own := false
+var better := 0.0
+var with_swaps := false
 
 var runs: Array[Run] = []
 ## Counted over all careers.
@@ -81,6 +89,12 @@ func _init() -> void:
 			first_seed = int(argument.get_slice("=", 1))
 		elif argument == "--own":
 			with_own = true
+		elif argument.begins_with("--better="):
+			with_own = true
+			better = float(argument.get_slice("=", 1))
+		elif argument == "--swaps":
+			with_own = true
+			with_swaps = true
 		elif argument.is_valid_int():
 			numbers.append(maxi(1, int(argument)))
 	if numbers.size() > 0:
@@ -91,9 +105,11 @@ func _init() -> void:
 	for i in careers:
 		runs.append(_run(first_seed + i, i))
 	print("Career report: %d careers of %d seasons, %s, quick results, %.0f s" % [careers,
-			seasons, "one team somebody's own" if with_own else "nobody's team",
+			seasons, "one team somebody's own who plays %+.2f better" % better if with_own
+			else "nobody's team",
 			(Time.get_ticks_msec() - started) / 1000.0])
 	_print_ratings()
+	_print_divisions()
 	_print_champions()
 	_print_ups_and_downs()
 	_print_players()
@@ -113,10 +129,10 @@ func _run(seed_value: int, index: int) -> Run:
 		_look_at(career, run)
 		while career.due() == Career.Stage.SEASON:
 			if career.season.awaits_result():
-				career.record_result(career.quick_result())
+				career.record_result(_own_result(career))
 			career.finish_matchday()
 		var summary := career.season.summary()
-		run.champions.append(_place_of(career, summary["champion"]))
+		run.champions.append(_place_of(career, summary["champions"][0]))
 		run.cup_winners.append(_place_of(career, summary["cup_winner"]))
 		if with_own:
 			run.own_places.append(Vector2i(summary["own_division"], summary["own_position"]))
@@ -129,6 +145,20 @@ func _run(seed_value: int, index: int) -> Run:
 			top_scorer_count += 1
 		_walk_through_summer(career)
 	return run
+
+
+## A quick result for the person's team, which plays as much better than it is
+## rated as was asked for.
+func _own_result(career: Career) -> MatchResult:
+	if better == 0.0:
+		return career.quick_result()
+	var setup := career.season.next_setup("")
+	for i in 2:
+		if setup.teams[i].id == career.own_id:
+			setup.teams[i] = TeamData.from_dict(setup.teams[i].to_dict())
+			for player in setup.teams[i].players:
+				Development.set_rating(player, player.rating() + better)
+	return QuickMatch.play(setup.teams[0], setup.teams[1], career.season.rng)
 
 
 ## Notes what the teams and their players are like as a season starts.
@@ -176,6 +206,8 @@ func _walk_through_summer(career: Career) -> void:
 		retired_age_sum += entry["age"]
 	career.advance()
 	career.advance()
+	if with_swaps:
+		_ask_for_the_best(career)
 	career.advance()
 	if with_own:
 		career.pick_best_five()
@@ -184,6 +216,35 @@ func _walk_through_summer(career: Career) -> void:
 			if member.joined == career.season.number:
 				taken += 1
 	came += career.teams.size() * Career.NEWCOMERS
+
+
+## Asks for the player who is furthest above the weakest starter of his kind,
+## and gives somebody who is worth as much, mostly a youngster, for him.
+func _ask_for_the_best(career: Career) -> void:
+	var own := career.squad()
+	var starts := Development.best_order(own).slice(0, MatchSim.TEAM_SIZE)
+	var most := 0.0
+	var pair: Array[CareerPlayer] = []
+	for entrant in career.teams:
+		if entrant.id == career.own_id:
+			continue
+		for theirs in career.squad(entrant.id):
+			var weakest: CareerPlayer = null
+			for starter: CareerPlayer in starts:
+				if starter.group() == theirs.group() and (weakest == null
+						or starter.data.rating() < weakest.data.rating()):
+					weakest = starter
+			if weakest == null:
+				continue
+			for mine in own:
+				# A starter who leaves has to be made up for as well.
+				var gain := theirs.data.rating() - (mine if starts.has(mine)
+						else weakest).data.rating()
+				if gain > most and career.swap_problem(mine, theirs) == "":
+					most = gain
+					pair = [mine, theirs]
+	if not pair.is_empty():
+		career.ask_for(pair[0], pair[1])
 
 
 func _place_of(career: Career, team_id: String) -> int:
@@ -239,6 +300,35 @@ func _print_ratings() -> void:
 			% [lowest_ever, highest_ever, narrowest] + "widest %.3f" % widest)
 
 
+## What the divisions are like as a season starts, and how far those in them
+## lie apart.
+func _print_divisions() -> void:
+	print("\nDIVISIONS (the mean rating of their teams as a season starts, "
+			+ "and the lowest and the highest team on average)")
+	var heading := "%-7s" % "season"
+	for division in Season.DIVISION_NAMES:
+		heading += "%24s" % division
+	print(heading)
+	for season in seasons:
+		if not SHOWN.has(season + 1) and season != seasons - 1:
+			continue
+		var line := "%-7d" % (season + 1)
+		for division in Season.DIVISION_NAMES.size():
+			var means: Array[float] = []
+			var lows: Array[float] = []
+			var highs: Array[float] = []
+			for run in runs:
+				var ratings: Array[float] = []
+				for place in run.ratings[season].size():
+					if run.divisions[season][place] == division:
+						ratings.append(run.ratings[season][place])
+				means.append(_mean(ratings))
+				lows.append(ratings.min())
+				highs.append(ratings.max())
+			line += "%8.3f (%.3f-%.3f)" % [_mean(means), _mean(lows), _mean(highs)]
+		print(line)
+
+
 func _print_champions() -> void:
 	var different: Array[float] = []
 	var most: Array[float] = []
@@ -287,6 +377,8 @@ func _print_ups_and_downs() -> void:
 	var most_years: Array[float] = []
 	var promoted := 0
 	var straight_down := 0
+	var straight_up := 0
+	var moved: Array[float] = []
 	var rises: Array[float] = []
 	var falls: Array[float] = []
 	var then: Array[float] = []
@@ -304,11 +396,15 @@ func _print_ups_and_downs() -> void:
 				var division: int = run.divisions[season][place]
 				if division == 0:
 					years[place] += 1
-				if season > 0 and division == 0 and run.divisions[season - 1][place] == 1 \
+				if season > 0 and division < run.divisions[season - 1][place] \
 						and season + 1 < seasons:
 					promoted += 1
-					if run.divisions[season + 1][place] == 1:
+					if run.divisions[season + 1][place] > division:
 						straight_down += 1
+					elif run.divisions[season + 1][place] < division:
+						straight_up += 1
+				if season == seasons - 1:
+					moved.append(absi(division - run.divisions[0][place]))
 				if season + YEARS_ON < seasons:
 					var now: float = run.ratings[season][place]
 					var after: float = run.ratings[season + YEARS_ON][place]
@@ -328,12 +424,13 @@ func _print_ups_and_downs() -> void:
 		rises.append(biggest_rise)
 		falls.append(biggest_fall)
 	print("\nUPS AND DOWNS (in a career of %d seasons)" % seasons)
-	print("teams that played in the First Division: %.1f of 16 (%d to %d)" % [_mean(in_first),
-			in_first.min(), in_first.max()])
-	print("seasons in the First Division: the team with the fewest %.1f, with the most %.1f"
+	print("teams that played in the %s: %.1f of %d (%d to %d)" % [Season.DIVISION_NAMES[0],
+			_mean(in_first), Season.TEAM_COUNT, in_first.min(), in_first.max()])
+	print("seasons there: the team with the fewest %.1f, with the most %.1f"
 			% [_mean(fewest_years), _mean(most_years)])
-	print("a team that came up went straight down again: %.0f %%"
-			% (100.0 * straight_down / maxi(promoted, 1)))
+	print("a team that came up went straight down again: %.0f %%, and up once more: %.0f %%"
+			% [100.0 * straight_down / maxi(promoted, 1), 100.0 * straight_up / maxi(promoted, 1)])
+	print("in the last season a team plays %.1f divisions from where it began" % _mean(moved))
 	if then.is_empty():
 		return
 	print("the biggest rise of a rating within %d seasons: %+.3f (%+.3f to %+.3f)" % [YEARS_ON,
@@ -394,32 +491,63 @@ func _print_players() -> void:
 
 
 func _print_own() -> void:
-	var first := 0
+	var total := float(maxi(runs.size() * seasons, 1))
+	var count := Season.DIVISION_NAMES.size()
+	var played: Array[int] = []
+	played.resize(count)
+	## For every division the seasons in which a career reached it, and what
+	## the team was rated then compared to the average there.
+	var reached: Array[Array] = []
+	var behind: Array[Array] = []
+	for i in count:
+		reached.append([])
+		behind.append([])
 	var titles := 0
 	var promotions := 0
 	var relegations := 0
-	var places: Array[float] = []
-	var ranks_start: Array[float] = []
+	var ends: Array[float] = []
 	var ranks_end: Array[float] = []
 	for run in runs:
+		var best := count
 		for season in seasons:
 			var place := run.own_places[season]
-			first += 1 if place.x == 0 else 0
+			played[place.x] += 1
 			titles += 1 if place.x == 0 and place.y == 1 else 0
-			promotions += 1 if place.x == 1 and place.y <= Season.PROMOTED else 0
-			relegations += 1 if place.x == 0 \
-					and place.y > Season.DIVISION_SIZE - Season.PROMOTED else 0
-			places.append(place.x * Season.DIVISION_SIZE + place.y)
-		ranks_start.append(_rank(run.ratings[0], run.own))
+			promotions += 1 if place.y <= Season.going_up(place.x) else 0
+			relegations += 1 \
+					if place.y > Season.DIVISION_SIZE - Season.going_down(place.x) else 0
+			while best > place.x:
+				best -= 1
+				reached[best].append(float(season + 1))
+			var others: Array[float] = []
+			for i in run.divisions[season].size():
+				if i != run.own and run.divisions[season][i] == place.x:
+					others.append(run.ratings[season][i])
+			behind[place.x].append(run.ratings[season][run.own] - _mean(others))
+		ends.append(run.own_places[-1].x)
 		ranks_end.append(_rank(run.ratings[seasons - 1], run.own))
-	var total := float(maxi(runs.size() * seasons, 1))
-	print("\nTHE TEAM OF ONE'S OWN (left to the career, with its best five every summer)")
-	print("seasons in the First Division: %.0f %%; titles: %.1f %%; promotions: %.1f %%; "
-			% [100.0 * first / total, 100.0 * titles / total, 100.0 * promotions / total]
-			+ "relegations: %.1f %%" % (100.0 * relegations / total))
-	print("mean place among the sixteen: %.1f; by rating in the first season %.1f, "
-			% [_mean(places), _mean(ranks_start)]
-			+ "in the last %.1f" % _mean(ranks_end))
+	print("\nTHE TEAM OF ONE'S OWN (left to the career, with its best five every summer, "
+			+ "%splaying %+.2f better than rated)" % ["one swap, " if with_swaps else "", better])
+	print("%-20s %8s %8s %26s %14s" % ["", "seasons", "reached", "in season (middle half)",
+			"rated there"])
+	for i in count:
+		reached[i].sort()
+		var when := "-"
+		if not reached[i].is_empty():
+			when = "%.0f (%.0f to %.0f)" % [_quantile(reached[i], 0.5),
+					_quantile(reached[i], 0.25), _quantile(reached[i], 0.75)]
+		print("%-20s %6.0f %% %6.0f %% %26s %+14.3f" % [Season.DIVISION_NAMES[i],
+				100.0 * played[i] / total, 100.0 * reached[i].size() / runs.size(), when,
+				_mean(behind[i])])
+	print("titles: %.1f %% of the seasons; promotions: %.1f %%; relegations: %.1f %%" % [
+			100.0 * titles / total, 100.0 * promotions / total, 100.0 * relegations / total])
+	print("by rating it was %.1f of %d in the last season" % [_mean(ranks_end),
+			Season.TEAM_COUNT])
+
+
+## The value below which this share of a sorted list lies.
+func _quantile(sorted: Array, share: float) -> float:
+	return sorted[clampi(floori(share * sorted.size()), 0, sorted.size() - 1)]
 
 
 ## The place of a team among the ratings of a season, 1 for the best.

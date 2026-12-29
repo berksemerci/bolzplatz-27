@@ -16,6 +16,10 @@ const LEFT_OUT := "Not in a career, where every team keeps to the budget: %s."
 const LEFT_OUT_SHORT := "Over the budget: %s."
 const NOT_DELETED := "The career could not be deleted."
 const PASSED_OVER := "%d file%s in the folder of the careers cannot be read and %s left alone."
+## For careers that were saved before there were four divisions.
+const OUTDATED := "%d career%s of an earlier version, with two divisions, cannot go on and %s left alone."
+const FROM_THE_BOTTOM := "Every career starts in the %s, on an empty lot. Your team keeps its " \
+		+ "name, its kit and its people, but they play at the level of that division."
 
 ## The name of the career that was chosen last, kept for as long as the game
 ## runs.
@@ -92,6 +96,18 @@ func back() -> void:
 ## cannot be read.
 func warning() -> String:
 	return _unreadable.text if careers.passed_over > 0 and rows.is_empty() else ""
+
+
+## Says which files hold no career that can go on, or "".
+func unread_text() -> String:
+	var notes := PackedStringArray()
+	for note: Array in [[OUTDATED, careers.outdated],
+			[PASSED_OVER, careers.passed_over - careers.outdated]]:
+		var count: int = note[1]
+		if count > 0:
+			notes.append(note[0] % [count, "" if count == 1 else "s",
+					"is" if count == 1 else "are"])
+	return " ".join(notes)
 
 
 func keys() -> String:
@@ -225,9 +241,31 @@ func _build_saved_view() -> void:
 	card.add_child(_details)
 
 
-## The form of a season with the name of the career above the half length.
+## The teams to pick from. All of them start at the bottom and equally good, so
+## neither divisions nor ratings are shown.
+func make_board() -> TeamBoard:
+	var made := TeamBoard.new(entrants, [], Season.DIVISION_SIZE, true)
+	for tile in made.tiles:
+		tile.rated = false
+	return made
+
+
+## Shows a team on the card as it begins the career.
+func _show_card(team: TeamData) -> void:
+	var starter := Career.beginner(team, entrants)
+	starter.ground = GroundDatabase.LOT_ID
+	var starts_in := Season.DIVISION_NAMES[-1]
+	card.show_team(starter, MatchSetup.new(starter, starter).kits()[0],
+			"Your team  ·  %s" % starts_in if team == chosen_team() else starts_in)
+
+
+## The form of a season with the name of the career above the half length, and
+## where a career starts below the card.
 func _build_new_view() -> void:
 	super()
+	var start := Ui.paragraph(FROM_THE_BOTTOM % Season.DIVISION_NAMES[-1], UiTheme.SMALL)
+	_side.add_child(start)
+	_side.move_child(start, card.get_index() + 1)
 	name_field = TextField.new("Name of the career", LONGEST_NAME)
 	name_field.edited.connect(_on_name_edited)
 	var name_row := EditorParts.row("Career name", name_field)
@@ -250,10 +288,8 @@ func _fill() -> void:
 		row.focus_entered.connect(_on_row_focused.bind(row))
 		_list.add_child(row)
 		rows.append(row)
-	var count := careers.passed_over
-	_unreadable.visible = count > 0
-	_unreadable.text = PASSED_OVER % [count, "" if count == 1 else "s",
-			"is" if count == 1 else "are"]
+	_unreadable.text = unread_text()
+	_unreadable.visible = _unreadable.text != ""
 	current = null
 	if not rows.is_empty():
 		var wanted := rows[0].career_name

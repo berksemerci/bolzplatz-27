@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 class_name Cup
 extends Competition
-## A knockout cup for 4, 8 or 16 teams: one match per tie, the winner goes
+## A knockout cup for 4, 8, 16 or 32 teams: one match per tie, the winner goes
 ## through, the loser is out. The whole tree is drawn before the first
 ## round: the winners of the first two ties of a round meet in the first tie
 ## of the next one, and so on. A tie cannot end level; one that does needs a
 ## shoot-out.
 
-const SIZES: Array[int] = [4, 8, 16]
+const SIZES: Array[int] = [4, 8, 16, 32]
 
 ## The ids of the teams in the order they were drawn: the first plays the
 ## second, the third the fourth.
@@ -15,7 +15,7 @@ var draw: Array[String] = []
 
 
 ## A cup of these teams, drawn with this random generator, or null if their
-## number is not 4, 8 or 16.
+## number is not one of SIZES.
 static func create(cup_name: String, entrants: Array[TeamData],
 		rng: RandomNumberGenerator) -> Cup:
 	if not SIZES.has(entrants.size()):
@@ -44,6 +44,8 @@ func round_name(round_index: int) -> String:
 			return "Quarter-final"
 		8:
 			return "Round of 16"
+		16:
+			return "Round of 32"
 	return ""
 
 

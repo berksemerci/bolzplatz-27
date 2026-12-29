@@ -5,6 +5,8 @@ extends VBoxContainer
 ## of text above every group of rows that belongs together.
 
 const COLUMNS := 4
+## With more teams than this the tiles stand closer together.
+const MANY := 16
 
 ## The tiles from the top left to the bottom right.
 var tiles: Array[TeamTile] = []
@@ -17,7 +19,8 @@ var captions: Array[Label] = []
 ## `one_only`, pressing a tile lets go of the one that was down.
 func _init(teams: Array[TeamData] = [], groups: PackedStringArray = [], group_size := 8,
 		one_only := false) -> void:
-	add_theme_constant_override(&"separation", 6)
+	var many := teams.size() > MANY
+	add_theme_constant_override(&"separation", 4 if many else 6)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var group := ButtonGroup.new() if one_only else null
@@ -31,11 +34,13 @@ func _init(teams: Array[TeamData] = [], groups: PackedStringArray = [], group_si
 			captions.append(caption)
 			row = null
 		if row == null or row.get_child_count() == COLUMNS:
-			row = Ui.row(6)
+			row = Ui.row(5 if many else 6)
 			row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			add_child(row)
 		var tile := TeamTile.new(teams[i])
 		tile.button_group = group
+		if many:
+			tile.custom_minimum_size.y = TeamTile.LEAST
 		row.add_child(tile)
 		tiles.append(tile)
 	_link()

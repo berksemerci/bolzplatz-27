@@ -9,8 +9,8 @@ extends RefCounted
 ## Everything here returns lines, each with what it was for ("text") and how
 ## much ("amount"), for a screen to show and for the career to add up.
 
-## For a win, a draw and a defeat, in the first and in the second division.
-const MATCH_PAY: Array[Array] = [[130, 70, 40], [70, 40, 20]]
+## For a win, a draw and a defeat, for every division from the best one down.
+const MATCH_PAY: Array[Array] = [[170, 90, 50], [130, 70, 40], [95, 52, 28], [70, 40, 20]]
 const GOAL := 5
 ## No more goals than this are paid for in a match.
 const MOST_GOALS := 5
@@ -18,8 +18,9 @@ const CLEAN_SHEET := 10
 ## From this many wins in a row on, each brings something on top.
 const RUN_FROM := 3
 const RUN := 15
-## For every place in the table, from the first down.
-const PRIZES: Array[Array] = [[800, 600, 400, 400, 200, 200], [400, 300, 200, 200]]
+## The same for the places in the table, from the first down.
+const PRIZES: Array[Array] = [[1050, 800, 550, 550, 300, 300], [800, 600, 400, 400, 200, 200],
+	[550, 400, 280, 280, 120, 120], [400, 300, 200, 200]]
 const CUP := 250
 const CUP_FINAL := 120
 
@@ -32,7 +33,7 @@ static func match_lines(division: int, outcome: int, scored: int, conceded: int,
 	var lines: Array[Dictionary] = []
 	if given_up:
 		return lines
-	var pay: Array = MATCH_PAY[clampi(division, 0, 1)]
+	var pay: Array = MATCH_PAY[clampi(division, 0, MATCH_PAY.size() - 1)]
 	lines.append(line(["Win", "Draw", "Defeat"][1 - outcome], pay[1 - outcome]))
 	var paid := mini(scored, MOST_GOALS)
 	if paid > 0:
@@ -48,7 +49,7 @@ static func match_lines(division: int, outcome: int, scored: int, conceded: int,
 ## came, see Cup.reached().
 static func season_lines(division: int, position: int, cup: String) -> Array[Dictionary]:
 	var lines: Array[Dictionary] = []
-	var prizes: Array = PRIZES[clampi(division, 0, 1)]
+	var prizes: Array = PRIZES[clampi(division, 0, PRIZES.size() - 1)]
 	if position >= 1 and position <= prizes.size():
 		lines.append(line("Finished %s" % Season.ordinal(position), prizes[position - 1]))
 	if cup == "Winner":

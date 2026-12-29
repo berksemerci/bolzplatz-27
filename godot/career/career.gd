@@ -2,11 +2,13 @@
 class_name Career
 extends RefCounted
 ## A career: one team of the person's over many seasons, in a town of
-## sixteen teams whose players grow, age, stop and are followed by others.
+## thirty-two teams whose players grow, age, stop and are followed by others.
+## Whichever team that is, it starts in the lowest division, with players of
+## that level, and has to climb from there.
 ##
-## The career owns copies of the sixteen teams: nothing it does changes the
-## teams of the game or the ones somebody made. It holds the season that is
-## being played, an ordinary Season of those copies, and between two seasons
+## The career owns copies of the teams: nothing it does changes the teams of
+## the game or the ones somebody made. It holds the season that is being
+## played, an ordinary Season of those copies, and between two seasons
 ## it walks through the summer:
 ##
 ##   while career.due() == Career.Stage.SEASON:
@@ -36,8 +38,9 @@ enum Stage {
 	OFFERS,       ## Other teams offer swaps, and one can be asked for.
 }
 
-const SAVE_VERSION := 1
-const TEAM_COUNT := 16
+## A career of version 1 had two divisions.
+const SAVE_VERSION := 2
+const TEAM_COUNT := Season.TEAM_COUNT
 ## Youngsters who come to every team each summer whatever happens, and
 ## those who come for the position of every player of the team who stops.
 const NEWCOMERS := 2
@@ -47,6 +50,8 @@ const MOST_OFFERS := 2
 ## A team that offers a swap never loses by it in its own eyes, and gains at
 ## most this much in worth.
 const FAIR_GAIN := 0.02
+## Swaps are offered by teams that play at most this many divisions away.
+const OFFERS_REACH := 1
 ## The two players of an offer are at least this many years apart: what is
 ## swapped is youth for experience.
 const YEARS_APART := 3
@@ -56,11 +61,13 @@ const SCORERS_KEPT := 5
 const INCOME_KEPT := 60
 const STAGE_TITLES: Array[String] = [
 	"Season", "Season summary", "Development", "Retirements", "Newcomers", "Swap offers"]
-## What is expected of a team, for the first division and for the second.
+## What is expected of a team, for every division from the best one down.
 ## Each entry: the place among the ratings of its division up to which it
 ## applies, the place in the table that has to be reached, and its name.
 const TARGETS: Array[Array] = [
 	[[2, 2, "Finish in the top two"], [5, 4, "Finish in the top half"], [8, 6, "Stay up"]],
+	[[2, 2, "Win promotion"], [5, 4, "Finish in the top half"], [8, 6, "Stay up"]],
+	[[2, 2, "Win promotion"], [5, 4, "Finish in the top half"], [8, 6, "Stay up"]],
 	[[2, 2, "Win promotion"], [5, 4, "Finish in the top half"], [8, 7, "Stay off the bottom"]]]
 ## Whoever finishes this many places above the one that was asked for has done
 ## far better.
@@ -77,7 +84,7 @@ var own_id := ""
 ## only keeps them for whoever shows it.
 var half_seconds := SeasonStore.HALF_SECONDS
 var level := SeasonStore.LEVEL
-## The sixteen teams, copies that belong to the career.
+## All teams of the town, copies that belong to the career.
 var teams: Array[TeamData] = []
 ## The season that is being played, or in the summer the one that has ended.
 var season: Season
@@ -92,7 +99,7 @@ var stage := Stage.SEASON
 ## started). Empty without a team.
 var target := {}
 ## One entry for every season the person's team has finished, the oldest
-## first: "season", "division" (0 or 1), "position", "cup" (see
+## first: "season", "division" (0 for the best one), "position", "cup" (see
 ## Cup.reached()), "target" and "target_position", "met", "verdict" (a
 ## sentence on how the season went against the target) and "scorers" (the
 ## best of the team, see season_scorers()).
@@ -128,10 +135,11 @@ var _asked := false
 var _run := 0
 
 
-## A new career with copies of these sixteen teams, of which the one with
-## this id is the person's ("" to only watch). Every player is given an age.
-## Returns null unless there are sixteen teams that can play, each with an id
-## of its own. Everything left to chance follows from `seed_value`.
+## A new career with copies of these teams, of which the one with this id is
+## the person's ("" to only watch). That one starts in the lowest division
+## with players of its level, see beginner(). Every player is given an age.
+## Returns null unless there are TEAM_COUNT teams that can play, each with an
+## id of its own. Everything left to chance follows from `seed_value`.
 static func create(entrants: Array[TeamData], own_team_id: String, seed_value: int,
 		career_name := "") -> Career:
 	if entrants.size() != TEAM_COUNT:
@@ -142,11 +150,34 @@ static func create(entrants: Array[TeamData], own_team_id: String, seed_value: i
 	for entrant in entrants:
 		if entrant == null or entrant.problem() != "" or career.team(entrant.id) != null:
 			return null
-		career.teams.append(career._adopt(entrant))
+		career.teams.append(career._adopt(beginner(entrant, entrants)
+				if entrant.id == own_team_id else entrant))
 	career.own_id = own_team_id if career.team(own_team_id) != null else ""
-	career.season = Season.create(career.teams, career.own_id, career.rng.randi())
+	career.season = Season.create(career.teams, career.own_id, career.rng.randi(), true)
 	career.target = career._expectation()
 	return career
+
+
+## How good a team is that begins a career among these teams: like the others
+## it meets in the lowest division, on average.
+static func starting_level(own_team_id: String, entrants: Array[TeamData]) -> float:
+	var others := Season.ranking(entrants).filter(
+			func(entrant: TeamData) -> bool: return entrant.id != own_team_id)
+	var sum := 0.0
+	var opponents := others.slice(1 - Season.DIVISION_SIZE)
+	for opponent: TeamData in opponents:
+		sum += opponent.rating()
+	return sum / maxi(opponents.size(), 1)
+
+
+## A team as it begins a career among these teams: a copy whose players have
+## the level of the lowest division. They keep their names, looks and
+## positions, and who is better than whom.
+static func beginner(source: TeamData, entrants: Array[TeamData]) -> TeamData:
+	var copy := TeamData.from_dict(source.to_dict())
+	copy.built_in = source.built_in
+	Development.set_level(copy, starting_level(source.id, entrants))
+	return copy
 
 
 ## The team with this id, or null.
@@ -509,19 +540,21 @@ func ask_for(mine: CareerPlayer, theirs: CareerPlayer) -> bool:
 
 
 ## What the person's team has won over the career: "seasons" (finished),
-## "titles" (of the first division), "second_titles" (of the second), "cups",
+## "titles" (how many of each division, from the best one down), "cups",
 ## "promotions", "relegations" and "targets_met".
 func honours() -> Dictionary:
-	var result := {"seasons": seasons.size(), "titles": 0, "second_titles": 0, "cups": 0,
+	var titles: Array[int] = []
+	titles.resize(Season.DIVISION_NAMES.size())
+	var result := {"seasons": seasons.size(), "titles": titles, "cups": 0,
 			"promotions": 0, "relegations": 0, "targets_met": 0}
 	for entry in seasons:
-		var first_division: bool = entry["division"] == 0
+		var division: int = entry["division"]
 		var position: int = entry["position"]
 		if position == 1:
-			result["titles" if first_division else "second_titles"] += 1
-		if not first_division and position <= Season.PROMOTED:
+			titles[division] += 1
+		if position <= Season.going_up(division):
 			result["promotions"] += 1
-		if first_division and position > Season.DIVISION_SIZE - Season.PROMOTED:
+		if position > Season.DIVISION_SIZE - Season.going_down(division):
 			result["relegations"] += 1
 		if entry["cup"] == "Winner":
 			result["cups"] += 1
@@ -595,7 +628,7 @@ func to_dict() -> Dictionary:
 
 
 ## The career as it was saved, or null if `values` is not a saved career:
-## it is of another version, it does not have sixteen teams that can play
+## it is of another version, it does not have TEAM_COUNT teams that can play
 ## with eight players each, or its season is not one of those teams.
 static func from_dict(values: Dictionary) -> Career:
 	if SavedValues.whole(values, "version") != SAVE_VERSION:
@@ -947,8 +980,8 @@ static func _verdict(goal: String, wanted: int, position: int) -> String:
 ## The matches a team played in the season.
 func _matches_of(team_id: String) -> int:
 	var count := 0
-	var competitions: Array[Competition] = [season.divisions[0], season.divisions[1],
-			season.cup]
+	var competitions: Array[Competition] = [season.cup]
+	competitions.append_array(season.divisions)
 	for competition in competitions:
 		for fixture in competition.fixtures_of(team_id):
 			if fixture.is_played():
@@ -985,11 +1018,13 @@ func _draw_retirements() -> void:
 ## The third step: youngsters come to every team, FOLLOWERS for the
 ## position of every player who stops and NEWCOMERS for any position. The
 ## teams of the computer take theirs at once; those of the person's team
-## wait for its choice.
+## wait for its choice. Who comes depends on the division a team will play in
+## next: going up draws better youngsters at once.
 func _bring_newcomers() -> void:
-	var level := 0.0
+	var levels: Array[float] = []
+	levels.resize(Season.DIVISION_NAMES.size())
 	for entrant in teams:
-		level += entrant.rating() / teams.size()
+		levels[season.next_division_of(entrant.id)] += entrant.rating() / Season.DIVISION_SIZE
 	var taken := {}
 	for member: CareerPlayer in _people.values():
 		taken[member.data.name] = true
@@ -1003,7 +1038,8 @@ func _bring_newcomers() -> void:
 					roles.append(int(member.data.role))
 		for i in NEWCOMERS:
 			roles.append(rng.randi_range(0, MatchSim.TEAM_SIZE - 1))
-		var promise := Development.promise(entrant.rating(), level)
+		var division := season.next_division_of(entrant.id)
+		var promise := Development.promise(division, entrant.rating(), levels[division])
 		var arrivals: Array[CareerPlayer] = []
 		for role in roles:
 			var newcomer := Development.newcomer(rng, role as PlayerSim.Role,
@@ -1153,7 +1189,7 @@ func _settle_newcomers(everything: bool) -> void:
 
 
 ## The fourth step: one or two other teams offer a swap, if they find one
-## that is fair.
+## that is fair. They come from around the division the team will play in.
 func _make_offers() -> void:
 	stage = Stage.OFFERS
 	_offers.clear()
@@ -1162,8 +1198,10 @@ func _make_offers() -> void:
 	if own == null:
 		return
 	var others: Array[TeamData] = []
+	var division := season.next_division_of(own_id)
 	for entrant in teams:
-		if entrant != own:
+		if entrant != own \
+				and absi(season.next_division_of(entrant.id) - division) <= OFFERS_REACH:
 			others.append(entrant)
 	for i in range(others.size() - 1, 0, -1):
 		var other := rng.randi_range(0, i)
@@ -1232,8 +1270,8 @@ func _exchange(other: TeamData, theirs: CareerPlayer, mine: CareerPlayer) -> voi
 
 
 ## The last step: the teams of the computer line up their best five, two
-## teams go up and two go down, and the next season starts with a new target
-## for the person's team.
+## teams of every division go up and two go down, and the next season starts
+## with a new target for the person's team.
 func _start_next_season() -> void:
 	_offers.clear()
 	_newcomers.clear()
@@ -1274,7 +1312,8 @@ static func _season_entry(values: Dictionary) -> Dictionary:
 	var position := SavedValues.whole(values, "position")
 	# The sentence is made anew: older careers were saved with a longer one.
 	return {"season": SavedValues.whole(values, "season"),
-			"division": SavedValues.whole(values, "division"), "position": position,
+			"division": clampi(SavedValues.whole(values, "division"), 0,
+			Season.DIVISION_NAMES.size() - 1), "position": position,
 			"cup": SavedValues.text(values, "cup"), "target": goal, "target_position": wanted,
 			"met": SavedValues.flag(values, "met"), "scorers": scorers,
 			"verdict": _verdict(goal, wanted, position)}

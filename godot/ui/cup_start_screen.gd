@@ -5,7 +5,7 @@ extends UiScreen
 ## of them is the person's own, how long a half lasts and how well the
 ## computer plays. Then the cup.
 
-const SIZE_NAMES: PackedStringArray = ["4 teams", "8 teams", "16 teams"]
+const SIZE_NAMES: PackedStringArray = ["4 teams", "8 teams", "16 teams", "32 teams"]
 const NOBODY := "Nobody"
 const NOT_SAVED := "A cup is not saved: it lasts until the game is closed."
 

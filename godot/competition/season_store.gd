@@ -15,7 +15,8 @@ extends RefCounted
 ## `kept_as`. How a file is written, and what is read if that was cut short,
 ## is in SavedFile.
 
-const SAVE_VERSION := 1
+## A file of version 1 holds a season of two divisions.
+const SAVE_VERSION := 2
 const NOT_SAVED := "The season could not be saved."
 const HALF_SECONDS := 150.0
 ## How well the computer plays unless it is told otherwise, and the best it
@@ -41,6 +42,8 @@ var level := LEVEL
 ## saved in its place, because it cannot be read; "" if there is no such file.
 ## Set by load_season().
 var kept_as := ""
+## True if that is because an earlier version of the game wrote it.
+var outdated := false
 
 ## The teams for a file that does not hold them itself.
 var _database: TeamDatabase
@@ -60,10 +63,12 @@ func has_file() -> bool:
 func load_season(database: TeamDatabase) -> Season:
 	_database = database
 	kept_as = ""
+	outdated = false
 	var found: Variant = SavedFile.read(path, _season_in)
 	if found == null:
 		if FileAccess.file_exists(path):
 			kept_as = SavedFile.aside(path).get_file()
+			outdated = is_outdated(SavedFile.read(path, SavedFile.json))
 		return null
 	var values: Dictionary = found["values"]
 	half_seconds = clampf(SavedValues.number(values, "half_seconds", HALF_SECONDS),
@@ -82,6 +87,7 @@ func save(season: Season) -> Error:
 	var error := SavedFile.write(path, text, _season_in)
 	if error == OK:
 		kept_as = ""
+		outdated = false
 	return error
 
 
@@ -90,7 +96,17 @@ func delete() -> void:
 	SavedFile.delete(path)
 
 
-## The teams of both divisions, as they are written to the file.
+## True if what a file holds was saved by a version of the game in which a
+## season had only two divisions.
+static func is_outdated(values: Variant) -> bool:
+	if not values is Dictionary or not (values as Dictionary).has("season"):
+		return false
+	var leagues: Variant = SavedValues.object(values, "season").get("divisions")
+	return leagues is Array and SavedValues.whole(values, "version", 1) < SAVE_VERSION \
+			and (leagues as Array).size() < Season.DIVISION_NAMES.size()
+
+
+## The teams of all divisions, as they are written to the file.
 static func _teams_of(season: Season) -> Array[Dictionary]:
 	var saved: Array[Dictionary] = []
 	for league in season.divisions:
@@ -103,7 +119,7 @@ static func _teams_of(season: Season) -> Array[Dictionary]:
 ## else the file says under "values"; or null if they hold none.
 func _season_in(bytes: PackedByteArray) -> Variant:
 	var read: Variant = SavedFile.json(bytes)
-	if read == null or SavedValues.whole(read, "version", SAVE_VERSION) > SAVE_VERSION:
+	if read == null or SavedValues.whole(read, "version", SAVE_VERSION) != SAVE_VERSION:
 		return null
 	var saved := SavedValues.object(read, "season")
 	if not is_sound(saved):

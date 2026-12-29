@@ -14,7 +14,9 @@ const CONTINUE := "Continue"
 const BEGIN := "Begin"
 const BEGIN_SURE := "Sure? Replace the saved one"
 const UNREADABLE := "The saved season cannot be read. A new one leaves it as %s."
-const NO_ROOM := "Sixteen teams take part. The weakest of yours stay out: %s."
+## For a season that was saved before there were four divisions.
+const OUTDATED := "The saved season is one of two divisions and cannot go on. A new one leaves it as %s."
+const NO_ROOM := "%d teams take part. The weakest of yours stay out: %s."
 ## The same where there is a single line for it.
 const NO_ROOM_SHORT := "No room for %s."
 ## No more teams than this are named by a note, the others are counted.
@@ -34,8 +36,8 @@ var store: SeasonStore
 var database: TeamDatabase
 ## The season that was found in the store, or null.
 var saved: Season
-## The teams of a new season, the best first: the upper half of the board
-## starts in the first division.
+## The teams of a new season, the best first: two rows of the board for each
+## division.
 var entrants: Array[TeamData] = []
 var board: TeamBoard
 var card: TeamCard
@@ -59,13 +61,12 @@ func _init() -> void:
 	heading = "Season"
 
 
-## The sixteen teams of a new season. Teams people made themselves take part
-## if they keep to the budget; if that makes more than sixteen, the weakest of
-## the teams that come with the game make room for them. Where a team without
+## The teams of a new season. Teams people made themselves take part if they
+## keep to the budget; if that makes more than there is room for, the weakest
+## of the teams that come with the game make room for them. Where a team without
 ## a limit stands in for one of the game, the team of the game plays. They are
 ## in the order in which a season puts them into its divisions: the best first.
 static func teams_for_a_season(from: TeamDatabase) -> Array[TeamData]:
-	var count := Season.DIVISION_SIZE * Season.DIVISION_NAMES.size()
 	var by_rating := func(a: TeamData, b: TeamData) -> bool:
 		return a.rating() > b.rating() or (a.rating() == b.rating() and a.id < b.id)
 	var wanted: Array[TeamData] = []
@@ -80,13 +81,13 @@ static func teams_for_a_season(from: TeamDatabase) -> Array[TeamData]:
 			return not a.built_in
 		return by_rating.call(a, b))
 	var chosen: Array[TeamData] = []
-	chosen.assign(wanted.slice(0, count))
+	chosen.assign(wanted.slice(0, Season.TEAM_COUNT))
 	chosen.sort_custom(by_rating)
 	return chosen
 
 
 ## The names of the teams somebody made for which a season has no room: the
-## weakest of them, if there are more than sixteen that keep to the budget.
+## weakest of them, if more of them keep to the budget than can take part.
 static func crowded_out(from: TeamDatabase) -> PackedStringArray:
 	var chosen := teams_for_a_season(from)
 	var names := PackedStringArray()
@@ -179,7 +180,9 @@ func show_hint(problem := "") -> void:
 
 ## What is wrong with what is saved, or "".
 func warning() -> String:
-	return UNREADABLE % store.kept_as if store.kept_as != "" else ""
+	if store.kept_as == "":
+		return ""
+	return (OUTDATED if store.outdated else UNREADABLE) % store.kept_as
 
 
 ## The keys, or where there is no room for a note below the form which teams
@@ -197,7 +200,8 @@ func absent_teams(short := false) -> String:
 	var names := crowded_out(database)
 	if names.is_empty():
 		return ""
-	return NO_ROOM_SHORT % name_some(names, 1) if short else NO_ROOM % name_some(names)
+	return NO_ROOM_SHORT % name_some(names, 1) if short \
+			else NO_ROOM % [Season.TEAM_COUNT, name_some(names)]
 
 
 ## True on a screen that has room to spare below the form.
@@ -335,8 +339,8 @@ func _build_saved_view() -> void:
 	var shown := maxi(saved.division_of(saved.own_id), 0)
 	standings.add_child(Ui.label(Ui.caps(saved.divisions[shown].name), UiTheme.CAPTION))
 	var table := LeagueTableView.new()
-	table.show_league(saved.divisions[shown], saved.own_id,
-			Season.PROMOTED if shown > 0 else 0, Season.PROMOTED if shown == 0 else 0)
+	table.show_league(saved.divisions[shown], saved.own_id, Season.going_up(shown),
+			Season.going_down(shown))
 	standings.add_child(table)
 
 
@@ -345,8 +349,7 @@ func _build_new_view() -> void:
 	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(view)
 	_new_view = view
-	board = TeamBoard.new(entrants, PackedStringArray(Season.DIVISION_NAMES),
-			Season.DIVISION_SIZE, true)
+	board = make_board()
 	view.add_child(board)
 	var side := Ui.column(8)
 	side.custom_minimum_size.x = 360.0
@@ -382,6 +385,12 @@ func _build_new_view() -> void:
 	if start != null:
 		start.set_pressed_no_signal(true)
 	_show_chosen()
+
+
+## The teams to pick from, under the names of the divisions they start in.
+func make_board() -> TeamBoard:
+	return TeamBoard.new(entrants, PackedStringArray(Season.DIVISION_NAMES),
+			Season.DIVISION_SIZE, true)
 
 
 func _show_view(setting_up: bool) -> void:

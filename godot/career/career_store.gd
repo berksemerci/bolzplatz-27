@@ -23,6 +23,9 @@ var folder := default_folder
 ## How many files list() passed over the last time because no career could be
 ## read from them.
 var passed_over := 0
+## How many of those were saved by an earlier version of the game, in which a
+## season had two divisions.
+var outdated := 0
 
 ## The file of each career by the name it goes by, as they were when the
 ## folder was read last.
@@ -110,6 +113,7 @@ func free_name(wish: String) -> String:
 ## notes in which file each of them is and how many files hold none.
 func _read_all() -> Dictionary:
 	passed_over = 0
+	outdated = 0
 	_files.clear()
 	_taken.clear()
 	_seen = SavedFile.names_in(folder)
@@ -125,6 +129,8 @@ func _read_all() -> Dictionary:
 			var values: Variant = SavedFile.read(folder.path_join(file), SavedFile.json)
 			if values != null:
 				_taken[SavedValues.text(values, "name")] = true
+				if SeasonStore.is_outdated(values):
+					outdated += 1
 		elif careers.has(career.name):
 			again[file] = career
 		else:

@@ -389,7 +389,7 @@ func _no_match_text() -> String:
 			return session.review_note()
 		return "%s finished %s in the %s. %s" % [
 				season.team_name(season.own_id), Season.ordinal(summary["own_position"]),
-				Season.DIVISION_NAMES[clampi(summary["own_division"], 0, 1)],
+				CareerText.division(summary["own_division"]),
 				session.review_note()]
 	if season.own_id == "":
 		return "Nobody has a team in this season: every match gets a quick result."
@@ -436,17 +436,24 @@ func _opening_news() -> Array[String]:
 	if not season.history.is_empty():
 		var last: Dictionary = season.history[-1]
 		lines.append("%s are the champions to beat. %s hold the %s." % [
-				season.team_name(last["champion"]), season.team_name(last["cup_winner"]),
+				season.team_name(last["champions"][0]), season.team_name(last["cup_winner"]),
 				season.cup.name])
-		var up: Array[String] = []
-		for id: String in last["promoted"]:
-			up.append(season.team_name(id))
-		var down: Array[String] = []
-		for id: String in last["relegated"]:
-			down.append(season.team_name(id))
-		lines.append("New in the %s: %s. Down in the %s: %s." % [season.divisions[0].name,
-				" and ".join(up), season.divisions[1].name, " and ".join(down)])
+		var here := maxi(season.division_of(season.own_id), 0)
+		var new := PackedStringArray()
+		if here + 1 < season.divisions.size():
+			new.append("%s have come up" % _names(last["promoted"][here + 1]))
+		if here > 0:
+			new.append("%s have come down" % _names(last["relegated"][here - 1]))
+		lines.append("New in the %s: %s." % [season.divisions[here].name, ", ".join(new)])
 	return lines
+
+
+## "A and B" for a list of ids.
+func _names(ids: Array) -> String:
+	var names := PackedStringArray()
+	for id: String in ids:
+		names.append(session.season.team_name(id))
+	return " and ".join(names)
 
 
 ## The table of the division the chooser stands on, with the places marked
@@ -454,8 +461,8 @@ func _opening_news() -> Array[String]:
 func _show_table() -> void:
 	var season := session.season
 	var shown := clampi(division.index, 0, season.divisions.size() - 1)
-	table.show_league(season.divisions[shown], season.own_id,
-			Season.PROMOTED if shown > 0 else 0, Season.PROMOTED if shown == 0 else 0)
+	table.show_league(season.divisions[shown], season.own_id, Season.going_up(shown),
+			Season.going_down(shown))
 
 
 func _on_tab_changed(_tab: int) -> void:
