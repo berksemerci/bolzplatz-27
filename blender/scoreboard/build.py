@@ -49,7 +49,8 @@ def models():
             kit.shade(held, [(board, lifted(high))], 1.0)
             if reached < 3:
                 wide = boards.SIZES[step][0] / 2
-                kit.shade_on_ground(held, kit.tree([(held, 0.0)]), -wide, wide, -0.5, 1.4, 0.24, 0.8, 0.6)
+                kit.shade_on_ground(held, kit.tree([(held, 0.0)]), -wide, wide, -0.5, 1.4,
+                                    0.24, 0.8, 0.6)
             parts["Hold%d_%d" % (step, reached)] = held
     for name, shape in parts.items():
         kit.check(name, shape)

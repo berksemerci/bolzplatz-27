@@ -152,7 +152,8 @@ void fragment() {
 			// The gap at the axle, and a little shine on the black paint.
 			float gap = 1.0 - smoothstep(0.004, 0.004 + max(fwidth(uv.y), 0.002),
 					abs(uv.y - 0.5));
-			vec3 plate = written_to_light(vec3(0.115, 0.12, 0.13)) * mix(1.25, 0.9, fract(uv.y * 2.0));
+			vec3 plate = written_to_light(vec3(0.115, 0.12, 0.13)) 
+					* mix(1.25, 0.9, fract(uv.y * 2.0));
 			vec3 seen = mix(plate, written_to_light(vec3(0.97, 0.95, 0.88)), paint);
 			ALBEDO = as_colour(seen * (1.0 - 0.8 * gap));
 			ROUGHNESS = 0.55;
