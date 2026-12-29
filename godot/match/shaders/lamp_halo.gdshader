@@ -35,7 +35,7 @@ void fragment() {
 	// This renderer adds up colours as they are written, where little light is
 	// a larger number.
 	ALBEDO = shine * shine;
-	ALPHA = pow(glow, 0.7) * 0.8;
+	ALPHA = pow(glow, 0.7) * 0.68;
 #else
 	ALBEDO = shine;
 	ALPHA = glow;

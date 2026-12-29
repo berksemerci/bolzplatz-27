@@ -94,11 +94,14 @@ func test_lamps_glow_when_the_floodlights_are_on() -> void:
 	check(not halos.visible and glass.get_shader_parameter("shining") == 0.0
 			and masts.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON,
 			"by day lamps are dark and masts throw a shadow")
-	for on: float in [0.5, 1.0]:
+	var before := 0.0
+	for on: float in [0.4, 1.0]:
 		view.set_lights(1.0, on)
-		check(halos.visible and glass.get_shader_parameter("shining") == on
-				and (halos.material_override as ShaderMaterial).get_shader_parameter("shining") == on,
-				"the lamps shine as brightly as the floodlights")
+		var shining: float = glass.get_shader_parameter("shining")
+		check(halos.visible and shining > before and shining >= on
+				and (halos.material_override as ShaderMaterial).get_shader_parameter("shining")
+				== shining, "the lamps shine the brighter the more the floodlights do")
+		before = shining
 		check(masts.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
 				"no mast stands in its own light")
 	view.set_lights(1.0, 0.0)

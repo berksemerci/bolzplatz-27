@@ -1339,6 +1339,11 @@ into one mesh, and the other views use it for everything they draw.
   of the stand beside it, that one has no end. The teams come in through the
   corner in the north-west; the kiosk and its yard are behind it. A complete
   ground has about 307 000 triangles in at most 37 draw calls.
+- **Floodlights** (`floodlights_view.gd`). The masts at the corners of a lot:
+  old telegraph poles, then galvanised ones, then lattice masts, made by the
+  scripts in [`blender/lights`](../blender/lights). All of them are one mesh in
+  the materials of the stands. The glow around the lamps is a second mesh of
+  sheets that turn to the camera; their light is made by `match_lighting.gd`.
 - **Light** (`match_lighting.gd`). One sun, or at night the floodlights, is
   the only light that casts shadows. At an empty lot every mast is a light of
   its own, and each throws a shadow at night, but not in a browser, where the
