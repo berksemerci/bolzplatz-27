@@ -18,7 +18,7 @@ const GAP := 22.0
 const MOST_IN_A_COLUMN := 8
 ## The same room then, and how wide the plates of all rounds but the first are.
 const NARROW_GAP := 10.0
-const NARROW_ROUND := 0.078
+const NARROW_ROUND := 0.082
 
 ## The rounds from left to right, each a list of ties from the top down. A
 ## tie has "names" and "short_names" (two texts, "" for a team nobody knows
@@ -133,6 +133,10 @@ func _draw() -> void:
 	var strong := UiTheme.heading_font()
 	var plain := UiTheme.body_font()
 	var folded := is_folded()
+	var heading_size := UiTheme.SIZE_SMALL - 2
+	for r in rounds.size():
+		heading_size = UiDraw.fitted_size(strong, round_names[r].to_upper(), box_of(r, 0).size.x,
+				heading_size, 8)
 	for r in rounds.size():
 		var ties: Array = rounds[r]
 		var first := box_of(r, 0)
@@ -148,7 +152,7 @@ func _draw() -> void:
 			headings.append(box_of(r, ties.size() - 1))
 		for box: Rect2 in headings:
 			UiDraw.text(self, strong, Rect2(box.position.x, 0.0, box.size.x, HEADING_HEIGHT - 4.0),
-					round_names[r].to_upper(), UiTheme.SIZE_SMALL - 2, UiTheme.DUST,
+					round_names[r].to_upper(), heading_size, UiTheme.DUST,
 					HORIZONTAL_ALIGNMENT_CENTER, 8)
 		for i in ties.size():
 			var tie: Dictionary = ties[i]

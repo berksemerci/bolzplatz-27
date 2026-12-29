@@ -71,7 +71,7 @@ func build() -> void:
 	body.add_child(lower)
 	var moves := PanelContainer.new()
 	moves.theme_type_variation = UiTheme.SLAB
-	moves.custom_minimum_size.x = 390.0
+	moves.custom_minimum_size.x = 440.0
 	lower.add_child(moves)
 	_fill_moves(moves)
 
@@ -245,5 +245,5 @@ func _mover(team_name: String, colour: Color) -> Control:
 	mark.custom_minimum_size = Vector2(5.0, 16.0)
 	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.add_child(mark)
-	line.add_child(FitLabel.new(team_name, UiTheme.SIZE_SMALL + 1))
+	line.add_child(FitLabel.new(team_name, UiTheme.SIZE_SMALL))
 	return line

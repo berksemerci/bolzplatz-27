@@ -3,8 +3,8 @@ class_name Earnings
 extends RefCounted
 ## What a team earns in a career: for every match by how it went, and at the
 ## end of a season by where it finished and how far it came in the cup. At
-## home those who watch pay too. Only play brings money in, and it is only spent on the ground, so whoever plays
-## better builds faster.
+## home those who watch pay too. Only play brings money in, and it is only
+## spent on the ground, so whoever plays better builds faster.
 ##
 ## Everything here returns lines, each with what it was for ("text") and how
 ## much ("amount"), for a screen to show and for the career to add up.

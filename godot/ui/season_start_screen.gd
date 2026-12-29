@@ -15,7 +15,8 @@ const BEGIN := "Begin"
 const BEGIN_SURE := "Sure? Replace the saved one"
 const UNREADABLE := "The saved season cannot be read. A new one leaves it as %s."
 ## For a season that was saved before there were four divisions.
-const OUTDATED := "The saved season is one of two divisions and cannot go on. A new one leaves it as %s."
+const OUTDATED := "The saved season is one of two divisions and cannot go on. " \
+		+ "A new one leaves it as %s."
 const NO_ROOM := "%d teams take part. The weakest of yours stay out: %s."
 ## The same where there is a single line for it.
 const NO_ROOM_SHORT := "No room for %s."

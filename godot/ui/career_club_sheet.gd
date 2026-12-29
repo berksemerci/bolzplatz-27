@@ -132,10 +132,10 @@ func refresh() -> void:
 func fit(roomy: bool) -> void:
 	_left.add_theme_constant_override(&"separation", 10 if roomy else 6)
 	_target.add_theme_constant_override(&"separation", 2 if roomy else 0)
-	_won.add_theme_constant_override(&"separation", 3 if roomy else 0)
+	_won.add_theme_constant_override(&"separation", 1 if roomy else 0)
 	for line in honours:
 		(line[1] as Label).add_theme_font_size_override(&"font_size",
-				UiTheme.SIZE_BODY if roomy else UiTheme.SIZE_SMALL)
+				UiTheme.SIZE_SMALL + 1 if roomy else UiTheme.SIZE_SMALL)
 	_form_caption.visible = roomy
 	for chooser: UiChooser in [half, level]:
 		chooser.custom_minimum_size.y = UiChooser.HEIGHT if roomy else 26.0

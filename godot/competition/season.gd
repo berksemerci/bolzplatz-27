@@ -549,7 +549,7 @@ func _close() -> void:
 	if own_division >= 0:
 		entry["own_position"] = divisions[own_division].position_of(own_id)
 	history.append(_history_entry(entry))
-	news.append("%s are champions of the %s." % [team_name(champions[0]), divisions[0].name])
+	news.append("%s win the %s." % [team_name(champions[0]), divisions[0].name])
 	for i in range(1, divisions.size()):
 		news.append("%s come up from the %s; %s go down to it." % [_names(promoted[i]),
 				divisions[i].name, _names(relegated[i - 1])])

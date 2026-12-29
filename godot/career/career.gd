@@ -995,10 +995,9 @@ func _close_season() -> void:
 	seasons.append(entry)
 	_take_in(season.matchday_count(), Earnings.season_lines(division, position,
 			summary["own_cup"]))
-	if division > 0 and position <= Season.PROMOTED:
+	if position <= Season.going_up(division):
 		reputation.take_season(1)
-	elif division < Season.DIVISION_NAMES.size() - 1 \
-			and position > Season.DIVISION_SIZE - Season.PROMOTED:
+	elif position > Season.DIVISION_SIZE - Season.going_down(division):
 		reputation.take_season(-1)
 
 
