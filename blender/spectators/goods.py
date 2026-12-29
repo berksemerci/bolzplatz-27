@@ -209,7 +209,10 @@ def apron(body):
         return [('THIGH_L', k * down), ('THIGH_R', (1 - k) * down), ('PELVIS', 1 - down)]
 
     s = Shell('apron', GOODS, solid, (.010, .400, .780, .590))
-    path = ((np.array([0, 1.315, -.004]), Z, .56, 1, 2), (np.array([0, 1.18, -.004]), Z, .72, 0, 0),
+    path = ((np.array([0, 1.315, -.004]), Z, .56, 1, 2),
+            # The chest would come through without this one.
+            (np.array([0, 1.225, -.004]), Z, .66, .84, 1),
+            (np.array([0, 1.14, -.004]), Z, .80, 0, 0),
             (np.array([0, waist + .03, -.004]), Z, 1.05, .62, 1),
             (np.array([0, .97, -.004]), Z, 1.30, 0, 0),
             (np.array([0, .89, .03]), K.unit([0, .45, 1]), 1.25, .36, 2),
@@ -221,9 +224,11 @@ def apron(body):
     front = s.finish()
 
     band = Shell('band', GOODS, solid, (.810, .400, .180, .200))
-    rings = [(band.ring([0, waist + y, -.004], Z, X, turn(12), v, weights, 1.03), main)
+    rings = [(band.ring([0, waist + y, -.004], Z, X, turn(12), v, weights, 1.015), main)
              for y, v, main in ((-.022, 0, 2), (.022, 1, 2))]
     band.tube(rings)
+    # With half of its points it would stand off the back.
+    band.far = [t[:] for t in band.t]
     # The bow: two loops and two ends that lie on the back.
     for x, y in ((-.075, .020), (.075, .020), (-.045, -.105), (.045, -.105)):
         a = solid.outermost(np.array([0, waist, -.004]), -Z) + [0, 0, -.008]
@@ -240,7 +245,7 @@ def strap(body):
     s = Shell('strap', GOODS, body, (.810, .620, .180, .370))
     rim = MIDDLE + [WIDE - .02, HIGH, -DEEP + .03]
     # Where it lies on the body: from which point inside, seen which way.
-    on = [body.outermost(np.array(p), np.array(d, float)) + K.unit(d) * .010 for p, d in (
+    on = [body.outermost(np.array(p), np.array(d, float)) + K.unit(d) * .015 for p, d in (
         ([.105, 1.27, 0], [.1, 0, 1]), ([.115, 1.36, 0], [.1, .5, 1]),
         ([.105, 1.36, -.01], [.1, 1, .1]), ([.080, 1.34, -.02], [0, .6, -1]),
         ([0, 1.30, -.02], [0, .25, -1]))]

@@ -79,7 +79,8 @@ func test_a_match_leaves_out_the_south_side() -> void:
 
 
 func test_they_stay_cheap() -> void:
-	for ground: GroundData in [_ground(3, 3), _full(Seating.Shape.ANGULAR), _full(Seating.Shape.ROUND)]:
+	for ground: GroundData in [_ground(3, 3), _full(Seating.Shape.ANGULAR),
+			_full(Seating.Shape.ROUND)]:
 		var full := _view(ground, -1, true)
 		var all := _triangles(full)
 		check(all <= TRIANGLES, "a full ground has %d triangles" % all)

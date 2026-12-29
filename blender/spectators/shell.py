@@ -118,9 +118,9 @@ class Shell:
     def tube(self, rings, few=None):
         """Joins rings one after the other. Each is a pair: the numbers of its
         points, and 0, or 1 if it is a main ring, or 2 if it is one of the least
-        as well, or 3 if it is only that. Where the others lie in the picture follows from how far they
-        are between the main ones. `few` says which points of a ring the least
-        need, if not every other."""
+        as well, or 3 if it is only that. Where the others lie in the picture
+        follows from how far they are between the main ones. `few` says which
+        points of a ring the least need, if not every other."""
         for (a, _), (b, _) in zip(rings, rings[1:]):
             self.join(a, b)
         main = [k for k, (_, m) in enumerate(rings) if m in (1, 2)]
