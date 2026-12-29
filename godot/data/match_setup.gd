@@ -41,6 +41,8 @@ var crowd := -1
 ## What is new at the ground since the last match there, for the camera to
 ## show before the kick-off: stops of a GroundTour.
 var news: Array[Dictionary] = []
+## What is new behind its stands, for the camera to pass as the teams come in.
+var news_outside := ""
 ## True if the teams are seen coming in before the kick-off, at a ground that
 ## has room around it for that (see MatchEntrance).
 var entrance := false

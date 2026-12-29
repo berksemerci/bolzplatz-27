@@ -83,6 +83,7 @@ var _curtain := CanvasLayer.new()
 var _cloth := ColorRect.new()
 var _caption: Label
 var _text: Label
+var _news: Label
 
 
 func _init(ground: GroundData, players: Array[PlayerSim]) -> void:
@@ -97,10 +98,12 @@ func _init(ground: GroundData, players: Array[PlayerSim]) -> void:
 	_build_curtain()
 
 
-## Says which match this is.
-func announce(title: String, teams: String) -> void:
+## Says which match this is, and what is new outside the ground, if anything.
+func announce(title: String, teams: String, news := "") -> void:
 	_caption.text = Ui.caps(title)
 	_text.text = teams
+	_news.text = "New behind the stands: %s" % news
+	_news.visible = news != ""
 
 
 func follow(delta: float) -> void:
@@ -276,6 +279,9 @@ func _build_curtain() -> void:
 	lines.add_child(_caption)
 	_text = Ui.label("", UiTheme.HEADING)
 	lines.add_child(_text)
+	_news = Ui.label("", UiTheme.SMALL)
+	_news.visible = false
+	lines.add_child(_news)
 	lines.add_child(Ui.label(HINT, UiTheme.SMALL))
 	_cloth.color = Color.BLACK
 	_cloth.mouse_filter = Control.MOUSE_FILTER_IGNORE

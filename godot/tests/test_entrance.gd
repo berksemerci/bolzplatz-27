@@ -149,3 +149,14 @@ func _ground(tiers: int) -> GroundData:
 	for key in Seating.SIDE_KEYS + Seating.CORNER_KEYS:
 		ground.set(key, tiers)
 	return ground
+
+
+func test_the_card_tells_what_is_new_behind_the_stands() -> void:
+	var setup := MatchSetup.friendly(TeamDatabase.new())
+	var entrance := MatchEntrance.new(_ground(3), setup.create_sim().players)
+	entrance.announce("Third Division", "A against B")
+	check(not entrance._news.visible, "nothing new, nothing said")
+	entrance.announce("Third Division", "A against B", "wooden hut")
+	check(entrance._news.visible and entrance._news.text.ends_with("wooden hut"),
+			"a new kiosk is named (%s)" % entrance._news.text)
+	entrance.free()

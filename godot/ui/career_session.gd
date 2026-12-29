@@ -101,6 +101,7 @@ func make_setup() -> MatchSetup:
 		setup.ground = career.home_ground()
 		setup.crowd = career.crowd(season.day)
 		setup.news = _news_of_the_ground()
+		setup.news_outside = _news_outside()
 	return setup
 
 
@@ -110,6 +111,11 @@ func _news_of_the_ground() -> Array[Dictionary]:
 	var home := career.home
 	var found: Array[Dictionary] = []
 	for part in home.fresh():
+		# Where benches have made room for a stand there are none to show.
+		var step := home.steps[part]
+		if part == HomeGround.Part.BENCHES and Seating.benches(career.home_ground(), step).size() \
+				< (Seating.BENCHES[step - 1] as Array).size():
+			continue
 		var view: Array = GroundTour.view(part, home.steps[part])
 		found.append(GroundTour.stop(view[0], view[1], "%s: %s" % [HomeGround.PARTS[part]["name"],
 				CareerText.lower(HomeGround.step_name(part, home.steps[part], home.floor))]))
@@ -117,11 +123,18 @@ func _news_of_the_ground() -> Array[Dictionary]:
 	if fame.adverts > fame.seen_adverts:
 		found.push_front(GroundTour.stop(GroundTour.ADVERTS_VIEW[0], GroundTour.ADVERTS_VIEW[1],
 				"Another advertiser" if fame.seen_adverts > 0 else "The first advertiser"))
-	if fame.kiosk > fame.seen_kiosk:
-		var view := GroundTour.kiosk_view(career.home_ground())
-		found.push_front(GroundTour.stop(view[0], view[1],
+	if fame.kiosk > fame.seen_kiosk and not Seating.is_kiosk_behind(career.home_ground()):
+		found.push_front(GroundTour.stop(GroundTour.KIOSK_VIEW[0], GroundTour.KIOSK_VIEW[1],
 				"Kiosk: %s" % CareerText.lower(Reputation.KIOSK_NAMES[fame.kiosk])))
 	return found
+
+
+## What is new behind the stands: the camera passes it as the teams come in.
+func _news_outside() -> String:
+	var fame := career.reputation
+	if fame.kiosk <= fame.seen_kiosk or not Seating.is_kiosk_behind(career.home_ground()):
+		return ""
+	return CareerText.lower(Reputation.KIOSK_NAMES[fame.kiosk])
 
 
 ## Builds up the ground and saves, see Career.build().

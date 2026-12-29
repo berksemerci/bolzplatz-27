@@ -34,7 +34,6 @@ const BENCH_VIEWS: Array[Array] = [
 	[Vector3(14.0, 6.0, -5.5), Vector3(20.0, 0.0, -13.8)]]
 ## The same for what a good reputation brings.
 const KIOSK_VIEW: Array[Vector3] = [Vector3(-11.6, 2.8, -8.0), Vector3(-18.6, 1.2, -17.4)]
-const KIOSK_BEHIND_VIEW: Array[Vector3] = [Vector3(-27.6, 3.4, -24.2), Vector3(-17.4, 1.3, -22.6)]
 ## From where one sees what shape the corners have: from above.
 const SHAPE_VIEW: Array[Vector3] = [Vector3(5.0, 17.0, 9.0), Vector3(21.5, 1.0, -12.0)]
 const ADVERTS_VIEW: Array[Vector3] = [Vector3(5.0, 2.6, -2.6), Vector3(-4.0, 0.4, -12.9)]
@@ -48,10 +47,15 @@ const DRIFT := 0.7
 ## No more stops than this, the dearest ones: nobody wants to wait long.
 const MOST_STOPS := 3
 const CAPTION := "New at your ground"
+## The south stand is in the way of the camera of the match from here on.
+const UNDER_THE_DECK := 11.0
 const HINT := "Any key or button: to the match"
 
 ## Sent when another stop is reached.
 signal stopped(index: int)
+## Sent once, when the camera on its way to that of the match has turned its
+## back on the south stand and comes to it.
+signal under_the_deck
 ## Sent once, when the tour is over or was cut short.
 signal finished
 
@@ -61,6 +65,7 @@ var stops: Array[Dictionary] = []
 var _at := 0
 var _seconds := 0.0
 var _ending := false
+var _is_under := false
 var _from := Transform3D.IDENTITY
 var _from_field := FIELD
 ## The card in the corner that says what is new, clear of what is looked at.
@@ -91,12 +96,6 @@ static func view(part: int, step: int) -> Array:
 	return VIEWS[part]
 
 
-## The same for the kiosk of a ground, which may have moved.
-static func kiosk_view(ground: GroundData) -> Array[Vector3]:
-	var behind := Seating.kiosk_place(ground).origin.is_equal_approx(Seating.KIOSK_BEHIND)
-	return KIOSK_BEHIND_VIEW if behind else KIOSK_VIEW
-
-
 func start() -> void:
 	make_current()
 	_arrive(0)
@@ -110,6 +109,9 @@ func follow(delta: float, home: Transform3D, home_field: float) -> void:
 		var way := smoothstep(0.0, 1.0, _seconds / WALK)
 		transform = _from.interpolate_with(home, way)
 		fov = lerpf(_from_field, home_field, way)
+		if not _is_under and position.z > UNDER_THE_DECK and basis.z.z > 0.0:
+			_is_under = true
+			under_the_deck.emit()
 		if _seconds >= WALK:
 			finished.emit()
 		return

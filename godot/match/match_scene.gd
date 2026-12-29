@@ -306,7 +306,7 @@ func _start_entrance() -> void:
 		_start_tour()
 		return
 	_entrance = MatchEntrance.new(_ground, sim.players)
-	_entrance.announce(setup.title, "%s against %s" % [_names[0], _names[1]])
+	_entrance.announce(setup.title, "%s against %s" % [_names[0], _names[1]], setup.news_outside)
 	add_child(_entrance)
 	_entrance.came_out.connect(_welcome)
 	_entrance.finished.connect(_end_entrance)
@@ -339,6 +339,7 @@ func _start_tour() -> void:
 		return
 	_tour = GroundTour.new(setup.news)
 	add_child(_tour)
+	_tour.under_the_deck.connect(_show_all_stands.bind(false))
 	_tour.finished.connect(_end_tour)
 	_show_hud(false)
 	_show_all_stands(true)

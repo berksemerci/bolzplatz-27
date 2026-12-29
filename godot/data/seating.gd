@@ -242,9 +242,14 @@ static func benches(ground: GroundData, step: int) -> Array[Array]:
 	return found
 
 
+## True if the stand in the corner has moved the kiosk behind the stands.
+static func is_kiosk_behind(ground: GroundData) -> bool:
+	return corner_tiers(ground, Quarter.NORTH_WEST) > 0
+
+
 ## Where the kiosk stands, its hatch along positive z.
 static func kiosk_place(ground: GroundData) -> Transform3D:
-	if corner_tiers(ground, Quarter.NORTH_WEST) > 0:
+	if is_kiosk_behind(ground):
 		return Transform3D(Basis(Vector3.UP, KIOSK_TURN), KIOSK_BEHIND)
 	return side_frame(Stand.NORTH) * Transform3D(Basis.IDENTITY, Vector3(KIOSK.x, 0.0, -KIOSK.z))
 

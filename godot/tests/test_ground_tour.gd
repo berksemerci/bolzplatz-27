@@ -62,6 +62,31 @@ func test_the_camera_walks_from_stop_to_stop_and_home() -> void:
 	tour.free()
 
 
+func test_the_camera_never_flies_through_the_south_deck() -> void:
+	var home := Transform3D(Basis.looking_at(Vector3(0.0, -7.0, -19.0)), Vector3(0.0, 8.6, 20.5))
+	var half := tan(deg_to_rad(GroundTour.FIELD * 0.5)) * 16.0 / 9.0
+	for view: Array in GroundTour.VIEWS + GroundTour.BENCH_VIEWS:
+		# The benches in the south are only shown as long as there is no stand.
+		if view == GroundTour.BENCH_VIEWS[1]:
+			continue
+		var stops: Array[Dictionary] = [GroundTour.stop(view[0], view[1], "")]
+		var tour := GroundTour.new(stops)
+		var hidden: Array[float] = []
+		var seen: Array[int] = [0]
+		tour.under_the_deck.connect(func() -> void:
+			hidden.append(tour.position.z)
+			for x in range(-20, 21, 4):
+				var at := tour.transform.affine_inverse() * Vector3(x, 5.0, 16.0)
+				seen[0] += int(at.z < 0.0 and absf(at.x / at.z) < half))
+		tour.skip()
+		for i in 60:
+			tour.follow(1.0 / 60.0, home, 36.0)
+		check(hidden.size() == 1 and hidden[0] < 13.2,
+				"the deck is gone before the camera is there (%s)" % [hidden])
+		check(seen[0] == 0, "and nobody sees it go (%d, from %s)" % [seen[0], view])
+		tour.free()
+
+
 func test_every_part_has_a_place_to_look_from() -> void:
 	check(GroundTour.VIEWS.size() == HomeGround.PARTS.size(), "one for each part")
 	for view: Array in GroundTour.VIEWS + GroundTour.BENCH_VIEWS \
@@ -137,3 +162,23 @@ func test_nobody_plays_before_the_camera_is_back() -> void:
 	check(scene._tour == null and scene._camera.current and scene._hud.visible,
 			"then the camera of the match takes over")
 	scene.free()
+
+
+func test_only_what_is_still_there_is_shown() -> void:
+	var career := Career.create(TeamDatabase.built_in_teams(), OWN, 5, "x")
+	var session := CareerSession.new(career)
+	career.reputation.kiosk = 2
+	career.home.steps[HomeGround.Part.BENCHES] = 1
+	var texts := func() -> Array:
+		return session._news_of_the_ground().map(func(stop: Dictionary) -> String:
+			return stop["text"])
+	check(texts.call().size() == 2 and session._news_outside() == "",
+			"benches and a kiosk by the pitch are shown (%s)" % [texts.call()])
+	for part: HomeGround.Part in [HomeGround.Part.STAND_NORTH, HomeGround.Part.STAND_WEST,
+			HomeGround.Part.CORNER_NORTH_WEST]:
+		career.home.steps[part] = 1
+	var left: Array = texts.call()
+	check(left.size() == 3 and not left.any(func(text: String) -> bool:
+			return text.begins_with("Kiosk") or text.begins_with("Benches")),
+			"but not behind or under a stand (%s)" % [left])
+	check(session._news_outside() == "wooden hut", "the teams come past the kiosk instead")
