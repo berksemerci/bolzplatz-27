@@ -788,7 +788,7 @@ the career:
   three tiers on each side. A corner stand joins the two stands beside it: it
   needs both and can be no higher than either. A stand takes the place of the
   benches that were there. All of that is 27 steps for 18,320 coins, and
-  makes room for 1,744 people instead of the dozen who come to an empty lot.
+  makes room for 1,732 people instead of the dozen who come to an empty lot.
   They pay at the gate. The kiosk and the advertising boards are not for sale:
   they come with a good reputation and go with a bad one
   (`career/reputation.gd`). Once there is a stand in the north-west corner,

@@ -36,6 +36,11 @@ const TIERS := 3
 
 ## People who come and stand there when nothing has been built.
 const STANDING := 12
+## In groups: the side, how far along it the first one stands, and how many. A
+## stand on that side takes their place too.
+const STANDING_GROUPS: Array[Array] = [
+	[Stand.NORTH, -9.6, 3], [Stand.NORTH, 7.4, 2], [Stand.NORTH, 12.6, 1],
+	[Stand.EAST, -6.4, 2], [Stand.WEST, 5.2, 3], [Stand.WEST, -8.0, 1]]
 
 ## A block: how wide it is, its aisle, and the width of a seat.
 const BLOCK_WIDTH := 13.2
@@ -311,7 +316,10 @@ static func corner_seats(corner: Quarter, tier: int) -> int:
 static func capacity(ground: GroundData) -> int:
 	if not is_open(ground):
 		return 0
-	var count := STANDING
+	var count := 0
+	for group in STANDING_GROUPS:
+		if tiers(ground, group[0]) == 0:
+			count += group[2]
 	for step in range(1, ground.side_benches + 1):
 		count += benches(ground, step).size() * BENCH_SEATS
 	for side: Stand in Stand.values():
@@ -332,7 +340,7 @@ static func places(ground: GroundData) -> Array[Place]:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = ground.details
 	var wish: Array[float] = []
-	_stand_along(rng, found, wish)
+	_stand_along(ground, rng, found, wish)
 	for step in range(1, ground.side_benches + 1):
 		for bench: Array in benches(ground, step):
 			for seat in BENCH_SEATS:
@@ -435,11 +443,11 @@ static func _wedge_box(frame: Transform3D, left: float, right: float, body: Vect
 
 ## Those who stand: in small groups along the far side and behind the goals,
 ## none of them where a bench will be.
-static func _stand_along(rng: RandomNumberGenerator, found: Array[Place],
+static func _stand_along(ground: GroundData, rng: RandomNumberGenerator, found: Array[Place],
 		wish: Array[float]) -> void:
-	var groups: Array[Array] = [[Stand.NORTH, -9.6, 3], [Stand.NORTH, 7.4, 2], [Stand.NORTH, 12.6, 1],
-			[Stand.EAST, -6.4, 2], [Stand.WEST, 5.2, 3], [Stand.WEST, -8.0, 1]]
-	for group: Array in groups:
+	for group in STANDING_GROUPS:
+		if tiers(ground, group[0]) > 0:
+			continue
 		for i: int in group[2]:
 			var along: float = group[1] + i * 0.74 + rng.randf_range(-0.12, 0.12)
 			var place := _add(found, Kind.STANDING, group[0], 0,

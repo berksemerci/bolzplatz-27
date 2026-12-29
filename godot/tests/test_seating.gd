@@ -12,15 +12,16 @@ func test_what_is_built_makes_room() -> void:
 	ground.side_benches = 3
 	check(Seating.capacity(ground) == 60, "all the benches seat 48")
 	ground.stand_east = 1
-	check(Seating.capacity(ground) == 100, "a tier behind a goal seats 40")
+	check(Seating.capacity(ground) == 98, "a tier behind a goal seats 40, where 2 stood")
 	ground.stand_north = 1
-	check(Seating.capacity(ground) == 168, "one along a touchline 80, where two benches were")
+	check(Seating.capacity(ground) == 160,
+			"one along a touchline 80, where two benches were and 6 stood")
 	for key in Seating.SIDE_KEYS:
 		ground.set(key, Seating.TIERS)
-	check(Seating.capacity(ground) == 876, "a stand on every side makes room for 876")
+	check(Seating.capacity(ground) == 864, "a stand on every side makes room for 864")
 	for key in Seating.CORNER_KEYS:
 		ground.set(key, Seating.TIERS)
-	check(Seating.capacity(ground) == 1744, "and a complete ground for 1744 (%d)"
+	check(Seating.capacity(ground) == 1732, "and a complete ground for 1732 (%d)"
 			% Seating.capacity(ground))
 	ground.setting = GroundData.Setting.CANAL
 	check(Seating.capacity(ground) == 0 and Seating.places(ground).is_empty()
@@ -117,10 +118,18 @@ func test_the_places_fill_the_same_way_every_time() -> void:
 	for i in first.size():
 		same = same and first[i].at == again[i].at
 	check(same, "the same ground fills in the same order")
-	var standing := 0
-	for i in Seating.STANDING:
-		standing += int(first[i].kind == Seating.Kind.STANDING)
-	check(standing == Seating.STANDING, "those who stand by the lines are always there")
+	var stands := func(place: Seating.Place) -> bool: return place.kind == Seating.Kind.STANDING
+	var lot := _lot()
+	lot.side_benches = 3
+	var there := Seating.places(lot)
+	check(there.slice(0, Seating.STANDING).all(stands)
+			and there.filter(stands).size() == Seating.STANDING,
+			"those who stand by the lines come first")
+	lot.stand_north = 1
+	check(not Seating.places(lot).any(func(place: Seating.Place) -> bool:
+			return stands.call(place) and place.side == Seating.Stand.NORTH)
+			and Seating.places(lot).any(stands), "but not where a stand has been built")
+	check(not first.any(stands), "nobody stands in front of the seats of a complete ground")
 
 
 func test_a_ball_stops_at_what_is_built() -> void:

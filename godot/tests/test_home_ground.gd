@@ -116,7 +116,7 @@ func test_building_needs_money_and_what_it_stands_on() -> void:
 			and career.home.problem([1, 0, 1, 3, 1, 2, 0, 1]) == HomeGround.NEEDS_BENCHES,
 			"a stand needs benches in every corner")
 	check(career.build([1, 0, 1, 3, 1, 3, 0, 1]) and career.home_ground().stand_east == 1
-			and career.home_ground().side_benches == 3 and career.home.capacity() == 100,
+			and career.home_ground().side_benches == 3 and career.home.capacity() == 98,
 			"which can be built with it")
 	check(not career.build([1, 7, 1, 3, 1]) and not career.build([1, 0]),
 			"there is no step after the last")
@@ -182,7 +182,7 @@ func test_those_who_watch_pay_at_home() -> void:
 	career.money = 30000
 	check(career.build(FULL), "everything is built")
 	var room := career.home.capacity()
-	check(room == 1744 and career.home.is_complete(), "with room for 1744")
+	check(room == 1732 and career.home.is_complete(), "with room for 1732")
 	var had := career.money
 	var gates := 0
 	var last_day := -1

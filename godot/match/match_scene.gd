@@ -318,6 +318,7 @@ func _start_entrance() -> void:
 ## Those who watch see the teams come out.
 func _welcome() -> void:
 	_audio.welcome()
+	_spectators.welcome()
 
 
 ## The curtain is closed right now: whatever changes, nobody sees it change.
