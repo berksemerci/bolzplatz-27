@@ -9,7 +9,8 @@
 // all others; who and where he is (`CHILD` and so on); the number he shares
 // with the neighbour he talks to; how much of the sky he sees.
 // COLOR: which colours of the palette he wears: jacket, hat or scarf; trousers
-// or hair; shoes; skin.
+// or hair; shoes; skin. For a head or a scarf the third one says if he has what
+// is sold here, which is a part of some of these meshes.
 shader_type spatial;
 
 #include "player_light.gdshaderinc"
@@ -22,6 +23,9 @@ const int AWAY = 4;
 const int LEFT = 8;
 const int RIGHT = 16;
 const int STRIPES = 32;
+const int ASIDE = 64;
+const int SELLS = 128;
+const int DRINKS = 256;
 
 // What a vertex is a part of (blender/spectators/outfits.py).
 const int TOP = 0;
@@ -31,6 +35,7 @@ const int SKIN = 3;
 const int HEAD = 4;
 const int HAT = 5;
 const int SCARF = 6;
+const int GOODS = 7;
 const float HEAD_BONE = 2.0;
 // How high the mouth is on a head as it was made.
 const float MOUTH = 1.578;
@@ -62,13 +67,19 @@ const int STAND_CHEER = 22;
 const int STAND_FISTS = 23;
 const int STAND_HEAD = 24;
 const int STAND_GASP = 25;
-const int CLIPS = 26;
+const int APPLAUD = 26;
+const int STAND_DRINK = 27;
+const int VEND = 28;
+const int VEND_OFFER = 29;
+const int VEND_CALL = 30;
+const int CLIPS = 31;
 
 // What can move them.
 const int JOY = 1;
 const int DISMAY = 2;
 const int SUSPENSE = 3;
 const int APPLAUSE = 4;
+const int WELCOME = 5;
 
 // People do one thing for so many rows of the picture; it starts and ends
 // where the loop of sitting still does.
@@ -132,7 +143,7 @@ float row_of(int clip, float x, float rows) {
 
 float still(int clip, float x, float rows) {
 	float rounds = max(1.0, round(rows / clips[clip].z));
-	return clips[clip].x + mod(x / max(rows, 1.0) * rounds, 1.0) * clips[clip].z;
+	return clips[clip].x + clips[clip].y + mod(x / max(rows, 1.0) * rounds, 1.0) * clips[clip].z;
 }
 
 vec3 turned(vec4 q, vec3 v) {
@@ -196,7 +207,20 @@ void vertex() {
 		rows = clip == STAND_CLAP ? 55.0 : SPELL;
 	}
 	int none = stands ? STAND : REST;
-	if (rows < SPELL) {
+	if ((who & ASIDE) != 0) {
+		// He has other things to do than to watch.
+		watching = 0.0;
+	}
+	if ((who & DRINKS) != 0) {
+		clip = STAND_DRINK;
+		none = STAND_DRINK;
+		rows = SPELL;
+	} else if ((who & SELLS) != 0) {
+		none = VEND;
+		clip = mood < 0.55 ? VEND_OFFER : mood < 0.9 ? VEND_CALL : VEND;
+		rows = clip == VEND ? SPELL : 69.0;
+		from = 60.0;
+	} else if (rows < SPELL) {
 		from = STILL * floor(dice(seed, spell + 7.0) * 2.99);
 	} else if (!talks) {
 		// Not everybody changes what he does at once.
@@ -222,7 +246,7 @@ void vertex() {
 	// --- what the match makes him do: the last thing, over the one before ---
 	int side = (who & AWAY) != 0 ? 2 : 0;
 	float taste = dice(seed, 5.3);
-	for (int i = 1; i >= 0; i--) {
+	for (int i = (who & ASIDE) != 0 ? -1 : 1; i >= 0; i--) {
 		vec4 moment = moments[side + i];
 		int kind = int(moment.y + 0.5);
 		float along = (clock - moment.x) * RATE;
@@ -246,10 +270,18 @@ void vertex() {
 			slow = 0.35;
 		} else if (stands) {
 			does = STAND_CLAP;
+		} else if (kind == WELCOME) {
+			does = taste < 0.82 ? APPLAUD : CLAP;
+		} else if (taste < 0.2) {
+			does = APPLAUD;
+		}
+		if (kind == WELCOME) {
+			slow = 2.2;
 		}
 		vec4 c = clips[does];
 		// They settle one by one.
-		float whole = max(moment.w * RATE * (0.55 + 0.9 * dice(seed, 8.9)), c.y + c.w + c.z);
+		float lasts = kind == WELCOME ? 0.9 + 0.3 * dice(seed, 8.9) : 0.55 + 0.9 * dice(seed, 8.9);
+		float whole = max(moment.w * RATE * lasts, c.y + c.w + c.z);
 		float y = along - slow * RATE * dice(seed, 2.7);
 		if (y <= 0.0 || y >= whole) {
 			continue;
@@ -267,12 +299,15 @@ void vertex() {
 		move_b = mix(move_b, move, weight);
 		watching = mix(watching, 0.75, weight);
 		// Not all of them all the time.
-		float loud = kind == JOY ? 1.0 : kind == APPLAUSE ? 0.0 : 0.6;
+		float loud = kind == JOY ? 1.0 : kind >= APPLAUSE ? 0.0 : 0.6;
 		float pulse = 0.55 + 0.45 * sin(clock * (4.0 + 3.0 * seed) + seed * 50.0);
 		shouts = mix(shouts, loud * pulse * step(taste * 0.7, 0.6), weight);
 	}
 	if (clip == SHOUT && !stands && x > from + 5.0 && x < from + rows - 6.0) {
 		shouts = max(shouts, 0.8);
+	}
+	if (clip == VEND_CALL && x > from + 8.0 && x < from + rows - 8.0) {
+		shouts = 0.45 + 0.4 * sin(clock * 5.0);
 	}
 	turn_a = normalize(turn_a);
 	turn_b = normalize(turn_b);
@@ -315,6 +350,10 @@ void vertex() {
 	TANGENT = normalize(t - NORMAL * dot(NORMAL, t));
 	BINORMAL = cross(NORMAL, TANGENT) * handed;
 	height = VERTEX.y;
+	if (part == GOODS && COLOR.z < 0.5) {
+		// All of it in one point: he has nothing of that.
+		VERTEX = vec3(0.0);
+	}
 
 	// --- what shades him: his arms his sides, his chest his lap ---
 	float size = mix(1.0, 0.7, child);

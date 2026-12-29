@@ -79,14 +79,19 @@ func test_a_match_leaves_out_the_south_side() -> void:
 
 
 func test_they_stay_cheap() -> void:
-	var ground := _ground(3, 3)
-	var view := _view(ground, -1, true)
-	var all := _triangles(view)
-	check(all <= TRIANGLES, "a full ground has %d triangles" % all)
-	check(view.get_child_count() <= DRAW_CALLS, "in %d draw calls" % view.get_child_count())
-	view.free()
+	for ground: GroundData in [_ground(3, 3), _full(Seating.Shape.ANGULAR),
+			_full(Seating.Shape.ROUND)]:
+		var full := _view(ground, -1, true)
+		var all := _triangles(full)
+		check(all <= TRIANGLES, "a full ground has %d triangles" % all)
+		var calls := full.get_children().filter(func(part: Node3D) -> bool:
+			return part.visible).size()
+		check(calls <= DRAW_CALLS, "in %d draw calls" % calls)
+		full.free()
 	# Few people may have all the triangles there are, during a match too.
-	for crowd: int in [12, 60, 150, 200, 300, 450]:
+	var ground := _full(Seating.Shape.ROUND)
+	var view: SpectatorsView
+	for crowd: int in [12, 60, 150, 200, 300, 450, 700, 900, 1300]:
 		view = _view(ground, crowd, true)
 		var near := _triangles(view)
 		check(near <= TRIANGLES, "%d people have %d triangles" % [crowd, near])
@@ -112,6 +117,15 @@ func test_visitors_sit_together() -> void:
 		middle += at / visitors.size()
 	for at in visitors:
 		check(at.distance_to(middle) < 6.0, "they sit together (%.1f m)" % at.distance_to(middle))
+	# With a stand in the corner on the far side they have that one.
+	people = _people(_full(Seating.Shape.ROUND), -1)
+	var corner := Seating.corner_frame(Seating.Quarter.NORTH_EAST).origin
+	var count := 0
+	for at in people:
+		if people[at] & SpectatorsView.Mark.AWAY:
+			count += 1
+			check(at.origin.distance_to(corner) < 8.0, "all of them are in the corner")
+	check(count == SpectatorsView.VISITORS_IN_CORNER, "%d visitors" % count)
 
 
 func test_the_match_moves_them() -> void:
@@ -140,7 +154,100 @@ func test_the_match_moves_them() -> void:
 	view.handle_event({"type": &"shot", "player": 0}, sim)
 	view.handle_event({"type": &"out", "restart": MatchSim.Restart.GOAL_KICK, "team": 1}, sim)
 	check(_moods(view)[0] == SpectatorsView.Mood.APPLAUSE, "and a weak one too")
+	view.welcome()
+	check(_moods(view) == ([SpectatorsView.Mood.WELCOME, SpectatorsView.Mood.WELCOME] as Array[int]),
+			"both sides greet the teams")
 	view.free()
+
+
+func test_people_sit_in_the_corners() -> void:
+	for shape: Seating.Shape in Seating.Shape.values():
+		var ground := _full(shape)
+		var people := _people(ground, -1)
+		var spots: Dictionary[Vector2i, bool] = {}
+		for at in people:
+			spots[_spot(at.origin)] = true
+		var there := 0
+		for place in Seating.places(ground):
+			if place.corner >= 0:
+				there += int(spots.has(_spot(place.at.origin)))
+		var wanted := 0
+		for corner: Seating.Quarter in Seating.Quarter.values():
+			for tier in range(1, Seating.TIERS + 1):
+				wanted += Seating.corner_seats(corner, tier)
+		check(there == wanted, "%d people for %d seats in the corners" % [there, wanted])
+		for at in people:
+			if people[at] & SpectatorsView.Mark.ASIDE:
+				continue
+			# Nobody looks away from the pitch, whichever way his row turns.
+			var middle := Vector3(-at.origin.x, 0.0, -at.origin.z)
+			check(at.basis.z.dot(middle) > 0.0, "who sits at %v looks at the pitch" % at.origin)
+
+
+func test_who_talks_has_somebody_to_talk_to() -> void:
+	var ground := _full(Seating.Shape.ROUND)
+	var view := SpectatorsView.new()
+	var guests := view._guests(ground, Seating.places(ground))
+	view.free()
+	var left: Array[SpectatorsView.Guest] = []
+	var right: Array[SpectatorsView.Guest] = []
+	for guest in guests:
+		if guest.talks == SpectatorsView.Mark.LEFT:
+			left.append(guest)
+		elif guest.talks == SpectatorsView.Mark.RIGHT:
+			right.append(guest)
+	check(left.size() == right.size(), "they talk two by two")
+	check(left.size() > guests.size() / 5, "many talk (%d pairs)" % left.size())
+	var in_wedges := 0
+	for one in left:
+		var here := one.place.at.affine_inverse()
+		var found := 0
+		for other in right:
+			var off := here * other.place.at.origin
+			found += int(one.pair == other.pair and off.x > 0.3
+					and off.length() < SpectatorsView.NEIGHBOURS)
+		check(found == 1, "who turns to his left finds somebody there who turns to him")
+		var way := one.place.at.basis.z
+		in_wedges += int(one.place.corner >= 0 and minf(absf(way.x), absf(way.z)) > 0.1)
+	check(in_wedges > 10, "in round rows, too (%d pairs)" % in_wedges)
+
+
+func test_vendors_and_guests_of_the_kiosk() -> void:
+	for step in range(0, 4):
+		var ground := _full(Seating.Shape.ANGULAR)
+		ground.kiosk = step
+		var room := Seating.capacity(ground)
+		var guests: int = [0, 3, 5, 8][step]
+		var view := _view(ground, -1, true)
+		var marks := _people(ground, -1)
+		var selling := 0
+		var drinking := 0
+		var kiosk := Seating.kiosk_place(ground).affine_inverse()
+		for at in marks:
+			selling += int(marks[at] & SpectatorsView.Mark.SELLS != 0)
+			drinking += int(marks[at] & SpectatorsView.Mark.DRINKS != 0)
+			if marks[at] & SpectatorsView.Mark.ASIDE and not marks[at] & SpectatorsView.Mark.SELLS:
+				var where := kiosk * at.origin
+				check(where.z > 0.6 and where.z < 3.7, "at the kiosk the lane stays free")
+		check(selling == Seating.vendors(ground).size(), "%d sell" % selling)
+		check(drinking == [0, 2, 2, 4][step], "%d have a cup" % drinking)
+		check(marks.size() == room + selling + guests, "they come on top of those who watch")
+		var in_match := _count(view, "Body")
+		check(_count(view, "Kiosk") == 0, "during a match nobody is at the kiosk")
+		view.set_in_match(false)
+		check(_count(view, "Body") == room + selling, "everybody is there before it")
+		check(_count(view, "KioskBody") == guests, "and so are the guests of the kiosk")
+		var south := Seating.places(ground).filter(func(p: Seating.Place) -> bool:
+			return p.side == Seating.Stand.SOUTH).size()
+		check(in_match == room + selling - south, "during a match the south side is left out")
+		view.free()
+	# Where the kiosk stands beside the pitch the ball may come, so nobody is there.
+	var open := _ground(3, 3)
+	open.kiosk = 3
+	check(_people(open, -1).size() == Seating.capacity(open), "no corner, no guests")
+	var few := _full(Seating.Shape.ANGULAR)
+	few.kiosk = 3
+	check(_people(few, 12).size() == 12 + 3 + 1, "if few have come, few are at the kiosk")
 
 
 ## The shader knows what people do by numbers, the picture by names.
@@ -163,12 +270,14 @@ func test_the_shader_knows_every_movement() -> void:
 	check(next == rows, "and the last ends with the picture")
 
 
-func test_every_body_and_head_is_there_twice() -> void:
+func test_every_body_and_head_is_there_three_times() -> void:
 	for title: String in Array(SpectatorsView.BODIES + SpectatorsView.HEADS) \
 			+ [SpectatorsView.SCARF]:
 		var near := SpectatorsView._triangles(SpectatorsView._mesh(title))
-		var far := SpectatorsView._triangles(SpectatorsView._mesh(title + SpectatorsView.FAR))
-		check(far > 0 and near > far * 2, "%s has %d triangles, and %d" % [title, near, far])
+		var far := SpectatorsView._triangles(SpectatorsView._mesh(title + SpectatorsView.LEVELS[1]))
+		var least := SpectatorsView._triangles(SpectatorsView._mesh(title + SpectatorsView.LEVELS[2]))
+		check(near > far * 2 and far > least and least > 0,
+				"%s has %d triangles, %d and %d" % [title, near, far, least])
 
 
 ## An empty lot with so many steps of benches and stands on all sides.
@@ -181,14 +290,31 @@ func _ground(benches: int, tiers: int) -> GroundData:
 	return ground
 
 
+## The same with everything there can be in the corners, and a kiosk.
+func _full(shape: Seating.Shape) -> GroundData:
+	var ground := _ground(3, 3)
+	for key in Seating.CORNER_KEYS:
+		ground.set(key, Seating.TIERS)
+	ground.corner_shape = shape
+	ground.kiosk = 3
+	return ground
+
+
+## A place seen from above: how high people are differs a little with their size.
+func _spot(at: Vector3) -> Vector2i:
+	return Vector2i(roundi(at.x * 50.0), roundi(at.z * 50.0))
+
+
 ## Where everybody is, and the marks he has (`SpectatorsView.Mark`).
 func _people(ground: GroundData, crowd: int) -> Dictionary[Transform3D, int]:
 	var view := SpectatorsView.new()
-	var lines: Dictionary = view._write_all(ground, crowd)[0]
-	view.free()
 	var found: Dictionary[Transform3D, int] = {}
-	for title: String in lines:
-		if title.begins_with("body"):
+	for written: Array in [view._write_all(ground, crowd),
+			view._write(view._at_kiosk(ground, crowd), 0)]:
+		var lines: Dictionary = written[0]
+		for title: String in lines:
+			if not title.begins_with("body"):
+				continue
 			var all: PackedFloat32Array = lines[title]
 			for i in range(0, all.size(), SpectatorsView.FLOATS):
 				var at := Transform3D(Vector3(all[i], all[i + 4], all[i + 8]),
@@ -196,6 +322,7 @@ func _people(ground: GroundData, crowd: int) -> Dictionary[Transform3D, int]:
 						Vector3(all[i + 2], all[i + 6], all[i + 10]),
 						Vector3(all[i + 3], all[i + 7], all[i + 11]))
 				found[at] = roundi(all[i + 17])
+	view.free()
 	return found
 
 
@@ -217,7 +344,7 @@ func _count(view: SpectatorsView, title: String) -> int:
 func _triangles(view: SpectatorsView) -> int:
 	var count := 0
 	for part: MultiMeshInstance3D in view.get_children():
-		count += part.multimesh.visible_instance_count * (2 if part.name == &"Shade" else
+		count += part.multimesh.visible_instance_count * (2 if part.name.ends_with("Shade") else
 				SpectatorsView._triangles(part.multimesh.mesh))
 	return count
 

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The two pictures all spectators share: how the surface lies and how open it
 is (`people_shape`), and how it is painted (`people_look`). Each body, each
-head and the scarf has a square of its own in them."""
+head, the scarf and what is sold has a square of its own in them."""
 import bpy
 import numpy as np
 
@@ -9,6 +9,8 @@ from bake import halve, spread
 from scene import mesh_object
 from shell import unit_rows
 
+## What there is only one of, on both sides of the body.
+ONCE = ('torso', 'skirt', 'head', 'hat', 'scarf', 'body', 'cup', 'bun', 'tray', 'apron')
 ## Squares across and down, and how many pixels each is wide.
 ACROSS, DOWN, CELL = 4, 4, 512
 FINER = 2
@@ -31,7 +33,7 @@ def shades(solids, samples=96, reach=.45):
         m.use_nodes = True
         o.data.materials.append(m)
         objects.append((o, solid))
-        if name not in ('torso', 'skirt', 'head', 'hat', 'scarf'):
+        if name not in ONCE:
             other = mesh_object('other', solid.v * [-1, 1, 1], solid.t[:, ::-1])
             objects.append((other, None))
     s = bpy.context.scene

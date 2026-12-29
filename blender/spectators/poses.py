@@ -265,6 +265,10 @@ def sitting(m):
     add('ovation', [m.stand(z, spine=(-.05, 0, 0), head=(-.10, 0, .04 * np.sin(a)),
                             tilt=.03 * np.sin(a), **overhead(a * 2)) for a in around(14)], 8, 13,
         arc=.14, first=ready, last=ready)
+    # For the teams when they come out.
+    add('applaud', [clapping(a, .10, lambda **q: m.stand(z, **q),
+                             tilt=.02 * np.sin(a / 5)) for a in np.arange(20) / 20 * 2 * np.pi * 5],
+        10, 13, first=ready, last=ready)
     # Not everybody gets up.
     add('seated', [m.sit(lean=-.02, spine=(-.02 + .06 * np.sin(a), 0, .05 * np.sin(a)),
                          head=(-.12, 0, 0), space='chest',
@@ -361,6 +365,17 @@ def standing(m):
                     elbows=[[1, -.8, .2], [-1, -.8, .2]], palms=[[-.6, 0, -.8], [.6, 0, -.8]],
                     fingers=[[-.10, 1, .15], [.10, 1, .15]])
 
+    def drink(a):
+        """A cup in the right hand, and now and then a sip."""
+        up = smoothstep(2.6, 3.4, a) * smoothstep(5.4, 4.7, a)
+        low, high = np.array([-.13, .03, .29]), np.array([-.115, .335, .205])
+        return shift(a, space=('pelvis', 'chest'), head=(-.02 - .10 * up, .10 * np.sin(a), 0),
+                     hands=[pocket['hands'][0], (low * (1 - up) + high * up) * k],
+                     elbows=[[1, -.3, -1], [-.8, -1, -.1]],
+                     palms=[[-.3, .3, 1], [0, 1, -.75 * up]],
+                     fingers=[[-.12, -1, .22], [.75, .05, .75]])
+    add('stand_drink', [drink(a) for a in around(60)])
+
     add('stand_cheer', [jump(a, aloft) for a in around(7)], 6, 10, arc=.16)
     add('stand_fists', [jump(a, fists) for a in around(7)], 6, 10, arc=.16)
     add('stand_head', [shift(a, spine=(-.02, .05 * np.sin(a), 0), head=(.12, .12 * np.sin(a), 0),
@@ -379,6 +394,40 @@ def standing(m):
         arc=.05)
     return found
 
+
+def selling(m):
+    """What those do who sell from a tray: the left hand holds it, the right one
+    a cup. They look at the stand and turn to all of it."""
+    k = m.k
+    tray = [.262 * k, -.062 * k, .330 * k]
+
+    def at(a, cup, points=(.45, .05, 1), left=None, space=('chest', 'chest'), **more):
+        q = dict(spine=(.02, 0, 0), space=space, hands=[left or tray, np.array(cup) * k],
+                 elbows=[[1, -.5, -.8], [-1, -.7, -.5]], palms=[[0, 1, .1], [0, 1, 0]],
+                 fingers=[[-.10, -.05, 1], points])
+        q.update(more)
+        return m.stand(**q)
+
+    rest = [at(a, [-.205, .115 + .01 * np.sin(2 * a), .37], turn=.34 * np.sin(a),
+               head=(-.06, .34 * np.sin(a + .5), 0), tilt=.02 * np.sin(a)) for a in around(75)]
+    found = {'vend': ([], rest, [])}
+
+    def add(name, moments, attack=9, release=10):
+        found[name] = clip(rest[0], moments, attack, release, .04)
+
+    # Holding a cup out to somebody, first here, then there.
+    add('vend_offer', [at(a, [-.10 + .05 * np.sin(a), .235 + .015 * np.sin(3 * a), .50],
+                          (.15, .10, 1), turn=.42 * np.sin(a) - .08, lean=.05,
+                          head=(-.08 + .05 * np.sin(3 * a), .30 * np.sin(a), .04 * np.sin(2 * a)))
+                       for a in around(50)])
+    # A hand at the mouth, the cup held up high.
+    add('vend_call', [at(a, [-.27, .60 + .02 * np.sin(2 * a), .20], (.55, .10, 1),
+                         [.080 * k, .030 * k, .160 * k], ('head', 'chest'),
+                         turn=.30 * np.sin(a), spine=(-.04, 0, 0), head=(-.14, .16 * np.sin(a), 0),
+                         elbows=[[1, -.8, .2], [-1, -.5, .1]],
+                         palms=[[-.1, .5, -1], [0, 1, 0]], fingers=[[-.35, 1, -.10], [.55, .10, 1]])
+                      for a in around(38)])
+    return found
 
 
 def rows_of(m, clips, names):
@@ -409,14 +458,16 @@ SITTING = ['rest', 'tense', 'crossed', 'chin', 'back', 'talk_left', 'talk_right'
            'point', 'cheer', 'fists', 'ovation', 'seated', 'head', 'slump', 'gasp']
 STANDING = ['stand', 'stand_crossed', 'stand_talk_left', 'stand_talk_right', 'stand_clap',
             'stand_cheer', 'stand_fists', 'stand_head', 'stand_gasp']
+## What came later.
+MORE = ['applaud', 'stand_drink', 'vend', 'vend_offer', 'vend_call']
 
 
 def write(folder):
     halves, table = [], []
     for figure in K.FIGURES:
         m = Person(figure)
-        clips = {**sitting(m), **standing(m)}
-        names = SITTING + STANDING
+        clips = {**sitting(m), **standing(m), **selling(m)}
+        names = SITTING + STANDING + MORE
         halves.append(rows_of(m, clips, names))
         table, start = [], 0
         for name in names:
