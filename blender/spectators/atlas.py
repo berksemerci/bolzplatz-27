@@ -20,7 +20,8 @@ def cell(n):
 
 
 def shades(solids, samples=96, reach=.45):
-    """Works out how open every vertex lies between all the others."""
+    """Works out how open every vertex lies: mostly by itself, for what covers
+    it now will move away, and a little between all the others."""
     objects = []
     for name, (solid, _) in solids.items():
         o = mesh_object(name, solid.v, solid.t)
@@ -39,20 +40,31 @@ def shades(solids, samples=96, reach=.45):
     w.light_settings.distance = reach
     s.cycles.samples = samples
     s.render.bake.target = 'VERTEX_COLORS'
-    for o, solid in objects:
-        if solid is None:
-            continue
-        for q in bpy.context.selected_objects:
-            q.select_set(False)
-        o.select_set(True)
-        bpy.context.view_layer.objects.active = o
-        bpy.ops.object.bake(type='AO')
-        a = np.empty(len(solid.v) * 4, np.float32)
-        o.data.color_attributes[0].data.foreach_get('color', a)
-        solid.open = a.reshape(-1, 4)[:, 0].astype(float)
+    limbs = (('sleeve', 'hand'), ('leg', 'shoe'))
+    for alone in (True, False):
+        for o, solid in objects:
+            if solid is not None:
+                _bake(o, solid, objects, limbs, alone)
     s.render.bake.target = 'IMAGE_TEXTURES'
     for o, _ in objects:
         bpy.data.objects.remove(o, do_unlink=True)
+
+
+def _bake(o, solid, objects, limbs, alone):
+    """One pass for one object: `alone` with nothing but its own limb."""
+    name = o.name.split('.')[0]
+    for q, _ in objects:
+        other = q.name.split('.')[0]
+        q.hide_render = alone and q != o and not any(
+            name in two and other in two for two in limbs) and name != 'head'
+        q.select_set(False)
+    o.select_set(True)
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.bake(type='AO')
+    a = np.empty(len(solid.v) * 4, np.float32)
+    o.data.color_attributes[0].data.foreach_get('color', a)
+    a = a.reshape(-1, 4)[:, 0].astype(float)
+    solid.open = a if alone else solid.open * .7 + a * .3
 
 
 def raster(shell_, size):
