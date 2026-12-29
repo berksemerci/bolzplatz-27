@@ -784,6 +784,15 @@ the career:
   boards a fence in three: 24 steps for 8,610 coins (`career/home_ground.gd`).
   A better ground plays truer, for both teams alike, and makes nobody
   stronger.
+- **Those who watch.** Benches come in three steps, and then a stand of up to
+  three tiers on each side. A corner stand joins the two stands beside it: it
+  needs both and can be no higher than either. A stand takes the place of the
+  benches that were there. All of that is 27 steps for 18,320 coins, and
+  makes room for 1,744 people instead of the dozen who come to an empty lot.
+  They pay at the gate. The kiosk and the advertising boards are not for sale:
+  they come with a good reputation and go with a bad one
+  (`career/reputation.gd`). Once there is a stand in the north-west corner,
+  the kiosk is behind it and vendors with trays stand in front of the stands.
 
 How good the youngsters who come to a team can become depends on its division,
 and a little on how good the team is within the town. A team that goes up is
@@ -885,6 +894,8 @@ season below the table and three sheets more:
   part of the ground to pick how far it is to be built up, several parts and
   several steps at once if you like. A picture shows the ground as it would
   be. "Build" pays for all of it, and the next home match is played on it.
+  The corner stands have a page of their own, where their shape, angular or
+  round, is picked first: it holds for all four and stays.
 
 After the last matchday the summer follows, one step after another: the end
 of the season with whether the target was met; how everybody developed, with
@@ -1319,6 +1330,14 @@ into one mesh, and the other views use it for everything they draw.
 - **Camera** (`camera_rig.gd`). From the side, as on television. It follows
   the ball with a delay, looks a little ahead of it, and draws back when the
   ball is fast or high.
+- **Coming in** (`match_entrance.gd`, `ground_tour.gd`). At a lot, and at
+  every ground built on one, a match begins outside: the camera comes over
+  the garages, passes the kiosk, falls in behind the two teams and goes out
+  onto the pitch with them, through the tunnel under the north-west corner or,
+  as long as there is none, along the path and through a gate in the fence.
+  After that it stops at what is new at the ground. It takes 13 seconds, and
+  any key goes straight to the match. Matches over the network begin without
+  it.
 
 A frame of the match takes about 60 draw calls and 100 000 triangles.
 
