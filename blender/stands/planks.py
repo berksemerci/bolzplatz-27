@@ -14,7 +14,8 @@ THICK = 0.038
 ## The tubes of a frame: how far back, and how high.
 FRONT, MIDDLE, REAR = 1.47, 2.30, 3.10
 RAIL = 1.72
-POLE = 2.62
+## No higher, or the camera of a match has them in the picture.
+POLE = 2.46
 # Paints of boards that were something else before.
 OLD = [((0.50, 0.60, 0.47), 0.55), ((0.36, 0.51, 0.62), 0.5), ((0.80, 0.62, 0.30), 0.45),
        ((0.60, 0.25, 0.19), 0.5), ((0.87, 0.86, 0.81), 0.6), ((0.25, 0.47, 0.47), 0.6)]
@@ -186,13 +187,13 @@ def end(right, seed=32):
         frame(s, x, True)
     out = x + side * 0.06
     floor = [z for _, z in plan.ROWS[0]]
-    pole(s, (out, FRONT, 0.1), (out, FRONT, floor[0] + 0.98), 2)
+    pole(s, (out, FRONT, 0.1), (out, FRONT, floor[0] + 0.88), 2)
     pole(s, (out, MIDDLE, 0.1), (out, MIDDLE, floor[1] + 0.98), 2)
-    for up in (0.5, 0.92):
+    for up in (0.46, 0.84):
         pole(s, (out + side * 0.04, FRONT - 0.12, floor[0] + up),
              (out + side * 0.04, REAR + 0.14, floor[1] + up + 0.1), 2)
     for y, z in ((FRONT, floor[0]), (MIDDLE, floor[1])):
-        clamp(s, out + side * 0.02, y, z + 0.9)
+        clamp(s, out + side * 0.02, y, z + 0.82)
     s.use(TIMBER, ACCENT, 0.6, 0.5)
     s.beam((out - side * 0.03, FRONT - 0.1, 0.46), (out - side * 0.03, MIDDLE - 0.02, 0.46), 0.16, 0.024,
            (side, 0, 0))
@@ -204,7 +205,7 @@ def end(right, seed=32):
     else:
         # Somebody has left a ladder here.
         s.use(TIMBER, BARE, 0.0, 0.35)
-        foot, top = np.array((x - 0.62, 2.2, 0.0)), np.array((x - 0.16, 2.2, 1.95))
+        foot, top = np.array((x - 0.62, 2.2, 0.0)), np.array((x - 0.16, 2.2, 1.72))
         for dy in (0.0, 0.42):
             s.beam(foot + (0, dy, 0), top + (0, dy, 0), 0.07, 0.03, (0, 1, 0))
         for t in np.linspace(0.12, 0.92, 6):

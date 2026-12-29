@@ -60,8 +60,13 @@ var _solid: Array[GeometryInstance3D] = []
 ## What the camera of a match would look through: the upper tier of the south
 ## stand.
 var _over_camera: Array[Node3D] = []
+var _veil := ShaderMaterial.new()
 var _pool: MeshInstance3D
 var _pool_material: ShaderMaterial
+
+
+func _init() -> void:
+	_veil.shader = VEIL_SHADER
 
 
 ## Puts up what this ground has. During a match the camera looks over the
@@ -350,9 +355,7 @@ func _show(part: String, mesh: ArrayMesh, material: ShaderMaterial, at: Transfor
 	node.transform = at
 	for surface in mesh.get_surface_count():
 		if mesh.surface_get_name(surface) == VEIL:
-			var veil := ShaderMaterial.new()
-			veil.shader = VEIL_SHADER
-			node.set_surface_override_material(surface, veil)
+			node.set_surface_override_material(surface, _veil)
 		else:
 			node.set_surface_override_material(surface, material)
 	add_child(node)

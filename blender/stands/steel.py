@@ -164,9 +164,10 @@ def end(right, seed=43):
     first, last = np.array((out, FRONT + 0.06, ROWS[0][1])), np.array((out, END - 0.03, ROWS[3][1]))
     for up in (0.52, 0.98):
         lift = np.array((0, 0, up))
-        s.tube([first + lift, first + lift + (0, 0.5, 0), last + lift - (0, 0.45, 0), last + lift],
+        # It begins a little lower: the camera of a match looks over its foot.
+        s.tube([first + lift * 0.84, first + lift * 0.84 + (0, 0.5, 0), last + lift - (0, 0.45, 0), last + lift],
                0.022, 7, True)
-    for y, floor, top in ((first[1], first[2], 0.98), (2.72, 0.75, 1.13), (3.62, 1.2, 1.13),
+    for y, floor, top in ((first[1], first[2], 0.82), (2.72, 0.75, 1.13), (3.62, 1.2, 1.13),
                           (last[1], last[2], 0.98)):
         s.tube([(out, y, floor), (out, y, floor + top)], 0.022, 7, True)
     if right:

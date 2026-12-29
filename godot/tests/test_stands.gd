@@ -95,6 +95,51 @@ func test_a_match_is_seen_over_the_south_stand() -> void:
 	view.free()
 
 
+func test_nothing_of_the_south_stand_is_in_the_picture() -> void:
+	# Of all that is in it only how high and how far back it is matters: what
+	# would come into the picture anywhere along the stand is too much.
+	var outline := {}
+	for reached in range(1, Seating.TIERS + 1):
+		var view := StandsView.new()
+		view.build(_full(reached), true)
+		for node: Node in view.get_children():
+			if not str(node.name).begins_with("StandSouth") or not (node as Node3D).visible \
+					or node is MultiMeshInstance3D:
+				continue
+			var points: PackedVector3Array = \
+					(node as MeshInstance3D).mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			for point in points:
+				var at := (node as Node3D).transform * point
+				outline[Vector2(at.z, at.y).snappedf(0.05)] = true
+		view.free()
+	for row: Vector2 in Seating.ROWS[0] + Seating.ROWS[1]:
+		var seat := Seating.point(Seating.Stand.SOUTH, 0.0, row.y + 0.9, row.x + 0.3)
+		outline[Vector2(seat.z, seat.y)] = true
+	var pitch := Pitch.new()
+	var fence := pitch.half_width + pitch.run_off
+	var camera := CameraRig.new()
+	var half := tan(deg_to_rad(camera.fov * 0.5))
+	var seen := 0
+	for z: float in [-pitch.half_width, -4.0, 0.0, 4.0, pitch.half_width]:
+		for flight: Vector3 in [Vector3.ZERO, Vector3(0.0, 0.0, 22.0), Vector3(0.0, 0.0, -22.0),
+				Vector3(18.0, 0.0, 0.0), Vector3(0.0, 9.0, 0.0)]:
+			var ball := Vector3(0.0, 0.2, z)
+			camera.snap_to(ball, pitch)
+			for step in 40:
+				ball += flight / 60.0
+				ball.z = clampf(ball.z, -fence, fence)
+				camera.follow(ball, pitch, 1.0 / 60.0)
+				if step % 8 > 0:
+					continue
+				var back := camera.transform.affine_inverse()
+				for spot: Vector2 in outline:
+					var at := back * Vector3(camera.position.x, spot.y, spot.x)
+					seen += int(at.z < 0.0 and absf(at.y) < -at.z * half)
+	check(not outline.is_empty() and seen == 0,
+			"wherever the ball is and whatever is built (%d points are in the picture)" % seen)
+	camera.free()
+
+
 func test_the_boards_are_those_of_the_ground() -> void:
 	var ground := _full(1)
 	var seen := {}
