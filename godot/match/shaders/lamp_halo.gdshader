@@ -30,6 +30,14 @@ void vertex() {
 
 void fragment() {
 	float edge = max(1.0 - length(UV), 0.0);
+	float glow = clamp(edge * edge * (0.35 + 0.65 * edge * edge) * power, 0.0, 1.0);
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	// This renderer adds up colours as they are written, where little light is
+	// a larger number.
+	ALBEDO = shine * shine;
+	ALPHA = pow(glow, 0.7) * 0.8;
+#else
 	ALBEDO = shine;
-	ALPHA = clamp(edge * edge * (0.35 + 0.65 * edge * edge) * power, 0.0, 1.0);
+	ALPHA = glow;
+#endif
 }
