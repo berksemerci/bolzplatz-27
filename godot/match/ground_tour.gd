@@ -25,8 +25,8 @@ const VIEWS: Array[Array] = [
 ## The benches stand somewhere else at every step: first on the far side,
 ## then on the near one, then in the corners.
 const BENCH_VIEWS: Array[Array] = [
-	[Vector3(-3.0, 5.5, -6.5), Vector3(4.0, 0.0, -14.2)],
-	[Vector3(-3.0, 5.5, 6.5), Vector3(4.0, 0.0, 14.2)],
+	[Vector3(-4.6, 5.6, -5.0), Vector3(1.2, 0.0, -14.2)],
+	[Vector3(-4.6, 5.6, 5.0), Vector3(1.2, 0.0, 14.2)],
 	[Vector3(14.0, 6.0, -5.5), Vector3(20.0, 0.0, -13.8)]]
 ## The same for what a good reputation brings.
 const KIOSK_VIEW: Array[Vector3] = [Vector3(-11.6, 2.8, -8.0), Vector3(-18.6, 1.2, -17.4)]

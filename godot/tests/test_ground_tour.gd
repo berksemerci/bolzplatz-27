@@ -96,7 +96,9 @@ func test_every_step_of_the_benches_is_looked_at_where_it_stands() -> void:
 				clear = clear and inside and signf(seat.z) == signf(eye.z) \
 						and lerpf(eye.y, seat.y, way) > PitchView.BOARD_HEIGHT + 0.1
 			seen += int(clear)
-		check(seen >= 1, "a new bench of step %d is in the picture (%d)" % [step, seen])
+		# The corners are too far apart for one picture.
+		var wanted := 2 if step < 3 else 1
+		check(seen >= wanted, "new benches of step %d are in the picture (%d)" % [step, seen])
 
 
 func test_nobody_plays_before_the_camera_is_back() -> void:
