@@ -9,18 +9,25 @@ extends Camera3D
 ## It also knows from where every part is looked at best, for the picture on
 ## the sheet of the career where the ground is built.
 
-## Where the camera stands for each HomeGround.Part and what it looks at.
+## Where the camera stands for each HomeGround.Part and what it looks at, see
+## `view`.
 const VIEWS: Array[Array] = [
 	[Vector3(13.6, 2.3, 4.2), Vector3(20.6, 0.9, -0.3)],
 	[Vector3(8.0, 5.2, 10.5), Vector3(13.8, 0.0, 0.4)],
 	[Vector3(9.4, 4.0, 1.6), Vector3(16.4, 0.0, -6.6)],
 	[Vector3(12.0, 2.6, -6.6), Vector3(20.0, 0.3, -13.4)],
 	[Vector3(4.0, 3.4, 0.0), Vector3(16.0, 1.7, -13.0)],
-	[Vector3(-3.0, 5.5, -6.5), Vector3(4.0, 0.0, -14.2)],
+	BENCH_VIEWS[0],
 	[Vector3(9.0, 5.0, 5.0), Vector3(-1.6, 2.6, -16.4)],
 	[Vector3(6.0, 4.4, 7.4), Vector3(26.4, 2.4, -0.6)],
 	[Vector3(-9.0, 5.0, -5.0), Vector3(1.6, 2.6, 16.4)],
 	[Vector3(-6.0, 4.4, 7.4), Vector3(-26.4, 2.4, -0.6)]]
+## The benches stand somewhere else at every step: first on the far side,
+## then on the near one, then in the corners.
+const BENCH_VIEWS: Array[Array] = [
+	[Vector3(-4.6, 5.6, -5.0), Vector3(1.2, 0.0, -14.2)],
+	[Vector3(-4.6, 5.6, 5.0), Vector3(1.2, 0.0, 14.2)],
+	[Vector3(14.0, 6.0, -5.5), Vector3(20.0, 0.0, -13.8)]]
 ## The same for what a good reputation brings.
 const KIOSK_VIEW: Array[Vector3] = [Vector3(-11.6, 2.8, -8.0), Vector3(-18.6, 1.2, -17.4)]
 const ADVERTS_VIEW: Array[Vector3] = [Vector3(5.0, 2.6, -2.6), Vector3(-4.0, 0.4, -12.9)]
@@ -67,6 +74,14 @@ func _init(news: Array[Dictionary] = []) -> void:
 ## A stop at a part of the ground.
 static func stop(eye: Vector3, centre: Vector3, text: String) -> Dictionary:
 	return {"eye": eye, "centre": centre, "text": text}
+
+
+## Where the camera stands for a part that has been built up to `step`, and
+## what it looks at.
+static func view(part: int, step: int) -> Array:
+	if part == HomeGround.Part.BENCHES:
+		return BENCH_VIEWS[clampi(step, 1, BENCH_VIEWS.size()) - 1]
+	return VIEWS[part]
 
 
 func start() -> void:

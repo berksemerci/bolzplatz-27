@@ -101,17 +101,18 @@ def means(folder):
         return json.load(file)
 
 
-def bake_times(things, others, lamps, times, size, samples, out, notes, tall=()):
-    """Bakes the light of `times` into a map each and into the corners of
-    small things. `tall` are the names of things that throw no shadow in the
-    evening."""
+def bake_times(things, others, lamps, times, size, samples, out, notes, tall=(),
+               called="light"):
+    """Bakes the light of `times` into a map each, `called`_<time>.webp, and
+    into the corners of small things. `tall` are the names of things that
+    throw no shadow in the evening."""
     import bake
     for t in things:
         t["tall"] = t["thing"].name in tall
     corners = {}
     for i, time in enumerate(times):
         light, seen = bake.bake(things, time, size, samples, notes, others, i > 0, lamps)
-        bake.write_map(light, seen, os.path.join(out, "light_%s.webp" % time),
+        bake.write_map(light, seen, os.path.join(out, "%s_%s.webp" % (called, time)),
                        1 if time == "day" else 2)
         corners[time] = [bake.corners(t["thing"]) for t in things]
     # Every time of day has its own UV set, in this order.

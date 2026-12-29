@@ -20,6 +20,7 @@ and cars and benches are those of the [Old Harbour](../harbour/README.md).
 | `extras.glb` | The old tree with its swing, and tufts of grass, weeds and flowers. |
 | `light_day.webp`, `light_evening.webp` | Light maps: RGB the root of the light from the sky and from other surfaces, A how much of the sun a point sees. |
 | `light_night.webp` | The same for the night: the light of the street lamps and of those beside the back doors. |
+| `cleared_day.webp`, `cleared_evening.webp`, `cleared_night.webp` | The same three once more without the junk and its shadows, for a ground that is being built up. Every point has the same place on them. |
 | `soil_colour.webp`, `soil_surface.webp` | Earth, turf, gravel and thin dry grass, as tiles of a texture array: colour and height; roughness, slopes and hollows. |
 | `ground_map.webp` | What lies where, seen from above: grass, damp and puddles, gravel, wear. |
 | `places.json` | Where each tuft stands, and where the ground has its light on the light map. |

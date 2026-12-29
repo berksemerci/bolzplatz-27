@@ -20,6 +20,9 @@ const BLOSSOM_TILE := 2
 
 ## Where the light maps and the models of this place are.
 var folder := SHARED
+## What the files of the light maps begin with: a place may have more than
+## one set of them.
+var light_set := "light"
 ## The names of children that are ground or water: nobody walks into them.
 var flat := PackedStringArray()
 
@@ -28,6 +31,7 @@ var _materials: Array[ShaderMaterial] = []
 var _baked: Array[ShaderMaterial] = []
 var _sky_materials: Array[ShaderMaterial] = []
 var _paints := PackedColorArray()
+var _time := 0
 var _extras := {}
 var _standing: Array[PackedVector3Array] = []
 ## Where the copies of a MultiMesh stand: without a screen it forgets.
@@ -149,6 +153,7 @@ func _copies(part: String, places: Array[Transform3D], material: Material,
 ## the lamps: they are off by day, half on in the evening.
 func set_lights(lamps: float, flood: float) -> void:
 	var time := 0 if lamps < 0.25 else (1 if lamps < 0.8 else 2)
+	_time = time
 	var air := get_viewport().find_world_3d().environment if is_inside_tree() else null
 	for material in _materials:
 		material.set_shader_parameter("lamps", lamps)
@@ -157,11 +162,17 @@ func set_lights(lamps: float, flood: float) -> void:
 		if air != null:
 			material.set_shader_parameter("air_colour", air.fog_light_color)
 			material.set_shader_parameter("air_density", air.fog_density)
-	for material in _baked:
-		material.set_shader_parameter("light_time", time)
-		material.set_shader_parameter("light_map", load(folder + "light_%s.webp" % TIMES[time]))
+	_show_light()
 	for material in _sky_materials:
 		material.set_shader_parameter("sky", load(SKIES + TIMES[time] + ".webp"))
+
+
+## Hands out the light map of this time of day.
+func _show_light() -> void:
+	var map: Texture2D = load(folder + "%s_%s.webp" % [light_set, TIMES[_time]])
+	for material in _baked:
+		material.set_shader_parameter("light_time", _time)
+		material.set_shader_parameter("light_map", map)
 
 
 ## The corners of everything that stands here: all but what is `flat`.

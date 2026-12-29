@@ -53,9 +53,12 @@ var _sites := {}
 var _strewn: ShaderMaterial
 
 
-## Hides the junk that lies where a ground is built up, or shows it again.
+## Hides the junk that lies where a ground is built up, or shows it again. Its
+## shadows are part of the baked light, so the light maps change with it.
 func clear_away(gone := true) -> void:
 	(get_node("Clutter") as Node3D).visible = not gone
+	light_set = "cleared" if gone else "light"
+	_show_light()
 
 
 ## As StadiumView.set_lights. Nothing around the pitch keeps its light in at
