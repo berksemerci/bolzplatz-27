@@ -62,7 +62,8 @@ void fragment() {
 
 void light() {
 	if (!(LIGHT_IS_DIRECTIONAL && SPECULAR_AMOUNT < 0.01)) {
-		vec3 power = LIGHT_COLOR * FULL_POWER / PI;
+		// The lamps of a pitch hardly reach the trees around it.
+		vec3 power = LIGHT_COLOR * FULL_POWER / PI * (LIGHT_IS_DIRECTIONAL ? 1.0 : 0.03);
 		float meets = dot(NORMAL, LIGHT);
 		// Light goes round a crown and through its leaves.
 		float round_it = clamp((meets + 0.35) / 1.35, 0.0, 1.0);

@@ -238,8 +238,9 @@ func test_every_ground_is_built_without_a_window() -> void:
 				"%s has models made in Blender if it is a harbour or an empty lot" % ground.name)
 		check(made or (sizes[0] > 2000 and sizes[1] > 2000),
 				"%s has houses and things around it (%s vertices)" % [ground.name, sizes])
-		check(stadium.get_child_count() == (6 if made else 5),
-				"%s is drawn with five meshes around the cage" % ground.name)
+		check(stadium.get_child_count() == 5 + int(made) + int(ground.masts),
+				"%s is drawn with five meshes around the cage, and one for the glow of its masts"
+				% ground.name)
 		var netted := pitch.netted and not pitch.bins and ground.has_nets()
 		var wired := pitch.fenced and pitch.fence_height > PitchView.BOARD_HEIGHT + 0.1
 		var parts := 2 + int(pitch.fenced)

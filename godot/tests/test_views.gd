@@ -377,8 +377,8 @@ func test_every_ground_keeps_out_of_the_cage_and_out_of_the_camera() -> void:
 		check(triangles <= 40000 and view.patch_count() <= StadiumView.MAX_PATCHES,
 				"%s: not more than a frame can take (%d triangles, %d patches of ground)"
 				% [ground.name, triangles, view.patch_count()])
-		check(view.get_child_count() == (5 if view.models == null else 6),
-				"%s: five meshes, whatever stands there, and the models of a place that has them"
+		check(view.get_child_count() == 5 + int(view.models != null) + int(ground.masts),
+				"%s: five meshes, the models of a place that has them, and the glow of masts"
 				% ground.name)
 	view.free()
 
@@ -1007,6 +1007,32 @@ func test_every_mast_of_a_lot_is_a_light() -> void:
 	lighting.show_ground(ground, GroundData.Daytime.EVENING)
 	check(lighting.spots[3].visible and lighting.masts_on() < 1.0, "at dusk they help a little")
 	lighting.show_ground(null, GroundData.Daytime.NIGHT)
-	check(not lighting.spots[0].visible and lighting.floodlights() == 1.0,
-			"any other ground is lit as before")
+	check(lighting.spots[0].light_cull_mask & MatchLighting.SURROUNDINGS_LAYER != 0
+			and lighting.floodlights() == 1.0, "those of a cage reach the street")
+	lighting.show_ground(ground, GroundData.Daytime.NIGHT)
+	check(lighting.spots[0].light_cull_mask == MatchLighting.PITCH_LAYER,
+			"and nothing of that is left at the next lot")
+	lighting.free()
+
+
+func test_the_masts_of_a_cage_light_it_from_its_corners() -> void:
+	var lighting := MatchLighting.new()
+	lighting.show_ground(GroundData.new(), GroundData.Daytime.NIGHT)
+	var corners := {}
+	for i in 4:
+		var spot := lighting.spots[i]
+		check(spot.visible and spot.shadow_enabled, "mast %d shines and casts shadows" % i)
+		var down := -spot.transform.basis.z
+		var meets := spot.position - down * (spot.position.y / down.y)
+		check(absf(meets.x) < 5.0 and absf(meets.z) < 5.0, "at the middle of the pitch")
+		corners[Vector2(signf(spot.position.x), signf(spot.position.z))] = true
+	check(corners.size() == 4, "one from each corner")
+	check(not lighting.key.shadow_enabled, "and the light from above casts none beside them")
+	lighting.show_ground(GroundData.new(), GroundData.Daytime.DAY)
+	check(not lighting.spots[0].visible and lighting.key.shadow_enabled, "by day the sun does it")
+	var dark := GroundData.new()
+	dark.masts = false
+	lighting.show_ground(dark, GroundData.Daytime.NIGHT)
+	check(not lighting.spots[0].visible and lighting.key.shadow_enabled,
+			"a cage without masts is lit from above")
 	lighting.free()

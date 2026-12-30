@@ -13,7 +13,7 @@ const DISTANCE := 10.5
 ## behind it over so many more.
 const FAR_BLUR_START := 7.0
 const FAR_BLUR_GROWS := 34.0
-const BLUR := 0.055
+const BLUR := 0.035
 ## Seconds the camera takes to catch up with the ball.
 const FOLLOW_SECONDS := 0.5
 ## How far ahead of the ball it looks: seconds of the ball's flight, and the

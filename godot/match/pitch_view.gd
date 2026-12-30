@@ -133,6 +133,11 @@ func build(pitch: Pitch, ground: GroundData = null) -> void:
 		_build_pegs(pitch)
 
 
+## How damp the floor is, from 0 to 1.
+func set_damp(amount: float) -> void:
+	(turf.material_override as ShaderMaterial).set_shader_parameter("damp", amount)
+
+
 ## How far the gate in the corner is open, from 0 to 1.
 func open_gate(share: float) -> void:
 	if gate != null:

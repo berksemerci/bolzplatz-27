@@ -19,6 +19,8 @@ extends Node3D
 ##   --level=N   how well the computer plays, 0 (beginner) to 4 (expert)
 
 ## How high above the pitch the number of a person floats over his player.
+## How damp a hard court is by day, in the evening and at night.
+const DAMP: Array[float] = [0.0, 0.5, 1.0]
 const TAG_HEIGHT := 2.15
 const RESTART_NAMES: Array[String] = [
 	"Kick-off", "Kick-in", "Corner", "Goal kick", "Free kick", "Penalty"]
@@ -241,7 +243,7 @@ func _process(delta: float) -> void:
 
 
 func _build_world() -> void:
-	get_viewport().msaa_3d = Viewport.MSAA_2X
+	get_viewport().msaa_3d = Viewport.MSAA_4X
 	add_child(_lighting)
 	var pitch := Pitch.new()
 	add_child(_stadium)
@@ -294,6 +296,8 @@ func set_time_of_day(time: MatchLighting.TimeOfDay) -> void:
 	for place: Node3D in [_stadium, _stands, _spectators, _scoreboard]:
 		place.call(&"set_lights", _lighting.lamps(), _lighting.floodlights())
 	_floodlights.set_lights(_lighting.lamps(), _lighting.masts_on())
+	# Without reflections water would only be a stain.
+	_pitch_view.set_damp(0.0 if MatchLighting.in_compatibility_renderer() else DAMP[time])
 	# The birds are heard while there is daylight.
 	_audio.daytime = time != MatchLighting.TimeOfDay.NIGHT
 

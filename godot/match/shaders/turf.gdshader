@@ -39,6 +39,8 @@ uniform float court_tile = 2.4;
 uniform sampler2D court_surface : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D court_normal : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 // The whole floor. Red: how worn it is, green: dirt and scuffs, blue: cracks.
+// How damp the floor is, from 0 to 1.
+uniform float damp = 0.0;
 uniform sampler2D court_marks : repeat_disable, filter_linear_mipmap_anisotropic;
 
 varying vec2 ground;
@@ -105,6 +107,8 @@ void fragment() {
 	} else if (surface == COURT) {
 		float tone = stuff.r * 2.0;
 		colour *= tone * tone;
+		// Laid in fields, no two of quite the same mix, and bleached unevenly.
+		colour *= 0.80 + 0.30 * wide + 0.16 * blotch;
 	} else {
 		float stones = texture(noise, p / 1.1 + vec2(0.23, 0.57)).r;
 		// Damp ground is darker, dust is lighter, and the rake leaves streaks.
@@ -169,6 +173,18 @@ void fragment() {
 		colour *= 1.0 - 0.7 * marks.b * (0.4 + wear_amount);
 		ROUGHNESS = clamp(mix(stuff.g, 0.95, max(wear, dirt)), 0.3, 1.0);
 		SPECULAR = 0.45;
+		// After a shower: darker and glossy, and water stands in the hollows.
+		float hollow = 0.5 * wide + 0.3 * texture(noise, p / 29.0 + vec2(0.21, 0.77)).r
+				+ 0.2 * texture(noise, p / 11.0 + vec2(0.63, 0.09)).r;
+		hollow += 0.02 * (0.5 - stuff.b) + 0.06 * marks.b;
+		float edge = mix(0.80, 0.68, damp);
+		float film = smoothstep(edge, edge + 0.05, hollow) * step(0.01, damp);
+		float wet = smoothstep(edge - 0.3, edge + 0.01, hollow) * damp;
+		colour *= mix(1.0, 0.48, damp) * mix(1.0, 0.82, wet) * mix(1.0, 0.6, film);
+		ROUGHNESS = mix(ROUGHNESS, 0.36, max(damp * 0.6, wet));
+		ROUGHNESS = mix(ROUGHNESS, 0.03, film);
+		SPECULAR = mix(SPECULAR, 0.75, max(film, damp * 0.6));
+		NORMAL_MAP_DEPTH = mix(1.0, 0.03, film);
 	}
 	if (line_kind == ROPED) {
 		colour = under_rope(colour, rope, as_light(rope_colour));

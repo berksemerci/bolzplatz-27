@@ -62,7 +62,9 @@ void light() {
 		vec3 power = LIGHT_COLOR * FULL_POWER / PI;
 		// Light goes into the water and comes back out of it, whatever way a
 		// wave leans.
-		DIFFUSE_LIGHT += as_colour(power * (0.45 * ATTENUATION + 0.2));
+		// The lamps of a pitch are too far away and too low for that.
+		DIFFUSE_LIGHT += as_colour(power * (0.45 * ATTENUATION + 0.2)
+				* (LIGHT_IS_DIRECTIONAL ? 1.0 : 0.0));
 		vec3 between = normalize(LIGHT + VIEW);
 		float h = max(dot(NORMAL, between), 0.0);
 		SPECULAR_LIGHT += on_top(power * pow(h, 420.0) * 5.0 * ATTENUATION

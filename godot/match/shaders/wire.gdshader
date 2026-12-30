@@ -66,7 +66,7 @@ void fragment() {
 	float crossing = grid.x * grid.y * seen;
 	float twist = 0.5 + 0.5 * sin((on_x ? p.y : p.x) * cell / thickness * 2.4 + side * 1.6);
 	vec3 strand = as_light(colour) * dye * 0.8 * (1.0 - 0.25 * crossing)
-			* mix(1.0, 0.8 + 0.2 * twist, seen);
+			* mix(0.55, 0.8 + 0.2 * twist, seen);
 	ALBEDO = as_colour(strand);
 	ROUGHNESS = 0.55;
 	SPECULAR = shine;
