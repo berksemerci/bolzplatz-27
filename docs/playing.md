@@ -101,11 +101,16 @@ match stops and says so.
 
 **Career.** One team over as many seasons as you like, from the Third Division
 up. Each season is played like the one described below, with a target from the
-club. "Squad" is where you decide who starts; young players get better, old
-ones slow down. In the summer some stop, newcomers offer themselves, and other
-teams propose swaps. Money plays no part in that: it is for the ground, see
-below. A career is saved after every matchday and every decision, and you can
-have several.
+club. "Squad" is where you decide who starts. Players get better until they are
+28, and faster if they play and have a good season: goals for a forward, balls
+won and few goals let in for a defender, few goals let in for a goalkeeper, and
+a high place for everybody. Until 32 their bodies hold. After that they lose
+pace, strength and spring, while their skill still grows; you can tell by their
+hair, which turns grey from 30 on. The season at 35 is a player's last, and a
+youngster of 18 from your own youth has his place. In the summer newcomers
+offer themselves and other teams propose swaps. Money plays no part in that: it
+is for the ground, see below. A career is saved after every matchday and every
+decision, and you can have several.
 
 **Season.** One of thirty-two teams, four divisions of eight and a cup, over
 nineteen matchdays. Play your matches or give them a quick result. The season

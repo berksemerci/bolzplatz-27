@@ -188,6 +188,12 @@ func extra_sheets() -> Array[HubSheet]:
 	return []
 
 
+## What there is to say before the first matchday, after what division the
+## person's team plays in. A plain season has nothing to add.
+func opening_news() -> Array[String]:
+	return []
+
+
 ## A line for the hub to show below the table, or "".
 func note() -> String:
 	return ""

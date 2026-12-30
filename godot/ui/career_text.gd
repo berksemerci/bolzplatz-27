@@ -9,26 +9,34 @@ const DOWN := Color("ee8a78")
 ## What stands for a change there has not been.
 const NO_CHANGE := "–"
 ## What the years do to a player, for whoever has to choose between two.
-const AGES_NOTE := "The young grow until %d. From %d the legs slow down, " \
-		+ "a goalkeeper's from %d."
-const WORTH_NOTE := "Worth: his overall, more for each year under %s, less for each year over."
-const PRIME_OF_BOTH := "%d (a goalkeeper %d)"
+const AGES_NOTE := "Players get better until %d. Their bodies hold until %d and then give " \
+		+ "way. The season at %d is the last."
+const WORTH_NOTE := "Worth: his overall, more for each year under %d, less for each year over."
 const MONTHS: PackedStringArray = [
 	"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 
 static func ages_note() -> String:
-	return AGES_NOTE % [Development.GROWN_UP, Development.LEGS_FROM + 1,
-			Development.LEGS_FROM + 1 + Development.KEEPER_YEARS]
+	return AGES_NOTE % [Development.GROWN_UP, Development.BODY_HOLDS, Development.LAST_AGE]
 
 
-## What the worth of a player is made of, or of any player if none is given:
-## the years of a goalkeeper count later.
-static func worth_note(member: CareerPlayer = null) -> String:
-	var keeper := Development.PRIME + Development.KEEPER_YEARS
-	if member == null:
-		return WORTH_NOTE % (PRIME_OF_BOTH % [Development.PRIME, keeper])
-	return WORTH_NOTE % str(keeper if member.data.is_keeper() else Development.PRIME)
+## What the worth of a player is made of.
+static func worth_note() -> String:
+	return WORTH_NOTE % Development.GROWN_UP
+
+
+## What there is to say about the last summer of a player: how his season went,
+## and what that did to what he learned.
+static func form_note(member: CareerPlayer) -> String:
+	# Whoever stops has nothing left to learn.
+	if member.retiring:
+		return ""
+	match SeasonForm.title(member.form):
+		"Good season":
+			return "He had a good season and learned faster for it."
+		"Poor season":
+			return "He had a poor season and learned more slowly."
+	return ""
 
 
 ## A rating as it is shown everywhere: whole points.

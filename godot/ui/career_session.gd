@@ -60,7 +60,7 @@ func advance(with_defaults := true) -> bool:
 
 ## What the career would decide for the person if the summer was finished now,
 ## in a sentence, or "" if nothing is left to decide. `with_defaults` says
-## whether it would also take the newcomers it would take itself.
+## whether it would take the newcomers it would take itself.
 func left_to_career(with_defaults := true) -> String:
 	if career.own_team() == null or not is_summer():
 		return ""
@@ -78,11 +78,11 @@ func left_to_career(with_defaults := true) -> String:
 	var come := PackedStringArray()
 	var go := PackedStringArray()
 	for signing in career.suggested_signings():
-		if with_defaults or signing[1].retiring:
+		if with_defaults:
 			come.append(signing[0].data.name)
 			go.append(signing[1].data.name)
 	if come.is_empty():
-		return "Nobody else joins your team, and every offer of a swap is turned down."
+		return "No newcomer joins your team, and every offer of a swap is turned down."
 	return "%s join%s your team for %s, and every offer of a swap is turned down." % [
 			" and ".join(come), "s" if come.size() == 1 else "", " and ".join(go)]
 
@@ -159,6 +159,24 @@ func result_note() -> String:
 		said.append("It brought in %s." % CareerText.money(Earnings.sum(lines)))
 	said.append_array(PackedStringArray(career.reputation.news))
 	return " ".join(said)
+
+
+## Who has stopped and who has his place, and who plays his last season.
+func opening_news() -> Array[String]:
+	var lines: Array[String] = []
+	for entry in career.retirements():
+		if entry["team"] == career.own_id and entry["follower"] != "":
+			lines.append("%s has stopped. %s, %d, from your own youth has his place." % [
+					entry["name"], entry["follower"], Development.YOUNGEST])
+	var last := PackedStringArray()
+	for member in career.last_seasons():
+		last.append(member.data.name)
+	if not last.is_empty():
+		var names := last[-1]
+		if last.size() > 1:
+			names = "%s and %s" % [", ".join(last.slice(0, -1)), names]
+		lines.append("At %d, this is the last season of %s." % [Development.LAST_AGE, names])
+	return lines
 
 
 ## The target of the season and how it stands.

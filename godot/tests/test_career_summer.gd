@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 extends TestCase
 ## The summer between two seasons of a career, step by step: everybody a
-## year older, those who stop, the newcomers and who takes them, and swaps.
+## year older, those who stop and the youngsters who have their places, the
+## newcomers and who takes them, and swaps. How old the players of a division
+## are is checked in test_career_ages.gd.
 
 const OWN := "canalside-otters"
 
@@ -99,11 +101,16 @@ func _of_kind(people: Array[CareerPlayer], kind: CareerPlayer.Group) -> Array[Ca
 
 func test_a_summer_is_walked_step_by_step() -> void:
 	var career := _career(3)
+	# Two of the person's team play their last season, and one the one before it.
+	career.squad()[1].age = 35
+	career.squad()[5].age = 35
+	career.squad()[3].age = 34
+	check(career.last_seasons() == [career.squad()[1], career.squad()[5]],
+			"the career knows who plays his last season")
 	_play_on(career)
 	check(career.due() == Career.Stage.SUMMARY and not career.season_report().is_empty()
 			and career.retirements().is_empty() and career.newcomers().is_empty()
-			and career.offers().is_empty() and career.open_places().is_empty(),
-			"after the last matchday the season is summed up")
+			and career.offers().is_empty(), "after the last matchday the season is summed up")
 	var ages := {}
 	var ratings := {}
 	for member in _everybody(career):
@@ -113,15 +120,18 @@ func test_a_summer_is_walked_step_by_step() -> void:
 	var older := true
 	var written := true
 	var changed := 0
+	var stopping := 0
 	for member in _everybody(career):
-		if member.age != ages[member.id] + 1:
+		var last: bool = ages[member.id] == 35
+		if member.age != ages[member.id] + (0 if last else 1) or member.retiring != last:
 			older = false
 		if absf(member.rating_before() - ratings[member.id]) > 0.000001:
 			written = false
-		if member.rating_change() != 0.0:
-			changed += 1
-	check(older, "everybody is a year older")
-	check(written and changed > 80, "and how he changed is written down (%d changed)" % changed)
+		stopping += 1 if last else 0
+		changed += 1 if member.rating_change() != 0.0 else 0
+	check(older, "everybody is a year older but those who stop")
+	check(written and changed == 256 - stopping,
+			"and how he changed is written down (%d changed, %d stop)" % [changed, stopping])
 	var report := career.development_report()
 	check(report.size() == 8 and report[0].rating_change() > 0.0
 			and report[7].rating_change() < 0.0, "the squad has those who grew and those who lost")
@@ -130,28 +140,19 @@ func test_a_summer_is_walked_step_by_step() -> void:
 				"who gained most comes first (%+.3f)" % report[i].rating_change())
 	check(career.development_report(career.teams[0].id)[0].rating_change() > 0.0,
 			"and so it is with any other team")
-	check(career.advance() == Career.Stage.RETIREMENTS, "then some say that they stop")
-	var stopping := 0
-	for member in _everybody(career):
-		if member.retiring:
-			stopping += 1
-	check(stopping > 0 and career.retirements().size() == stopping,
-			"%d players stop" % stopping)
+	check(stopping >= 2 and career.last_seasons().size() == 3,
+			"those who stop are still there, and somebody else plays his last season next")
 	_check_squads(career, "while they still have their places")
-	check(career.advance() == Career.Stage.NEWCOMERS, "then the youngsters come")
-	var waiting := 0
-	for member in _everybody(career):
-		if member.retiring:
-			waiting += 1
-			check(career.team_of(member) == career.own_team(),
-					"only the person's team still has somebody who stops")
-	check(waiting == career.open_places().size()
-			and career.newcomers().size() == Career.NEWCOMERS + Career.FOLLOWERS * waiting,
-			"two newcomers wait for the person, and two more for every place that is open")
+	check(career.advance() == Career.Stage.RETIREMENTS, "then they stop")
+	check(career.retirements().size() == stopping and career.last_seasons().size() == 1
+			and not _everybody(career).any(func(m: CareerPlayer) -> bool: return m.retiring),
+			"and youngsters have their places at once")
+	_check_squads(career, "with those youngsters")
+	check(career.advance() == Career.Stage.NEWCOMERS, "then others would like to come")
+	check(career.newcomers().size() == Career.NEWCOMERS, "two of them wait for the person")
 	_check_squads(career, "with the newcomers of the other teams in their places")
 	check(career.advance() == Career.Stage.OFFERS and career.newcomers().is_empty()
-			and career.open_places().is_empty() and career.offers().size() <= Career.MOST_OFFERS,
-			"then swaps are offered")
+			and career.offers().size() <= Career.MOST_OFFERS, "then swaps are offered")
 	check(career.retirements().size() == stopping and career.season.number == 1,
 			"it is still the summer of the first season")
 	check(career.advance() == Career.Stage.SEASON and career.season.number == 2
@@ -161,7 +162,8 @@ func test_a_summer_is_walked_step_by_step() -> void:
 	_check_squads(career, "in which")
 	var fresh := true
 	for member in _everybody(career):
-		if member.season_matches != 0 or member.season_goals != 0 or member.retiring:
+		if member.season_matches != 0 or member.season_goals != 0 or member.season_length != 0.0 \
+				or member.season_conceded != 0 or member.season_balls_won != 0 or member.retiring:
 			fresh = false
 	check(fresh, "nobody has played in it yet, and nobody is about to stop")
 	check(Career.stage_title(Career.Stage.SUMMARY) == "Season summary"
@@ -187,8 +189,8 @@ func test_a_summer_in_one_go_is_the_summer_step_by_step() -> void:
 	check(watching.due() == Career.Stage.SUMMARY and watching.season_report().is_empty()
 			and watching.seasons.is_empty(), "a career that is nobody's has summers too")
 	_to_stage(watching, Career.Stage.NEWCOMERS)
-	check(watching.newcomers().is_empty() and watching.suggested_signings().is_empty()
-			and watching.open_places().is_empty(), "nobody has to choose in them")
+	check(watching.newcomers().is_empty() and watching.suggested_signings().is_empty(),
+			"nobody has to choose in them")
 	_to_stage(watching, Career.Stage.OFFERS)
 	check(watching.offers().is_empty() and not watching.can_ask(), "and nobody is offered a swap")
 	check(watching.finish_summer() and watching.season.number == 2
@@ -198,10 +200,8 @@ func test_a_summer_in_one_go_is_the_summer_step_by_step() -> void:
 
 func test_who_plays_grows_more_than_who_watches() -> void:
 	var career := _career(12)
-	var played := 0.0
-	var watched := 0.0
-	var players := 0
-	var watchers := 0
+	var played: Array[float] = []
+	var watched: Array[float] = []
 	for year in 8:
 		_play_on(career)
 		var before := {}
@@ -210,93 +210,92 @@ func test_who_plays_grows_more_than_who_watches() -> void:
 			for member in career.squad(team.id):
 				most = maxi(most, member.season_matches)
 			for member in career.squad(team.id):
-				before[member.id] = [member.rating(), member.potential - member.rating(),
-						Development.growth_rate(member.age), float(member.season_matches) / most]
+				before[member.id] = [member.rating(), member.potential,
+						float(member.season_matches) / most]
 		career.advance()
 		for member in _everybody(career):
 			var was: Array = before[member.id]
-			if was[1] < 0.04 or was[2] <= 0.0:
+			if was[1] - was[0] < 0.04 or member.age > Development.GROWN_UP:
 				continue
-			var covered: float = (member.rating() - was[0]) / (was[1] * was[2])
-			if was[3] > 0.99:
-				played += covered
-				players += 1
-			elif was[3] < 0.01:
-				watched += covered
-				watchers += 1
+			# What a season like his is worth is taken out.
+			var covered: float = (member.rating() - was[0]) / (was[1] - was[0]) \
+					/ Development.growth_share(member.age - 1) / member.form
+			if was[2] > 0.99:
+				played.append(covered)
+			elif was[2] < 0.01:
+				watched.append(covered)
 		career.finish_summer()
-	check(players >= 40 and watchers >= 40,
-			"eight summers have enough who can still grow (%d played, %d watched)" % [players,
-			watchers])
-	check_between(played / maxi(players, 1), 0.85, 1.15,
+	check(played.size() >= 40 and watched.size() >= 40,
+			"eight summers have enough who can still grow (%d played, %d watched)" % [
+			played.size(), watched.size()])
+	var mean := func(numbers: Array[float]) -> float:
+		return numbers.reduce(func(sum: float, one: float) -> float: return sum + one, 0.0) \
+				/ maxi(numbers.size(), 1)
+	check_between(mean.call(played), 0.85, 1.2,
 			"who started every match grows as much as his age lets him")
-	check_between(watched / maxi(watchers, 1), 0.3, 0.5, "who never played grows 40 % of that")
+	check_between(mean.call(watched), 0.3, 0.52, "who never played grows 40 % of that")
 
 
-func test_the_old_stop_and_the_young_follow() -> void:
+func test_who_is_thirty_five_stops_and_a_youngster_of_the_same_position_follows() -> void:
 	var career := _career(5)
 	var stopped := 0
-	var came := 0
-	var ages := 0.0
 	for year in 10:
-		_to_stage(career, Career.Stage.RETIREMENTS)
-		var leaving: Array[CareerPlayer] = []
-		for member in _everybody(career):
-			if member.retiring:
-				leaving.append(member)
+		_play_on(career)
+		var leaving := _everybody(career).filter(
+				func(member: CareerPlayer) -> bool: return member.age == 35)
+		var seats := {}
+		for member: CareerPlayer in leaving:
+			seats[member.id] = career.team_of(member)
+		career.advance()
+		var ratings := {}
+		for member: CareerPlayer in leaving:
+			ratings[member.id] = member.rating()
+		career.advance()
 		var list := career.retirements()
 		var sound := list.size() == leaving.size()
+		var followed := true
 		var own_first := true
+		var said := ""
 		for i in list.size():
 			var entry := list[i]
 			var who: CareerPlayer = null
-			for member in leaving:
+			for member: CareerPlayer in leaving:
 				if member.id == entry["id"]:
 					who = member
-			if who == null or entry["name"] != who.data.name or entry["age"] != who.age \
-					or entry["age"] < (35 if who.data.is_keeper() else 33) \
+			if who == null or entry["name"] != who.data.name or entry["age"] != 35 \
 					or entry["matches"] != who.matches or entry["goals"] != who.goals \
-					or career.team(entry["team"]) != career.team_of(who) \
-					or entry["team_name"] != career.team_of(who).name \
-					or entry["role"] != int(who.data.role):
+					or entry["team"] != seats[who.id].id \
+					or entry["team_name"] != seats[who.id].name \
+					or entry["role"] != int(who.data.role) \
+					or career.team_of(who) != null or career.person(who.data) != null:
 				sound = false
+				said = str(entry)
+				continue
+			var youngster: CareerPlayer = null
+			for member in career.squad(entry["team"]):
+				if member.data.name == entry["follower"]:
+					youngster = member
+			if youngster == null or youngster.age != 18 or youngster.data.role != who.data.role \
+					or youngster.data.number != who.data.number or youngster.matches != 0 \
+					or youngster.joined != career.season.number + 1 \
+					or not youngster.changes.is_empty() \
+					or youngster.potential < youngster.rating() + 0.1 \
+					or youngster.rating() > ratings[who.id] - Career.STEP_DOWN + 0.0006:
+				followed = false
+				said = str(entry)
 			if i > 0 and entry["team"] == OWN and list[i - 1]["team"] != OWN:
 				own_first = false
-			ages += entry["age"]
-		check(sound, "summer %d: those who stop are old, and the list says who they were"
-				% (year + 1))
+		check(sound, "summer %d: everybody of 35 stops, and the list says who they were (%s)"
+				% [year + 1, said])
+		check(followed, "each is followed by somebody of 18 in his position, not as good yet, "
+				+ "with room to grow (%s)" % said)
 		check(own_first, "those of the person's team come first")
-		career.finish_summer()
-		var gone := true
-		for member in leaving:
-			if career.team_of(member) != null or career.person(member.data) != null:
-				gone = false
-		check(gone, "who stopped is in no squad of season %d" % career.season.number)
-		var joined := 0
-		var young := true
-		for member in _everybody(career):
-			if member.joined != career.season.number:
-				continue
-			joined += 1
-			if member.age < 16 or member.age > 18 or member.matches != 0 \
-					or not member.changes.is_empty() or member.potential <= member.rating():
-				young = false
-		check(joined >= leaving.size() and young,
-				"%d youngsters have come for the %d who stopped" % [joined, leaving.size()])
+		_check_squads(career, "after that")
 		stopped += leaving.size()
-		came += joined
-	_check_squads(career, "after ten summers")
-	check_between(float(stopped), 50.0, 150.0, "about 0.3 players a team stop in a summer")
-	check_between(ages / stopped, 34.0, 36.5, "at about thirty-five")
-	check(came > stopped, "and the teams take more youngsters than they have to (%d for %d)"
-			% [came, stopped])
-	var oldest := 0
-	var youngest := 99
-	for member in _everybody(career):
-		oldest = maxi(oldest, member.age)
-		youngest = mini(youngest, member.age)
-	check(oldest <= 40 and oldest >= 33 and youngest <= 17,
-			"the town has young and old (%d to %d)" % [youngest, oldest])
+		career.finish_summer()
+		check(_everybody(career).all(func(member: CareerPlayer) -> bool:
+				return member.age >= 18 and member.age <= 35), "and nobody plays at 36")
+	check_between(float(stopped), 20.0, 80.0, "in ten summers some in every part of the town stop")
 
 
 func test_squads_stay_at_eight_with_a_goalkeeper() -> void:
@@ -335,112 +334,55 @@ func test_squads_stay_at_eight_with_a_goalkeeper() -> void:
 	check(keys.size() == 256, "and everybody has a key of his own")
 
 
-func test_a_newcomer_follows_everybody_who_stops() -> void:
+func test_a_newcomer_has_to_be_given_a_place() -> void:
 	var career := _career(2)
 	check(career.signing_problem(null, null) == "Newcomers are taken in the summer.",
 			"nobody is taken during a season")
-	check(_to_newcomers(career, func(c: Career) -> bool: return not c.open_places().is_empty()),
-			"one summer somebody of the person's team stops")
-	var open := career.open_places()
-	var leaving := open[0]
+	_to_stage(career, Career.Stage.NEWCOMERS)
 	var arrivals := career.newcomers()
-	check(arrivals.size() == Career.NEWCOMERS + Career.FOLLOWERS * open.size(),
-			"two youngsters come for his place and two as every summer")
-	var same_role := 0
+	check(arrivals.size() == Career.NEWCOMERS, "two youngsters come, as every summer")
 	var names := {}
 	for member in _everybody(career):
 		names[member.data.name] = true
 	var fresh := true
 	for newcomer in arrivals:
-		if newcomer.data.role == leaving.data.role:
-			same_role += 1
-		if names.has(newcomer.data.name) or newcomer.age > 18 or newcomer.id <= 0 \
+		if names.has(newcomer.data.name) or newcomer.age != 18 or newcomer.id <= 0 \
 				or career.team_of(newcomer) != null:
 			fresh = false
 		names[newcomer.data.name] = true
-	check(same_role >= Career.FOLLOWERS, "two of them play where he played")
-	check(fresh, "each is young, in no team yet, and has a name nobody else has")
-	var plan := career.suggested_signings()
-	check(plan.size() >= open.size(), "the career suggests somebody for every open place")
-	for i in open.size():
-		check(arrivals.has(plan[i][0]) and open.has(plan[i][1])
-				and plan[i][0].group() == plan[i][1].group(),
-				"%s for %s" % [plan[i][0].data.name, plan[i][1].data.name])
-	var best := _of_kind(arrivals, leaving.group())[0]
-	check(plan[0][0] == best or open.size() > 1,
-			"the one of his kind who is worth most follows him")
+	check(fresh, "each is 18, in no team yet, and has a name nobody else has")
+	var newcomer := arrivals[0]
+	var leaving := career.squad()[7] if not career.squad()[7].data.is_keeper() \
+			else career.squad()[6]
 	var stranger := career.squad(career.teams[0].id)[6]
 	check(career.signing_problem(stranger, leaving) == "He is not one of the newcomers."
-			and career.signing_problem(best, stranger) == "He is not in the squad."
-			and not career.sign(stranger, leaving) and not career.sign(best, stranger),
+			and career.signing_problem(newcomer, stranger) == "He is not in the squad."
+			and not career.sign(stranger, leaving) and not career.sign(newcomer, stranger),
 			"only a newcomer can be taken, and only for a place in the squad")
 	var cautious := _copy(career)
 	var before := _keys(career.squad())
 	var number := leaving.data.number
-	check(career.signing_problem(best, leaving) == "" and career.sign(best, leaving),
-			"the person takes him for the place")
-	check(career.team_of(best) == career.own_team() and best.data.number == number
-			and best.joined == career.season.number + 1 and career.person(best.data) == best
+	check(career.signing_problem(newcomer, leaving) == "" and career.sign(newcomer, leaving),
+			"the person takes him for the place of somebody")
+	check(career.team_of(newcomer) == career.own_team() and newcomer.data.number == number
+			and newcomer.joined == career.season.number + 1
+			and career.person(newcomer.data) == newcomer
 			and career.team_of(leaving) == null and career.person(leaving.data) == null
-			and not career.newcomers().has(best) and not career.open_places().has(leaving)
+			and not career.newcomers().has(newcomer)
 			and career.newcomers().size() == arrivals.size() - 1,
-			"he is in the squad with the number of the one who stopped, who is gone")
-	check(not career.sign(best, career.squad()[7]), "nobody is taken twice")
+			"he is in the squad with the number of the other one, who is gone")
+	check(not career.sign(newcomer, career.squad()[7]), "nobody is taken twice")
 	_check_squads(career, "after that")
-	check(cautious.advance(false) == Career.Stage.OFFERS, "left alone, the summer goes on")
-	var after := _keys(cautious.squad())
-	var gone := 0
-	var came := 0
-	for key in before:
-		if not after.has(key):
-			gone += 1
-	for key in after:
-		if not before.has(key):
-			came += 1
-	check(gone == open.size() and came == open.size() and cautious.open_places().is_empty()
+	check(cautious.advance(false) == Career.Stage.OFFERS and _keys(cautious.squad()) == before
 			and cautious.newcomers().is_empty(),
-			"and the career fills the open places, and only those")
-	for member in open:
-		check(not after.has(member.id), "%s has stopped" % member.data.name)
-	check(after.has(best.id) or open.size() > 1, "with the one who is worth most")
-	_check_squads(cautious, "after a summer left alone")
-
-
-func test_a_place_has_to_be_left_for_everybody_who_stops() -> void:
-	var career := _career(2)
-	check(_to_newcomers(career, func(c: Career) -> bool: return not c.open_places().is_empty()),
-			"one summer somebody of the person's team stops")
-	var open := career.open_places()
-	var taken := 0
-	var refused := ""
-	for newcomer in career.newcomers():
-		var staying: CareerPlayer = null
-		for member in career.squad():
-			if not member.retiring and not member.data.is_keeper():
-				staying = member
-		var problem := career.signing_problem(newcomer, staying)
-		if problem != "":
-			refused = problem
-			break
-		check(career.sign(newcomer, staying), "a newcomer for somebody who stays")
-		taken += 1
-	check(refused == "A newcomer has to be left for the place of everybody who stops."
-			and career.newcomers().size() == open.size() and taken >= 1,
-			"as long as one is left for every place that is open (%s)" % refused)
-	check(career.open_places() == open and career.advance(false) == Career.Stage.OFFERS
-			and career.open_places().is_empty(), "who then takes it")
-	_check_squads(career, "after that")
+			"and if the person takes nobody, everybody keeps his place")
 
 
 func test_the_squad_keeps_a_goalkeeper() -> void:
 	var career := _career(6)
 	var wanted := func(c: Career) -> bool:
-		var outfield := 0
-		for newcomer in c.newcomers():
-			if not newcomer.data.is_keeper():
-				outfield += 1
-		return outfield >= 2 and c.open_places().is_empty()
-	check(_to_newcomers(career, wanted), "one summer two outfield players come and nobody stops")
+		return c.newcomers().all(func(one: CareerPlayer) -> bool: return not one.data.is_keeper())
+	check(_to_newcomers(career, wanted), "one summer two outfield players come")
 	var keepers := _of_kind(career.squad(), CareerPlayer.Group.KEEPER)
 	var arrivals := career.newcomers()
 	check(keepers.size() == 2 and arrivals.size() == 2, "the squad has two goalkeepers")
@@ -459,15 +401,25 @@ func test_the_squad_keeps_a_goalkeeper() -> void:
 	check(_to_newcomers(career, one_keeper), "another summer a goalkeeper comes")
 	var young := _of_role(career.newcomers(), PlayerSim.Role.KEEPER)
 	in_goal = career.squad()[0]
-	if in_goal.retiring:
-		check(career.sign(young, in_goal), "he follows the goalkeeper who stops")
-	else:
-		check(career.signing_problem(young, in_goal) == "" and career.sign(young, in_goal),
-				"he can take the place of the only goalkeeper")
+	check(career.signing_problem(young, in_goal) == "" and career.sign(young, in_goal),
+			"he can take the place of the only goalkeeper")
 	check(career.squad()[0] == young and career.team_of(in_goal) == null,
 			"and then he is the one who starts")
 	_check_squads(career, "with a new goalkeeper")
 	check(_copy(career) != null, "and the career can be saved")
+
+
+func test_both_goalkeepers_may_stop_in_one_summer() -> void:
+	var career := _career(6)
+	var keepers := _of_kind(career.squad(), CareerPlayer.Group.KEEPER)
+	for keeper in keepers:
+		keeper.age = 35
+	_play_on(career)
+	career.finish_summer()
+	var now := _of_kind(career.squad(), CareerPlayer.Group.KEEPER)
+	check(now.size() == 2 and now[0].age <= 19 and now[1].age <= 19 and not keepers.has(now[0])
+			and not keepers.has(now[1]), "two youngsters follow them")
+	_check_squads(career, "after that")
 
 
 func test_the_career_takes_the_newcomers_who_are_worth_it() -> void:
@@ -482,25 +434,21 @@ func test_the_career_takes_the_newcomers_who_are_worth_it() -> void:
 		var before := _keys(squad)
 		var arrivals := career.newcomers()
 		var plan := career.suggested_signings()
-		var open := career.open_places().size()
 		var cautious := _copy(career)
-		check(cautious.advance(false) == Career.Stage.OFFERS and (open > 0
-				or _keys(cautious.squad()) == before), "without defaults nobody is taken who "
-				+ "does not follow somebody")
+		check(cautious.advance(false) == Career.Stage.OFFERS
+				and _keys(cautious.squad()) == before, "without defaults nobody is taken")
 		career.advance()
 		var after := career.squad()
 		var sound := plan.size() <= arrivals.size()
 		var said := ""
-		for i in plan.size():
-			var newcomer: CareerPlayer = plan[i][0]
-			var leaves: CareerPlayer = plan[i][1]
+		for signing in plan:
+			var newcomer: CareerPlayer = signing[0]
+			var leaves: CareerPlayer = signing[1]
+			taken += 1
 			if not after.has(newcomer) or after.has(leaves) or not squad.has(leaves) \
 					or not arrivals.has(newcomer):
 				sound = false
 				said = "%s for %s is not what happened" % [newcomer.data.name, leaves.data.name]
-			if i < open:
-				continue
-			taken += 1
 			var better := 0
 			for member in after:
 				if member.group() == leaves.group() and Development.is_better(member, leaves):
@@ -516,7 +464,7 @@ func test_the_career_takes_the_newcomers_who_are_worth_it() -> void:
 		check(sound and after.size() == 8, "summer %d: a newcomer is taken for somebody of his "
 				% summers + "kind who is worth less and does not play (%s)" % said)
 		career.finish_summer()
-	check(taken >= 3 and passed_over >= 10, "in fourteen summers %d were taken for somebody "
+	check(taken >= 3 and passed_over >= 5, "in fourteen summers %d were taken for somebody "
 			% taken + "who stayed, and %d went home" % passed_over)
 	_check_squads(career, "after fourteen summers of defaults")
 

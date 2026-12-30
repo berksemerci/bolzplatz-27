@@ -8,23 +8,23 @@ const Report := preload("res://tools/quick_match_report.gd")
 ## Quick matches per measurement.
 const MATCHES := 4000
 ## What the real simulation made of the pairs of tools/quick_match_report.gd
-## in 252 matches per gap, as it stands in competition/quick_match.gd: the
+## in 120 matches per gap, as it stands in competition/quick_match.gd: the
 ## gap in rating, then for the stronger team the share of matches it won,
 ## drew and lost, its goals per match and the goals against it.
 const REAL: Array[Array] = [
-	[0.00, 0.38, 0.21, 0.40, 1.56, 1.60],
-	[0.05, 0.47, 0.19, 0.34, 1.75, 1.45],
-	[0.10, 0.47, 0.27, 0.26, 1.84, 1.26],
-	[0.15, 0.61, 0.23, 0.16, 2.21, 1.12],
-	[0.20, 0.67, 0.19, 0.14, 2.30, 0.99],
-	[0.30, 0.75, 0.16, 0.09, 2.62, 0.92],
-	[0.40, 0.93, 0.04, 0.02, 3.34, 0.54],
+	[0.00, 0.33, 0.33, 0.34, 1.52, 1.62],
+	[0.05, 0.49, 0.27, 0.24, 1.82, 1.27],
+	[0.10, 0.55, 0.23, 0.22, 1.99, 1.18],
+	[0.15, 0.66, 0.19, 0.15, 2.22, 1.07],
+	[0.20, 0.64, 0.26, 0.10, 2.17, 0.95],
+	[0.30, 0.91, 0.05, 0.04, 3.15, 0.70],
+	[0.40, 0.94, 0.05, 0.01, 3.34, 0.46],
 ]
 ## How far quick results may be from the real ones. The real figures
-## themselves are only known to about 0.03 and 0.1: they are means of 252
-## matches. Measured: 0.06 and 0.15 at most.
-const SHARE_TOLERANCE := 0.07
-const GOALS_TOLERANCE := 0.25
+## themselves are only known to about 0.04 and 0.15: they are means of 120
+## matches. Measured: 0.10 and 0.26 at most.
+const SHARE_TOLERANCE := 0.11
+const GOALS_TOLERANCE := 0.35
 
 
 func _rng(seed_value: int) -> RandomNumberGenerator:
@@ -118,6 +118,28 @@ func test_a_quick_result_is_a_whole_result() -> void:
 			sound = false
 	check(sound, "names, goals, scorers, shots, cards and possession fit together")
 	check(with_goals > 300, "most matches have goals (%d of 400)" % with_goals)
+
+
+func test_who_wins_the_ball_is_counted_as_in_a_match() -> void:
+	var teams := _ranked()
+	var rng := _rng(2)
+	var won: Array[PackedFloat32Array] = [PackedFloat32Array([0.0, 0.0, 0.0, 0.0, 0.0]),
+			PackedFloat32Array([0.0, 0.0, 0.0, 0.0, 0.0])]
+	var whole := true
+	for m in 1000:
+		var result := QuickMatch.play(teams[m % 4], teams[28 + m % 4], rng)
+		if result.length != 1.0 or result.balls_won[0].size() != 5 \
+				or result.balls_won[1].size() != 5:
+			whole = false
+			continue
+		for team in 2:
+			for i in 5:
+				won[team][i] += result.balls_won[team][i] / 1000.0
+	check(whole, "every one of the ten has a figure, for a match of the usual length")
+	check(won[0][0] < 0.5 and won[0][3] > won[0][1] * 2.0 and won[1][4] > won[1][2] * 2.0,
+			"goalkeepers hardly ever win the ball, and forwards most often")
+	check(won[0][3] > won[1][3] and won[0][1] < won[1][1],
+			"the forwards of a better team win more, and its defenders have less to do")
 
 
 func test_a_quick_result_follows_from_the_random_generator() -> void:

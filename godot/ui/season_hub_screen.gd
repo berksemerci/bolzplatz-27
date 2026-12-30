@@ -439,6 +439,7 @@ func _opening_news() -> Array[String]:
 	if season.own_id != "":
 		lines.append("%s play in the %s." % [season.team_name(season.own_id),
 				season.own_league().name])
+	lines.append_array(session.opening_news())
 	if not season.history.is_empty():
 		var last: Dictionary = season.history[-1]
 		lines.append("%s are the champions to beat. %s hold the %s." % [

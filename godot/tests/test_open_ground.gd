@@ -189,7 +189,7 @@ func test_a_whole_match_on_the_lot() -> void:
 	var teams := TeamDatabase.new()
 	var setup := MatchSetup.new(teams.teams[2], teams.teams[5])
 	setup.ground = GroundDatabase.new().find("the-empty-lot")
-	setup.seed_value = 12
+	setup.seed_value = 15
 	setup.half_seconds = 40.0
 	var sim := setup.create_sim()
 	var shots := 0

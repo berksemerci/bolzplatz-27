@@ -6,7 +6,8 @@ extends SummerPage
 ## grows to the right for a gain and to the left for a loss. Enter opens the
 ## page about a player.
 
-const INTRO := "Who played a lot has learned more. The points are out of a hundred."
+const INTRO := "Who played a lot has learned more, and so has who had a good season: a high " \
+		+ "place, goals, balls won, few goals let in. The points are out of a hundred."
 
 var rows: Array[DevelopmentRow] = []
 var _people: Array[CareerPlayer] = []

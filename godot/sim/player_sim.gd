@@ -23,9 +23,9 @@ const FOOT_OFFSET := 0.3
 const FOOT_REACH := 0.65
 ## Highest ball centre the feet can control.
 const MAX_CONTROL_HEIGHT := 0.7
-## Heights of a ball centre he can head, and how far from him it may be.
+## The lowest ball centre he can head, and how far from him it may be. The
+## highest one depends on how he jumps.
 const HEAD_LOWEST := 1.3
-const HEAD_HIGHEST := 2.25
 const HEAD_REACH := 0.5
 ## How long a pass or shot waits for the ball to come into reach.
 const ACTION_WINDOW := 0.45
@@ -112,7 +112,7 @@ func can_reach(ball_position: Vector3) -> bool:
 
 ## True if he can head a ball at `ball_position`, jumping for it if need be.
 func can_head(ball_position: Vector3) -> bool:
-	if ball_position.y < HEAD_LOWEST or ball_position.y > HEAD_HIGHEST:
+	if ball_position.y < HEAD_LOWEST or ball_position.y > attributes.head_height():
 		return false
 	var dx := ball_position.x - position.x
 	var dz := ball_position.z - position.z

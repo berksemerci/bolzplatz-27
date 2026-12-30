@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 extends TestCase
-## How players change from one season to the next: growing, slowing down,
-## stopping, the youngsters who come after them, what a player is worth and
-## who plays.
+## How players change from one season to the next: growing, holding, giving
+## way, the last season, the youngsters who come after them, what a player is
+## worth and who plays.
 
-const LEGS: Array[StringName] = [&"pace", &"acceleration", &"stamina"]
+const BODY: Array[StringName] = [&"pace", &"acceleration", &"stamina", &"strength", &"jumping"]
+const SKILL: Array[StringName] = [&"control", &"passing", &"shooting", &"heading"]
 
 
 func _rng(seed_value: int) -> RandomNumberGenerator:
@@ -27,26 +28,48 @@ func _player(rng: RandomNumberGenerator, role: int, age: int, rating: float,
 
 ## The mean change of the rating of so many players in one summer.
 func _mean_change(rng: RandomNumberGenerator, age: int, gap: float, share: float,
-		count := 400, keepers := false) -> float:
+		form := 1.0, count := 400) -> float:
 	var sum := 0.0
 	for i in count:
-		var person := _player(rng, 0 if keepers else 1 + i % 4, age, 0.55, 0.55 + gap)
+		var person := _player(rng, i % 5, age, 0.55, 0.55 + gap)
 		var before := person.rating()
-		Development.develop(person, share, rng)
+		Development.develop(person, share, form, rng)
 		sum += person.rating() - before
 	return sum / count
 
 
-## The mean change of one rating of so many players in one summer.
-func _mean_loss(rng: RandomNumberGenerator, age: int, rating: StringName, keepers := false,
-		count := 400) -> float:
+## The mean change of one rating of so many players of this age in one summer
+## in which they had played every match.
+func _mean_change_of(rng: RandomNumberGenerator, age: int, rating: StringName, keepers := false,
+		level := 0.6, count := 400) -> float:
 	var sum := 0.0
 	for i in count:
-		var person := _player(rng, 0 if keepers else 1 + i % 4, age, 0.6, 0.6)
+		var person := _player(rng, 0 if keepers else 1 + i % 4, age, level, level)
 		var before: float = person.data.attributes.get(rating)
-		Development.develop(person, 1.0, rng)
+		Development.develop(person, 1.0, 1.0, rng)
 		sum += person.data.attributes.get(rating) - before
 	return sum / count
+
+
+## The ratings of a player who plays every match with ordinary seasons, one for
+## every age from 18 to 35, the mean of `count` of them: his rating, that of
+## his body and that of his skill.
+func _career_of(share: float, form: float, keepers := false, count := 200) -> Array[Array]:
+	var rng := _rng(11)
+	var sums: Array[Array] = []
+	for age in range(Development.YOUNGEST, Development.LAST_AGE + 1):
+		sums.append([0.0, 0.0, 0.0])
+	for i in count:
+		var person := Development.newcomer(rng, (0 if keepers else 1 + i % 4) as PlayerSim.Role,
+				0.45 + Development.START_GAP)
+		for sum in sums:
+			sum[0] += person.rating() / count
+			for rating in BODY:
+				sum[1] += person.data.attributes.get(rating) / (BODY.size() * count)
+			for rating in SKILL:
+				sum[2] += person.data.attributes.get(rating) / (SKILL.size() * count)
+			Development.develop(person, share, form, rng)
+	return sums
 
 
 ## How far the best rating of a player lies above the mean of his others.
@@ -73,6 +96,47 @@ func _squad(rng: RandomNumberGenerator, roles: Array[int],
 	return squad
 
 
+func test_the_ratings_are_those_of_body_and_skill() -> void:
+	var names: Array[StringName] = []
+	names.append_array(BODY)
+	names.append_array(SKILL)
+	names.append(&"handling")
+	check(PlayerAttributes.NAMES == names, "first the body, then the skill")
+	for rating in names:
+		check(PlayerAttributes.is_body(rating) == BODY.has(rating), "%s is told apart" % rating)
+	check(PlayerScreen.RATING_NAMES.size() == names.size()
+			and PlayerScreen.RATING_NAMES[names.find(&"control")] == "Technique"
+			and PlayerScreen.RATING_NAMES[names.find(&"shooting")] == "Finishing"
+			and PlayerScreen.RATING_NAMES[names.find(&"heading")] == "Heading",
+			"and each has a word on the screens")
+
+
+func test_a_career_goes_up_holds_and_comes_down() -> void:
+	for keepers: bool in [false, true]:
+		var years := _career_of(1.0, 1.0, keepers)
+		var who := "a goalkeeper" if keepers else "a player"
+		for i in range(1, years.size()):
+			var age := Development.YOUNGEST + i
+			var body: float = years[i][1] - years[i - 1][1]
+			var skill: float = years[i][2] - years[i - 1][2]
+			check(skill > 0.0, "at %d the skill of %s still grows (%+.3f)" % [age, who, skill])
+			if age <= 28:
+				check(body > 0.004, "at %d so does his body (%+.3f)" % [age, body])
+			elif age <= 32:
+				check(absf(body) < 0.0001, "at %d his body holds (%+.3f)" % [age, body])
+			else:
+				check_between(body, -0.065, -0.035, "at %d his body gives way" % age)
+				check(body < years[i - 1][1] - years[i - 2][1] - 0.005, "more than a year before")
+		check(years[1][0] - years[0][0] > (years[10][0] - years[9][0]) * 2.5,
+				"the young grow the fastest (%+.3f at 19, %+.3f at 28)" % [
+				years[1][0] - years[0][0], years[10][0] - years[9][0]])
+		check_between(years[10][0] - years[0][0], 0.17, 0.23, "up to 28 %s gains 20 points" % who)
+		check(years[14][0] > years[10][0] and years[17][0] < years[14][0] - 0.015
+				and years[17][0] > years[4][0],
+				"he is at his best at 32 (%.3f), and at 35 (%.3f) better than at 22" % [
+				years[14][0], years[17][0]])
+
+
 func test_the_young_grow_and_most_of_all_those_who_play() -> void:
 	var rng := _rng(1)
 	var played := 0.0
@@ -83,79 +147,109 @@ func test_the_young_grow_and_most_of_all_those_who_play() -> void:
 		for share: float in [1.0, 0.0]:
 			var person := _player(rng, i % 5, 18, 0.5, 0.7)
 			var before := person.rating()
-			Development.develop(person, share, rng)
+			Development.develop(person, share, 1.0, rng)
 			var rise := person.rating() - before
-			if person.age != 19 or rise <= 0.0 or person.rating() > person.potential:
+			if person.age != 19 or rise <= 0.0 or person.rating() >= person.potential:
 				sound = false
 			if share > 0.5:
 				played += rise / count
 			else:
 				benched += rise / count
 	check(sound, "everybody is a year older, better than before and below what he can become")
-	check_between(played, 0.066, 0.086, "who played every match covers 38 % of the way")
-	check_between(benched, 0.025, 0.036, "who sat on the bench covers 15 % of it")
-	check_near(_mean_change(rng, 18, 0.2, 0.5), (played + benched) / 2.0, 0.008,
+	check_between(played, 0.025, 0.032, "who played every match gains three points at 18")
+	check_near(benched, played * Development.BENCH_GROWTH, 0.002,
+			"who sat on the bench two fifths of it")
+	check_near(_mean_change(rng, 18, 0.2, 0.5), (played + benched) / 2.0, 0.003,
 			"and who played every other match lies between them")
-	check_near(_mean_change(rng, 18, 0.1, 1.0), played / 2.0, 0.006,
-			"half as far from his potential, a player grows half as much")
-	check(_mean_change(rng, 18, 0.0, 1.0) == 0.0 and _mean_change(rng, 18, -0.1, 1.0) == 0.0,
-			"somebody who is where he can get stays there")
+	check_near(_mean_change(rng, 18, 0.1, 1.0), played / 2.0, 0.003,
+			"half as far from what he can become, a player grows half as much")
+	for age in range(18, 28):
+		check(_mean_change(rng, age, 0.0, 1.0) > 0.004, "but even somebody who is as good as he "
+				+ "can become gets better at %d" % age)
 
 
-func test_growing_ends_with_the_years() -> void:
+func test_a_good_season_makes_a_player_learn_faster() -> void:
 	var rng := _rng(2)
-	var last := 1.0
-	for age: int in [17, 20, 22, 24, 26]:
-		var rise := _mean_change(rng, age, 0.2, 1.0)
-		check(rise < last + 0.004 and rise > 0.01,
-				"at %d a player still grows, but no more than before (%.3f)" % [age, rise])
-		last = rise
-	check_near(_mean_change(rng, 17, 0.2, 1.0), _mean_change(rng, 19, 0.2, 1.0), 0.008,
-			"up to nineteen everybody grows as fast")
-	check(_mean_change(rng, 28, 0.2, 1.0) == 0.0, "at twenty-eight nobody grows any more")
-	check(_mean_change(rng, 31, 0.2, 1.0) < -0.005, "and after thirty a player gets worse")
-	check(Development.growth_rate(16) == Development.GROWTH
-			and Development.growth_rate(19) == Development.GROWTH
-			and Development.growth_rate(28) == 0.0 and Development.growth_rate(40) == 0.0
-			and Development.growth_rate(23) < Development.growth_rate(22),
-			"the share of the way a player covers shrinks from nineteen to twenty-eight")
+	for age: int in [18, 24, 29, 31]:
+		var usual := _mean_change(rng, age, 0.1, 1.0)
+		check_near(_mean_change(rng, age, 0.1, 1.0, 1.4), usual * 1.4, 0.003,
+				"at %d a good season adds to what he learns" % age)
+		check_near(_mean_change(rng, age, 0.1, 1.0, 0.7), usual * 0.7, 0.003,
+				"and a poor one takes from it")
+	var body := 0.0
+	for form: float in [0.7, 1.4]:
+		var sum := 0.0
+		for i in 400:
+			var person := _player(rng, 3, 33, 0.6, 0.6)
+			Development.develop(person, 1.0, form, rng)
+			sum += person.change_of(true) / 400
+		check_near(sum, -0.05, 0.002, "what the body loses is the same after any season")
+		body = sum
+	check(body < 0.0, "it does lose something")
+	var good := _career_of(1.0, 1.2)
+	var poor := _career_of(1.0, 0.8)
+	check_between(good[14][0] - poor[14][0], 0.05, 0.12, "who only had good seasons is better at "
+			+ "32 than who only had poor ones (%.3f, %.3f)" % [good[14][0], poor[14][0]])
 
 
-func test_around_thirty_the_legs_go_first() -> void:
+func test_what_is_missed_does_not_come_back() -> void:
 	var rng := _rng(3)
-	for rating in LEGS:
-		var at_29 := _mean_loss(rng, 29, rating)
-		var at_32 := _mean_loss(rng, 32, rating)
-		var at_35 := _mean_loss(rng, 35, rating)
-		check_between(at_29, -0.010, -0.004, "at 29 a little %s is lost" % rating)
-		check_between(at_32, -0.032, -0.024, "at 32 more")
-		check(at_35 < at_32 - 0.01, "and at 35 more still (%.3f)" % at_35)
-		check(_mean_loss(rng, 27, rating) == 0.0, "at 27 no %s is lost" % rating)
-	for rating: StringName in [&"passing", &"control"]:
-		check(_mean_loss(rng, 36, rating) == 0.0, "%s holds at any age" % rating)
-	check(_mean_loss(rng, 31, &"shooting") == 0.0, "the shot holds until thirty-one")
-	check_between(_mean_loss(rng, 34, &"shooting"), -0.016, -0.008, "and then goes slowly")
-	check(_mean_loss(rng, 38, &"handling") == 0.0, "the hands of an outfield player do not count")
-	var fielder := _mean_change(rng, 33, 0.0, 1.0)
-	var keeper := _mean_change(rng, 33, 0.0, 1.0, 400, true)
-	check(fielder < -0.012 and keeper > fielder * 0.5 and keeper <= 0.0,
-			"a goalkeeper of 33 loses much less than the others (%.3f, %.3f)" % [keeper, fielder])
-	check(_mean_loss(rng, 32, &"handling", true) == 0.0
-			and _mean_loss(rng, 36, &"handling", true) < -0.015,
-			"his hands hold until thirty-two and go after that")
-	check_near(_mean_loss(rng, 33, &"pace", true), _mean_loss(rng, 31, &"pace"), 0.004,
-			"and his legs are those of somebody two years younger")
+	var missed := 0.0
+	var won := 0.0
+	for i in 400:
+		var person := _player(rng, 3, 20, 0.5, 0.65)
+		Development.develop(person, 0.0, 1.0, rng)
+		missed += (0.65 - person.potential) / 400
+		person = _player(rng, 3, 20, 0.5, 0.65)
+		Development.develop(person, 1.0, 1.4, rng)
+		won += (person.potential - 0.65) / 400
+	check(missed > 0.008, "a summer after a season on the bench costs something for good (%.3f)"
+			% missed)
+	check(won > 0.004, "and one after a good season brings something for good (%.3f)" % won)
+	var star := _player(rng, 3, 20, 0.9, 0.93)
+	for year in 8:
+		Development.develop(star, 1.0, 1.4, rng)
+	check(star.potential <= maxf(Development.HIGHEST_PROMISE, star.rating() + 0.0006)
+			and star.rating() < 0.99, "nobody is carried beyond the best there are (%.3f)"
+			% star.rating())
+
+
+func test_after_thirty_two_the_body_gives_way_and_skill_stays() -> void:
+	var rng := _rng(4)
+	for rating in BODY:
+		for keepers: bool in [false, true]:
+			check(_mean_change_of(rng, 28, rating, keepers) == 0.0
+					and _mean_change_of(rng, 31, rating, keepers) == 0.0,
+					"between 28 and 32 %s holds" % rating)
+			check_near(_mean_change_of(rng, 32, rating, keepers), -0.04, 0.002,
+					"in the summer in which he turns 33 four points of it go")
+			check_near(_mean_change_of(rng, 33, rating, keepers), -0.05, 0.002, "then five")
+			check_near(_mean_change_of(rng, 34, rating, keepers), -0.06, 0.002, "and then six")
+	for rating in SKILL:
+		var early := _mean_change_of(rng, 28, rating)
+		var late := _mean_change_of(rng, 34, rating)
+		check(early > 0.012 and late > 0.003 and late < early,
+				"%s still grows, but more slowly (%.3f at 29, %.3f at 35)" % [rating, early, late])
+	check(_mean_change_of(rng, 30, &"handling", true) > 0.005
+			and _mean_change_of(rng, 34, &"handling", true) > 0.0,
+			"and so do the hands of a goalkeeper")
+	check(_mean_change_of(rng, 20, &"handling") == 0.0,
+			"the hands of an outfield player do not count")
+	var perfect := _player(rng, 3, 30, 0.97, 0.97)
+	perfect.data.attributes.passing = 0.97
+	Development.develop(perfect, 1.0, 1.4, rng)
+	check(perfect.data.attributes.passing == 0.97, "who knows everything learns nothing more")
 
 
 func test_a_summer_is_written_down_and_stays_within_bounds() -> void:
-	var rng := _rng(4)
+	var rng := _rng(5)
 	var sound := true
 	var said := ""
 	for i in 300:
-		var person := _player(rng, i % 5, 17 + i % 20, 0.3 + 0.002 * i, 0.5 + 0.0015 * i)
+		var person := _player(rng, i % 5, 18 + i % 17, 0.3 + 0.002 * i, 0.5 + 0.0015 * i)
 		var before := person.data.attributes.copy()
 		var rating_before := person.rating()
-		Development.develop(person, rng.randf(), rng)
+		Development.develop(person, rng.randf(), rng.randf_range(0.7, 1.4), rng)
 		for rating in PlayerAttributes.NAMES:
 			var now: float = person.data.attributes.get(rating)
 			var change: float = person.changes.get(String(rating), 0.0)
@@ -170,12 +264,18 @@ func test_a_summer_is_written_down_and_stays_within_bounds() -> void:
 			sound = false
 			said = "the rating of player %d" % i
 	check(sound, "what changed in a summer is written down to three decimals (%s)" % said)
-	var weak := _player(rng, 3, 30, 0.02, 0.02)
-	var strong := _player(rng, 3, 17, 0.99, 2.0)
-	for year in 12:
-		Development.develop(weak, 1.0, rng)
-		Development.develop(strong, 1.0, rng)
-		strong.age = 17
+	var changed := CareerPlayer.new()
+	changed.data.role = PlayerSim.Role.FORWARD_LEFT
+	changed.changes = {"pace": -0.05, "stamina": -0.05, "passing": 0.02, "heading": 0.02}
+	check_near(changed.change_of(true), -0.02, 0.00001, "the body changed by so much on average")
+	check_near(changed.change_of(false), 0.01, 0.00001, "and the skill by so much")
+	var weak := _player(rng, 3, 32, 0.06, 0.06)
+	var strong := _player(rng, 3, 18, 0.98, 0.98)
+	for year in 30:
+		weak.age = 32
+		strong.age = 18
+		Development.develop(weak, 0.0, 0.7, rng)
+		Development.develop(strong, 1.0, 1.4, rng)
 	for rating in PlayerAttributes.NAMES:
 		if rating == &"handling":
 			continue
@@ -184,74 +284,51 @@ func test_a_summer_is_written_down_and_stays_within_bounds() -> void:
 		check_between(strong.data.attributes.get(rating), 0.0, Development.HIGHEST,
 				"%s does not go through the roof" % rating)
 	check(weak.data.attributes.pace == Development.LOWEST
-			and strong.data.attributes.pace == Development.HIGHEST and weak.age == 42,
-			"the limits were reached")
+			and strong.data.attributes.pace == Development.HIGHEST, "the limits were reached")
 
 
-func test_the_old_stop() -> void:
-	var person := CareerPlayer.new()
-	person.data.role = PlayerSim.Role.FORWARD_LEFT
-	var last := 0.0
-	for age in range(17, 45):
-		person.age = age
-		var chance := Development.retire_chance(person)
-		check(chance >= last and chance >= 0.0 and chance <= 1.0,
-				"at %d the chance to stop is no smaller than before (%.2f)" % [age, chance])
-		last = chance
-	person.age = 32
-	check(Development.retire_chance(person) == 0.0, "nobody stops before thirty-three")
-	person.age = 33
-	check_near(Development.retire_chance(person), 0.12, 0.0001, "at 33 one in eight stops")
-	person.age = 36
-	check_near(Development.retire_chance(person), 0.6, 0.0001, "at 36 three in five")
-	person.age = 39
-	check(Development.retire_chance(person) == 1.0, "nobody plays at thirty-nine")
-	person.data.role = PlayerSim.Role.KEEPER
-	check_near(Development.retire_chance(person), 0.76, 0.0001,
-			"but a goalkeeper, who goes two years later")
-	person.age = 34
-	check(Development.retire_chance(person) == 0.0 and Development.years(person) == 32,
-			"and never before thirty-five")
+func test_the_season_at_thirty_five_is_the_last() -> void:
+	var rng := _rng(6)
+	for role: int in [0, 1, 4]:
+		var person := _player(rng, role, 34, 0.6, 0.6)
+		check(not Development.is_last_season(person), "at 34 there is another season")
+		Development.develop(person, 1.0, 1.0, rng)
+		check(person.age == 35 and Development.is_last_season(person)
+				and not person.changes.is_empty(), "the one at 35 is the last")
+		var before := person.data.attributes.to_dict()
+		Development.develop(person, 1.0, 1.0, rng)
+		check(person.age == 35 and person.changes.is_empty()
+				and person.data.attributes.to_dict() == before,
+				"and after it he stays as he is and never turns 36")
 
 
-func test_a_newcomer_is_young_and_good_at_one_thing() -> void:
-	var rng := _rng(5)
-	var ages := {16: 0, 17: 0, 18: 0}
+func test_a_newcomer_is_eighteen_and_good_at_one_thing() -> void:
+	var rng := _rng(7)
 	var sound := true
 	var said := ""
 	var standing_out := 0.0
 	var usual := 0.0
-	var gaps := {16: 0.0, 17: 0.0, 18: 0.0}
 	var count := 600
 	for i in count:
 		var promise := 0.5 + 0.25 * rng.randf()
 		var person := Development.newcomer(rng, (i % 5) as PlayerSim.Role, promise)
 		var words := person.data.name.split(" ")
-		if not ages.has(person.age) or int(person.data.role) != i % 5 \
+		var gap := person.potential - person.rating()
+		if person.age != 18 or int(person.data.role) != i % 5 \
 				or absf(person.potential - promise) > 0.0006 or words.size() != 2 \
 				or not TeamDatabase.FIRST_NAMES.has(words[0]) or person.data.look < 0 \
 				or person.data.look > PlayerLook.LAST or not person.changes.is_empty() \
-				or person.matches != 0:
+				or person.matches != 0 \
+				or absf(gap - Development.START_GAP) > Development.START_NOISE + 0.005:
 			sound = false
-			said = "%s, %d" % [person.data.name, person.age]
+			said = "%s, %d, %.3f below what he can become" % [person.data.name, person.age, gap]
 			continue
-		ages[person.age] += 1
-		var gap := person.potential - person.rating()
-		gaps[person.age] += gap
-		if absf(gap - Development.START_GAP - 0.03 * (17 - person.age)) > 0.045:
-			sound = false
-			said = "%s is %.3f below his potential at %d" % [person.data.name, gap, person.age]
 		standing_out += _standing_out(person.data) / count
 		usual += _standing_out(TeamDatabase.make_player(rng, (i % 5) as PlayerSim.Role,
 				0.5)) / count
-	check(sound, "a newcomer has a name, a look, an age and ratings below his potential (%s)"
+	check(sound, "a newcomer has a name, a look, is 18 and has 20 points ahead of him (%s)"
 			% said)
-	check(ages[16] > 100 and ages[18] > 100 and ages[17] > ages[16] and ages[17] > ages[18],
-			"he is around seventeen: %s" % [ages])
-	check(gaps[16] / ages[16] > gaps[17] / ages[17] + 0.02
-			and gaps[17] / ages[17] > gaps[18] / ages[18] + 0.02,
-			"the younger he is, the more he has ahead of him")
-	check(standing_out > 0.13 and standing_out > usual + 0.04,
+	check(standing_out > 0.13 and standing_out > usual + 0.03,
 			"his best rating stands out by %.3f, that of any player by %.3f" % [standing_out,
 			usual])
 	check(Development.newcomer(rng, PlayerSim.Role.KEEPER, 0.1).potential
@@ -274,16 +351,77 @@ func test_a_good_team_draws_good_youngsters() -> void:
 	check(pull.call(0.95) == pull.call(0.6 + Development.PULL_REACH)
 			and pull.call(0.2) == pull.call(0.6 - Development.PULL_REACH),
 			"beyond a point it makes no difference")
-	check(Development.DIVISION_LEVELS.size() == Season.DIVISION_NAMES.size(),
-			"every division has its level")
+	check(Development.DIVISION_LEVELS.size() == Season.DIVISION_NAMES.size()
+			and Development.USUAL_UP_TO.size() == Season.DIVISION_NAMES.size(),
+			"every division has its level and its ages")
 	for division in range(1, Development.DIVISION_LEVELS.size()):
 		check(Development.promise(division, 0.2, 0.6) < Development.promise(division, 0.95, 0.6)
-				and Development.promise(division, 0.5, 0.5)
-				< Development.promise(division - 1, 0.6, 0.6) - 0.04,
-				"youngsters are better where the division is better")
+				and Development.DIVISION_LEVELS[division] < Development.DIVISION_LEVELS[division - 1]
+				and Development.USUAL_UP_TO[division] < Development.USUAL_UP_TO[division - 1],
+				"youngsters are better, and players older, where the division is better")
 	check(Development.promise(3, 0.2, 0.6) > Development.LOWEST_PROMISE
 			and Development.promise(0, 0.95, 0.6) + 3.0 * Development.PROMISE_SPREAD < 1.0,
 			"nobody is lost and nobody runs away")
+
+
+func test_the_ages_at_the_start_are_those_of_the_division() -> void:
+	var rng := _rng(8)
+	for division in Season.DIVISION_NAMES.size():
+		var oldest := Development.USUAL_UP_TO[division]
+		var teams_with: Array[int] = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+		var seen := {}
+		for i in 400:
+			var ages := Development.starting_ages(division, 8, rng)
+			var older := 0
+			for age in ages:
+				seen[age] = true
+				older += 1 if age > oldest else 0
+			teams_with[older] += 1
+		check(seen.keys().min() == 18 and seen.keys().max() == 35,
+				"%s: from 18 to 35" % Season.DIVISION_NAMES[division])
+		for age in range(18, oldest + 1):
+			check(seen.has(age), "%d is among the ages" % age)
+		if oldest == Development.LAST_AGE:
+			check(teams_with[0] == 400, "nobody is older than he may be")
+			continue
+		for older in 4:
+			check_between(teams_with[older], 60.0, 140.0, "a quarter of the teams has %d players "
+					% older + "who are older than is usual")
+		check(teams_with.slice(4).max() == 0, "and none has more than three")
+
+
+func test_ratings_follow_from_the_ages_of_a_squad() -> void:
+	var rng := _rng(9)
+	var squad := _squad(rng, [0, 1, 2, 3, 4, 0, 1, 4], [0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6])
+	var ages: Array[int] = [18, 20, 22, 25, 28, 30, 32, 35]
+	for i in squad.size():
+		squad[i].age = ages[i]
+	var bodies: Array[float] = []
+	var skills: Array[float] = []
+	for person in squad:
+		for part: Array in [[bodies, BODY], [skills, SKILL]]:
+			var sum := 0.0
+			for rating: StringName in part[1]:
+				sum += person.data.attributes.get(rating) / (part[1] as Array).size()
+			(part[0] as Array).append(sum)
+	Development.suit_to_ages(squad)
+	var mean := 0.0
+	for i in squad.size():
+		mean += squad[i].rating() / squad.size()
+		var body := 0.0
+		var skill := 0.0
+		for rating in BODY:
+			body += squad[i].data.attributes.get(rating) / BODY.size()
+		for rating in SKILL:
+			skill += squad[i].data.attributes.get(rating) / SKILL.size()
+		bodies[i] = body - bodies[i]
+		skills[i] = skill - skills[i]
+	check_near(mean, 0.6, 0.01, "together they are as good as before")
+	check(squad[0].rating() < squad[2].rating() and squad[2].rating() < squad[4].rating(),
+			"the young are not as good yet")
+	check(bodies[7] < bodies[5] - 0.12 and skills[7] > skills[5],
+			"and the old have less of a body and more skill")
+	check(squad[3].data.attributes.handling == 0.3, "the hands of a forward stay as they are")
 
 
 func test_a_whole_team_is_brought_to_a_level() -> void:
@@ -315,12 +453,12 @@ func test_a_whole_team_is_brought_to_a_level() -> void:
 
 
 func test_who_is_there_at_the_start_has_what_his_age_leaves_him() -> void:
-	var rng := _rng(6)
-	var ahead := {17: 0.0, 22: 0.0, 27: 0.0}
+	var rng := _rng(10)
+	var ahead := {18: 0.0, 22: 0.0, 27: 0.0}
 	var count := 300
 	var sound := true
 	for i in count:
-		var player := TeamDatabase.make_player(rng, (i % 5) as PlayerSim.Role, 0.6)
+		var player := TeamDatabase.make_player(rng, (i % 5) as PlayerSim.Role, 0.55)
 		for age: int in ahead:
 			var potential := Development.starting_potential(player, age, rng)
 			ahead[age] += (potential - player.rating()) / count
@@ -330,8 +468,12 @@ func test_who_is_there_at_the_start_has_what_his_age_leaves_him() -> void:
 				or absf(Development.starting_potential(player, 33, rng) - player.rating()) > 0.0006:
 			sound = false
 	check(sound, "nobody can become worse than he is, and from 28 on he is what he can be")
-	check(ahead[17] > 0.09 and ahead[17] > ahead[22] * 3.0 and ahead[22] > ahead[27] * 3.0
-			and ahead[27] > 0.0, "the younger, the more is ahead of him: %s" % [ahead])
+	check_near(ahead[18], Development.START_GAP, 0.012, "at 18 he has as much ahead as a newcomer")
+	check(ahead[18] > ahead[22] * 1.5 and ahead[22] > ahead[27] * 5.0 and ahead[27] > 0.0,
+			"the younger, the more is ahead of him: %s" % [ahead])
+	check(Development.growth_left(18) == 1.0 and Development.growth_left(28) == 0.0
+			and Development.growth_share(27) == 1.0 and Development.growth_share(28) == 0.0,
+			"the last summer before 28 brings what is left")
 	var star := TeamDatabase.make_player(rng, PlayerSim.Role.FORWARD_LEFT, 0.9)
 	Development.set_rating(star, 0.96)
 	check(Development.starting_potential(star, 18, rng) >= star.rating() - 0.0006,
@@ -339,25 +481,25 @@ func test_who_is_there_at_the_start_has_what_his_age_leaves_him() -> void:
 
 
 func test_a_player_is_worth_his_rating_and_his_years() -> void:
-	var rng := _rng(7)
-	var person := _player(rng, 3, 24, 0.6, 0.6)
-	check(person.value() == person.rating(), "at twenty-four a player is worth his rating")
+	var rng := _rng(12)
+	var person := _player(rng, 3, 28, 0.6, 0.6)
+	check(person.value() == person.rating(), "at 28 a player is worth his rating")
 	var last := 10.0
-	for age in range(16, 40):
+	for age in range(18, 36):
 		person.age = age
 		check(person.value() < last, "at %d he is worth less than a year before (%.3f)"
 				% [age, person.value()])
 		last = person.value()
-	person.age = 17
-	check_near(person.value() - person.rating(), 7 * Development.YOUTH_CREDIT, 0.0001,
+	person.age = 18
+	check_near(person.value() - person.rating(), 10 * Development.YOUTH_CREDIT, 0.0001,
 			"every year of youth counts")
-	person.age = 33
+	person.age = 34
 	check_near(person.value() - person.rating(), -4 * Development.AGE_DEBIT
-			- 5 * Development.OLD_DEBIT, 0.0001, "and the last years count most")
-	var keeper := _player(rng, 0, 26, 0.6, 0.6)
-	person.age = 24
+			- 2 * Development.OLD_DEBIT, 0.0001, "and the last years count most")
+	var keeper := _player(rng, 0, 34, 0.6, 0.6)
 	check_near(keeper.value() - keeper.rating(), person.value() - person.rating(), 0.0001,
-			"a goalkeeper is worth what somebody two years younger is")
+			"for a goalkeeper as for anybody else")
+	person.age = 24
 	var better := _player(rng, 3, 24, 0.61, 0.61)
 	better.id = 2
 	person.id = 1

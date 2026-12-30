@@ -58,9 +58,6 @@ const PREDICTION_SAMPLES := 30
 const PASS_SPIN := 0.5
 const KEEPER_REACH := 0.9
 const KEEPER_DIVE_REACH := 1.0
-const KEEPER_MAX_HEIGHT := 2.3
-## Up to this height he reaches a ball without stretching for it.
-const KEEPER_EASY_HEIGHT := 1.4
 ## Share of his reach within which he never misses the ball.
 const KEEPER_SURE_STRETCH := 0.35
 const KEEPER_MAX_HOLD_SECONDS := 6.0
@@ -89,8 +86,14 @@ const CLUMSY_SPEED := 0.04
 ## What is left of that in his own penalty area, and once he has been booked.
 const CAREFUL_IN_AREA := 0.35
 const CAREFUL_WHEN_BOOKED := 0.6
-## A shove this hard, in metres per second, brings a man down.
-const PUSH_OVER_SPEED := 2.4
+## What each point of strength one man has more than the other is worth: in his
+## chance to win a duel for the ball, and in how much less he is pushed aside
+## where their bodies meet.
+const STRENGTH_IN_DUELS := 0.08
+const STRENGTH_IN_CONTACT := 0.7
+## So many metres further from the ball a man may be and still get his head to it
+## first, for each point he jumps better than the other.
+const JUMP_EDGE := 0.8
 ## How near to the goal a chance is a clear one, and an attack a promising one.
 const CLEAR_CHANCE_RANGE := 13.0
 const PROMISING_RANGE := 22.0
@@ -102,9 +105,11 @@ const COVERING_WIDTH := 3.0
 const FORFEIT_SENT_OFF := 3
 const FORFEIT_GOALS := 3
 ## A header goes at the goal, or away from the own one, from this near; how
-## wide it goes, in degrees; and no ball faster than this is headed.
+## wide it goes, in degrees, and how wide one to a team-mate; and no ball faster
+## than this is headed.
 const HEADER_RANGE := 9.0
 const HEADER_ERROR := 8.5
+const HEADED_PASS_ERROR := 9.0
 const HEADER_FASTEST_BALL := 17.0
 ## A corner to somebody further away than this is a cross, which reaches him
 ## at this height.
@@ -208,6 +213,9 @@ var saves: Array[int] = [0, 0]
 ## Challenges for the ball, and how many of them won it.
 var challenges: Array[int] = [0, 0]
 var tackles: Array[int] = [0, 0]
+## Per player id: how often he has won the ball off the other team, in a duel,
+## with a slide or by bringing one of its passes under control.
+var balls_won := PackedInt32Array()
 var possession_ticks: Array[int] = [0, 0]
 ## Fouls given against each team, and the cards shown to it.
 var fouls: Array[int] = [0, 0]
@@ -263,6 +271,7 @@ func _init(seed_value := 1) -> void:
 	prediction.resize(PREDICTION_SAMPLES)
 	intercept_times.resize(players.size())
 	intercept_points.resize(players.size())
+	balls_won.resize(players.size())
 	_more_people.resize(2 * MAX_PEOPLE)
 	_more_people.fill(false)
 	_more_players.resize(2 * MAX_PEOPLE)
@@ -799,8 +808,11 @@ func _separate_players() -> void:
 			elif b.frozen and not a.frozen:
 				a.position -= push
 			else:
-				a.position -= push * 0.5
-				b.position += push * 0.5
+				# Shoulder to shoulder the stronger one keeps his line.
+				var ahead := STRENGTH_IN_CONTACT \
+						* (a.attributes.strength - b.attributes.strength)
+				a.position -= push * clampf(0.5 - ahead, 0.0, 1.0)
+				b.position += push * clampf(0.5 + ahead, 0.0, 1.0)
 
 
 # --- ball contacts ------------------------------------------------------------
@@ -840,14 +852,14 @@ func _ball_contacts() -> void:
 			var reach := KEEPER_DIVE_REACH if p.dive_time > 0.0 else KEEPER_REACH
 			# Where he may use his hands he does, also for a ball at his feet.
 			var at_feet := p.dive_time <= 0.0 and p.can_reach(ball.position)
-			if ball.position.y <= KEEPER_MAX_HEIGHT \
+			if ball.position.y <= p.attributes.catch_height() \
 					and (flat_distance(p.position, ball.position) <= reach or at_feet):
 				_keeper_save(p)
 				return
 		if p.dive_time > 0.0:
 			continue
 		if p.can_head(ball.position) and ball.velocity.length() < HEADER_FASTEST_BALL:
-			_head(p)
+			_head(_first_in_the_air(p, order))
 			return
 		if not p.can_reach(ball.position):
 			continue
@@ -866,6 +878,23 @@ func _ball_contacts() -> void:
 		return
 
 
+## Who gets his head to a ball `p` could head, the nearest to it who can: `p`,
+## unless an opponent who can as well jumps so much better that it makes up
+## for the distance.
+func _first_in_the_air(p: PlayerSim, order: Array[int]) -> PlayerSim:
+	var best := p
+	for id in order:
+		var other := players[id]
+		if other.team == p.team or other.is_keeper() or other.sent_off \
+				or other.is_busy() or other.touch_lock > 0.0 \
+				or not other.can_head(ball.position):
+			continue
+		if _foot_distances[id] - _foot_distances[best.id] \
+				< JUMP_EDGE * (other.attributes.jumping - best.attributes.jumping):
+			best = other
+	return best
+
+
 func _closer_to_ball(a: int, b: int) -> bool:
 	if _foot_distances[a] != _foot_distances[b]:
 		return _foot_distances[a] < _foot_distances[b]
@@ -873,6 +902,8 @@ func _closer_to_ball(a: int, b: int) -> bool:
 
 
 func _register_touch(p: PlayerSim, controlled: bool, deliberate := true) -> void:
+	if controlled and pass_receiver >= 0 and players[pass_receiver].team != p.team:
+		balls_won[p.id] += 1
 	last_touch_player = p.id
 	last_touch_team = p.team
 	last_touch_tick = tick_count
@@ -926,6 +957,7 @@ func _slide_plays_ball(p: PlayerSim) -> void:
 		from = controller
 		players[from].touch_lock = maxf(players[from].touch_lock, 0.35)
 		tackles[p.team] += 1
+		balls_won[p.id] += 1
 	var direction := SameMath.turned(p.heading, rng.randf_range(-0.5, 0.5))
 	var speed := p.velocity.length() * 0.8 + rng.randf_range(2.5, 4.5)
 	ball.velocity = Vector3(direction.x * speed, rng.randf_range(0.0, 1.5), direction.z * speed)
@@ -943,7 +975,7 @@ func _slide_hits(p: PlayerSim, victim: PlayerSim) -> void:
 	var from_side := not from_behind and approach > 0.15
 	if p.slide_touched_ball and not from_behind:
 		# He played the ball first: a fair tackle. The opponent stumbles.
-		victim.velocity *= 0.3
+		victim.velocity *= victim.attributes.kept_stumbling()
 		victim.touch_lock = maxf(victim.touch_lock, 0.4)
 		return
 	var foul := _describe_foul(Foul.Kind.SLIDE, p, victim)
@@ -1164,10 +1196,13 @@ func _challenge(p: PlayerSim, carrier: PlayerSim) -> void:
 	var to_challenger := flat(p.position - carrier.position).normalized()
 	var exposed := carrier.heading.dot(to_challenger)
 	var pace := carrier.velocity.length() / carrier.attributes.top_speed()
-	# Good control shields the ball, and the quicker man gets away or gets there.
+	# Good control shields the ball, the quicker man gets away or gets there, and
+	# the stronger one holds the other off.
 	var chance := clampf(0.4 + 0.3 * exposed + 0.15 * pace
 			- (carrier.attributes.control - 0.6) * 0.17
-			- (carrier.attributes.pace - p.attributes.pace) * 0.04, 0.1, 0.9)
+			- (carrier.attributes.pace - p.attributes.pace) * 0.04
+			- (carrier.attributes.strength - p.attributes.strength) * STRENGTH_IN_DUELS,
+			0.1, 0.9)
 	if rng.randf() > chance:
 		p.touch_lock = 0.5
 		events.append({"type": &"beaten", "player": p.id, "by": carrier.id})
@@ -1183,6 +1218,7 @@ func _challenge(p: PlayerSim, carrier: PlayerSim) -> void:
 	p.touch_lock = 0.2
 	carrier.touch_lock = 0.3
 	tackles[p.team] += 1
+	balls_won[p.id] += 1
 	_register_touch(p, false, false)
 	_last_played_by = p.id
 	events.append({"type": &"tackle", "player": p.id, "from": carrier.id})
@@ -1214,11 +1250,12 @@ func _maybe_foul(p: PlayerSim, carrier: PlayerSim, exposed: float,
 	var foul := _describe_foul(kind, p, carrier)
 	foul.from_behind = from_behind
 	foul.from_side = from_side
-	if kind == Foul.Kind.TRIP or (kind == Foul.Kind.PUSH and closing > PUSH_OVER_SPEED):
+	if kind == Foul.Kind.TRIP or (kind == Foul.Kind.PUSH
+			and closing > carrier.attributes.push_over_speed()):
 		_bring_down(p, carrier, foul)
 	else:
 		# He keeps his feet, but not his stride.
-		carrier.velocity *= 0.4
+		carrier.velocity *= carrier.attributes.kept_stride()
 		carrier.touch_lock = maxf(carrier.touch_lock, 0.3)
 	events.append({"type": &"contact", "player": p.id, "victim": carrier.id,
 			"kind": foul.kind_name()})
@@ -1309,19 +1346,19 @@ func _head(p: PlayerSim) -> void:
 	var target_id := p.pending_target
 	p.cancel_action()
 	p.touch_lock = 0.4
-	var skill := p.attributes.control
 	if goal_distance < HEADER_RANGE and action != PlayerCommand.Action.PASS:
 		var keeper := keeper_of(1 - p.team)
 		var corner := (-1.0 if keeper.position.z * dir > 0.0 else 1.0) * dir
 		var target := goal + Vector3(0.0, 0.7, corner * (pitch.goal_half_width - 0.5))
 		if asked and absf(aim.z) > 0.3:
 			target.z = signf(aim.z) * (pitch.goal_half_width - 0.5)
-		var sigma := deg_to_rad(HEADER_ERROR * (1.4 - 0.8 * skill)) * (1.0 + 0.5 * pressure_on(p))
+		var sigma := deg_to_rad(HEADER_ERROR * p.attributes.header_error()) \
+				* (1.0 + 0.5 * pressure_on(p))
 		target.z += dir * goal_distance * SameMath.tangent(SameMath.bell(rng, 0.0, sigma))
 		target.y = maxf(Ball.RADIUS, target.y
 				+ goal_distance * SameMath.tangent(SameMath.bell(rng, 0.0, sigma)))
 		ball.velocity = Kicks.velocity_through(ball.position, target,
-				lerpf(10.0, 13.5, p.attributes.shooting))
+				p.attributes.header_speed())
 		ball.spin = Vector3.ZERO
 		_register_touch(p, false)
 		_shot_tick = tick_count
@@ -1344,7 +1381,8 @@ func _head(p: PlayerSim) -> void:
 	else:
 		var to := flat(receiver.position + receiver.velocity * 0.5 - ball.position)
 		var direction := SameMath.turned(to.normalized(),
-				SameMath.bell(rng, 0.0, deg_to_rad(9.0 * (1.4 - 0.8 * skill))))
+				SameMath.bell(rng, 0.0, deg_to_rad(
+				HEADED_PASS_ERROR * p.attributes.header_error())))
 		ball.velocity = direction * clampf(to.length() * 1.3, 4.0, 10.0) + Vector3(0.0, 0.5, 0.0)
 	ball.spin = Vector3.ZERO
 	_register_touch(p, false)
@@ -1478,7 +1516,7 @@ func _kick_penalty(p: PlayerSim, aim: Vector3, power: float) -> void:
 			across = signf(aim.z) * inside
 	var target := Vector3(goal_x, 0.2 + 1.5 * power * power, across)
 	var distance := flat_distance(ball.position, target)
-	var speed := lerpf(15.0, 27.0, power) * lerpf(0.9, 1.1, p.attributes.shooting)
+	var speed := lerpf(15.0, 27.0, power) * p.attributes.shot_speed()
 	var sigma := deg_to_rad(lerpf(1.0, 4.0, power) * lerpf(1.6, 0.7, p.attributes.shooting))
 	target.z += attack_dir[p.team] * distance * SameMath.tangent(SameMath.bell(rng, 0.0, sigma))
 	target.y = maxf(Ball.RADIUS,
@@ -1517,7 +1555,7 @@ func _keeper_save(p: PlayerSim) -> void:
 	if approach.length() > 1.0:
 		var along := maxf(0.0, to_keeper.dot(approach.normalized()))
 		passing = sqrt(maxf(0.0, to_keeper.length_squared() - along * along))
-	var high := maxf(0.0, ball.position.y - KEEPER_EASY_HEIGHT)
+	var high := maxf(0.0, ball.position.y - p.attributes.easy_catch_height())
 	var stretch := sqrt(passing * passing + high * high) / reach
 	var miss := (stretch - KEEPER_SURE_STRETCH) * clampf((relative_speed - 8.0) / 15.0, 0.0, 1.5) \
 			* p.attributes.save_error()
@@ -1885,3 +1923,7 @@ func _roll_attributes(p: PlayerSim) -> void:
 	if p.role == PlayerSim.Role.FORWARD_LEFT or p.role == PlayerSim.Role.FORWARD_RIGHT:
 		a.shooting += 0.1
 		a.pace += 0.05
+	# These follow from what has been rolled.
+	a.strength = a.stamina
+	a.jumping = a.acceleration
+	a.heading = (a.control + a.shooting) * 0.5

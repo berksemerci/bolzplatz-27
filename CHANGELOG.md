@@ -13,7 +13,7 @@ code nor data.
 
 - A match simulation of its own in fixed steps of a sixtieth of a second:
   ball physics with spin, bounces and a fence that plays along, players with
-  momentum, stamina and seven ratings, passes, shots with aim and power,
+  momentum, stamina and ten ratings, passes, shots with aim and power,
   tackles, slides, a goalkeeper who dives, catches, parries and throws.
 - Rules and a referee: kick-off, kick-ins, corners, goal kicks, free kicks
   with a wall, penalties, advantage, two halves, and for a match that somebody
@@ -46,8 +46,14 @@ code nor data.
   quick results for the matches nobody plays, and a cup of its own for four,
   eight or sixteen teams.
 - A career: one team over as many seasons as you like, from the Third
-  Division up, with players who grow, slow down and stop, newcomers, swaps
-  with other teams, and a target for every season.
+  Division up, with newcomers, swaps with other teams, and a target for every
+  season.
+- Players who age. They get better up to 28, hold until 32 and then lose pace,
+  strength and spring while their skill still grows. Their hair turns grey from
+  30 on, and nobody looks like anybody else. Everybody plays his last season at
+  35, and a youngster of 18 from the club's own youth has his place. Those of a
+  good season learn faster than those of a poor one. The better a division, the
+  older the players in it.
 - A ground of your own in the career. It begins as an empty lot with rubbish
   bins for goals on bare earth. Matches bring in money, more for those who
   win, and money builds it up in sixty small steps: goals and nets, surface,
