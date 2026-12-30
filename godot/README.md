@@ -1349,10 +1349,11 @@ mesh for them. One place after the other is rebuilt in Blender.
 - **Surroundings** (`stadium_view.gd` and `scenery/`). One script for each of
   the thirteen kinds of places, from the harbour to the rooftop, puts together
   what stands there, merged into five meshes. Nothing tall stands between the
-  camera and the pitch. The harbour, the canal and the empty lot were made in
-  Blender, by the scripts in [`blender/harbour`](../blender/harbour),
-  [`blender/canal`](../blender/canal) and [`blender/lot`](../blender/lot); they
-  lie in `art/models`. `baked_place.gd` puts such a place up: a few large meshes
+  camera and the pitch. The harbour, the canal, the terraced houses and the
+  empty lot were made in Blender, by the scripts in
+  [`blender/harbour`](../blender/harbour), [`blender/canal`](../blender/canal),
+  [`blender/terraces`](../blender/terraces) and [`blender/lot`](../blender/lot);
+  they lie in `art/models`. `baked_place.gd` puts such a place up: a few large meshes
   with a light map for the day, the evening and the night, copies of trees,
   cars and benches, and water, under which everything it reflects stands a
   second time upside down.

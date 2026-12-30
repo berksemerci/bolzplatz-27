@@ -235,9 +235,9 @@ func test_every_ground_is_built_without_a_window() -> void:
 			built[str(sizes)] = true
 			others += 1
 		check(made == [GroundData.Setting.HARBOUR, GroundData.Setting.CANAL,
-				GroundData.Setting.LOT].has(ground.setting),
-				"%s has models made in Blender if it is a harbour, a canal or an empty lot"
-				% ground.name)
+				GroundData.Setting.TERRACES, GroundData.Setting.LOT].has(ground.setting),
+				"%s has models made in Blender if it is a harbour, a canal, terraced houses"
+				% ground.name + " or an empty lot")
 		check(made or (sizes[0] > 2000 and sizes[1] > 2000),
 				"%s has houses and things around it (%s vertices)" % [ground.name, sizes])
 		check(stadium.get_child_count() == 5 + int(made) + int(ground.masts),
@@ -258,7 +258,7 @@ func test_every_ground_is_built_without_a_window() -> void:
 				"%s has no more patches of ground than there is room for" % ground.name)
 		check(int(lighting.time_of_day) == int(ground.time_of_day) and lighting.masts == ground.masts,
 				"%s is lit as it usually is" % ground.name)
-	check(others == 15 and built.size() == others,
+	check(others == 13 and built.size() == others,
 			"no two of the grounds built in code are alike (%d of %d)" % [built.size(), others])
 	stadium.free()
 	cage.free()
@@ -267,7 +267,7 @@ func test_every_ground_is_built_without_a_window() -> void:
 
 func test_a_ground_is_built_the_same_every_time() -> void:
 	var pitch := Pitch.new()
-	var ground := GroundDatabase.new().find("mill-lane")
+	var ground := GroundDatabase.new().find("parkside")
 	var first := StadiumView.new()
 	first.build(pitch, ground)
 	var second := StadiumView.new()
