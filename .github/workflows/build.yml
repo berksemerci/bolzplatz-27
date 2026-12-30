@@ -89,7 +89,7 @@ jobs:
         run: |
           set -euo pipefail
           file="Godot_v${GODOT_VERSION}_linux.x86_64"
-          curl --fail --location --silent --show-error --retry 3 \
+          curl --fail --location --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors \
             --output "${RUNNER_TEMP}/godot.zip" \
             "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/${file}.zip"
           echo "${GODOT_SHA512}  ${RUNNER_TEMP}/godot.zip" | sha512sum --check
@@ -110,7 +110,7 @@ jobs:
         if: steps.template.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
-          curl --fail --location --silent --show-error --retry 3 \
+          curl --fail --location --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors \
             --output "${RUNNER_TEMP}/templates.tpz" \
             "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
           echo "${TEMPLATES_SHA512}  ${RUNNER_TEMP}/templates.tpz" | sha512sum --check

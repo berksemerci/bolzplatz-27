@@ -9,13 +9,39 @@ Bolzplatz 27 is an unofficial, open-source continuation of
 *Slam Soccer 2006* and *Coup de Foot 2006*), the comic-style 3D football game
 by Xenoage Software.
 
-> **Status:** early days. A first playable prototype of the new game lives in
-> [`godot/`](godot/README.md): one five-a-side match with placeholder
-> graphics, against the computer or with two players on one machine. There
-> are no downloads yet; it runs from the Godot editor.
+![A match at the Old Harbour](docs/screenshots/match.jpg)
+
+> **Status:** the game is there from kick-off to career, and the first
+> release is being prepared. Until it is out there are no downloads: the game
+> runs from the [Godot editor](godot/README.md#running-it).
 
 This project is an independent community fork. It is not affiliated with or
 endorsed by Xenoage Software.
+
+## The game
+
+Five against five in a cage: small pitch, no offside, kick-ins instead of
+throw-ins, a referee who does not see everything.
+
+- **Matches** against the computer at five levels, with up to four people on
+  one machine, or against somebody on another one.
+- **A career from the bottom up.** It begins in the lowest of four divisions,
+  on bare earth with rubbish bins for goals. Win, and the money builds the
+  place up step by step: posts and nets, turf, a fence, stands, floodlights.
+- **Season and cup** with thirty-two invented teams.
+- **Your own teams and grounds**: an editor for teams, their kits and players,
+  and one for the place they play at.
+- **Keyboard, gamepad and mouse** throughout; every key can be changed.
+- Windows, Linux, macOS and the browser.
+
+How to play is in [docs/playing.md](docs/playing.md).
+
+| | |
+|---|---|
+| ![A career begins on an empty lot](docs/screenshots/lot.jpg) | ![Some seasons later](docs/screenshots/ground.jpg) |
+| ![A night match on the roof of a tower block](docs/screenshots/night.jpg) | ![An evening match by the canal](docs/screenshots/evening.jpg) |
+| ![Building up the ground](docs/screenshots/building.jpg) | ![The table of a season](docs/screenshots/season.jpg) |
+| ![The squad in the team editor](docs/screenshots/teams.jpg) | ![The ground editor](docs/screenshots/grounds.jpg) |
 
 ## Goals
 
@@ -30,27 +56,29 @@ endorsed by Xenoage Software.
 
 ## Roadmap
 
-| Phase | Scope |
-|---|---|
-| 0 — Legal compliance | Licence audit, removal of the Gold Edition and the original assets, trademark check, preserving the original copyright notices |
-| 1 — Project revival | Clean repository, analysis of the original game's architecture, rules and dependencies |
-| 2 — Engine modernization | Modern engine, physics, performance, platform support |
-| 3 — Visual modernization | New characters, stadiums, animations, interface, sound and visual identity |
-| 4 — Gameplay modernization | AI, career mode, tournaments, team editor, stadium editor, multiplayer |
-| 5 — Bolzplatz 27 release | Platform packages, licence compliance checks, first stable release |
+| Phase | Scope | State |
+|---|---|---|
+| 0 — Legal compliance | Licence audit, removal of the Gold Edition and the original assets, trademark check, preserving the original copyright notices | Done |
+| 1 — Project revival | Clean repository, analysis of the original game's architecture, rules and dependencies | Done |
+| 2 — Engine modernization | Modern engine, physics, performance, platform support | Done |
+| 3 — Visual modernization | New characters, stadiums, animations, interface, sound and visual identity | Done for the first release |
+| 4 — Gameplay modernization | AI, career mode, tournaments, team editor, stadium editor, multiplayer | Done for the first release |
+| 5 — Bolzplatz 27 release | Platform packages, licence compliance checks, first stable release | In progress |
 
-The project is currently in Phase 2. Phase 1 produced the
-[legacy analysis](docs/legacy-analysis.md): how the original game works, with
-which numbers, where it is broken, and what follows for the rebuild. Phase 2
-started with the [Godot project](godot/README.md): a match simulation written
-from scratch, with its own ball physics, that runs in fixed steps and is
-covered by tests.
+Phase 1 produced the [legacy analysis](docs/legacy-analysis.md): how the
+original game works, with which numbers, where it is broken, and what follows
+for the rebuild. Everything after it is the
+[Godot project](godot/README.md): a match simulation written from scratch,
+with its own ball physics, that runs in fixed steps and is covered by tests,
+and the game around it. What came when is in the [changelog](CHANGELOG.md).
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
 | `docs/` | Project documentation, starting with the [legacy analysis](docs/legacy-analysis.md) |
+| `docs/playing.md` | [How to play](docs/playing.md): controls, tips, rules, ways to play, and what to do if something is wrong |
+| `docs/screenshots/` | The pictures above, taken by `godot/tools/take_pictures.gd` |
 | `docs/building.md` | [How the game is exported](docs/building.md) for Windows, Linux, macOS and the Web, what goes into a package and how a release is made |
 | `packaging/` | What every package carries besides the game: the notes for players and the scripts that add them and the licences |
 | `CHANGELOG.md` | [What changed](CHANGELOG.md) in each version |
