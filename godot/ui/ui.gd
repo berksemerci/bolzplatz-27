@@ -137,8 +137,11 @@ static func forfeit(setup: MatchSetup, loser := -1, sim: MatchSim = null) -> Mat
 	if sim == null and setup == _left_setup:
 		sim = _left_sim
 	if sim != null and sim.score[1 - loser] - sim.score[loser] > FORFEIT_GOALS:
-		return MatchResult.from_sim(sim, setup)
+		var beaten := MatchResult.from_sim(sim, setup)
+		beaten.given_up = true
+		return beaten
 	var result := MatchResult.new()
+	result.given_up = true
 	for team in 2:
 		result.team_ids[team] = setup.teams[team].id
 		result.team_names[team] = setup.teams[team].name

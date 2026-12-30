@@ -31,6 +31,8 @@ const KICK_HARD := &"kick_hard"
 const BOUNCE := &"bounce"
 const BALL_BODY := &"ball_body"
 const POST := &"post"
+const BIN := &"bin"
+const TIMBER := &"timber"
 const FENCE := &"fence"
 const NET := &"net"
 const CATCH := &"catch"
@@ -57,7 +59,8 @@ const UI_BACK := &"ui_back"
 
 ## All sounds, in the order they are listed.
 const SOUNDS: Array[StringName] = [
-	KICK_SOFT, KICK_MEDIUM, KICK_HARD, BOUNCE, BALL_BODY, POST, FENCE, NET, CATCH, PARRY,
+	KICK_SOFT, KICK_MEDIUM, KICK_HARD, BOUNCE, BALL_BODY, POST, BIN, TIMBER, FENCE, NET, CATCH,
+	PARRY,
 	TACKLE, SLIDE, FALL, WHISTLE_SHORT, WHISTLE_LONG, WHISTLE_DOUBLE, WHISTLE_TRIPLE,
 	TRAFFIC_LOOP, WIND_LOOP, CROWD_LOOP, CROWD_CHEER, CROWD_OOH, CROWD_APPLAUSE,
 	BIRD_CHIRP, BIRD_TRILL, BIRD_CALL, UI_MOVE, UI_CONFIRM, UI_BACK]
@@ -133,8 +136,8 @@ static func close() -> void:
 		_shared = null
 
 
-## Begins to make the sounds. Without threads, as on the Web, they are here
-## when this returns.
+## Begins to make the sounds. Without threads they are here when this
+## returns.
 func _init() -> void:
 	if OS.has_feature("threads"):
 		_thread = Thread.new()
@@ -209,6 +212,8 @@ static func _make(sound: StringName) -> AudioStreamWAV:
 		BOUNCE: wav = _wav(_bounce(rng), RATE, 0.6)
 		BALL_BODY: wav = _wav(_ball_body(rng), RATE, 0.6)
 		POST: wav = _wav(_post(rng), RATE, 0.8)
+		BIN: wav = _wav(_bin(rng), RATE, 0.8)
+		TIMBER: wav = _wav(_timber(rng), RATE, 0.75)
 		FENCE: wav = _wav(_fence(rng), RATE, 0.7)
 		NET: wav = _wav(_net(rng), RATE, 0.5)
 		CATCH: wav = _wav(_catch(rng), RATE, 0.6)
@@ -319,6 +324,49 @@ static func _post(rng: RandomNumberGenerator) -> PackedFloat32Array:
 	_shape(click, 0.0002, 0.0, 0.002, RATE)
 	_layer(buf, click, 0.5)
 	_fade(buf, 0.0, 0.2, RATE)
+	return buf
+
+
+## The ball against a rubbish bin of thin sheet steel.
+## - drum: the empty bin booms on five modes from 118 Hz up that do not fit
+##   together, and dies fast;
+## - sheet: the ball's own thump and a dull clang at 640 and 1130 Hz;
+## - lid: it jumps and falls back twice, each time a short rattle.
+static func _bin(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var buf := _silence(0.8, RATE)
+	for mode: Vector3 in [Vector3(118.0, 0.8, 0.09), Vector3(197.0, 0.6, 0.08),
+			Vector3(283.0, 0.45, 0.07), Vector3(641.0, 0.3, 0.05), Vector3(1130.0, 0.2, 0.035)]:
+		_add_mode(buf, 0, mode.x, mode.y, mode.z, RATE)
+	_add_thump(buf, 0, 150.0, 70.0, 0.015, 0.8, 0.04, RATE)
+	for fall: Vector2 in [Vector2(0.09, 0.45), Vector2(0.21, 0.28), Vector2(0.28, 0.14)]:
+		var at := int(fall.x * RATE)
+		for hz: float in [870.0, 1420.0, 2310.0, 3650.0]:
+			_add_mode(buf, at, hz * rng.randf_range(0.97, 1.03), fall.y * 0.4, 0.03, RATE)
+	var click := _noise(0.02, RATE, rng)
+	_high_pass(click, 900.0, RATE)
+	_shape(click, 0.0002, 0.0, 0.004, RATE)
+	_layer(buf, click, 0.5)
+	_saturate(buf, 1.4)
+	_fade(buf, 0.0, 0.2, RATE)
+	return buf
+
+
+## The ball against a post or a board of timber: a dull knock that is over at
+## once. Wood swallows its own ringing, the high modes first, and a board that
+## is nailed to a post chatters against it once more.
+static func _timber(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var buf := _silence(0.4, RATE)
+	for mode: Vector3 in [Vector3(164.0, 0.9, 0.05), Vector3(312.0, 0.7, 0.035),
+			Vector3(547.0, 0.45, 0.022), Vector3(905.0, 0.3, 0.014)]:
+		_add_mode(buf, 0, mode.x, mode.y, mode.z, RATE)
+		_add_mode(buf, int(0.052 * RATE), mode.x * 1.07, mode.y * 0.16, mode.z * 0.7, RATE)
+	_add_thump(buf, 0, 130.0, 70.0, 0.015, 0.8, 0.04, RATE)
+	var click := _noise(0.02, RATE, rng)
+	_high_pass(click, 700.0, RATE)
+	_shape(click, 0.0002, 0.0, 0.003, RATE)
+	_layer(buf, click, 0.45)
+	_saturate(buf, 1.3)
+	_fade(buf, 0.0, 0.1, RATE)
 	return buf
 
 

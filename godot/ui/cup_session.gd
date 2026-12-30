@@ -36,8 +36,8 @@ var last_given_up := false
 var last_quick := false
 
 
-## A cup of these teams, drawn at random, or null if their number is not 4,
-## 8 or 16. `own_team_id` is the person's team, or "". Everything left to
+## A cup of these teams, drawn at random, or null if their number is not one of
+## Cup.SIZES. `own_team_id` is the person's team, or "". Everything left to
 ## chance follows from `seed_value`; without one, every cup is different.
 static func create(entrants: Array[TeamData], own_team_id := "", seed_value := -1) -> CupSession:
 	var session := CupSession.new()

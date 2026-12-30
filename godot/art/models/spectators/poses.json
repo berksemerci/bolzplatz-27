@@ -1,0 +1,237 @@
+{
+ "rate": 12.5,
+ "bones": 15,
+ "rows": 1354,
+ "seat": 0.44,
+ "necks": [
+  [
+   0.0,
+   1.49,
+   -0.012
+  ],
+  [
+   0.0,
+   1.045,
+   -0.01
+  ]
+ ],
+ "clips": [
+  {
+   "name": "rest",
+   "start": 0,
+   "attack": 0,
+   "loop": 48,
+   "release": 0
+  },
+  {
+   "name": "tense",
+   "start": 48,
+   "attack": 8,
+   "loop": 36,
+   "release": 9
+  },
+  {
+   "name": "crossed",
+   "start": 101,
+   "attack": 8,
+   "loop": 36,
+   "release": 9
+  },
+  {
+   "name": "chin",
+   "start": 154,
+   "attack": 8,
+   "loop": 36,
+   "release": 9
+  },
+  {
+   "name": "back",
+   "start": 207,
+   "attack": 8,
+   "loop": 36,
+   "release": 9
+  },
+  {
+   "name": "talk_left",
+   "start": 260,
+   "attack": 8,
+   "loop": 30,
+   "release": 9
+  },
+  {
+   "name": "talk_right",
+   "start": 307,
+   "attack": 8,
+   "loop": 30,
+   "release": 9
+  },
+  {
+   "name": "clap",
+   "start": 354,
+   "attack": 6,
+   "loop": 20,
+   "release": 8
+  },
+  {
+   "name": "shout",
+   "start": 388,
+   "attack": 5,
+   "loop": 16,
+   "release": 8
+  },
+  {
+   "name": "point",
+   "start": 417,
+   "attack": 6,
+   "loop": 25,
+   "release": 8
+  },
+  {
+   "name": "cheer",
+   "start": 456,
+   "attack": 5,
+   "loop": 7,
+   "release": 13
+  },
+  {
+   "name": "fists",
+   "start": 481,
+   "attack": 5,
+   "loop": 7,
+   "release": 12
+  },
+  {
+   "name": "ovation",
+   "start": 505,
+   "attack": 7,
+   "loop": 14,
+   "release": 13
+  },
+  {
+   "name": "seated",
+   "start": 539,
+   "attack": 5,
+   "loop": 14,
+   "release": 10
+  },
+  {
+   "name": "head",
+   "start": 568,
+   "attack": 5,
+   "loop": 24,
+   "release": 12
+  },
+  {
+   "name": "slump",
+   "start": 609,
+   "attack": 8,
+   "loop": 24,
+   "release": 14
+  },
+  {
+   "name": "gasp",
+   "start": 655,
+   "attack": 4,
+   "loop": 10,
+   "release": 11
+  },
+  {
+   "name": "stand",
+   "start": 680,
+   "attack": 0,
+   "loop": 60,
+   "release": 0
+  },
+  {
+   "name": "stand_crossed",
+   "start": 740,
+   "attack": 7,
+   "loop": 48,
+   "release": 9
+  },
+  {
+   "name": "stand_talk_left",
+   "start": 804,
+   "attack": 7,
+   "loop": 30,
+   "release": 9
+  },
+  {
+   "name": "stand_talk_right",
+   "start": 850,
+   "attack": 7,
+   "loop": 30,
+   "release": 9
+  },
+  {
+   "name": "stand_clap",
+   "start": 896,
+   "attack": 6,
+   "loop": 20,
+   "release": 8
+  },
+  {
+   "name": "stand_cheer",
+   "start": 930,
+   "attack": 5,
+   "loop": 7,
+   "release": 10
+  },
+  {
+   "name": "stand_fists",
+   "start": 952,
+   "attack": 5,
+   "loop": 7,
+   "release": 10
+  },
+  {
+   "name": "stand_head",
+   "start": 974,
+   "attack": 5,
+   "loop": 24,
+   "release": 11
+  },
+  {
+   "name": "stand_gasp",
+   "start": 1014,
+   "attack": 4,
+   "loop": 10,
+   "release": 9
+  },
+  {
+   "name": "applaud",
+   "start": 1037,
+   "attack": 9,
+   "loop": 20,
+   "release": 13
+  },
+  {
+   "name": "stand_drink",
+   "start": 1079,
+   "attack": 7,
+   "loop": 60,
+   "release": 9
+  },
+  {
+   "name": "vend",
+   "start": 1155,
+   "attack": 0,
+   "loop": 75,
+   "release": 0
+  },
+  {
+   "name": "vend_offer",
+   "start": 1230,
+   "attack": 8,
+   "loop": 50,
+   "release": 10
+  },
+  {
+   "name": "vend_call",
+   "start": 1298,
+   "attack": 8,
+   "loop": 38,
+   "release": 10
+  }
+ ]
+}

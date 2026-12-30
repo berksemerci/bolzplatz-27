@@ -384,10 +384,10 @@ func test_what_is_not_a_league_is_not_read_as_one() -> void:
 			"a fixture that is a number is not read")
 
 
-func test_a_cup_is_for_four_eight_or_sixteen_teams() -> void:
-	for count: int in [0, 2, 3, 6, 12, 32]:
+func test_a_cup_is_for_four_eight_sixteen_or_thirty_two_teams() -> void:
+	for count: int in [0, 2, 3, 6, 12, 24, 64]:
 		check(Cup.create("Cup", _teams(count), _rng(1)) == null, "%d teams make no cup" % count)
-	for count: int in [4, 8, 16]:
+	for count: int in [4, 8, 16, 32]:
 		check(Cup.create("Cup", _teams(count), _rng(1)) != null, "%d teams make a cup" % count)
 
 
@@ -395,7 +395,8 @@ func test_the_rounds_of_a_cup_have_their_names() -> void:
 	var names := {
 		4: "Semi-final, Final",
 		8: "Quarter-final, Semi-final, Final",
-		16: "Round of 16, Quarter-final, Semi-final, Final"}
+		16: "Round of 16, Quarter-final, Semi-final, Final",
+		32: "Round of 32, Round of 16, Quarter-final, Semi-final, Final"}
 	for count: int in names:
 		var cup := Cup.create("Cup", _teams(count), _rng(1))
 		var found: Array[String] = []
@@ -440,7 +441,7 @@ func test_winners_go_through_and_losers_go_out() -> void:
 	var rng := _rng(40)
 	for r in cup.round_count():
 		check(cup.current_round() == r, "round %d is on" % r)
-		var in_it := 8 >> r
+		var in_it := 16 >> r
 		var played := cup.play_round(r, rng)
 		check(played.size() == in_it, "%s: %d ties are played" % [cup.round_name(r), in_it])
 		var still_in := 0
@@ -467,7 +468,7 @@ func test_winners_go_through_and_losers_go_out() -> void:
 	var winner := cup.winner_id()
 	check(winner != "" and cup.is_in(winner) and cup.knocked_out_in(winner) == -1
 			and cup.reached(winner) == "Winner", "the winner of the final wins the cup")
-	check(cup.fixtures_of(winner).size() == 4, "after four ties")
+	check(cup.fixtures_of(winner).size() == 5, "after five ties")
 	check(cup.next_fixture(winner) == null, "and has nothing left to play")
 
 

@@ -35,6 +35,17 @@ var title := "Friendly"
 var needs_winner := false
 ## Where the match is played, or null for the home team's ground.
 var ground: GroundData
+## How many people watch, or -1 for as many as the ground has room for (see
+## Seating.capacity).
+var crowd := -1
+## What is new at the ground since the last match there, for the camera to
+## show before the kick-off: stops of a GroundTour.
+var news: Array[Dictionary] = []
+## What is new behind its stands, for the camera to pass as the teams come in.
+var news_outside := ""
+## True if the teams are seen coming in before the kick-off, at a ground that
+## has room around it for that (see MatchEntrance).
+var entrance := false
 ## The time of day as GroundData.Daytime counts it, or -1 for the time the
 ## ground is usually played at.
 var time_of_day := -1
@@ -106,6 +117,8 @@ func free_slot(team: int) -> String:
 ## five who play for each team.
 func create_sim() -> MatchSim:
 	var sim := MatchSim.new(seed_value if seed_value >= 0 else randi())
+	if ground != null:
+		ground.lay_out(sim.pitch)
 	sim.half_seconds = half_seconds
 	sim.needs_winner = needs_winner
 	sim.extra_half_seconds = half_seconds / 3.0

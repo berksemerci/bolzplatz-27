@@ -91,7 +91,10 @@ func _draw() -> void:
 				UiTheme.SIZE_SMALL + 1, UiTheme.DUST)
 		return
 	var line_height := minf((size.y - TITLE_HEIGHT) / lines.size(), TALLEST_LINE)
-	var letters := clampi(roundi(line_height * 0.5), UiDraw.SMALLEST, 16)
+	# Where many matches share little room, the lines stand closer together
+	# before the letters get small.
+	var letters := clampi(maxi(roundi(line_height * 0.5), mini(roundi(line_height * 0.62), 12)),
+			UiDraw.SMALLEST, 16)
 	var chip := minf(line_height - 14.0, 14.0)
 	var middle := size.x * 0.5
 	var score_width := SCORE_WIDTH

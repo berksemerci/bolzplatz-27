@@ -2,7 +2,7 @@
 class_name CareerSession
 extends SeasonSession
 ## A career as somebody plays it through the screens. To the hub it is a
-## season like any other, with two sheets more, the squad and the club, and
+## season like any other, with three sheets more, the squad, the club and the ground, and
 ## with a summer in place of the next season. Every change is saved at once.
 ##
 ## `career.season` is another season after every summer; `season` follows it.
@@ -28,6 +28,16 @@ func save() -> void:
 		problem = store.save_career(career)
 
 
+## Changes how long a half lasts and how well the computer plays, from the
+## next match on.
+func set_matches(seconds: float, computer: int) -> void:
+	career.half_seconds = seconds
+	career.level = computer
+	half_seconds = seconds
+	level = computer
+	save()
+
+
 ## True from the end of a season to the start of the next one.
 func is_summer() -> bool:
 	return career.due() != Career.Stage.SEASON
@@ -39,17 +49,116 @@ func next_step(with_defaults := true) -> void:
 	_follow()
 
 
-## Finishes the summer in one go. The seasons of a career are never made any
-## other way.
-func advance() -> bool:
-	if not career.finish_summer():
+## Finishes the summer in one go, see Career.finish_summer(). The seasons of
+## a career are never made any other way.
+func advance(with_defaults := true) -> bool:
+	if not career.finish_summer(with_defaults):
 		return false
 	_follow()
 	return true
 
 
+## What the career would decide for the person if the summer was finished now,
+## in a sentence, or "" if nothing is left to decide. `with_defaults` says
+## whether it would also take the newcomers it would take itself.
+func left_to_career(with_defaults := true) -> String:
+	if career.own_team() == null or not is_summer():
+		return ""
+	if career.due() == Career.Stage.OFFERS:
+		var from := PackedStringArray()
+		for offer in career.offers():
+			from.append(career.team(offer.team_id).name)
+		if from.is_empty():
+			return ""
+		return "The offer%s of %s %s turned down." % ["" if from.size() == 1 else "s",
+				" and ".join(from), "is" if from.size() == 1 else "are"]
+	if career.due() != Career.Stage.NEWCOMERS:
+		return "The career chooses which newcomers join your team and for whom, and turns down " \
+				+ "every offer of a swap."
+	var come := PackedStringArray()
+	var go := PackedStringArray()
+	for signing in career.suggested_signings():
+		if with_defaults or signing[1].retiring:
+			come.append(signing[0].data.name)
+			go.append(signing[1].data.name)
+	if come.is_empty():
+		return "Nobody else joins your team, and every offer of a swap is turned down."
+	return "%s join%s your team for %s, and every offer of a swap is turned down." % [
+			" and ".join(come), "s" if come.size() == 1 else "", " and ".join(go)]
+
+
 func extra_sheets() -> Array[HubSheet]:
-	return [CareerSquadSheet.new(self), CareerClubSheet.new(self)]
+	var sheets: Array[HubSheet] = [CareerSquadSheet.new(self), CareerClubSheet.new(self)]
+	if career.own_team() != null:
+		sheets.append(CareerGroundSheet.new(self))
+	return sheets
+
+
+## At home the person's team plays on the ground it has built.
+func make_setup() -> MatchSetup:
+	var setup := super()
+	if setup != null and setup.teams[0].id == career.own_id:
+		setup.ground = career.home_ground()
+		setup.crowd = career.crowd(season.day)
+		setup.time_of_day = career.home.time_on(season.day)
+		setup.news = _news_of_the_ground()
+		setup.news_outside = _news_outside()
+	return setup
+
+
+## What the camera shows before the match: what has been built and what the
+## reputation has brought since the last match at home.
+func _news_of_the_ground() -> Array[Dictionary]:
+	var home := career.home
+	var found: Array[Dictionary] = []
+	for part in home.fresh():
+		# Where benches have made room for a stand there are none to show.
+		var step := home.steps[part]
+		if part == HomeGround.Part.BENCHES and Seating.benches(career.home_ground(), step).size() \
+				< (Seating.BENCHES[step - 1] as Array).size():
+			continue
+		var view: Array = GroundTour.view(part, home.steps[part])
+		found.append(GroundTour.stop(view[0], view[1], "%s: %s" % [HomeGround.PARTS[part]["name"],
+				CareerText.lower(HomeGround.step_name(part, home.steps[part], home.floor))]))
+	var fame := career.reputation
+	if fame.adverts > fame.seen_adverts:
+		found.push_front(GroundTour.stop(GroundTour.ADVERTS_VIEW[0], GroundTour.ADVERTS_VIEW[1],
+				"Another advertiser" if fame.seen_adverts > 0 else "The first advertiser"))
+	if fame.kiosk > fame.seen_kiosk and not Seating.is_kiosk_behind(career.home_ground()):
+		found.push_front(GroundTour.stop(GroundTour.KIOSK_VIEW[0], GroundTour.KIOSK_VIEW[1],
+				"Kiosk: %s" % CareerText.lower(Reputation.KIOSK_NAMES[fame.kiosk])))
+	return found
+
+
+## What is new behind the stands: the camera passes it as the teams come in.
+func _news_outside() -> String:
+	var fame := career.reputation
+	if fame.kiosk <= fame.seen_kiosk or not Seating.is_kiosk_behind(career.home_ground()):
+		return ""
+	return CareerText.lower(Reputation.KIOSK_NAMES[fame.kiosk])
+
+
+## Builds up the ground and saves, see Career.build().
+func build(wanted: Array[int], floor := HomeGround.Floor.COURT,
+		corners := Seating.Shape.ANGULAR) -> bool:
+	if not career.build(wanted, floor, corners):
+		return false
+	save()
+	return true
+
+
+## What the match brought in.
+func result_note() -> String:
+	if last_result == null or career.own_team() == null:
+		return ""
+	if last_result.given_up:
+		return "No money for a match that was given up."
+	var said := PackedStringArray()
+	var lines := career.latest_income()
+	if not lines.is_empty():
+		said.append("It brought in %s." % CareerText.money(Earnings.sum(lines)))
+	said.append_array(PackedStringArray(career.reputation.news))
+	return " ".join(said)
 
 
 ## The target of the season and how it stands.
@@ -90,6 +199,12 @@ func course() -> int:
 		return 0
 	return 1 if season.own_league().position_of(season.own_id) <= int(career.target["position"]) \
 			else -1
+
+
+func review_note() -> String:
+	if career.due() == Career.Stage.SUMMARY:
+		return "See how it ended, and go on to the summer."
+	return "The next step of the summer: %s." % Career.stage_title(career.due()).to_lower()
 
 
 ## The first step of the summer is the end of the season; the others have a

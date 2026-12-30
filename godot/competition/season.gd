@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 class_name Season
 extends RefCounted
-## A season: two divisions of eight teams, each a league, and a cup for all
-## sixteen whose rounds are played between the rounds of the leagues. At the
-## end two teams go up, two go down, and the next season starts from there.
+## A season: four divisions of eight teams, each a league, and a cup for all
+## of them whose rounds are played between the rounds of the leagues. At the
+## end two teams go up and two go down between every two neighbours, and the
+## next season starts from there.
 ##
 ## One team can be the person's own. Its matches are played on the pitch and
 ## their results handed in; every other match gets a quick result. The
@@ -25,20 +26,25 @@ enum Next {
 	SEASON_OVER,   ## Nothing: all matches of the season have been played.
 }
 
-const DIVISION_NAMES: Array[String] = ["First Division", "Second Division"]
+const DIVISION_NAMES: Array[String] = [
+	"Champions Division", "First Division", "Second Division", "Third Division"]
 const CUP_NAME := "Town Cup"
 const DIVISION_SIZE := 8
-## Teams that go up from the second division; as many go down from the first.
+const TEAM_COUNT := 32
+## Teams that go up from a division to the one above it; as many come down.
 const PROMOTED := 2
 ## A win in the league by this many goals or more is worth a line in the news.
 const BIG_WIN := 3
-const SAVE_VERSION := 1
+## No more teams than this are named that are through to the next round.
+const MOST_NAMED := 8
+## A season of version 1 had two divisions.
+const SAVE_VERSION := 2
 
 ## Seasons are counted from 1.
 var number := 1
 ## The id of the person's team, or "" if every match gets a quick result.
 var own_id := ""
-## The leagues, the first division first.
+## The leagues, the best one first.
 var divisions: Array[League] = []
 var cup: Cup
 ## Every result that is not played on the pitch comes from this generator.
@@ -49,32 +55,61 @@ var day := 0
 ## important first.
 var news: Array[String] = []
 ## One entry per season that is over, the oldest first: "season" (its
-## number), "champion", "second_champion" (of the second division),
-## "cup_winner", "promoted" and "relegated" (two ids each), and for the
-## person's team "own_team", "own_division" (0 or 1, -1 without a team),
-## "own_position" and "own_cup" (see Cup.reached()). Teams are ids.
+## number), "cup_winner", and for every division, in their order, "champions",
+## who won it, and "promoted" and "relegated", lists of those who went up and
+## down from it; and for the person's team "own_team", "own_division" (-1
+## without a team), "own_position" and "own_cup" (see Cup.reached()). Teams
+## are ids.
 var history: Array[Dictionary] = []
 
 ## The matchdays in order, each with "cup" (true or false) and "round".
 var _calendar: Array[Dictionary] = []
 
 
-## The first season: the better half of the teams, by rating, makes up the
-## first division. Returns null unless there are sixteen teams. Everything
-## left to chance in the season follows from `seed_value`.
-static func create(entrants: Array[TeamData], own_team_id: String, seed_value: int) -> Season:
-	if entrants.size() != DIVISION_SIZE * DIVISION_NAMES.size():
+## The first season: the eight best teams, by rating, make up the first of
+## the divisions, the next eight the second and so on. With `from_the_bottom`
+## the person's team starts in the last one, however good it is. Returns null
+## unless there are TEAM_COUNT teams. Everything left to chance in the season
+## follows from `seed_value`.
+static func create(entrants: Array[TeamData], own_team_id: String, seed_value: int,
+		from_the_bottom := false) -> Season:
+	if entrants.size() != TEAM_COUNT:
 		return null
-	var ranked := entrants.duplicate()
-	ranked.sort_custom(func(a: TeamData, b: TeamData) -> bool:
-		return a.rating() > b.rating() or (a.rating() == b.rating() and a.id < b.id))
+	var ranked := ranking(entrants)
+	if from_the_bottom:
+		for entrant in entrants:
+			if entrant.id == own_team_id:
+				ranked.erase(entrant)
+				ranked.append(entrant)
 	var season := Season.new()
 	season.own_id = own_team_id
 	season.rng.seed = seed_value
-	season._set_up([ranked.slice(0, DIVISION_SIZE), ranked.slice(DIVISION_SIZE)])
+	var groups: Array[Array] = []
+	for i in DIVISION_NAMES.size():
+		groups.append(ranked.slice(i * DIVISION_SIZE, (i + 1) * DIVISION_SIZE))
+	season._set_up(groups)
 	if season.division_of(own_team_id) < 0:
 		season.own_id = ""
 	return season
+
+
+## The teams in the order in which a first season puts them into its
+## divisions: by rating, the best first.
+static func ranking(entrants: Array[TeamData]) -> Array[TeamData]:
+	var ranked: Array[TeamData] = entrants.duplicate()
+	ranked.sort_custom(func(a: TeamData, b: TeamData) -> bool:
+		return a.rating() > b.rating() or (a.rating() == b.rating() and a.id < b.id))
+	return ranked
+
+
+## How many teams go up from a division at the end of a season.
+static func going_up(division: int) -> int:
+	return PROMOTED if division > 0 else 0
+
+
+## How many teams go down from it.
+static func going_down(division: int) -> int:
+	return PROMOTED if division < DIVISION_NAMES.size() - 1 else 0
 
 
 ## The team with this id, or null if it does not play in this season.
@@ -91,12 +126,24 @@ func team_name(id: String) -> String:
 	return found.name if found != null else ""
 
 
-## The division a team plays in, 0 for the first, or -1.
+## The division a team plays in, 0 for the best one, or -1.
 func division_of(team_id: String) -> int:
 	for i in divisions.size():
 		if divisions[i].has_team(team_id):
 			return i
 	return -1
+
+
+## The division a team will play in next season: once this one is over,
+## where its place in the table takes it.
+func next_division_of(team_id: String) -> int:
+	var division := division_of(team_id)
+	if division < 0 or not is_over():
+		return division
+	var place := divisions[division].position_of(team_id)
+	if place <= going_up(division):
+		return division - 1
+	return division + 1 if place > DIVISION_SIZE - going_down(division) else division
 
 
 ## The league the person's team plays in, or null if nobody has a team.
@@ -207,8 +254,9 @@ func next_setup(control := "p1") -> MatchSetup:
 
 ## Takes the result of the match the person's team has just played. A cup
 ## tie on the pitch goes to extra time and penalties by itself; a result
-## that still comes in level is given a quick shoot-out here. Returns false, and changes nothing, if no match
-## was waiting for a result or the result is that of two other teams.
+## that still comes in level is given a quick shoot-out here. Returns false,
+## and changes nothing, if no match was waiting for a result or the result is
+## that of two other teams.
 func record_result(result: MatchResult) -> bool:
 	if not awaits_result() or result == null:
 		return false
@@ -263,19 +311,17 @@ func summary() -> Dictionary:
 
 
 ## The season after this one, or null as long as this one is not over. The
-## last two of the first division change places with the first two of the
-## second, the cup is drawn again, and the history goes along.
+## last two of every division change places with the first two of the one
+## below it, the cup is drawn again, and the history goes along.
 func next_season() -> Season:
 	if not is_over():
 		return null
-	var groups: Array[Array] = [[], []]
-	for division in divisions.size():
-		var standings := divisions[division].standings()
-		for place in standings.size():
-			var moves := place >= standings.size() - PROMOTED if division == 0 \
-					else place < PROMOTED
-			groups[1 - division if moves else division].append(
-					divisions[division].team(standings[place]))
+	var groups: Array[Array] = []
+	for league in divisions:
+		groups.append([])
+	for league in divisions:
+		for id in league.standings():
+			groups[next_division_of(id)].append(league.team(id))
 	var season := Season.new()
 	season.number = number + 1
 	season.own_id = own_id
@@ -313,8 +359,11 @@ static func from_dict(values: Dictionary, database: TeamDatabase) -> Season:
 			return null
 		season.divisions.append(league)
 	season.cup = Cup.from_dict(saved_cup, database)
-	if season.cup == null or season.divisions[0].round_count() != season.divisions[1].round_count():
+	if season.cup == null:
 		return null
+	for league in season.divisions:
+		if league.round_count() != season.divisions[0].round_count():
+			return null
 	season.own_id = str(values.get("own", ""))
 	if season.division_of(season.own_id) < 0:
 		season.own_id = ""
@@ -369,8 +418,8 @@ func headline(fixture: Fixture) -> String:
 	return "%s won %d:%d at %s" % [away, result.score[1], result.score[0], home]
 
 
-## Makes the leagues, the cup and the calendar of a season from its two
-## groups of teams, the first division first.
+## Makes the leagues, the cup and the calendar of a season from its groups of
+## teams, those of the best division first.
 func _set_up(groups: Array) -> void:
 	divisions.clear()
 	var everybody: Array[TeamData] = []
@@ -419,7 +468,10 @@ func _write_league_news(round_index: int) -> void:
 				news.append(headline(fixture) + ".")
 		news.append("%s are %s in the %s." % [team_name(own_id),
 				ordinal(own.position_of(own_id)), own.name])
+	# With a team of one's own, the news are of its division and of the best one.
 	for league in divisions:
+		if own != null and league != own and league != divisions[0]:
+			continue
 		var top := league.table()[0]
 		if top.team_id != own_id:
 			news.append("%s lead the %s with %d points." % [team_name(top.team_id), league.name,
@@ -454,28 +506,54 @@ func _write_cup_news(round_index: int) -> void:
 					cup.name])
 		else:
 			news.append("%s are out of the %s." % [team_name(own_id), cup.name])
-	if own_is_through:
+	if through.size() > MOST_NAMED:
+		_write_surprise(ties)
+	elif own_is_through:
 		news.append("Also through: %s." % ", ".join(through))
 	else:
 		news.append("Through to the %s of the %s: %s." % [next_round, cup.name,
 				", ".join(through)])
 
 
+## Where there are too many winners to name, the one who had the longest way
+## to go is: a team that beat another from a division far above its own.
+func _write_surprise(ties: Array[Fixture]) -> void:
+	var surprise: Fixture = null
+	var widest := 0
+	for fixture in ties:
+		var steps := division_of(fixture.winner_id()) - division_of(fixture.loser_id())
+		if steps > widest and not fixture.involves(own_id):
+			surprise = fixture
+			widest = steps
+	if surprise == null:
+		news.append("There were no surprises: nobody lost to a team from a lower division.")
+		return
+	news.append("The surprise of the round: %s of the %s beat %s of the %s." % [
+			team_name(surprise.winner_id()), DIVISION_NAMES[division_of(surprise.winner_id())],
+			team_name(surprise.loser_id()), DIVISION_NAMES[division_of(surprise.loser_id())]])
+
+
 ## Adds the season to the history and says in the news how it ended.
 func _close() -> void:
-	var first := divisions[0].standings()
-	var second := divisions[1].standings()
 	var own_division := division_of(own_id)
-	var entry := {"season": number, "champion": first[0], "second_champion": second[0],
-			"cup_winner": cup.winner_id(), "promoted": second.slice(0, PROMOTED),
-			"relegated": first.slice(first.size() - PROMOTED), "own_team": own_id,
+	var champions: Array[String] = []
+	var promoted: Array[Array] = []
+	var relegated: Array[Array] = []
+	for i in divisions.size():
+		var standings := divisions[i].standings()
+		champions.append(standings[0])
+		promoted.append(standings.slice(0, going_up(i)))
+		relegated.append(standings.slice(standings.size() - going_down(i)))
+	var entry := {"season": number, "champions": champions, "cup_winner": cup.winner_id(),
+			"promoted": promoted, "relegated": relegated, "own_team": own_id,
 			"own_division": own_division, "own_position": 0, "own_cup": cup.reached(own_id)}
 	if own_division >= 0:
 		entry["own_position"] = divisions[own_division].position_of(own_id)
 	history.append(_history_entry(entry))
-	news.append("%s are champions of the %s." % [team_name(first[0]), divisions[0].name])
-	news.append("%s go down; %s come up from the %s." % [_names(entry["relegated"]),
-			_names(entry["promoted"]), divisions[1].name])
+	news.append("%s win the %s." % [team_name(champions[0]), divisions[0].name])
+	for i in range(1, divisions.size()):
+		news.append("%s come up from the %s; %s go down to it." % [_names(promoted[i]),
+				divisions[i].name, _names(relegated[i - 1])])
 	if own_division >= 0:
 		news.append("%s finish %s in the %s." % [team_name(own_id),
 				ordinal(entry["own_position"]), divisions[own_division].name])
@@ -493,15 +571,25 @@ func _names(ids: Array) -> String:
 ## whatever JSON made of it.
 static func _history_entry(values: Dictionary) -> Dictionary:
 	var entry := {"season": int(values.get("season", 0))}
-	for key: String in ["champion", "second_champion", "cup_winner", "own_team", "own_cup"]:
+	for key: String in ["cup_winner", "own_team", "own_cup"]:
 		entry[key] = str(values.get(key, ""))
+	entry["champions"] = _ids(values.get("champions"))
+	entry["champions"].resize(DIVISION_NAMES.size())
 	for key: String in ["promoted", "relegated"]:
-		var ids: Array[String] = []
-		var saved: Variant = values.get(key, [])
-		if saved is Array:
-			for id: Variant in saved:
-				ids.append(str(id))
-		entry[key] = ids
+		var saved: Variant = values.get(key)
+		var lists: Array[Array] = []
+		for i in DIVISION_NAMES.size():
+			lists.append(_ids(saved[i] if saved is Array and i < saved.size() else null))
+		entry[key] = lists
 	entry["own_division"] = int(values.get("own_division", -1))
 	entry["own_position"] = int(values.get("own_position", 0))
 	return entry
+
+
+## A saved list of ids, or an empty one.
+static func _ids(saved: Variant) -> Array[String]:
+	var ids: Array[String] = []
+	if saved is Array:
+		for id: Variant in saved:
+			ids.append(str(id))
+	return ids

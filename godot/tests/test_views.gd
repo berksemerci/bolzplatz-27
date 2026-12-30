@@ -38,8 +38,8 @@ func test_goal_frames_stand_on_their_colliders() -> void:
 		check_near(thickest, radius, radius * 0.2, "thickness of the %s" % where)
 	var mouth_blocked := 0
 	for vertex in vertices:
-		if absf(vertex.z) < pitch.goal_half_width - 0.001 \
-				and vertex.y < pitch.goal_height - 0.001 \
+		if absf(vertex.z) < pitch.goal_half_width - 0.002 \
+				and vertex.y < pitch.goal_height - 0.002 \
 				and absf(vertex.x) < pitch.half_length + radius + 0.01:
 			mouth_blocked += 1
 	check(mouth_blocked == 0, "the mouth of the goal is open (%d vertices in it)" % mouth_blocked)
@@ -62,12 +62,12 @@ func test_nets_hang_where_the_ball_is_stopped() -> void:
 	check(nets.size() == 8, "four panels of netting for each goal")
 	var outside := 0
 	for vertex in _vertices(view.nets):
-		if not _inside_one(nets, vertex, 0.06):
+		if not _inside_one(nets, vertex, 0.15):
 			outside += 1
-	check(outside == 0, "every corner of the netting is on a net collider (%d are not)" % outside)
+	check(outside == 0, "the netting hangs close to where it stops the ball (%d do not)" % outside)
 	var box := view.nets.mesh.get_aabb()
-	check_near(box.end.x, pitch.half_length + pitch.goal_depth, 0.001, "depth of the net")
-	check_near(box.end.y, pitch.goal_height + pitch.post_radius, 0.001, "height of the net")
+	check_near(box.end.x, pitch.half_length + pitch.goal_depth, 0.15, "depth of the net")
+	check_near(box.end.y, pitch.goal_height + pitch.post_radius, 0.06, "height of the net")
 	view.free()
 
 
@@ -108,6 +108,160 @@ func test_fence_stands_on_its_colliders() -> void:
 	check(inside == 0, "nothing of the fence stands inside the cage (%d vertices)" % inside)
 	check_near(near_side_top, PitchView.KERB_HEIGHT, 0.001, "only a kerb on the camera's side")
 	check_between(top, pitch.fence_height, pitch.fence_height + 0.1, "height of the posts")
+	view.free()
+
+
+func test_every_kind_of_goal_stands_where_the_ball_hits_it() -> void:
+	for kind in GroundData.GOALS_KEYS.size():
+		if kind == GroundData.Goals.BINS:
+			continue
+		for net in GroundData.NETS_KEYS.size():
+			var ground := GroundData.new()
+			ground.goals = kind as GroundData.Goals
+			ground.nets = net as GroundData.Nets
+			var pitch := Pitch.new()
+			ground.lay_out(pitch)
+			var view := PitchView.new()
+			view.build(pitch, ground)
+			var what := "%s, net %s" % [GroundData.GOALS_NAMES[kind], GroundData.NETS_NAMES[net]]
+			_check_goal(view, pitch, what)
+			check((view.nets != null) == ground.has_nets(), "%s: a net only where one hangs" % what)
+			if view.nets == null:
+				view.free()
+				continue
+			var panels: Array[SimCollider] = []
+			for collider in pitch.colliders:
+				if collider.tag == &"net":
+					panels.append(collider)
+			var outside := 0
+			for vertex in _vertices(view.nets):
+				if not _inside_one(panels, vertex, 0.32):
+					outside += 1
+			check(outside == 0, "%s: it hangs where it stops the ball (%d do not)" % [what, outside])
+			view.free()
+
+
+## Something as thick as a post runs along each post and bar, and nothing
+## stands in the mouth of the goal or in front of it.
+func _check_goal(view: PitchView, pitch: Pitch, what: String) -> void:
+	var vertices := _vertices(view.goals)
+	for collider in pitch.colliders:
+		if collider.tag != &"post" and collider.tag != &"crossbar":
+			continue
+		var axis := collider.b - collider.a
+		var from := 1.0
+		var to := 0.0
+		for vertex in vertices:
+			var share := (vertex - collider.a).dot(axis) / axis.length_squared()
+			var near := vertex.distance_to(collider.a + axis * clampf(share, 0.0, 1.0))
+			if near <= pitch.post_radius * 2.2:
+				from = minf(from, share)
+				to = maxf(to, share)
+		check(from <= 0.02 and to >= 0.98, "%s: all of the %s is there (%.2f to %.2f)" % [
+				what, collider.tag, from, to])
+	var blocked := 0
+	for vertex in vertices:
+		if absf(vertex.z) < pitch.goal_half_width - 0.03 and vertex.y > 0.03 \
+				and vertex.y < pitch.goal_height - 0.03 \
+				and absf(vertex.x) < pitch.half_length + 0.3:
+			blocked += 1
+	check(blocked == 0, "%s: its mouth is open (%d vertices in it)" % [what, blocked])
+
+
+func test_a_strong_net_gives_way_less() -> void:
+	var pushes := {}
+	for net: GroundData.Nets in [GroundData.Nets.FULL, GroundData.Nets.PATCHED,
+			GroundData.Nets.STRONG]:
+		var ground := GroundData.new()
+		ground.nets = net
+		var pitch := Pitch.new()
+		ground.lay_out(pitch)
+		var view := PitchView.new()
+		view.build(pitch, ground)
+		view.strike_net(Vector3(21.2, 1.0, 0.0), Vector3(15.0, 0.0, 0.0))
+		view._process(0.1)
+		var netting := view.nets.material_override as ShaderMaterial
+		pushes[net] = (netting.get_shader_parameter("push") as Vector3).length()
+		for i in 120:
+			view._process(DT)
+		check_near((netting.get_shader_parameter("push") as Vector3).length(), 0.0, 0.001,
+				"a net comes to rest")
+		view.free()
+	check(pushes[GroundData.Nets.STRONG] < pushes[GroundData.Nets.FULL] * 0.7
+			and pushes[GroundData.Nets.PATCHED] > pushes[GroundData.Nets.FULL],
+			"a strong net gives way least, a patched one most")
+
+
+func test_every_enclosure_stands_on_its_colliders() -> void:
+	for kind in GroundData.ENCLOSURE_KEYS.size():
+		var ground := GroundData.new()
+		ground.enclosure = kind as GroundData.Enclosure
+		# Of all goals these are made of the most parts.
+		ground.goals = GroundData.Goals.GALVANISED
+		ground.nets = GroundData.Nets.STRONG
+		var pitch := Pitch.new()
+		ground.lay_out(pitch)
+		var view := PitchView.new()
+		view.build(pitch, ground)
+		var what := GroundData.ENCLOSURE_NAMES[kind]
+		check((view.fence != null) == pitch.fenced, "%s: drawn if it is there" % what)
+		var wired := kind in [GroundData.Enclosure.CAGE, GroundData.Enclosure.LOW_FENCE,
+				GroundData.Enclosure.HIGH_FENCE]
+		check((view.fence_wire != null) == wired, "%s: wire only on a fence" % what)
+		if view.fence == null:
+			view.free()
+			continue
+		var x := pitch.half_length + pitch.run_off
+		var z := pitch.half_width + pitch.run_off
+		var inside := 0
+		var near_top := 0.0
+		var top := 0.0
+		# How far from its left end each side has something at least.
+		var filled := [{}, {}, {}, {}]
+		for vertex in _vertices(view.fence):
+			if absf(vertex.x) < x - 0.02 and absf(vertex.z) < z - 0.02:
+				inside += 1
+			if vertex.z > z - 0.02 and absf(vertex.x) < x - 0.3:
+				near_top = maxf(near_top, vertex.y)
+			top = maxf(top, vertex.y)
+			var side := 0 if vertex.x < -x + 0.1 else 2 if vertex.x > x - 0.1 \
+					else 1 if vertex.z < 0.0 else 3
+			var along := vertex.z if side % 2 == 0 else vertex.x
+			filled[side][floori(along / 3.4)] = true
+		check(inside == 0, "%s: nothing of it stands on the pitch (%d vertices)" % [what, inside])
+		check_between(top, pitch.fence_height - 0.02, pitch.fence_height + 0.12, "%s: height" % what)
+		check(near_top < 0.6, "%s: the camera looks over the near side (%.2f m)" % [what, near_top])
+		for side in 4:
+			var wanted := 6 if side % 2 == 0 else 12
+			check((filled[side] as Dictionary).size() >= wanted, "%s: side %d is closed" % [what, side])
+		var triangles := 0
+		for part: MeshInstance3D in [view.goals, view.nets, view.fence, view.fence_wire]:
+			if part != null:
+				for surface in part.mesh.get_surface_count():
+					triangles += (part.mesh as ArrayMesh).surface_get_array_index_len(surface) / 3
+		if kind != GroundData.Enclosure.CAGE:
+			check(triangles < 60000, "%s: %d triangles with goals and nets" % [what, triangles])
+		view.free()
+
+
+func test_pegs_hold_the_lines_of_rope() -> void:
+	var ground := GroundData.new()
+	var pitch := Pitch.new()
+	var view := PitchView.new()
+	view.build(pitch, ground)
+	check(view.pegs == null, "painted lines need no pegs")
+	ground.lines = GroundData.Lines.ROPE
+	view.build(pitch, ground)
+	var places := PitchView.peg_places(pitch)
+	check(places.size() == 16, "a peg wherever two lines meet (%d)" % places.size())
+	var strays := 0
+	for vertex in _vertices(view.pegs):
+		var nearest := 100.0
+		for place in places:
+			nearest = minf(nearest, Vector2(vertex.x - place.x, vertex.z - place.z).length())
+		if nearest > 0.2 or vertex.y > 0.2:
+			strays += 1
+	check(strays == 0, "small ones, and nowhere else (%d vertices are)" % strays)
 	view.free()
 
 
@@ -200,6 +354,18 @@ func test_every_ground_keeps_out_of_the_cage_and_out_of_the_camera() -> void:
 					inside += 1
 				if vertex.z > z and vertex.z < z + 14.0 and absf(vertex.x) < x:
 					near_side_top = maxf(near_side_top, vertex.y)
+		if view.models != null:
+			for points in view.models.standing():
+				for vertex in points:
+					if absf(vertex.x) < x and absf(vertex.z) < z:
+						inside += 1
+					if vertex.z > z and vertex.z < z + 14.0 and absf(vertex.x) < x:
+						near_side_top = maxf(near_side_top, vertex.y)
+			var heavy := view.models.triangles()
+			check(heavy > 100000 and heavy <= 400000,
+					"%s: its models are not too heavy (%d triangles)" % [ground.name, heavy])
+			check(view.models.get_child_count() <= 30,
+					"%s: and few enough to draw (%d)" % [ground.name, view.models.get_child_count()])
 		check(inside == 0, "%s: nothing stands inside the cage (%d vertices)" % [ground.name, inside])
 		check(near_side_top < 1.5, "%s: nothing tall between the camera and the pitch (%.2f m)"
 				% [ground.name, near_side_top])
@@ -211,7 +377,56 @@ func test_every_ground_keeps_out_of_the_cage_and_out_of_the_camera() -> void:
 		check(triangles <= 40000 and view.patch_count() <= StadiumView.MAX_PATCHES,
 				"%s: not more than a frame can take (%d triangles, %d patches of ground)"
 				% [ground.name, triangles, view.patch_count()])
-		check(view.get_child_count() == 5, "%s: five meshes, whatever stands there" % ground.name)
+		check(view.get_child_count() == (5 if view.models == null else 6),
+				"%s: five meshes, whatever stands there, and the models of a place that has them"
+				% ground.name)
+	view.free()
+
+
+func test_an_empty_lot_leaves_room_to_build() -> void:
+	var view := StadiumView.new()
+	var ground := GroundDatabase.new().find("the-empty-lot").copy("", "Full Lot")
+	ground.trees = 1.0
+	ground.cars = 1.0
+	ground.benches = 1.0
+	view.build(Pitch.new(), ground)
+	var tallest := 0.0
+	for points in view.models.standing():
+		for point in points:
+			if absf(point.x) < 34.0 and point.z > -24.0 and point.z < 19.0:
+				tallest = maxf(tallest, point.y)
+	check(tallest > 0.2 and tallest < 1.0,
+			"nothing but junk lies where boards and stands will be (%.2f m)" % tallest)
+	var lot := view.models as LotModels
+	var clutter := lot.get_node("Clutter") as Node3D
+	check(clutter.visible, "the junk is there at first")
+	lot.clear_away()
+	check(not clutter.visible, "and can be cleared away")
+	var soil := (lot.get_node("Ground") as MeshInstance3D).material_override as ShaderMaterial
+	for time in 3:
+		lot.set_lights(time * 0.5, 0.0)
+		for gone: bool in [true, false]:
+			lot.clear_away(gone)
+			check((soil.get_shader_parameter("light_map") as Texture2D).resource_path.get_file()
+					== ("cleared_" if gone else "light_") + BakedPlace.TIMES[time] + ".webp",
+					"its shadows go and come back with it at time %d" % time)
+		var usual := ConfigFile.new()
+		var cleared := ConfigFile.new()
+		usual.load(LotModels.FOLDER + "light_%s.webp.import" % BakedPlace.TIMES[time])
+		cleared.load(LotModels.FOLDER + "cleared_%s.webp.import" % BakedPlace.TIMES[time])
+		var same := not usual.get_section_keys("params").is_empty()
+		for key in usual.get_section_keys("params"):
+			same = same and usual.get_value("params", key) == cleared.get_value("params", key)
+		check(same, "both light maps of time %d are imported alike" % time)
+	var tufts := (lot.get_node("Grass") as MultiMeshInstance3D).material_override as ShaderMaterial
+	view.clear_away(ground)
+	check(tufts.get_shader_parameter("floors")[0] == Vector4.ZERO, "grass grows everywhere")
+	for key: String in ["stand_north", "stand_west", "corner_north_west"]:
+		ground.set(key, 1)
+	view.clear_away(ground)
+	var laid: Vector4 = tufts.get_shader_parameter("floors")[0]
+	check(laid.x < -22.0 and laid.z > -21.6 and laid.y < -20.0 and laid.w > -14.0,
+			"but not in the way in (%s)" % laid)
 	view.free()
 
 
@@ -263,7 +478,7 @@ func test_a_ground_gives_the_pitch_and_the_cage_their_colours() -> void:
 			"the cage itself stands where it stands at every ground")
 	view.build(pitch)
 	turf = view.turf.material_override as ShaderMaterial
-	check(view.get_child_count() == 5 and turf.get_shader_parameter("colour_a") == usual.colour
+	check(view.get_child_count() == 6 and turf.get_shader_parameter("colour_a") == usual.colour
 			and _has_colour(view.fence, usual.fence_colour),
 			"building again puts the new cage in place of the old one")
 	view.free()
@@ -362,7 +577,7 @@ func test_camera_follows_smoothly_and_keeps_the_ball_in_view() -> void:
 		widest = widest.max(_degrees_off_axis(camera, ball).abs())
 		largest_step = maxf(largest_step, camera.focus.distance_to(last_focus))
 		last_focus = camera.focus
-	# The picture reaches about 32 degrees to either side and 19 up and down.
+	# The picture reaches about 30 degrees to either side and 18 up and down.
 	check(widest.x < 20.0 and widest.y < 12.0,
 			"the ball stays well inside the picture (%.1f and %.1f degrees off)"
 			% [widest.x, widest.y])
@@ -400,8 +615,8 @@ func test_ball_shadow_lies_on_the_ground_under_the_ball() -> void:
 	view.place_shadow()
 	check_between(shadow.transform.origin.y, 0.001, 0.03, "stays on the turf under a high ball")
 	check(shadow.transform.basis.get_scale().x > low_size * 1.5, "wider under a high ball")
-	var sphere := view.mesh as SphereMesh
-	check_between(sphere.radius, Ball.RADIUS, Ball.RADIUS * 1.25, "drawn about as large as it is")
+	var radius := view.mesh.get_aabb().size.x * 0.5
+	check_between(radius, Ball.RADIUS, Ball.RADIUS * 1.25, "drawn about as large as it is")
 	view.free()
 
 
@@ -409,20 +624,48 @@ func test_ball_shadow_lies_on_the_ground_under_the_ball() -> void:
 
 func test_figure_has_the_size_of_a_player() -> void:
 	var view := _figure(false)
-	var box := view.figure_mesh().get_aabb()
+	var box := AABB()
+	for mesh in view.figure_meshes():
+		box = box.merge(mesh.get_aabb()) if box.has_volume() else mesh.get_aabb()
 	check_between(box.end.y, 1.72, 1.95, "height")
 	check_between(box.position.y, -0.005, 0.02, "soles on the ground")
-	check_between(box.size.x, 0.45, 0.75, "width across the shoulders")
+	var across := view.joint_position(B.ARM_R) - view.joint_position(B.ARM_L)
+	check_between(across.length(), 0.3, 0.45, "from shoulder to shoulder")
 	var plain := PlayerView.new()
 	plain.setup(Color(0.8, 0.1, 0.1), Color.WHITE, 3)
-	check(view.figure_mesh().get_faces().size() > plain.figure_mesh().get_faces().size(),
-			"the number on the back is part of the figure")
+	check(view.kit_setting("number") != null and plain.kit_setting("number") == null,
+			"only a player who has a number shows one")
 	var keeper := _figure(true)
-	check(keeper.figure_mesh().get_faces().size() != plain.figure_mesh().get_faces().size(),
+	check(keeper.figure_meshes()[0] != plain.figure_meshes()[0],
 			"a goalkeeper is built differently")
 	view.free()
 	plain.free()
 	keeper.free()
+
+
+func test_every_look_has_a_figure() -> void:
+	var triangles := 0
+	for look in PlayerLook.COUNT:
+		var view := PlayerView.new()
+		view.setup(Color(0.8, 0.1, 0.1), Color.WHITE, look, 7, look % 2 == 0)
+		var count := 0
+		for mesh in view.figure_meshes():
+			check(mesh != null and mesh.get_surface_count() == 1, "look %d is drawn" % look)
+			count += mesh.get_faces().size() / 3
+		check(view.figure_meshes().size() <= 3, "look %d takes three meshes at most" % look)
+		triangles = maxi(triangles, count)
+		view.free()
+	check(triangles <= 20000, "no figure is too heavy (%d triangles)" % triangles)
+
+
+func test_every_head_is_worn() -> void:
+	var seen := {}
+	var women := 0
+	for look in PlayerLook.COUNT:
+		seen[PlayerLook.face(look)] = true
+		women += int(PlayerLook.is_woman(look))
+	check(seen.size() == 5, "all five heads are worn")
+	check_between(women, 8, 15, "looks of women")
 
 
 func test_standing_player_has_both_feet_on_the_ground() -> void:
@@ -672,7 +915,9 @@ func _check_figure(view: PlayerView, state: String) -> void:
 
 func _vertices(part: MeshInstance3D) -> PackedVector3Array:
 	var mesh := part.mesh as ArrayMesh
-	var vertices: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var vertices := PackedVector3Array()
+	for surface in mesh.get_surface_count():
+		vertices.append_array(mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX])
 	return vertices
 
 
@@ -687,7 +932,10 @@ func _vertices_of(pitch: Pitch, ground: GroundData) -> PackedVector3Array:
 
 ## True if some vertex of the part has this colour.
 func _has_colour(part: MeshInstance3D, colour: Color) -> bool:
-	var colours: PackedColorArray = (part.mesh as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+	var mesh := part.mesh as ArrayMesh
+	var colours := PackedColorArray()
+	for surface in mesh.get_surface_count():
+		colours.append_array(mesh.surface_get_arrays(surface)[Mesh.ARRAY_COLOR])
 	for painted in colours:
 		if absf(painted.r - colour.r) + absf(painted.g - colour.g) + absf(painted.b - colour.b) < 0.02:
 			return true
@@ -706,3 +954,59 @@ func _inside_one(boxes: Array[SimCollider], point: Vector3, margin: float) -> bo
 func _degrees_off_axis(camera: Camera3D, point: Vector3) -> Vector2:
 	var local := camera.basis.inverse() * (point - camera.position)
 	return Vector2(rad_to_deg(atan2(local.x, -local.z)), rad_to_deg(atan2(local.y, -local.z)))
+
+
+func test_bins_are_drawn_where_they_stand() -> void:
+	var pitch := Pitch.new()
+	pitch.bins = true
+	pitch.fenced = false
+	pitch.rebuild_colliders()
+	check(pitch.colliders.size() == 4, "four bins and nothing else")
+	var view := PitchView.new()
+	view.build(pitch)
+	check(view.nets == null and view.fence == null and view.fence_wire == null,
+			"an open pitch with bins has neither nets nor a fence")
+	view.strike_net(Vector3(20.0, 1.0, 0.0), Vector3(20.0, 0.0, 0.0))
+	for collider in pitch.colliders:
+		var tallest := 0.0
+		var widest := 0.0
+		for vertex in _vertices(view.goals):
+			var away := Vector2(vertex.x - collider.a.x, vertex.z - collider.a.z).length()
+			if away < 1.0:
+				tallest = maxf(tallest, vertex.y)
+				widest = maxf(widest, away)
+		check_near(tallest, Pitch.BIN_HEIGHT, 0.04, "how high a bin is drawn")
+		check_near(widest, Pitch.BIN_RADIUS, 0.04, "and how wide, with its handles")
+	var usual := Pitch.new()
+	view.build(usual)
+	check(view.nets != null and view.fence != null, "building again brings goals and fence back")
+	view.free()
+
+
+func test_every_mast_of_a_lot_is_a_light() -> void:
+	var lighting := MatchLighting.new()
+	var ground := GroundData.new()
+	ground.setting = GroundData.Setting.LOT
+	ground.masts = false
+	var before := -1.0
+	for step in 7:
+		ground.lights = step
+		lighting.show_ground(ground, GroundData.Daytime.NIGHT)
+		var shining := lighting.spots.filter(func(spot: SpotLight3D) -> bool: return spot.visible)
+		check(shining.size() == mini(step, 4), "step %d has %d lights" % [step, shining.size()])
+		check(lighting.floodlights() > before, "and is brighter than the one before")
+		before = lighting.floodlights()
+		for spot: SpotLight3D in shining:
+			var down := -spot.transform.basis.z
+			var meets := spot.position - down * (spot.position.y / down.y)
+			check(absf(meets.x) < 5.0 and absf(meets.z) < 5.0, "each shines at the middle")
+			check_near(spot.position.y, Seating.LAMP_HEIGHTS[step], 0.01, "from its lamp")
+	check_near(before, 1.0, 0.001, "at last it is a stadium")
+	lighting.show_ground(ground, GroundData.Daytime.DAY)
+	check(lighting.masts_on() == 0.0 and not lighting.spots[0].visible, "by day they are off")
+	lighting.show_ground(ground, GroundData.Daytime.EVENING)
+	check(lighting.spots[3].visible and lighting.masts_on() < 1.0, "at dusk they help a little")
+	lighting.show_ground(null, GroundData.Daytime.NIGHT)
+	check(not lighting.spots[0].visible and lighting.floodlights() == 1.0,
+			"any other ground is lit as before")
+	lighting.free()

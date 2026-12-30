@@ -62,6 +62,11 @@ var _camera := CameraRig.new()
 var _hud := MatchHud.new()
 var _lighting := MatchLighting.new()
 var _stadium := StadiumView.new()
+var _pitch_view := PitchView.new()
+var _stands := StandsView.new()
+var _spectators := SpectatorsView.new()
+var _floodlights := FloodlightsView.new()
+var _scoreboard := ScoreboardView.new()
 var _time_of_day := MatchLighting.TimeOfDay.DAY
 ## The ground the match is played at.
 var _ground: GroundData
@@ -78,6 +83,11 @@ var _pause: PauseLayer
 ## The slots of the people who had something to play with when that was looked
 ## at last.
 var _equipped: Array[String] = []
+## The camera that shows what is new at the ground before the kick-off, or
+## null.
+var _tour: GroundTour
+## The teams on their way in before that, or null.
+var _entrance: MatchEntrance
 ## Whoever still hammers a button at the final whistle does not leave the match.
 var _end_guard := PressGuard.new()
 
@@ -124,11 +134,22 @@ func _ready() -> void:
 	_seat_people()
 	_build_world()
 	_start_match()
+	_start_entrance()
 	_add_pause()
 	_watch_devices()
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _tour != null or _entrance != null:
+		var pressed := event is InputEventKey or event is InputEventMouseButton \
+				or event is InputEventJoypadButton or event is InputEventScreenTouch
+		if pressed and event.is_pressed() and not event.is_echo() \
+				and not event.is_action_pressed(Ui.PAUSE_ACTION):
+			if _entrance != null:
+				_entrance.skip()
+			else:
+				_tour.skip()
+		return
 	if _hands_over():
 		if event.is_action_pressed("ui_accept") and sim.phase == MatchSim.Phase.FULL_TIME:
 			if not _end_guard.refuses():
@@ -144,12 +165,28 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(_delta: float) -> void:
+	# Nobody plays before the camera is back.
+	if _tour != null or _entrance != null:
+		_remember()
+		return
 	for input in _inputs:
 		if sim.has_person(input.team, input.seat):
 			input.apply(sim)
 	_remember()
+	var flight := sim.ball.velocity
 	sim.tick()
+	_move_net(flight)
 	_after_tick()
+
+
+## Lets the net give way if the ball, which had the velocity `flight` before
+## this tick, was stopped by it.
+func _move_net(flight: Vector3) -> void:
+	var at := sim.ball.position
+	if absf(at.x) > sim.pitch.half_length and absf(at.z) < sim.pitch.goal_half_width + 0.2 \
+			and at.y < sim.pitch.goal_height + 0.3 \
+			and flight.length() - sim.ball.velocity.length() > 2.0:
+		_pitch_view.strike_net(at, flight)
 
 
 ## Shows and sounds what happened in the tick that was just played.
@@ -159,6 +196,7 @@ func _after_tick() -> void:
 		_on_event(event)
 		_animate(event)
 		_audio.handle_event(event, sim)
+		_spectators.handle_event(event, sim)
 
 
 func _process(delta: float) -> void:
@@ -168,15 +206,26 @@ func _process(delta: float) -> void:
 	_ball_view.position = ball_position
 	if sim.held_by < 0:
 		_ball_view.spin_by(sim.ball.spin, delta)
+	if _entrance != null:
+		_entrance.follow(delta)
+	# It may just have ended.
+	if _entrance != null:
+		_pitch_view.open_gate(_entrance.gate_open())
 	for p in sim.players:
 		var view := _player_views[p.id]
+		if _entrance != null:
+			var walker := _entrance.walkers[p.id]
+			view.show_player(walker.position, walker.heading, walker, delta)
+			view.set_marker(false)
+			continue
 		var heading := _last_headings[p.id].slerp(p.heading, fraction) \
 				if _last_headings[p.id].dot(p.heading) > -0.99 else p.heading
 		view.show_player(_last_positions[p.id].lerp(p.position, fraction), heading, p, delta)
 		view.set_marker(false)
 		view.set_holding(sim.held_by == p.id)
 	for person in _inputs.size():
-		var id := sim.person_player(_inputs[person].team, _inputs[person].seat)
+		var id := sim.person_player(_inputs[person].team, _inputs[person].seat) \
+				if _entrance == null else -1
 		_tags[person].visible = _shows_tags and id >= 0
 		if id >= 0:
 			_player_views[id].set_marker(true, _colours[person])
@@ -184,8 +233,11 @@ func _process(delta: float) -> void:
 	if sim.held_by >= 0:
 		_ball_view.position = _player_views[sim.held_by].held_ball_position()
 	_camera.follow(ball_position, sim.pitch, delta)
+	if _tour != null:
+		_tour.follow(delta, _camera.transform, _camera.fov)
 	_update_hud()
 	_audio.update(sim, delta)
+	_spectators.update(ball_position if _entrance == null else _entrance.middle(), delta)
 
 
 func _build_world() -> void:
@@ -193,14 +245,23 @@ func _build_world() -> void:
 	add_child(_lighting)
 	var pitch := Pitch.new()
 	add_child(_stadium)
+	_ground.lay_out(pitch)
 	_stadium.build(pitch, _ground)
-	var pitch_view := PitchView.new()
-	add_child(pitch_view)
-	pitch_view.build(pitch, _ground)
-	_lighting.masts = _ground.masts
+	add_child(_pitch_view)
+	_pitch_view.build(pitch, _ground)
+	var kits := setup.kits()
+	var shirts: Array[Color] = [kits[0]["shirt"], kits[1]["shirt"]]
+	add_child(_stands)
+	_stands.build(_ground, true)
+	add_child(_spectators)
+	_spectators.build(_ground, setup.crowd, shirts, true)
+	add_child(_floodlights)
+	_floodlights.build(_ground)
+	add_child(_scoreboard)
+	_scoreboard.build(_ground, [setup.teams[0].short_name, setup.teams[1].short_name])
+	_lighting.take_masts(_ground)
 	set_time_of_day(_time_of_day)
 	add_child(_ball_view)
-	var kits := setup.kits()
 	for team in 2:
 		var five := setup.teams[team].line_up()
 		for role in MatchSim.TEAM_SIZE:
@@ -220,25 +281,102 @@ func _build_world() -> void:
 	_camera.make_current()
 	add_child(_hud)
 	var short_names: Array[String] = [setup.teams[0].short_name, setup.teams[1].short_name]
-	var shirts: Array[Color] = [kits[0]["shirt"], kits[1]["shirt"]]
 	_hud.set_teams(short_names, shirts)
 	add_child(_audio)
+	if Seating.is_open(_ground):
+		_audio.set_crowd(setup.crowd if setup.crowd >= 0 else Seating.capacity(_ground))
 
 
 ## Picks the light of the match: day, evening, or night under floodlights.
 func set_time_of_day(time: MatchLighting.TimeOfDay) -> void:
 	_time_of_day = time
 	_lighting.set_time_of_day(time)
-	_stadium.set_lights(_lighting.lamps(), _lighting.floodlights())
+	for place: Node3D in [_stadium, _stands, _spectators, _scoreboard]:
+		place.call(&"set_lights", _lighting.lamps(), _lighting.floodlights())
+	_floodlights.set_lights(_lighting.lamps(), _lighting.masts_on())
 	# The birds are heard while there is daylight.
 	_audio.daytime = time != MatchLighting.TimeOfDay.NIGHT
 
 
 func _start_match() -> void:
 	sim = setup.create_sim()
+	_ground.lay_out(sim.pitch)
 	sim.set_human(1, _second_player)
 	_remember()
 	_camera.snap_to(sim.ball.position, sim.pitch)
+	_say_who_plays()
+
+
+## Lets the teams come in, where there is a way in, and then shows what is new.
+func _start_entrance() -> void:
+	if not setup.entrance or not Seating.is_open(_ground):
+		_start_tour()
+		return
+	_entrance = MatchEntrance.new(_ground, sim.players)
+	_entrance.announce(setup.title, "%s against %s" % [_names[0], _names[1]], setup.news_outside)
+	add_child(_entrance)
+	_entrance.came_out.connect(_welcome)
+	_entrance.finished.connect(_end_entrance)
+	_show_hud(false)
+	_show_all_stands(true)
+	_entrance.make_current()
+
+
+## Those who watch see the teams come out.
+func _welcome() -> void:
+	_audio.welcome()
+	_spectators.welcome()
+
+
+## The curtain is closed right now: whatever changes, nobody sees it change.
+func _end_entrance() -> void:
+	_pitch_view.open_gate(0.0)
+	_entrance.queue_free()
+	_entrance = null
+	_camera.make_current()
+	_show_all_stands(false)
+	_show_hud(true)
+	_start_tour()
+	if _tour == null:
+		_say_who_plays()
+
+
+## Shows what is new at the ground, if anything is.
+func _start_tour() -> void:
+	if setup.news.is_empty():
+		return
+	_tour = GroundTour.new(setup.news)
+	add_child(_tour)
+	_tour.under_the_deck.connect(_show_all_stands.bind(false))
+	_tour.finished.connect(_end_tour)
+	_show_hud(false)
+	_show_all_stands(true)
+	_tour.start()
+
+
+func _end_tour() -> void:
+	_camera.make_current()
+	_tour.queue_free()
+	_tour = null
+	_show_all_stands(false)
+	_show_hud(true)
+	_say_who_plays()
+
+
+## While it is hidden its messages and its list of controls wait too.
+func _show_hud(shown: bool) -> void:
+	_hud.visible = shown
+	_hud.set_process(shown)
+
+
+## The stand under the camera of the match is only drawn as long as another
+## camera shows the ground.
+func _show_all_stands(all: bool) -> void:
+	_stands.set_in_match(not all)
+	_spectators.set_in_match(not all)
+
+
+func _say_who_plays() -> void:
 	_hud.show_message(setup.title, "%s against %s" % [_names[0], _names[1]], 2.5)
 
 
@@ -524,6 +662,7 @@ func _celebrate(team: int, scorer: int, seconds: float) -> void:
 
 func _update_hud() -> void:
 	_hud.show_match(sim.score, sim.display_minutes(), sim.half, sim.shootout_score)
+	_scoreboard.show_score(sim.score[0], sim.score[1], floori(sim.display_minutes()))
 	var hint := ""
 	for team in 2:
 		_hud.show_red_cards(team, sim.sent_off_count(team))

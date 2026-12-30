@@ -20,9 +20,6 @@ macOS     Open "Bolzplatz 27". The application is not notarised: the first
           time, allow it under System Settings > Privacy & Security >
           "Open Anyway".
 
-Web       Put the files on a web server and open index.html from there.
-          Opening the file from the disk does not work.
-
 
 Source code
 -----------

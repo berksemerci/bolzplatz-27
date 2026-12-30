@@ -94,8 +94,7 @@ func test_the_main_menu_leads_to_the_network_match() -> void:
 	without.ensure_built()
 	check(without.entry_button("Network match") == null and _stranded(without).is_empty(),
 			"a build that cannot reach another machine leaves the entry out")
-	check(EnetTransport.available() == (not OS.has_feature("web")
-			and ClassDB.class_exists(&"ENetConnection")), "the Web build is such a build")
+	check(EnetTransport.available(), "this one can reach it")
 	without.free()
 	Ui.wanted_scene = ""
 
@@ -106,7 +105,7 @@ func test_the_screen_says_what_a_network_match_takes() -> void:
 	screen.network = true
 	screen.ensure_built()
 	var words := _words(screen)
-	for needed: String in ["two machines", "same network", "forwarded", "Web build",
+	for needed: String in ["two machines", "same network", "forwarded",
 			"One person plays at each machine"]:
 		check(words.contains(needed), "it says: %s" % needed)
 	check(screen.port.text == str(EnetTransport.DEFAULT_PORT) and screen.address.text == "",

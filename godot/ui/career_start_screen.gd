@@ -10,13 +10,17 @@ extends SeasonStartScreen
 ## it changes.
 
 const LONGEST_NAME := 28
-## From this height on the card of a team shows the five who start.
-const HIGH := 820.0
 const NAME_TAKEN := "There is a career of this name already."
 const NO_NAME := "The career needs a name."
 const LEFT_OUT := "Not in a career, where every team keeps to the budget: %s."
+const LEFT_OUT_SHORT := "Over the budget: %s."
 const NOT_DELETED := "The career could not be deleted."
 const PASSED_OVER := "%d file%s in the folder of the careers cannot be read and %s left alone."
+## For careers that were saved before there were four divisions.
+const OUTDATED_CAREERS := "%d career%s of an earlier version, with two divisions, cannot " \
+		+ "go on and %s left alone."
+const FROM_THE_BOTTOM := "Every career starts in the %s, on an empty lot. Your team keeps its " \
+		+ "name, its kit and its people, but they play at the level of that division."
 
 ## The name of the career that was chosen last, kept for as long as the game
 ## runs.
@@ -36,8 +40,6 @@ var problem := ""
 var _list: VBoxContainer
 var _details: VBoxContainer
 var _unreadable: Label
-## Which teams are not let into a career, or "".
-var _left_out := ""
 ## The careers that have been read for the card, by their names.
 var _read := {}
 ## True as long as the name of the career follows the team that is picked.
@@ -97,21 +99,44 @@ func warning() -> String:
 	return _unreadable.text if careers.passed_over > 0 and rows.is_empty() else ""
 
 
+## Says which files hold no career that can go on, or "".
+func unread_text() -> String:
+	var notes := PackedStringArray()
+	for note: Array in [[OUTDATED_CAREERS, careers.outdated],
+			[PASSED_OVER, careers.passed_over - careers.outdated]]:
+		var count: int = note[1]
+		if count > 0:
+			notes.append(note[0] % [count, "" if count == 1 else "s",
+					"is" if count == 1 else "are"])
+	return " ".join(notes)
+
+
 func keys() -> String:
 	if not is_setting_up():
 		return "Enter or A: go on with it"
-	return "Enter or A: pick the team" if _left_out == "" or is_roomy() else _left_out
+	var absent := "" if is_high() else absent_teams(true)
+	return absent if absent != "" else "Enter or A: pick the team"
+
+
+## A career has no place for teams without a limit either.
+func absent_teams(short := false) -> String:
+	var notes := PackedStringArray()
+	var names := left_out(database)
+	if not names.is_empty():
+		notes.append(LEFT_OUT_SHORT % name_some(names, 1) if short
+				else LEFT_OUT % name_some(names))
+	var no_room := super(short)
+	if no_room != "":
+		notes.append(no_room)
+	return " ".join(notes)
 
 
 ## With the name among the lines of the form, the card has room for the five
-## who start only on a high screen. On a low one there is no room below the
-## form either, and which teams are left out is said in the small print.
+## who start only on a high screen.
 func fit() -> void:
 	super()
 	if card != null:
 		show_squad(card, size.y >= HIGH)
-		_replace_note.visible = _left_out != "" and is_roomy()
-		show_hint()
 	for row in rows:
 		row.custom_minimum_size.y = 62.0 if is_roomy() else 54.0
 
@@ -217,20 +242,37 @@ func _build_saved_view() -> void:
 	card.add_child(_details)
 
 
-## The form of a season with the name of the career above the half length.
+## The teams to pick from. All of them start at the bottom and equally good, so
+## neither divisions nor ratings are shown.
+func make_board() -> TeamBoard:
+	var made := TeamBoard.new(entrants, [], Season.DIVISION_SIZE, true)
+	for tile in made.tiles:
+		tile.rated = false
+	return made
+
+
+## Shows a team on the card as it begins the career.
+func _show_card(team: TeamData) -> void:
+	var starter := Career.beginner(team, entrants)
+	starter.ground = GroundDatabase.LOT_ID
+	var starts_in := Season.DIVISION_NAMES[-1]
+	card.show_team(starter, MatchSetup.new(starter, starter).kits()[0],
+			"Your team  ·  %s" % starts_in if team == chosen_team() else starts_in)
+
+
+## The form of a season with the name of the career above the half length, and
+## where a career starts below the card.
 func _build_new_view() -> void:
 	super()
+	var start := Ui.paragraph(FROM_THE_BOTTOM % Season.DIVISION_NAMES[-1], UiTheme.SMALL)
+	_side.add_child(start)
+	_side.move_child(start, card.get_index() + 1)
 	name_field = TextField.new("Name of the career", LONGEST_NAME)
 	name_field.edited.connect(_on_name_edited)
-	var name_row := EditorParts.row("Name", name_field, 60.0)
+	var name_row := EditorParts.row("Career name", name_field)
 	var at := (half.get_parent().get_parent() as Control).get_index()
 	_side.add_child(name_row)
 	_side.move_child(name_row, at)
-	var names := left_out(database)
-	if not names.is_empty():
-		_left_out = LEFT_OUT % ", ".join(names)
-	_replace_note.text = _left_out
-	_replace_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_suggest_name()
 
 
@@ -247,10 +289,8 @@ func _fill() -> void:
 		row.focus_entered.connect(_on_row_focused.bind(row))
 		_list.add_child(row)
 		rows.append(row)
-	var count := careers.passed_over
-	_unreadable.visible = count > 0
-	_unreadable.text = PASSED_OVER % [count, "" if count == 1 else "s",
-			"is" if count == 1 else "are"]
+	_unreadable.text = unread_text()
+	_unreadable.visible = _unreadable.text != ""
 	current = null
 	if not rows.is_empty():
 		var wanted := rows[0].career_name

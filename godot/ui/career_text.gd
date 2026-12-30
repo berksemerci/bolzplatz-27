@@ -8,9 +8,27 @@ const UP := Color("5cc99a")
 const DOWN := Color("ee8a78")
 ## What stands for a change there has not been.
 const NO_CHANGE := "–"
-const WORTH_NOTE := "Worth: his overall, and more the younger he is."
+## What the years do to a player, for whoever has to choose between two.
+const AGES_NOTE := "The young grow until %d. From %d the legs slow down, " \
+		+ "a goalkeeper's from %d."
+const WORTH_NOTE := "Worth: his overall, more for each year under %s, less for each year over."
+const PRIME_OF_BOTH := "%d (a goalkeeper %d)"
 const MONTHS: PackedStringArray = [
 	"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+static func ages_note() -> String:
+	return AGES_NOTE % [Development.GROWN_UP, Development.LEGS_FROM + 1,
+			Development.LEGS_FROM + 1 + Development.KEEPER_YEARS]
+
+
+## What the worth of a player is made of, or of any player if none is given:
+## the years of a goalkeeper count later.
+static func worth_note(member: CareerPlayer = null) -> String:
+	var keeper := Development.PRIME + Development.KEEPER_YEARS
+	if member == null:
+		return WORTH_NOTE % (PRIME_OF_BOTH % [Development.PRIME, keeper])
+	return WORTH_NOTE % str(keeper if member.data.is_keeper() else Development.PRIME)
 
 
 ## A rating as it is shown everywhere: whole points.
@@ -75,3 +93,18 @@ static func moment(unix_time: int) -> String:
 	var when := Time.get_datetime_dict_from_unix_time(unix_time + bias * 60)
 	return "%d %s %d, %02d:%02d" % [when["day"], MONTHS[clampi(int(when["month"]) - 1, 0, 11)],
 			when["year"], when["hour"], when["minute"]]
+
+
+## An amount of money: "2,450 coins". The town has a currency of its own.
+static func money(amount: int) -> String:
+	return "%s coin%s" % [thousands(amount), "" if amount == 1 else "s"]
+
+
+## A whole number with a comma between the thousands.
+static func thousands(amount: int) -> String:
+	var digits := str(absi(amount))
+	var written := ""
+	while digits.length() > 3:
+		written = "," + digits.right(3) + written
+		digits = digits.left(-3)
+	return ("-" if amount < 0 else "") + digits + written

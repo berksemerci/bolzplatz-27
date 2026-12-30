@@ -5,23 +5,24 @@ extends TestCase
 ## same over many careers and prints it.
 
 const SEASONS := 50
-## The ratings of the sixteen teams of the game: their mean and how far they
+## The ratings of the thirty-two teams of the game: their mean and how far they
 ## lie apart, which a career should keep.
-const MEAN_AT_START := 0.62
-const SPREAD_AT_START := 0.062
+const MEAN_AT_START := 0.527
+const SPREAD_AT_START := 0.107
 
 
 ## Plays a career for fifty seasons and returns what became of it. For every
 ## season, as it started: the "means" of the team ratings, their "spreads"
-## (the standard deviation), the "lowest" and the "highest". For every team,
-## by its id: its "ratings" season by season, its "titles" and its seasons in
-## the first division as "seasons_up". And over all of it: the "lowest_single"
+## (the standard deviation), the "lowest" and the "highest", and the mean of
+## each division from the best to the last as "levels". For every team, by its
+## id: its "ratings" season by season, its "titles" and its seasons in the best
+## division as "seasons_up". And over all of it: the "lowest_single"
 ## and "highest_single" rating of any player, the rating of the "best_player",
 ## the "oldest" player, whether every squad was "sound" in every season, and
 ## the "career" itself.
 func _run(seed_value: int, own := "") -> Dictionary:
 	var career := Career.create(TeamDatabase.built_in_teams(), own, seed_value)
-	var run := {"means": [], "spreads": [], "lowest": [], "highest": [], "ratings": {},
+	var run := {"means": [], "spreads": [], "lowest": [], "highest": [], "levels": [], "ratings": {},
 			"titles": {}, "seasons_up": {}, "lowest_single": 1.0, "highest_single": 0.0,
 			"best_player": 0.0, "oldest": 0, "sound": true, "career": career}
 	for team in career.teams:
@@ -64,6 +65,13 @@ func _measure(career: Career, run: Dictionary) -> void:
 	var variance := 0.0
 	for rating in ratings:
 		variance += (rating - mean) * (rating - mean) / ratings.size()
+	var levels: Array[float] = []
+	for league in career.season.divisions:
+		var level := 0.0
+		for team in league.teams:
+			level += team.rating() / league.teams.size()
+		levels.append(level)
+	run["levels"].append(levels)
 	run["means"].append(mean)
 	run["spreads"].append(sqrt(variance))
 	run["lowest"].append(ratings.min())
@@ -108,28 +116,35 @@ func _check_run(run: Dictionary, which: String) -> void:
 		most_titles = maxi(most_titles, run["titles"][id])
 		been_up += 1 if run["seasons_up"][id] > 0 else 0
 	check(run["sound"], "%s: every team could play in every season" % which)
-	check_between(run["means"].min(), 0.58, MEAN_AT_START, "%s: the teams do not get worse"
+	check_between(run["means"].min(), 0.49, MEAN_AT_START + 0.001, "%s: the teams do not get worse"
 			% which)
-	check_between(run["means"].max(), MEAN_AT_START, 0.66, "%s: nor better" % which)
+	check_between(run["means"].max(), MEAN_AT_START - 0.001, 0.57, "%s: nor better" % which)
 	check_near(_late(run["means"]), MEAN_AT_START, 0.03,
 			"%s: in the last ten seasons they are as good as in the first" % which)
-	check_between(run["spreads"].min(), 0.04, SPREAD_AT_START,
+	check_between(run["spreads"].min(), 0.075, SPREAD_AT_START + 0.001,
 			"%s: the teams never come close to a league of equals" % which)
-	check_between(run["spreads"].max(), SPREAD_AT_START, 0.09,
+	check_between(run["spreads"].max(), SPREAD_AT_START - 0.001, 0.13,
 			"%s: and never fall far apart" % which)
 	check_near(_late(run["spreads"]), SPREAD_AT_START, 0.02,
 			"%s: in the last ten seasons they lie as far apart as in the first" % which)
-	check(run["lowest"].min() >= 0.4 and run["highest"].max() <= 0.85,
+	check(run["lowest"].min() >= 0.25 and run["highest"].max() <= 0.85,
 			"%s: no team is lost and none runs away (%.3f to %.3f)" % [which,
 			run["lowest"].min(), run["highest"].max()])
-	check(narrowest >= 0.12 and widest <= 0.4, "%s: the best and the worst team are always "
-			% which + "between 0.12 and 0.4 apart (%.3f to %.3f)" % [narrowest, widest])
+	check(narrowest >= 0.25 and widest <= 0.5, "%s: the best and the worst team are always "
+			% which + "between 0.25 and 0.5 apart (%.3f to %.3f)" % [narrowest, widest])
 	check(swings[0] >= 0.07 and swings[1] <= -0.07, "%s: within ten seasons a team can rise "
 			% which + "and fall (%+.3f, %+.3f)" % [swings[0], swings[1]])
 	check(champions >= 5 and most_titles <= 28, "%s: the title goes around " % which
 			+ "(%d champions, %d titles for one)" % [champions, most_titles])
-	check(been_up >= 12, "%s: and so does the first division (%d teams played in it)"
+	check(been_up >= 12, "%s: and so does the best division (%d teams played in it)"
 			% [which, been_up])
+	for division in range(1, Season.DIVISION_NAMES.size()):
+		var above := _late(run["levels"].map(func(levels: Array) -> float:
+				return levels[division - 1]))
+		var here := _late(run["levels"].map(func(levels: Array) -> float: return levels[division]))
+		check(above - here >= 0.04, "%s: at the end the %s (%.3f) is still better than the %s "
+				% [which, Season.DIVISION_NAMES[division - 1], above,
+				Season.DIVISION_NAMES[division]] + "(%.3f)" % here)
 	check(run["lowest_single"] >= Development.LOWEST
 			and run["highest_single"] <= Development.HIGHEST and run["best_player"] <= 0.95,
 			"%s: no rating leaves its range (%.3f to %.3f, the best player %.3f)" % [which,
@@ -147,9 +162,9 @@ func test_fifty_seasons_keep_the_town_as_it_is() -> void:
 		mean += team.rating() / first.size()
 		lowest = minf(lowest, team.rating())
 		highest = maxf(highest, team.rating())
-	check_near(mean, MEAN_AT_START, 0.001, "the teams of the game are rated 0.62 on average")
-	check(absf(lowest - 0.515) < 0.001 and absf(highest - 0.732) < 0.001,
-			"from 0.515 to 0.732 (%.3f to %.3f)" % [lowest, highest])
+	check_near(mean, MEAN_AT_START, 0.001, "the teams of the game are rated 0.53 on average")
+	check(absf(lowest - 0.370) < 0.001 and absf(highest - 0.732) < 0.001,
+			"from 0.370 to 0.732 (%.3f to %.3f)" % [lowest, highest])
 	for seed_value: int in [1, 2, 3]:
 		var run := _run(seed_value)
 		check_near(run["spreads"][0], SPREAD_AT_START, 0.001,
@@ -164,8 +179,8 @@ func test_fifty_seasons_with_a_team_of_ones_own() -> void:
 	var honours := career.honours()
 	check(career.seasons.size() == SEASONS and honours["seasons"] == SEASONS
 			and career.season.number == SEASONS + 1, "fifty seasons are in the history")
-	check(honours["titles"] == run["titles"]["canalside-otters"],
-			"with as many titles as the team won (%d)" % honours["titles"])
+	check(honours["titles"][0] == run["titles"]["canalside-otters"],
+			"with as many titles as the team won (%d)" % honours["titles"][0])
 	var up := 0
 	var down := 0
 	var promoted := 0
@@ -179,10 +194,10 @@ func test_fifty_seasons_with_a_team_of_ones_own() -> void:
 		if i == SEASONS - 1:
 			continue
 		var next_division: int = career.seasons[i + 1]["division"]
-		up += 1 if entry["division"] == 1 and next_division == 0 else 0
-		down += 1 if entry["division"] == 0 and next_division == 1 else 0
-		promoted += 1 if entry["division"] == 1 and entry["position"] <= 2 else 0
-		relegated += 1 if entry["division"] == 0 and entry["position"] >= 7 else 0
+		up += 1 if next_division == entry["division"] - 1 else 0
+		down += 1 if next_division == entry["division"] + 1 else 0
+		promoted += 1 if entry["division"] > 0 and entry["position"] <= 2 else 0
+		relegated += 1 if entry["division"] < 3 and entry["position"] >= 7 else 0
 	check(in_order, "every season has its number, its target and a sentence")
 	check(up == promoted and down == relegated and up + down >= 4
 			and honours["promotions"] - promoted <= 1 and honours["relegations"] - relegated <= 1,

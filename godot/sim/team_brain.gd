@@ -680,8 +680,7 @@ func _keeper(sim: MatchSim, p: PlayerSim) -> void:
 ## good goalkeeper is quicker, and nobody is equally quick every time.
 func _keeper_reaction(sim: MatchSim, p: PlayerSim) -> float:
 	var luck := float((sim.last_touch_tick * 7919 + p.id * 104729) % 1000) / 1000.0
-	return keeper_reaction_time * lerpf(1.3, 0.8, p.attributes.handling) \
-			* lerpf(0.85, 1.15, luck)
+	return keeper_reaction_time * p.attributes.save_reaction() * lerpf(0.85, 1.15, luck)
 
 
 ## A penalty is too fast to react to. He picks a side as it is struck, or

@@ -286,7 +286,7 @@ func test_the_old_stop_and_the_young_follow() -> void:
 		stopped += leaving.size()
 		came += joined
 	_check_squads(career, "after ten summers")
-	check_between(float(stopped), 25.0, 75.0, "about 0.3 players a team stop in a summer")
+	check_between(float(stopped), 50.0, 150.0, "about 0.3 players a team stop in a summer")
 	check_between(ages / stopped, 34.0, 36.5, "at about thirty-five")
 	check(came > stopped, "and the teams take more youngsters than they have to (%d for %d)"
 			% [came, stopped])
@@ -332,7 +332,7 @@ func test_squads_stay_at_eight_with_a_goalkeeper() -> void:
 	var keys := {}
 	for member in _everybody(career):
 		keys[member.id] = true
-	check(keys.size() == 128, "and everybody has a key of his own")
+	check(keys.size() == 256, "and everybody has a key of his own")
 
 
 func test_a_newcomer_follows_everybody_who_stops() -> void:
@@ -615,6 +615,49 @@ func test_an_offer_that_is_accepted_is_a_swap() -> void:
 			"who came counts for his new team from the second season on")
 	check(went.is_empty() or (went.get("last") == 1 and went.get("matches") == matches),
 			"and who went keeps what he did for it")
+
+
+func test_no_swap_brings_two_of_one_name_together() -> void:
+	var career := _career(15)
+	_to_stage(career, Career.Stage.OFFERS)
+	var offer := career.offers()[0]
+	var squad := career.squad()
+	var mate := squad[0] if squad[0] != offer.yours else squad[1]
+	var name_before := mate.data.name
+	mate.data.name = offer.theirs.data.name
+	check(not career.accept_offer(offer) and career.team_of(offer.yours) == career.own_team(),
+			"nobody comes who has the name of somebody who is there")
+	mate.data.name = name_before
+	var other := career.squad(offer.team_id)
+	mate = other[0] if other[0] != offer.theirs else other[1]
+	name_before = mate.data.name
+	mate.data.name = offer.yours.data.name
+	check(not career.accept_offer(offer), "and nobody goes where there is one of his name")
+	mate.data.name = name_before
+	check(career.accept_offer(offer), "without them the swap is made")
+
+
+func test_players_who_are_shown_as_worth_the_same_are_worth_the_same() -> void:
+	var career := _career(4)
+	_to_stage(career, Career.Stage.OFFERS)
+	var same := 0
+	var close := 0
+	for mine in career.squad():
+		for team in career.teams:
+			if team.id == OWN:
+				continue
+			for theirs in career.squad(team.id):
+				if mine.group() != theirs.group():
+					continue
+				var agreed := career.swap_problem(mine, theirs) == ""
+				var shown := [CareerText.points(mine.value()).to_int(),
+						CareerText.points(theirs.value()).to_int()]
+				check(agreed == (shown[0] >= shown[1]), "%d for %d" % shown)
+				if shown[0] == shown[1]:
+					same += 1
+					close += 1 if mine.value() < theirs.value() else 0
+	check(same > 0 and close > 0, "%d pairs are shown the same, %d of them with the other a "
+			% [same, close] + "little better")
 
 
 func test_the_person_may_ask_another_team_for_one_player() -> void:

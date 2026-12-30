@@ -5,12 +5,20 @@ extends Control
 ## with its two teams and the score, and lines from each tie to the one its
 ## winner goes on to. The way of one team through the cup can be marked, and
 ## so can one tie that something is about to be done with.
+##
+## A cup of 32 is drawn from both sides towards the final in the middle: the
+## upper half of the draw on the left, the lower half on the right.
 
 const HEADING_HEIGHT := 24.0
 const TALLEST_TIE := 58.0
 const WIDEST_ROUND := 300.0
 ## The room between two rounds, where the lines run.
 const GAP := 22.0
+## With more ties than this in its first round a cup is drawn from both sides.
+const MOST_IN_A_COLUMN := 8
+## The same room then, and how wide the plates of all rounds but the first are.
+const NARROW_GAP := 10.0
+const NARROW_ROUND := 0.082
 
 ## The rounds from left to right, each a list of ties from the top down. A
 ## tie has "names" and "short_names" (two texts, "" for a team nobody knows
@@ -77,52 +85,103 @@ func _tie(cup: Cup, fixture: Fixture, own_id: String, chosen: bool) -> Dictionar
 			"own_side": 0 if fixture.home == own_id else 1, "chosen": chosen}
 
 
+## True if the tree is drawn from both sides.
+func is_folded() -> bool:
+	return not rounds.is_empty() and rounds[0].size() > MOST_IN_A_COLUMN
+
+
+## Where the plate of a tie is.
+func box_of(round_index: int, tie: int) -> Rect2:
+	var folded := is_folded()
+	var ties := rounds[round_index].size()
+	var last := round_index == rounds.size() - 1
+	var column := ties if last or not folded else ties >> 1
+	var step := (size.y - HEADING_HEIGHT) / column
+	var most := rounds[0].size() >> 1 if folded else rounds[0].size()
+	var height := minf((size.y - HEADING_HEIGHT) / most - 4.0, TALLEST_TIE)
+	var width := _width_of(round_index)
+	var left := 0.0
+	if folded:
+		if last:
+			left = (size.x - width) * 0.5
+		else:
+			for earlier in round_index:
+				left += _width_of(earlier) + NARROW_GAP
+			if tie >= column:
+				left = size.x - left - width
+	else:
+		left = (size.x + GAP - (width + GAP) * rounds.size()) * 0.5 \
+				+ (width + GAP) * round_index
+	return Rect2(left, HEADING_HEIGHT + step * (tie % column + 0.5) - height * 0.5, width, height)
+
+
+## How wide the plates of a round are. In a tree drawn from both sides those of
+## the first round get what the others leave: there the names are written out.
+func _width_of(round_index: int) -> float:
+	if not is_folded():
+		return minf((size.x + GAP) / rounds.size(), WIDEST_ROUND + GAP) - GAP
+	var narrow := size.x * NARROW_ROUND
+	var columns := rounds.size() * 2 - 1
+	if round_index > 0:
+		return narrow
+	return (size.x - narrow * (columns - 2) - NARROW_GAP * (columns - 1)) * 0.5
+
+
 func _draw() -> void:
 	if rounds.is_empty():
 		return
 	var strong := UiTheme.heading_font()
 	var plain := UiTheme.body_font()
-	var column := minf((size.x + GAP) / rounds.size(), WIDEST_ROUND + GAP)
-	var left := (size.x + GAP - column * rounds.size()) * 0.5
-	var width := column - GAP
-	var slot := (size.y - HEADING_HEIGHT) / rounds[0].size()
-	var height := minf(slot - 4.0, TALLEST_TIE)
-	var letters := clampi(roundi(height * 0.5 * 0.62), UiDraw.SMALLEST, 15)
-	var score_width := UiDraw.width_of(strong, "8", letters) + 8.0
-	var penalty_width := UiDraw.width_of(plain, "(8)", letters - 1) + 4.0 if _has_penalties() \
-			else 0.0
-	var name_width := width - 14.0 - score_width - penalty_width - 6.0
-	var short := not _names_fit(plain, name_width, letters)
+	var folded := is_folded()
+	var heading_size := UiTheme.SIZE_SMALL - 2
 	for r in rounds.size():
-		var x := left + column * r
-		UiDraw.text(self, strong, Rect2(x, 0.0, width, HEADING_HEIGHT - 4.0),
-				round_names[r].to_upper(), UiTheme.SIZE_SMALL - 2, UiTheme.DUST,
-				HORIZONTAL_ALIGNMENT_CENTER)
+		heading_size = UiDraw.fitted_size(strong, round_names[r].to_upper(), box_of(r, 0).size.x,
+				heading_size, 8)
+	for r in rounds.size():
 		var ties: Array = rounds[r]
-		var step := slot * (rounds[0].size() / float(ties.size()))
+		var first := box_of(r, 0)
+		var letters := clampi(roundi(first.size.y * 0.5 * 0.62), UiDraw.SMALLEST,
+				12 if folded else 15)
+		var score_width := UiDraw.width_of(strong, "8", letters) + (4.0 if folded else 8.0)
+		var penalty_width := UiDraw.width_of(plain, "(8)", letters - 1) + (1.0 if folded else 4.0) \
+				if _has_penalties(r if folded else -1) else 0.0
+		var name_width := first.size.x - 14.0 - score_width - penalty_width \
+				- (3.0 if folded else 6.0)
+		var short := r > 0 if folded else not _names_fit(plain, name_width, letters)
+		var headings := [first]
+		if folded and ties.size() > 1:
+			headings.append(box_of(r, ties.size() - 1))
+		for box: Rect2 in headings:
+			UiDraw.text(self, strong, Rect2(box.position.x, 0.0, box.size.x, HEADING_HEIGHT - 4.0),
+					round_names[r].to_upper(), heading_size, UiTheme.DUST,
+					HORIZONTAL_ALIGNMENT_CENTER, 8)
 		for i in ties.size():
 			var tie: Dictionary = ties[i]
-			var middle := HEADING_HEIGHT + step * (i + 0.5)
-			var box := Rect2(x, middle - height * 0.5, width, height)
+			var box := box_of(r, i)
 			if r + 1 < rounds.size():
-				# The line to the next round is marked if the marked team went
-				# along it.
-				var through: bool = tie["own"] and tie["winner"] == tie["own_side"]
-				var target := HEADING_HEIGHT + step * 2.0 * (floorf(i / 2.0) + 0.5)
-				var elbow := x + width + GAP * 0.5
-				draw_polyline([Vector2(x + width, middle), Vector2(elbow, middle),
-						Vector2(elbow, target), Vector2(x + column, target)],
-						UiTheme.CHALK if through else Color(UiTheme.FENCE, 0.8),
-						2.5 if through else 1.5, true)
+				_draw_way(tie, box, box_of(r + 1, i >> 1))
 			_draw_tie(tie, box, letters, name_width, score_width, penalty_width, short)
 	if winner_name != "":
-		var last := rounds.size() - 1
-		var x := left + column * last
-		var below := HEADING_HEIGHT + (size.y - HEADING_HEIGHT) * 0.5 + height * 0.5 + 8.0
-		UiDraw.text(self, strong, Rect2(x, below, width, 18.0), "WINNERS",
+		var final := box_of(rounds.size() - 1, 0)
+		var below := final.end.y + 8.0
+		# Left and right of the final there is nothing but the semi-finals.
+		var room := final.grow_individual(final.size.x, 0.0, final.size.x, 0.0) if folded else final
+		UiDraw.text(self, strong, Rect2(room.position.x, below, room.size.x, 18.0), "WINNERS",
 				UiTheme.SIZE_SMALL - 2, UiTheme.DUST, HORIZONTAL_ALIGNMENT_CENTER)
-		UiDraw.text(self, strong, Rect2(x, below + 18.0, width, 26.0), winner_name,
-				UiTheme.SIZE_BODY, UiTheme.CHALK, HORIZONTAL_ALIGNMENT_CENTER)
+		UiDraw.text(self, strong, Rect2(room.position.x, below + 18.0, room.size.x, 26.0),
+				winner_name, UiTheme.SIZE_BODY, UiTheme.CHALK, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+## The line from a tie to the one its winner goes on to. It is marked if the
+## marked team went along it.
+func _draw_way(tie: Dictionary, from: Rect2, to: Rect2) -> void:
+	var through: bool = tie["own"] and tie["winner"] == tie["own_side"]
+	var rightwards := to.position.x > from.position.x
+	var start := Vector2(from.end.x if rightwards else from.position.x, from.get_center().y)
+	var end := Vector2(to.position.x if rightwards else to.end.x, to.get_center().y)
+	var elbow := (start.x + end.x) * 0.5
+	draw_polyline([start, Vector2(elbow, start.y), Vector2(elbow, end.y), end],
+			UiTheme.CHALK if through else Color(UiTheme.FENCE, 0.8), 2.5 if through else 1.5, true)
 
 
 func _draw_tie(tie: Dictionary, box: Rect2, letters: int, name_width: float,
@@ -151,7 +210,7 @@ func _draw_tie(tie: Dictionary, box: Rect2, letters: int, name_width: float,
 		UiDraw.text(self, font, Rect2(box.position.x + 14.0, top, name_width, half),
 				names[side] if known else "·  ·  ·", letters,
 				colour if known else Color(UiTheme.FENCE, 0.9))
-		var right := box.position.x + box.size.x - 6.0
+		var right := box.end.x - (3.0 if is_folded() else 6.0)
 		UiDraw.text(self, plain, Rect2(right - penalty_width, top, penalty_width, half),
 				tie["penalties"][side], letters - 1, UiTheme.DUST, HORIZONTAL_ALIGNMENT_RIGHT, 8)
 		UiDraw.text(self, strong, Rect2(right - penalty_width - score_width, top, score_width,
@@ -161,10 +220,11 @@ func _draw_tie(tie: Dictionary, box: Rect2, letters: int, name_width: float,
 			Color(UiTheme.FENCE, 0.35), 1.0)
 
 
-func _has_penalties() -> bool:
-	for ties in rounds:
-		for tie: Dictionary in ties:
-			if tie["penalties"][0] != "":
+## True if a tie of this round, or of any without one, went to penalties.
+func _has_penalties(round_index := -1) -> bool:
+	for i in rounds.size():
+		for tie: Dictionary in rounds[i]:
+			if (round_index < 0 or i == round_index) and tie["penalties"][0] != "":
 				return true
 	return false
 

@@ -8,9 +8,8 @@ The game is exported from the Godot project in `godot/` with Godot 4.8.
 | `Windows Desktop` | Windows, x86_64 | `build/windows/Bolzplatz27.exe` and `Bolzplatz27.pck` |
 | `Linux` | Linux, x86_64 | `build/linux/Bolzplatz27.x86_64` and `Bolzplatz27.pck` |
 | `macOS` | macOS, Intel and Apple silicon | `build/macos/Bolzplatz27.zip`, which holds `Bolzplatz 27.app` |
-| `Web` | Browsers | `build/web/index.html` and the files it loads |
 
-All four leave out the tests and tools (`tests/*`, `tools/*`). The `.pck`
+All three leave out the tests and tools (`tests/*`, `tools/*`). The `.pck`
 file holds the game and has to stay next to the program.
 
 An export is the game alone. What has to go along with every copy that is
@@ -34,9 +33,9 @@ You need:
   | macOS | `~/Library/Application Support/Godot/export_templates/4.8.stable/` |
 
   A preset needs one file only: `windows_release_x86_64.exe`,
-  `linux_release.x86_64`, `macos.zip` or `web_nothreads_release.zip`.
+  `linux_release.x86_64` or `macos.zip`.
 
-Any of the three systems can export for all four platforms. In the
+Any of the three systems can export for all three platforms. In the
 repository root, create the folder and name the preset:
 
 ```
@@ -47,10 +46,9 @@ godot --headless --path godot --export-release "Linux"
 and likewise:
 
 ```
-mkdir -p build/windows build/macos build/web
+mkdir -p build/windows build/macos
 godot --headless --path godot --export-release "Windows Desktop"
 godot --headless --path godot --export-release "macOS"
-godot --headless --path godot --export-release "Web"
 ```
 
 - Godot does not create the folder. Without it the export fails.
@@ -61,15 +59,6 @@ godot --headless --path godot --export-release "Web"
   `.zip`; a `.dmg` can only be made on a Mac. Do not export into `godot/`:
   Godot would take the build for a part of the project.
 - In the editor the same presets are under *Project > Export...*.
-
-To try the Web build, serve the folder with any web server and open it in a
-browser, for example:
-
-```
-python3 -m http.server --directory build/web
-```
-
-and then `http://localhost:8000`.
 
 ## What goes into a package
 
@@ -101,7 +90,7 @@ release on GitHub has the source code of its version next to the packages.
 ## What the workflow builds
 
 [`.github/workflows/build.yml`](../.github/workflows/build.yml) exports all
-four platforms on every pull request, on every push to `master`, and when it
+three platforms on every pull request, on every push to `master`, and when it
 is started by hand (*Actions > Build > Run workflow*). Each platform is a job
 on a Linux runner. It downloads Godot and the export templates, checks both
 against the SHA-512 sums of the Godot release, exports with the commands
@@ -111,10 +100,7 @@ the job adds the licences and the notes, packs everything into one file and
 checks that the file holds them.
 
 After that the other packages are unpacked and started on machines of their
-own kind: the Windows and the macOS game for ten seconds of a match without a
-window, the Web build in Chrome with
-[`packaging/try-web.mjs`](../packaging/try-web.mjs), which waits for the game
-to come up and keeps a picture of the page (`web.png` among the artifacts).
+own kind, for ten seconds of a match without a window.
 
 Each job uploads one file. They are listed under *Artifacts* at the bottom of
 the summary page of a run, for 14 days, and can be downloaded by anyone who
@@ -125,7 +111,6 @@ is signed in to GitHub:
 | `bolzplatz-27-<version>-windows.zip` | `Bolzplatz27.exe` and `Bolzplatz27.pck` |
 | `bolzplatz-27-<version>-linux.tar.gz` | A folder with `Bolzplatz27.x86_64` and `Bolzplatz27.pck` |
 | `bolzplatz-27-<version>-macos.zip` | `Bolzplatz 27.app` |
-| `bolzplatz-27-<version>-web.zip` | `index.html` and the files it loads, ready to unpack on a web server |
 
 Each of them also holds `README.txt` and the folder `licences`.
 
@@ -152,7 +137,7 @@ version into the draft of a release on GitHub. The steps for a person:
    ```
 
 3. The workflow checks that the tag fits the version and lies on `master`,
-   builds the four packages as above, writes `SHA256SUMS.txt` and drafts a
+   builds the three packages as above, writes `SHA256SUMS.txt` and drafts a
    release with the section of the changelog as its notes. A version with a
    hyphen in it, such as `0.2.0-beta.1`, is marked as a pre-release.
 4. Read the draft under *Releases*, try the packages, and publish it by
@@ -178,13 +163,10 @@ drafts nothing.
   versions of macOS, right-click the application and choose *Open*. In a
   terminal, `xattr -dr com.apple.quarantine "Bolzplatz 27.app"` has the same
   effect.
-- **Web.** The build does not use threads, so it runs on a plain static host
-  that sends no cross-origin isolation headers. It needs a browser with
-  WebAssembly and WebGL 2, and it has to come from a web server: opening
-  `index.html` from the disk does not work. On the Web Godot draws with its
-  Compatibility renderer instead of the Forward+ renderer of the desktop
-  builds, so the picture can differ.
-- **No graphics card is involved.** The workflow starts the desktop builds
-  without a window and the Web build with a renderer in software. How the
-  packages look and run on a real graphics card has to be seen by a person.
+- **No graphics card is involved.** The workflow starts the builds without
+  a window. How the packages look and run on a real graphics card has to be
+  seen by a person.
+- **Old graphics cards.** Where there is no Vulkan (or Direct3D 12 on Windows,
+  Metal on a Mac), Godot draws with its Compatibility renderer instead of the
+  Forward+ renderer, so the picture can differ.
 - **Processors.** The Windows and Linux builds are for x86_64 only.

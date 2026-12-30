@@ -4,10 +4,14 @@ This folder holds the new game. It is a [Godot 4](https://godotengine.org/)
 project written from scratch for Bolzplatz 27; it contains no code and no data
 from the 2006 game.
 
-> **Status:** a first playable prototype. One five-a-side match on a fenced
-> pitch, against the computer or with two players on one machine. The match
-> has a look and a sound of its own, made entirely in code, and menus around
-> it.
+> **Status:** complete for a first release, version 0.1.0. Five-a-side matches
+> in a cage against the computer, with up to four people on one machine, or
+> over the network; a season, a cup, a career in which a ground is built up
+> from an empty lot, and editors for teams and grounds. The sound is made in
+> code, the look in code and by Blender scripts.
+
+This page says how the game works and how it is built. To learn how to play
+it, read [the manual](../docs/playing.md).
 
 ## Running it
 
@@ -128,11 +132,12 @@ are bound to in a match.
 play that match, up to four, as they are bound at that moment. In a network
 match those are the people at this machine.
 
-## What is in the prototype
+## What is in a match
 
 - Ball physics of its own: gravity, air drag, spin and curve, bouncing,
   sliding and rolling on grass, goal frame, nets and fence.
-- Players with limited acceleration and turning, sprint and stamina.
+- Players with limited acceleration and turning, sprint and stamina, who tire
+  over a match.
 - Dribbling by touches: the ball is free between two touches and can be lost.
 - Passes that are weighted for the distance, shots with an error that grows
   with power, with the shooter's speed and with an opponent close by.
@@ -159,10 +164,9 @@ match those are the people at this machine.
   keeps the ball and passes it, shoots when a corner of the goal is open,
   and defends with one player on the ball and a second one between ball and
   goal.
-
 - A look of its own: figures that run, kick, slide, dive, fall and cheer, a
-  cage with turf, goals and a chain-link fence, a neighbourhood around it,
-  and three times of day. See [How it looks](#how-it-looks).
+  cage with turf, goals and a chain-link fence, thirteen kinds of places
+  around it, and three times of day. See [How it looks](#how-it-looks).
 
 Not in yet: headers, handball, a referee you can see on the pitch,
 substitutions, and music. There is no offside, as in the original.
@@ -175,12 +179,12 @@ has on average:
 
 | | Per match |
 |---|---|
-| Goals | 3.1 |
+| Goals | 3.0 |
 | Shots | 21, of which 14 % are goals |
-| Passes | 189, of which 88 % arrive |
-| Time a team keeps the ball | 4.2 seconds at a time |
-| Fouls | 4.5 |
-| Yellow cards | 1.2 |
+| Passes | 183, of which 89 % arrive |
+| Time a team keeps the ball | 4.3 seconds at a time |
+| Fouls | 4.3 |
+| Yellow cards | 1.6 |
 
 Three out of four penalties are scored (74 % of 300).
 
@@ -201,6 +205,58 @@ teams at the other ends is the same match turned by half a circle.
 
 These figures describe the computer against itself at its normal level.
 [Difficulty](#difficulty) has the other levels.
+
+### What the ratings are worth
+
+Each of the seven ratings of a player changes what its name says:
+
+- **Pace** is his top speed, and the quicker of two men wins a duel a little
+  more often.
+- **Acceleration** is how fast he gets there, which decides who is first at a
+  loose ball.
+- **Control** is how hard a ball he can bring down, and how well he shields it
+  in a duel.
+- **Passing** is how exactly and how firmly he passes.
+- **Shooting** is how close to where he aims a shot goes, and how hard it is.
+- **Stamina** is how long he can sprint, and how much running costs him over
+  the match: as he tires, he no longer recovers all his speed. After a match
+  he is still as fast as 86 % of what he was with a stamina of 0.3, and as
+  98 % with one of 0.9.
+- **Handling** is how soon a goalkeeper reacts, how seldom a shot slips past
+  his hands and how hard a shot he can hold.
+
+What that comes to was measured in matches between two teams that are alike,
+all ratings at 0.6, except that one of them has one rating of all its players
+at 0.3 or at 0.9. The table has the goals that team wins or loses by per
+match, over 120 matches each, and what the rating does to its play:
+
+| Rating | At 0.3 | At 0.9 | Shows in | At 0.3 | At 0.9 |
+|---|---|---|---|---|---|
+| Pace | −0.44 | +0.13 | Shots | 8.0 | 11.3 |
+| Acceleration | −0.12 | +0.33 | Shots | 9.5 | 10.3 |
+| Control | −0.19 | +0.04 | Duels won | 48 % | 52 % |
+| Passing | −0.34 | +0.18 | Passes that arrive | 87 % | 90 % |
+| Shooting | −0.09 | +0.52 | Shots that go in | 11 % | 19 % |
+| Stamina | −0.23 | +0.13 | Shots | 8.1 | 10.2 |
+| Handling | −0.23 | +0.45 | Shots saved | 59 % | 78 % |
+
+The goals are only known to within about 0.15 either way (the standard
+error), so the order of the ratings in this table means little; that each of
+them helps is plain from both columns.
+
+All together they are meant to tell a good team from a poor one without
+settling the match beforehand. The best team of the game, rated 0.22 above
+the worst, was to beat it in 65 to 75 % of their matches: over 600 of them
+it won 72 %, drew 18 % and lost 10 %, with 2.2 goals to 0.8. Two neighbours
+in the ranking are as good as level.
+
+`tools/ratings_report.gd` plays such matches and prints these figures and
+more; `tests/test_ratings.gd` puts each rating to the test in the situation it
+is made for:
+
+```
+godot --headless --path . --script res://tools/ratings_report.gd -- 120
+```
 
 ## Difficulty
 
@@ -242,40 +298,40 @@ level in the row, minus those of the level in the column:
 
 | | Beginner | Easy | Normal | Hard | Expert |
 |---|---|---|---|---|---|
-| **Beginner** | | −2.27 | −3.61 | −5.04 | −7.96 |
-| **Easy** | +2.27 | | −1.31 | −2.44 | −3.75 |
-| **Normal** | +3.61 | +1.31 | | −1.00 | −1.94 |
-| **Hard** | +5.04 | +2.44 | +1.00 | | −1.09 |
-| **Expert** | +7.96 | +3.75 | +1.94 | +1.09 | |
+| **Beginner** | | −2.30 | −4.08 | −5.38 | −8.26 |
+| **Easy** | +2.30 | | −1.60 | −2.50 | −4.39 |
+| **Normal** | +4.08 | +1.60 | | −1.04 | −2.15 |
+| **Hard** | +5.38 | +2.50 | +1.04 | | −0.89 |
+| **Expert** | +8.26 | +4.39 | +2.15 | +0.89 | |
 
 The same matches for the higher level of each pairing, with the standard
 error of the difference:
 
 | Pairing | Won | Drawn | Lost | Goals per match | Difference | Shots per match |
 |---|---|---|---|---|---|---|
-| Easy – Beginner | 65 | 9 | 6 | 3.60 : 1.33 | +2.27 ± 0.22 | 16.9 : 8.6 |
-| Normal – Beginner | 77 | 3 | 0 | 4.44 : 0.82 | +3.61 ± 0.20 | 19.5 : 7.0 |
-| Hard – Beginner | 80 | 0 | 0 | 5.64 : 0.60 | +5.04 ± 0.22 | 22.9 : 6.0 |
-| Expert – Beginner | 80 | 0 | 0 | 8.26 : 0.30 | +7.96 ± 0.27 | 36.5 : 2.8 |
-| Normal – Easy | 56 | 13 | 11 | 2.51 : 1.20 | +1.31 ± 0.18 | 13.2 : 8.3 |
-| Hard – Easy | 70 | 4 | 6 | 3.17 : 0.74 | +2.44 ± 0.20 | 17.1 : 6.4 |
-| Expert – Easy | 75 | 4 | 1 | 4.08 : 0.33 | +3.75 ± 0.23 | 22.5 : 4.4 |
-| Hard – Normal | 47 | 22 | 11 | 2.08 : 1.08 | +1.00 ± 0.18 | 14.8 : 8.4 |
-| Expert – Normal | 63 | 12 | 5 | 2.48 : 0.54 | +1.94 ± 0.20 | 18.9 : 5.4 |
-| Expert – Hard | 51 | 18 | 11 | 1.84 : 0.75 | +1.09 ± 0.18 | 14.2 : 8.2 |
+| Easy – Beginner | 70 | 6 | 4 | 3.74 : 1.44 | +2.30 ± 0.19 | 16.6 : 8.7 |
+| Normal – Beginner | 78 | 1 | 1 | 4.76 : 0.69 | +4.08 ± 0.24 | 21.0 : 6.1 |
+| Hard – Beginner | 80 | 0 | 0 | 5.80 : 0.42 | +5.38 ± 0.22 | 24.1 : 4.7 |
+| Expert – Beginner | 80 | 0 | 0 | 8.41 : 0.15 | +8.26 ± 0.27 | 37.7 : 2.3 |
+| Normal – Easy | 57 | 13 | 10 | 2.74 : 1.14 | +1.60 ± 0.21 | 12.5 : 7.0 |
+| Hard – Easy | 75 | 5 | 0 | 3.11 : 0.61 | +2.50 ± 0.16 | 15.7 : 5.5 |
+| Expert – Easy | 78 | 2 | 0 | 4.66 : 0.28 | +4.39 ± 0.23 | 21.6 : 3.7 |
+| Hard – Normal | 50 | 15 | 15 | 2.04 : 1.00 | +1.04 ± 0.20 | 13.8 : 7.5 |
+| Expert – Normal | 70 | 5 | 5 | 2.64 : 0.49 | +2.15 ± 0.20 | 18.1 : 4.9 |
+| Expert – Hard | 47 | 15 | 18 | 1.55 : 0.66 | +0.89 ± 0.18 | 14.0 : 6.5 |
 
 And how each level played, per match, over its matches against the four
 others:
 
 | | Beginner | Easy | Normal | Hard | Expert |
 |---|---|---|---|---|---|
-| Goals scored | 0.8 | 1.5 | 2.1 | 2.9 | 4.2 |
-| Goals conceded | 5.5 | 2.8 | 1.6 | 1.1 | 0.5 |
-| Shots | 6 | 9 | 12 | 16 | 23 |
-| Passes | 72 | 75 | 91 | 82 | 67 |
-| Passes that arrive | 81 % | 85 % | 88 % | 91 % | 95 % |
-| Share of the ball | 42 % | 44 % | 50 % | 54 % | 61 % |
-| Kick-ins given away | 2.7 | 3.1 | 2.4 | 2.6 | 2.7 |
+| Goals scored | 0.7 | 1.4 | 2.2 | 2.9 | 4.3 |
+| Goals conceded | 5.7 | 3.0 | 1.6 | 0.9 | 0.4 |
+| Shots | 5 | 8 | 11 | 15 | 23 |
+| Passes | 71 | 75 | 91 | 81 | 65 |
+| Passes that arrive | 82 % | 87 % | 88 % | 92 % | 95 % |
+| Share of the ball | 41 % | 43 % | 50 % | 54 % | 61 % |
+| Kick-ins given away | 3.0 | 3.1 | 2.6 | 2.5 | 2.7 |
 
 `tools/difficulty_report.gd` plays these matches and prints the tables:
 
@@ -371,8 +427,9 @@ their energy lies) and not by ear.
 
 ## Teams
 
-The game comes with sixteen teams from the same invented town, from the
-Harbour Herons down to the Underpass Echoes. The teams, their colours and
+The game comes with thirty-two teams from the same invented town, from the
+Harbour Herons, rated 73, down to the weakest of the lowest division, rated 37.
+The teams, their colours and
 their players are made up for this game; none stands for a real club or a
 real person. Each has a squad of eight: five who play and three on the bench.
 A player has a position and seven ratings from 0 to 1 (pace, acceleration,
@@ -429,7 +486,7 @@ of a goalkeeper costs what the goalkeeper costs. The five who start may cost
 from 20 to 95. That is what the best team of the game costs, rounded up (its
 five cost 368 points and its bench 210), so a team that spends everything has
 a rating of 74, a point above the Harbour Herons; the teams of the game go
-from 52 to 73. A new team starts at about 64 and has points left to give. The
+from 37 to 73. A new team starts at about 64 and has points left to give. The
 rule is in `data/team_budget.gd`.
 
 "No limit on ratings" lifts the budget for a team, and its ratings then go
@@ -456,10 +513,10 @@ it is played. What a ground has of its own is
   in the second colour), how worn it is, and the colour of its lines;
 - the cage: the colours of the goal frames, the fence posts, the wire and
   the boards;
-- what stands around it: one of twelve kinds of surroundings (blocks of
+- what stands around it: one of thirteen kinds of surroundings (blocks of
   flats, terraced houses, a park, a harbour, a canal, a works yard, a tram
   depot, a schoolyard, allotment gardens, an underpass, a rooftop, a market
-  square), what the houses are built of, a colour of paint, a landmark on
+  square, an empty lot between houses), what the houses are built of, a colour of paint, a landmark on
   the skyline (chimneys, a gas holder, a windmill, a crane, a water tower, a
   clock tower, or none), the kind of trees, how many trees, cars and benches
   there are, and whether the cage has floodlight masts;
@@ -468,15 +525,19 @@ it is played. What a ground has of its own is
 
 Nothing at a ground carries lettering, and none stands for a real place.
 
-Each of the sixteen teams has a home ground, and no two share one: the
+Each of the thirty-two teams has a home ground, and no two share one: the
 Harbour Herons play on a painted court on the quay, the Allotment Moles on a
 meadow between garden huts, the Rooftop Pigeons on top of a tall house. The
 home grounds were made the way the teams were, as a table in
 `data/ground_database.gd` with a line or two for each: a kind of
 surroundings, a surface and colours that fit the name and the shirts of the
 team. Each was then looked at in the match camera by day, in the evening
-and at night, and the table changed until it held up. A seventeenth ground,
-The Cage, belongs to nobody. It is the place the game always had, and a
+and at night, and the table changed until it held up. The grounds of the
+lower half are lots between the houses, told apart by their surfaces, colours
+and what stands on them: the teams of the Second Division have the better ones,
+those of the Third play on worn earth, ash and asphalt. Two more grounds
+belong to nobody. One is The Empty Lot, on which a career begins, the other
+The Cage. It is the place the game always had, and a
 match is played there when a team names no ground or one that is gone, so a
 match always has a ground.
 
@@ -514,17 +575,19 @@ are described in [Playing a season and a cup](#playing-a-season-and-a-cup).
   win is three points, a draw one. The table is ordered by points, then by
   goal difference, then by goals scored, then by the matches between the
   teams that are still level, and at last by name.
-- **Cup.** A knockout for 4, 8 or 16 teams with one match per tie. The whole
+- **Cup.** A knockout for 4, 8, 16 or 32 teams with one match per tie. The whole
   tree is drawn at random before the first round. A tie cannot end level:
   on the pitch it goes to extra time and then to penalties, and a quick
   result that is level goes straight to a shoot-out of five penalties each
   and then one each until one team is ahead.
-- **Season.** The sixteen teams play in two divisions of eight, the better
-  half in the first. Each division is a league of fourteen rounds, and the
-  four rounds of the Town Cup, in which all sixteen play, lie between them.
-  At the end the last two of the first division change places with the
-  first two of the second, and the next season starts with a history of the
-  ones before: champions, cup winners and where your own team finished.
+- **Season.** The thirty-two teams play in four divisions of eight, sorted by
+  how good they are: the Champions Division, the First, the Second and the
+  Third Division. Each is a league of fourteen rounds, and the five rounds of
+  the Town Cup, in which all thirty-two play, lie between them, so a season
+  has nineteen matchdays. At the end the last two of every division change
+  places with the first two of the one below, and the next season starts with
+  a history of the ones before: the champions of every division, the cup
+  winners, who went up and down, and where your own team finished.
 
 One team of a season can be your own. Its matches are played on the pitch;
 all other matches of a matchday get a quick result. A league, a cup and a
@@ -536,12 +599,12 @@ played to its end.
 ### Quick results
 
 A match of two halves of two and a half minutes takes the simulation several
-seconds, too long for the seven other matches of a matchday. `QuickMatch`
+seconds, too long for the fifteen other matches of a matchday. `QuickMatch`
 makes a result from the ratings of the two teams instead, drawn so that it
 looks like one the simulation would have given them:
 
 - Each team gets fifteen chances, each a goal with the same probability. On
-  average a team scores `1.37 * exp(2.44 * lead - lead * lead)` goals, where
+  average a team scores `1.39 * exp(2.34 * lead - 0.9 * lead * lead)` goals, where
   `lead` is its rating minus the rating of its opponent.
 - Every goal has a minute and a scorer from the five who play: nearly
   always a forward, and of two forwards the better shot a little more often.
@@ -560,28 +623,28 @@ of the goal difference.
 
 | Gap in rating | | Goals | Won | Drawn | Lost | Spread |
 |---|---|---|---|---|---|---|
-| 0.00 | real | 1.37 : 1.39 | 38 % | 24 % | 38 % | 1.70 |
-| | quick | 1.39 : 1.35 | 37 % | 27 % | 36 % | 1.57 |
-| 0.05 | real | 1.55 : 1.22 | 45 % | 25 % | 30 % | 1.52 |
-| | quick | 1.56 : 1.21 | 46 % | 25 % | 29 % | 1.58 |
-| 0.10 | real | 1.73 : 1.06 | 52 % | 28 % | 20 % | 1.60 |
-| | quick | 1.70 : 1.07 | 53 % | 24 % | 23 % | 1.57 |
-| 0.15 | real | 1.97 : 0.91 | 63 % | 25 % | 13 % | 1.58 |
-| | quick | 1.93 : 0.93 | 62 % | 22 % | 17 % | 1.59 |
-| 0.20 | real | 2.07 : 0.87 | 66 % | 19 % | 15 % | 1.64 |
-| | quick | 2.14 : 0.82 | 69 % | 19 % | 12 % | 1.62 |
-| 0.30 | real | 2.49 : 0.62 | 79 % | 14 % | 7 % | 1.73 |
-| | quick | 2.61 : 0.61 | 82 % | 12 % | 6 % | 1.65 |
-| 0.40 | real | 3.18 : 0.41 | 91 % | 8 % | 1 % | 1.70 |
-| | quick | 3.09 : 0.44 | 90 % | 7 % | 2 % | 1.70 |
+| 0.00 | real | 1.40 : 1.40 | 37 % | 26 % | 37 % | 1.54 |
+| | quick | 1.41 : 1.38 | 38 % | 26 % | 36 % | 1.59 |
+| 0.05 | real | 1.61 : 1.23 | 45 % | 28 % | 27 % | 1.56 |
+| | quick | 1.57 : 1.23 | 46 % | 25 % | 29 % | 1.60 |
+| 0.10 | real | 1.75 : 1.12 | 50 % | 24 % | 26 % | 1.62 |
+| | quick | 1.72 : 1.11 | 52 % | 24 % | 23 % | 1.59 |
+| 0.15 | real | 1.94 : 0.91 | 63 % | 21 % | 15 % | 1.48 |
+| | quick | 1.92 : 0.96 | 61 % | 22 % | 17 % | 1.62 |
+| 0.20 | real | 2.02 : 0.80 | 69 % | 19 % | 13 % | 1.56 |
+| | quick | 2.14 : 0.84 | 68 % | 19 % | 13 % | 1.63 |
+| 0.30 | real | 2.62 : 0.65 | 79 % | 14 % | 7 % | 1.75 |
+| | quick | 2.58 : 0.63 | 81 % | 13 % | 6 % | 1.65 |
+| 0.40 | real | 3.05 : 0.49 | 89 % | 8 % | 3 % | 1.78 |
+| | quick | 3.07 : 0.47 | 90 % | 7 % | 3 % | 1.69 |
 
-The teams of the game are rated from 0.52 to 0.73: in the first season two
-teams of one division are at most 0.11 apart, the best and the worst of the
-cup 0.22. The mean of 300 matches is only known to within about 0.2 goals,
+The teams of the game are rated from 0.37 to 0.73: in the first season two
+teams of one division are at most 0.12 apart, the best and the worst of the
+cup 0.36. The mean of 300 matches is only known to within about 0.2 goals,
 and a share of them to within about 6 points. The quick results differ from
-the real ones by at most 0.12 goals and 4 points in any row. A hundred more
+the real ones by at most 0.12 goals and 3 points in any row. A hundred more
 matches per gap, played after the constants were fitted, are matched as
-well as a hundred matches can tell: to within 0.23 goals and 6 points.
+well as a hundred matches can tell: to within 0.24 goals and 10 points.
 
 `tools/quick_match_report.gd` plays such matches and prints this table and
 more: shots, passes, fouls, cards, who scores and when. It takes about an
@@ -600,40 +663,45 @@ will not have the same number of goals.
 ## Playing a season and a cup
 
 "Season" in the main menu sets up a season with a team of your own: one of
-the sixteen teams, how long a half lasts and how well the computer plays. If
+the thirty-two teams, how long a half lasts and how well the computer plays.
+The teams are shown by division, and yours starts in the one it is good enough
+for. If
 a season is saved, it offers to continue it or to start a new one in its
 place. From there the season is played from one screen with four sheets:
 
 - **Overview.** What comes next, with both kits and whether it is at home or
   away, and the buttons to play it. Beside it the table of your division,
   with your team and the places that go up and down marked (the other
-  division is one press away), and the news of the last matchday.
+  divisions are a press or two away), and the news of the last matchday.
 - **Matchday.** The results of the matchday that was played last and the
   fixtures of the next one.
 - **Cup.** The Town Cup as a tree, with the way of your team through it.
-- **Calendar.** The eighteen matchdays of the season and how yours went.
+- **Calendar.** The nineteen matchdays of the season and how yours went.
 
 Your match of a matchday is played on the pitch, or it gets a quick result
 like every other match. The pause menu of such a match has no restart, and
 giving the match up counts as a 0:3 defeat, or as the score stands if that is
 worse; the button says so and asks once more. Once the final whistle has gone
 there is nothing left to give up, and the button leads on to the result. On a
-matchday without a match of yours, one button plays the others.
+matchday without a match of yours, one button plays the others. When another
+screen has come up, a press or a click counts only after 0.4 seconds, so that
+a double click does not play two matchdays.
 After the last matchday a screen names the champions, the cup winner, who
 goes up and down and where your team finished, lists the seasons before, and
 leads to the next one.
 
 The season is saved after every matchday, with the length of a half and the
 level of the computer, in `season.json` in the game's user data, next to
-`settings.cfg`. There is one saved season, and its file holds the sixteen
+`settings.cfg`. There is one saved season, and its file holds the thirty-two
 teams as they were when it began: changing or deleting a team of your own
 does nothing to a season that is under way. A match on the pitch is not saved:
 if the game is closed during one, the season stands where it stood before. If
 the season cannot be saved, the hub says so until it can. If the file cannot
 be read, the screen says so before a new season begins, and the file is kept
-as `season.damaged.json`.
+as `season.damaged.json`. A season from before there were four divisions cannot
+go on either; the screen says that, and the file is kept in the same way.
 
-"Cup" in the main menu sets up a cup on its own: 4, 8 or 16 teams, picked or
+"Cup" in the main menu sets up a cup on its own: 4, 8, 16 or 32 teams, picked or
 drawn at random, with a team of your own among them or without. It is played
 from its tree. With a team of your own you play its tie of each round, on
 the pitch or as a quick result, and the rest of the round follows by itself.
@@ -659,21 +727,26 @@ whose players grow, slow down, stop and are followed by others. It is rules
 and data; the screens for it are in `ui/`, see
 [Playing a career](#playing-a-career).
 
-A career plays season after season with copies of the sixteen teams, so the
+A career plays season after season with copies of the thirty-two teams, so the
 teams of the game and the ones you made stay as they are. When it starts,
 every player is given an age from 17 to 33, and every squad has young and
 old. The age belongs to the career and not to the team file: outside a
-career no time passes. Between matches you decide which five start and
-where; a match counts for the five who start it, and goals are counted for
-the player and not for his name.
+career no time passes. Whichever team you pick begins in the Third Division:
+its players keep their names, faces, positions and who is better than whom,
+but all their ratings are moved until the team is as good as the seven others
+there are on average, about 0.40. Between matches you decide which five
+start and where; a match counts for the five who start it, and goals are
+counted for the player and not for his name.
 
 After the last matchday the summer comes in steps, and each can be left to
 the career:
 
 - **Summary.** Before a season your team is given a target from where it is
   rated among the eight of its division: finish in the top two, in the top
-  half or stay up, and in the second division win promotion, finish in the
-  top half or stay off the bottom. Now it hears whether it met it.
+  half or stay up. Below the Champions Division the first of these is to win
+  promotion, and in the Third the last is to stay off the bottom. It is rated
+  by the best five it has, whoever is lined up. Now it hears whether it met
+  it.
 - **Development.** Everybody is a year older. The young grow towards what
   they can become: up to nineteen by 38 % of the way in a summer, then less
   each year, and from twenty-eight not at all. Who started every match grows
@@ -697,46 +770,114 @@ the career:
   the same kind of position (goalkeeper, defender or forward), at least
   three years apart, and worth the same to them to within 0.02, so it is
   youth for experience. You may also ask for one player a summer in
-  exchange for one of yours, and get him if the other team does not lose by
-  it. There is no money.
+  exchange for one of yours, and get him if yours is worth at least as much
+  in the whole points the screens show. No money changes hands.
+- **Money.** Every match pays: a win 170 coins in the Champions Division, 130
+  in the First, 95 in the Second and 70 in the Third, a draw 90, 70, 52 and 40,
+  a defeat 50, 40, 28 and 20; 5 more for each goal up
+  to the fifth, 10 for a clean sheet, and 15 for every win from the third in
+  a row on. A match you give up pays nothing. A season ends with a prize for
+  the place in the table and for the cup. The figures are in
+  `career/earnings.gd`.
+- **The ground.** Money is only spent on the ground, and what is built stays.
+  Your team starts on an empty lot, with two rubbish bins for a goal, rutted
+  earth, lines scraped with a heel and nothing around it. The goals are built
+  up in nine steps from old planks to galvanised steel with strong nets, the
+  surface in six, the lines in three, the boards in three, and on solid
+  boards a fence in three: 24 steps for 8,610 coins (`career/home_ground.gd`).
+  A better ground plays truer, for both teams alike, and makes nobody
+  stronger.
+- **Those who watch.** Benches come in three steps, and then a stand of up to
+  three tiers on each side. A corner stand joins the two stands beside it: it
+  needs both and can be no higher than either. A stand takes the place of the
+  benches that were there. All of that is 27 steps for 25,300 coins, and
+  makes room for 1,732 people instead of the dozen who come to an empty lot.
+  They pay at the gate. The kiosk and the advertising boards are not for sale:
+  they come with a good reputation and go with a bad one
+  (`career/reputation.gd`). Once there is a stand in the north-west corner,
+  the kiosk is behind it and vendors with trays stand in front of the stands.
+- **Light.** Floodlights come one at a time, up to four, one in each corner;
+  then all four get strong lamps and at last those of a stadium. Two are
+  enough to play at home in the evening too, and four to play at night: the
+  matches at home are then played at one after the other of these times. A
+  scoreboard is a chalkboard at first, then has numbers to flip, then lamps.
+  Those are the last 9 of the 60 steps, for 4,640 of 38,550 coins, and like
+  everything else at the ground they bring more people.
 
-The better a team is, the better the youngsters who come to it, but they are
-not quite as good as the team: that keeps the teams apart and still lets
-them change places. Measured over fifty seasons of quick results in twenty
-careers in which all sixteen teams manage themselves, the ratings of the
+How good the youngsters who come to a team can become depends on its division,
+and a little on how good the team is within the town. A team that goes up is
+at first weaker than its new neighbours and then draws better youngsters; one
+that goes down draws worse ones. That keeps the divisions apart and still lets
+teams change places. Measured over fifty seasons of quick results in twenty
+careers in which all thirty-two teams manage themselves, the ratings of the
 teams as a season starts:
 
-| Season | Mean | Spread | Lowest | Highest |
-|---|---|---|---|---|
-| 1 | 0.620 | 0.062 | 0.515 | 0.732 |
-| 10 | 0.628 | 0.063 | 0.515 | 0.735 |
-| 20 | 0.621 | 0.064 | 0.507 | 0.737 |
-| 30 | 0.617 | 0.060 | 0.504 | 0.729 |
-| 50 | 0.617 | 0.062 | 0.504 | 0.727 |
+| Season | Mean | Spread | Lowest | Highest | Champions | First | Second | Third |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 0.527 | 0.107 | 0.370 | 0.732 | 0.671 | 0.569 | 0.468 | 0.399 |
+| 10 | 0.536 | 0.106 | 0.373 | 0.727 | 0.662 | 0.579 | 0.481 | 0.420 |
+| 20 | 0.529 | 0.102 | 0.357 | 0.725 | 0.652 | 0.563 | 0.486 | 0.416 |
+| 30 | 0.529 | 0.102 | 0.353 | 0.721 | 0.647 | 0.573 | 0.478 | 0.416 |
+| 50 | 0.528 | 0.101 | 0.345 | 0.709 | 0.641 | 0.575 | 0.484 | 0.413 |
 
-"Spread" is the standard deviation. In no season of any career was a team
-rated below 0.41 or above 0.80, and the best and the worst were between
-0.118 and 0.355 apart. In the fifty seasons of a career 9.8 different teams
-win the title (7 to 13), the most successful 16.4 times (8 to 25), and 15.7
-of the sixteen play in the first division (14 to 16). The team that rises
-most gains 0.12 within ten seasons, the one that falls most loses 0.13.
-Ratings ten seasons apart go together with r = 0.80, those of the first and
-the fiftieth season with r = 0.40. The five who start are 26.7 years old on
-average and the bench 21.7; 0.30 players a team stop each summer, at 35.2
-years, and a team takes 0.68 of the 2.59 newcomers who come. The best player
-of all careers was rated 0.92.
+"Spread" is the standard deviation, and the last four columns are the means of
+the divisions. In no season of any career was a team rated below 0.27 or above
+0.82, and the best and the worst were between 0.284 and 0.507 apart. In the
+fifty seasons of a career 10.2 different teams win the Champions Division (8 to
+12), the most successful 13.8 times (9 to 19), and 18.6 of the thirty-two play
+in it (16 to 21). A team that comes up goes straight down again in 43 % of the
+cases. The team that rises most gains 0.14 within ten seasons, the one that
+falls most loses 0.15. Ratings ten seasons apart go together with r = 0.92,
+those of the first and the fiftieth season with r = 0.69. The five who start
+are 26.6 years old on average and the bench 21.8; 0.29 players a team stop each
+summer, at 35.3 years, and a team takes 0.69 of the 2.59 newcomers who come.
+The best player of all careers was rated 0.92.
 
-A team of your own that is left to the career, with its best five each
-summer, plays 48 % of its seasons in the first division and wins the title
-in 7.5 % (32 careers, each team twice); it is offered a swap every summer,
-1.5 on average, and meets its target in 60 % of its seasons (16 careers of
-25 seasons).
+How far a team of your own climbs depends on how well you play. The report can
+let a team play its matches as if all its ratings were higher than they are,
+while its youngsters, its best five every summer and one swap a summer are
+those anybody gets. Over twenty seasons, in 24 careers each:
+
+| Plays better by | Second | First | Champions | Seasons there | Relegated |
+|---|---|---|---|---|---|
+| 0.15 (wins 62 % against equals) | season 2 | season 4 | season 7, all | 59 % | 7 % |
+| 0.07 | season 2 | season 5, 92 % | season 12, 38 % | 14 % | 19 % |
+| 0.00 | season 4 | season 10, 42 % | never | 0 % | 15 % |
+
+The seasons are those in which the division is reached for the first time, in
+the middle of the careers that reach it, with how many of them do. "Relegated"
+is the share of seasons that end with going down.
 
 `tools/career_report.gd` plays such careers and prints these figures and
-more. It takes about a quarter of a minute:
+more. It takes a minute or two:
 
 ```
 godot --headless --path . --script res://tools/career_report.gd -- 50 20
+```
+
+With `--own` one team is somebody's own, `--better=0.15` makes it play better
+than it is, and `--swaps` lets it ask for a swap every summer.
+
+How fast the ground is built up depends on that as well. In 24 careers each, in
+which every coin is spent at once on whatever costs least next:
+
+| Plays better by | Steps built after season 1 | 2 | 4 | 6 | 8 | Ground complete in season | Longest wait |
+|---|---|---|---|---|---|---|---|
+| 0.40 (wins nearly always) | 18 | 31 | 55 | 60 | 60 | 5 to 6 | 3 matches |
+| 0.15 | 15 | 23 | 42 | 57 | 60 | 6 to 8 | 3 matches |
+| 0.07 | 13 | 20 | 34 | 48 | 58 | 7 to 10 | 5 matches |
+| 0.00 | 11 | 17 | 25 | 38 | 49 | 9 to 13 | 5 matches |
+| -0.10 | 10 | 14 | 21 | 28 | 38 | 13 to 15 | 7 matches |
+
+"Longest wait" is the most matches in a row after which nothing at all could
+be built, in the middle of the careers. Those who watch bring in 6 % of the
+income of a first season and 80 to 90 % once there are stands; the kiosk and
+the advertisers bring a third of all income to a team that wins, and next to
+nothing to one that loses. Whoever builds the stands before anything else is
+not done sooner. `tools/ground_report.gd` plays such careers in a few seconds:
+
+```
+godot --headless --path . --script res://tools/ground_report.gd -- 16 24 --better=0.15
 ```
 
 A career can be written to JSON and read again at any point, also in the
@@ -746,34 +887,49 @@ read, which it never writes over. If two files hold a career of the same name,
 a copy for example, the one with the shorter file name goes by it and the
 other one by the name with a number after it. The length of a half and the
 level of the computer are kept with the career; a file from before they were
-is read with the usual ones.
+is read with the usual ones. A career from before there were four divisions
+cannot go on; its file is left alone, and the screen says how many there are.
 
 ## Playing a career
 
 "Career" in the main menu lists the careers that are saved, the one played
 last first, each with its team, its season and when it was saved, and beside
 the list where the chosen one stands. A career is continued, deleted (the
-game asks first) or begun: a name, one of sixteen teams, how long a half
-lasts and how well the computer plays.
+game asks first) or begun: a name, one of thirty-two teams, how long a half
+lasts and how well the computer plays. The last two can be changed at any
+time. The teams are shown without divisions and ratings, as all of them start
+equal, and the screen says that every career starts in the Third Division.
 
 The teams you made take part as they do in a season, and the weakest teams of
 the game make room for them. A team without a limit on its ratings is left
 out, and the screen says so. If such a team stands in for one of the game,
-the team of the game plays in its place.
+the team of the game plays in its place. If you made more than thirty-two, the
+weakest of them are left out, here and in a season, and both screens name
+them.
 
 A career is played from the same screen as a season, with the target of the
-season below the table and two sheets more:
+season below the table and three sheets more:
 
 - **Squad.** The five who start and the three on the bench: position, age,
   rating, matches and goals of the season and of the career, and how each
   changed last summer. Two players change places with the arrows beside them,
   or with X on a gamepad; only a goalkeeper gets into the goal. "Best five"
-  lines up the strongest. A small pitch shows who plays where, and Enter on a
-  player opens a page about him with all seven ratings and what each gained
-  or lost.
+  lines up the strongest, and a line below it says how much better they are
+  than the five who are lined up. A small pitch shows who plays where, and
+  Enter on a player opens a page about him with all seven ratings and what
+  each gained or lost.
 - **Club.** The target and how it stands, what the team has won since the
   career began, and three lists: the top scorers of all seasons, the players
-  with the most matches, and the seasons one by one.
+  with the most matches, and the seasons one by one. The length of a half and
+  the level of the computer are changed here, from the next match on.
+- **Ground.** The money, what the last match brought in, and a line for every
+  part of the ground to pick how far it is to be built up, several parts and
+  several steps at once if you like. A picture shows the ground as it would
+  be. "Build" pays for all of it, and the next home match is played on it.
+  The corner stands have a page of their own, where their shape, angular or
+  round, is picked first: it holds for all four and stays. The lights and the
+  scoreboard have one too, where the picture turns to night to show what the
+  lamps are worth.
 
 After the last matchday the summer follows, one step after another: the end
 of the season with whether the target was met; how everybody developed, with
@@ -785,6 +941,8 @@ team for one of its players. "Go on" finishes a step. What is still open then
 the career decides, and the newcomers' step says beforehand what that will
 be; it can also be told to fill only the places of those who stop. "Finish
 the summer" does everything that is left at once and starts the next season.
+As long as there is something left to decide, it says first what the career
+will do and asks whether to go on.
 
 The career is saved after every matchday, every change of the line-up, every
 step and every decision, each career in a file of its own. The game can be
@@ -969,8 +1127,7 @@ computer. "Network match" in the main menu leads there. It needs two
 machines that can reach each other: both in the same network, or the host
 with its port forwarded to it. There is no server, no account and no
 matchmaking, nothing is sent to anybody but the other machine, and nobody is
-asked for a name. The Web build cannot open such a connection and has no
-such entry.
+asked for a name.
 
 **To host and to join.** One person hosts: he leaves the port as it is
 (27270, UDP) or types another one and chooses "Host a match". The next
@@ -1160,19 +1317,23 @@ match. `--lag=6` holds every packet back for six frames each way, and with
   `sim/same_math.gd`.
 - **Units and axes.** Metres, seconds, kilograms. `x` runs along the pitch
   (goal lines at ±20), `z` across it (touchlines at ±10), `y` is up.
-- **No art files.** Meshes, textures and shaders are made in code; see the
-  next section.
+- **Art is made by scripts.** Meshes and textures come from code, in the game
+  or in Blender; see the next section.
 
 ## How it looks
 
 The look is low-poly and plain: flat colours, few textures, soft light.
-Nothing is loaded from a file. `MeshBuilder` puts coloured shapes together
-into one mesh, and the views use it for everything they draw.
+Only the players come from files. `MeshBuilder` puts coloured shapes together
+into one mesh, and the other views use it for everything they draw.
 
-- **Figures** (`player_mesh.gd`, `player_view.gd`). Each player is one mesh
-  on a skeleton of thirteen bones. Shirt, shorts, socks, skin, hair, boots
-  and the number on the back are vertex colours. There are no animation
-  clips: every frame the view works out a pose from what the player in the
+- **Figures** (`player_mesh.gd`, `player_view.gd`). Each player is three
+  meshes, body, head and hair, on one skeleton. They are sculpted by the
+  scripts in [`blender/players`](../blender/players) and lie in
+  `art/models/players`. Kit, skin and hair colours and the number on the
+  shirt come from the shaders `match/shaders/player*.gdshader`. A pose is
+  made of thirteen bones; more of them sit in the joints, turn half as far
+  and keep them round. `tools/show_players.gd` takes pictures of the players
+  in every pose. There are no animation clips: every frame the view works out a pose from what the player in the
   simulation is doing. Legs are placed by where the feet have to be, so a
   foot on the ground stays where it is while the body moves over it, and
   steps get longer and quicker with speed. Kicks, throws and celebrations
@@ -1184,17 +1345,48 @@ into one mesh, and the views use it for everything they draw.
   dimensions as their colliders. Nets and chain-link are flat panels with a
   grid drawn by a shader. The fence on the camera's side is cut down to its
   kerb.
-- **Neighbourhood** (`stadium_view.gd`). Paving, lawns, trees, benches, a
-  kiosk, street lamps, parked cars and blocks of flats, merged into five
-  meshes. Nothing tall stands between the camera and the pitch.
+- **Surroundings** (`stadium_view.gd` and `scenery/`). One script for each of
+  the thirteen kinds of places, from the harbour to the rooftop, puts together
+  what stands there, merged into five meshes. Nothing tall stands between the
+  camera and the pitch.
+- **Stands** (`stands_view.gd`). Benches, a stand with one to three tiers on
+  each side and in each corner, a kiosk and advertising boards at an empty lot
+  that is built up.
+  The parts are modelled by the scripts in [`blender/stands`](../blender/stands)
+  and lie in `art/models/stands`; where they go says `data/seating.gd`, which
+  `plan.py` repeats. One shader draws all their materials, so that a stand is
+  one mesh, one more for its seats, and one surface for glass and the shade on
+  the ground. During a match the upper tier of the south stand is hidden: the
+  camera looks over what is left. A corner is put together from two arms and a
+  wedge, which is there twice, angular and round. Where it goes on in the look
+  of the stand beside it, that one has no end. The teams come in through the
+  corner in the north-west; the kiosk and its yard are behind it. A complete
+  ground has about 307 000 triangles in at most 37 draw calls.
+- **Floodlights** (`floodlights_view.gd`). The masts at the corners of a lot:
+  old telegraph poles, then galvanised ones, then lattice masts, made by the
+  scripts in [`blender/lights`](../blender/lights). All of them are one mesh in
+  the materials of the stands. The glow around the lamps is a second mesh of
+  sheets that turn to the camera; their light is made by `match_lighting.gd`.
 - **Light** (`match_lighting.gd`). One sun, or at night the floodlights, is
-  the only light that casts shadows. Ball and players also have a soft spot
+  the only light that casts shadows. At an empty lot every mast is a light of
+  its own, and each throws a shadow at night, but not in the
+  Compatibility renderer that Godot falls back to on old graphics cards, where
+  the moon does it for them. Ball and players also have a soft spot
   on the ground under them, which shows how high the ball is.
 - **Camera** (`camera_rig.gd`). From the side, as on television. It follows
   the ball with a delay, looks a little ahead of it, and draws back when the
   ball is fast or high.
+- **Coming in** (`match_entrance.gd`, `ground_tour.gd`). At a lot, and at
+  every ground built on one, a match begins outside: the camera comes over
+  the garages, passes the kiosk, falls in behind the two teams and goes out
+  onto the pitch with them, through the tunnel under the north-west corner or,
+  as long as there is none, along the path and through a gate in the fence.
+  After that it stops at what is new at the ground. It takes 13 seconds, and
+  any key goes straight to the match. Matches over the network begin without
+  it.
 
-A frame of the match takes about 60 draw calls and 100 000 triangles.
+A frame of the match takes about 60 draw calls and, depending on the ground,
+70 000 to 140 000 triangles.
 
 ## Tests
 

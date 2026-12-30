@@ -3,10 +3,21 @@ class_name TeamTile
 extends BaseButton
 ## A team to pick from a board of teams: its kit, its name and how good it
 ## is. A tile is a button that stays down once it is pressed, to show that
-## its team has been picked.
+## its team has been picked. A low tile has the figure beside the name
+## instead of below it.
+
+## A tile lower than this puts everything side by side, and one of a large
+## board may be as low as LEAST.
+const LOW := 58.0
+const LEAST := 36.0
 
 ## The team on the tile.
 var team: TeamData
+## False where it does not matter how good the team is.
+var rated := true:
+	set(value):
+		rated = value
+		queue_redraw()
 ## A word or two in the corner of a tile that is down: what its team has
 ## been picked as.
 var tag := "":
@@ -34,7 +45,7 @@ func _init(shown: TeamData = null) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED:
-		var height := maxf(minf(size.y - 14.0, size.x * 0.38), 10.0)
+		var height := maxf(minf(size.y - (8.0 if size.y < LOW else 14.0), size.x * 0.38), 10.0)
 		_kit.position = Vector2(8.0, (size.y - height) * 0.5)
 		_kit.size = Vector2(height * 0.5, height)
 
@@ -57,6 +68,9 @@ func _draw() -> void:
 	var strong := UiTheme.heading_font()
 	var left := 8.0 + _kit.size.x + 7.0
 	var width := size.x - left - 7.0
+	if size.y < LOW:
+		_draw_low(strong, left, width, ink)
+		return
 	var letters := clampi(roundi(size.y * 0.2), 11, 17)
 	var name_lines := _two_lines(strong, team.name, width, letters)
 	letters = UiDraw.common_size(strong, name_lines, width, letters)
@@ -67,13 +81,45 @@ func _draw() -> void:
 		UiDraw.text(self, strong, Rect2(left, top + line_height * i, width, line_height),
 				name_lines[i], letters, ink, HORIZONTAL_ALIGNMENT_LEFT, letters)
 	var foot := Rect2(left, size.y - bottom_height - 5.0, width, bottom_height)
-	var figure := str(roundi(team.rating() * 100.0))
+	var figure := _figure()
 	UiDraw.text(self, strong, foot, figure, UiTheme.SIZE_SMALL, ink)
 	if button_pressed and tag != "":
 		var taken := UiDraw.width_of(strong, figure, UiTheme.SIZE_SMALL) + 6.0
 		foot = Rect2(foot.position.x + taken, foot.position.y, foot.size.x - taken, foot.size.y)
 		UiDraw.text(self, strong, foot, tag.to_upper(), UiTheme.SIZE_SMALL - 3,
 				UiTheme.TAR if lit else UiTheme.CHALK, HORIZONTAL_ALIGNMENT_RIGHT)
+
+
+## The name with the figure to the right of it, and under the figure the tag.
+func _draw_low(strong: Font, left: float, width: float, ink: Color) -> void:
+	var tagged := button_pressed and tag != ""
+	var figure := _figure()
+	var side := 0.0
+	if tagged:
+		side = UiDraw.width_of(strong, tag.to_upper(), 10) + 5.0
+	if figure != "":
+		side = maxf(side, UiDraw.width_of(strong, figure, UiTheme.SIZE_SMALL) + 5.0)
+	var letters := clampi(roundi(size.y * 0.3), 11, 15)
+	var name_lines := _two_lines(strong, team.name, width - side, letters)
+	letters = UiDraw.common_size(strong, name_lines, width - side, letters)
+	var line_height := minf(strong.get_height(letters), (size.y - 4.0) / name_lines.size())
+	var top := (size.y - line_height * name_lines.size()) * 0.5
+	for i in name_lines.size():
+		UiDraw.text(self, strong, Rect2(left, top + line_height * i, width - side, line_height),
+				name_lines[i], letters, ink, HORIZONTAL_ALIGNMENT_LEFT, letters)
+	var column := Rect2(left + width - side, 2.0, side, size.y - 4.0)
+	if tagged and figure != "":
+		column.size.y *= 0.5
+	if figure != "":
+		UiDraw.text(self, strong, column, figure, UiTheme.SIZE_SMALL, ink,
+				HORIZONTAL_ALIGNMENT_RIGHT)
+		column.position.y += column.size.y
+	if tagged:
+		UiDraw.text(self, strong, column, tag.to_upper(), 10, ink, HORIZONTAL_ALIGNMENT_RIGHT)
+
+
+func _figure() -> String:
+	return str(roundi(team.rating() * 100.0)) if rated else ""
 
 
 ## A name on one line, or broken into two where one is not wide enough.

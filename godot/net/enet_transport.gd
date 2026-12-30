@@ -7,7 +7,7 @@ extends NetTransport
 ## between and nothing is sent to anybody else.
 ##
 ## ENet is reached by name and not by its type: where the engine is built
-## without it, as for the Web, a script that names its classes would not
+## without it a script that names its classes would not
 ## load, and the menu that leads here with it.
 
 ## The port a host opens if nobody says another one.
@@ -52,7 +52,7 @@ var _port := 0
 
 ## True if this build of the game can reach another machine at all.
 static func available() -> bool:
-	return not OS.has_feature("web") and ClassDB.class_exists(&"ENetConnection") \
+	return ClassDB.class_exists(&"ENetConnection") \
 			and ClassDB.can_instantiate(&"ENetConnection")
 
 

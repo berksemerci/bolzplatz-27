@@ -13,6 +13,13 @@ const SHEET_HINT := "Enter or A: about him   ·   X or the arrows: change places
 const SHORT_HINT := "Enter or A: about him   ·   X: change"
 const PICK_HINT := "Who changes places with %s?"
 const LEGEND := "Season and career: matches · goals. Summer: how he changed last summer."
+## What there is to say about "Best five": by how many points it would raise
+## the overall, that it would only move people to where they belong, what that
+## costs, or that there is nothing to do.
+const BEST_BETTER := "%.1f points better than these five."
+const BEST_IN_PLACE := "Everybody in his own position."
+const BEST_LOWER := "Everybody in his own position, %.1f points less."
+const BEST_ALREADY := "The best already play."
 const NEEDS_KEEPER := "Only a goalkeeper can start in goal."
 const SWAP_WIDTH := 40.0
 
@@ -23,6 +30,8 @@ var swaps: Array[Button] = []
 var view: LineUpView
 var strength: Label
 var best: Button
+## Says what "Best five" would change.
+var best_note: Label
 ## Says what cannot be done, in red.
 var warning: Label
 
@@ -58,6 +67,9 @@ func _init(shown: CareerSession = null) -> void:
 	side.add_child(view)
 	best = Ui.button("Best five", pick_best)
 	side.add_child(best)
+	best_note = Ui.paragraph("", UiTheme.SMALL)
+	best_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	side.add_child(best_note)
 
 
 func refresh() -> void:
@@ -75,6 +87,7 @@ func refresh() -> void:
 		return
 	strength.text = Ui.caps("Who plays where  ·  overall %s" % CareerText.points(team.rating()))
 	view.show_five(members, KitPalette.kit_of(team))
+	_say_best(members, session.career.best_five_rating() - team.rating())
 
 
 func fit(roomy: bool) -> void:
@@ -204,6 +217,23 @@ func _add_row(list: Control, place: int) -> void:
 ## Lights up on the pitch who has the focus in the list.
 func _mark(place: int) -> void:
 	view.marked = place if place < MatchSim.TEAM_SIZE else -1
+
+
+## Says what "Best five" would do for the overall, which would change by
+## `gain`. The five are never changed without being asked to.
+func _say_best(members: Array[CareerPlayer], gain: float) -> void:
+	var in_place := true
+	var order := Development.best_order(members)
+	for place in mini(MatchSim.TEAM_SIZE, members.size()):
+		in_place = in_place and members[place].group() == order[place].group()
+	var better := gain >= 0.0005
+	if better:
+		best_note.text = BEST_BETTER % (gain * 100.0)
+	elif in_place:
+		best_note.text = BEST_ALREADY
+	else:
+		best_note.text = BEST_LOWER % (-gain * 100.0) if gain <= -0.0005 else BEST_IN_PLACE
+	best_note.add_theme_color_override(&"font_color", CareerText.UP if better else UiTheme.DUST)
 
 
 func _let_go() -> void:

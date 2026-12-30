@@ -255,6 +255,12 @@ func _job(row: int, m: int) -> Job:
 ## touches its own objects, so the threads do not get in each other's way and
 ## the results do not depend on how many there are.
 func _play_all(jobs: Array[Job]) -> void:
+	# The engine can crash when two threads are the first to run a line of a
+	# script at the same time, so one short match is played before they start.
+	var first_match := MatchSim.new(1)
+	first_match.half_seconds = 20.0
+	while first_match.phase != MatchSim.Phase.FULL_TIME:
+		first_match.tick()
 	var running: Array[Thread] = []
 	for t in threads:
 		var thread := Thread.new()

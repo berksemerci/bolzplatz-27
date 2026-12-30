@@ -1046,8 +1046,10 @@ func _challenge(p: PlayerSim, carrier: PlayerSim) -> void:
 	var to_challenger := flat(p.position - carrier.position).normalized()
 	var exposed := carrier.heading.dot(to_challenger)
 	var pace := carrier.velocity.length() / carrier.attributes.top_speed()
+	# Good control shields the ball, and the quicker man gets away or gets there.
 	var chance := clampf(0.4 + 0.3 * exposed + 0.15 * pace
-			- (carrier.attributes.control - 0.6) * 0.5, 0.1, 0.9)
+			- (carrier.attributes.control - 0.6) * 0.17
+			- (carrier.attributes.pace - p.attributes.pace) * 0.04, 0.1, 0.9)
 	if rng.randf() > chance:
 		p.touch_lock = 0.5
 		events.append({"type": &"beaten", "player": p.id, "by": carrier.id})
@@ -1192,14 +1194,14 @@ func _kick_pass(p: PlayerSim, aim: Vector3, power: float, target_id: int,
 		var to_point := flat(point - ball.position)
 		var distance := maxf(to_point.length(), 0.5)
 		direction = to_point / distance
-		speed = clampf(Kicks.ground_pass_speed(distance, lerpf(4.0, 8.0, power),
+		var arrival := lerpf(4.0, 8.0, power) * p.attributes.pass_firmness()
+		speed = clampf(Kicks.ground_pass_speed(distance, arrival,
 				pitch.surface, PASS_SPIN), 5.0, 24.0)
 		pass_receiver = receiver.id
 		_hand_over(receiver.id, seat_of(p.id))
-	var sigma := deg_to_rad(lerpf(1.0, 4.0, 1.0 - p.attributes.passing)) \
-			* (1.0 + p.velocity.length() / 8.0)
+	var sigma := deg_to_rad(p.attributes.pass_error()) * (1.0 + p.velocity.length() / 8.0)
 	direction = SameMath.turned(direction, SameMath.bell(rng, 0.0, sigma))
-	speed *= 1.0 + SameMath.bell(rng, 0.0, 0.03)
+	speed *= maxf(0.4, 1.0 + SameMath.bell(rng, 0.0, p.attributes.pass_weight_error()))
 	var ground := direction * speed
 	ball.velocity = Vector3(ground.x, 0.5 + 0.03 * speed, ground.z)
 	ball.spin = Ball.rolling_spin(ground) * PASS_SPIN
@@ -1209,7 +1211,7 @@ func _kick_pass(p: PlayerSim, aim: Vector3, power: float, target_id: int,
 
 func _kick_shot(p: PlayerSim, aim: Vector3, power: float) -> void:
 	var goal_x := attack_dir[p.team] * pitch.half_length
-	var speed := lerpf(16.0, 28.0, power) * lerpf(0.9, 1.1, p.attributes.shooting)
+	var speed := lerpf(16.0, 28.0, power) * p.attributes.shot_speed()
 	var towards_goal := aim.x * attack_dir[p.team]
 	var cross_z := INF
 	if towards_goal > 0.2:
@@ -1226,7 +1228,7 @@ func _kick_shot(p: PlayerSim, aim: Vector3, power: float) -> void:
 	# The harder he hits it, the faster he runs and the closer an opponent is,
 	# the less he knows where it will go.
 	var sigma := deg_to_rad(lerpf(SHOT_ERROR_SOFT, SHOT_ERROR_HARD, power)
-			* lerpf(1.5, 0.75, p.attributes.shooting)) \
+			* p.attributes.shot_error()) \
 			* (1.0 + p.velocity.length() / 10.0) * (1.0 + 0.5 * pressure_on(p))
 	target.z += attack_dir[p.team] * distance * SameMath.tangent(SameMath.bell(rng, 0.0, sigma))
 	target.y = maxf(Ball.RADIUS,
@@ -1297,7 +1299,7 @@ func _keeper_save(p: PlayerSim) -> void:
 	var high := maxf(0.0, ball.position.y - KEEPER_EASY_HEIGHT)
 	var stretch := sqrt(passing * passing + high * high) / reach
 	var miss := (stretch - KEEPER_SURE_STRETCH) * clampf((relative_speed - 8.0) / 15.0, 0.0, 1.5) \
-			* (1.6 - p.attributes.handling)
+			* p.attributes.save_error()
 	if rng.randf() < miss:
 		p.touch_lock = 0.3
 		events.append({"type": &"keeper_beaten", "player": p.id})
@@ -1419,6 +1421,8 @@ func _check_rules() -> void:
 				_check_shootout_kick()
 				return
 			clock = minf(clock + DT, _period_seconds())
+			for p in players:
+				p.tire(DT / (half_seconds * 2.0))
 			_update_advantage()
 			if phase != Phase.IN_PLAY:
 				return

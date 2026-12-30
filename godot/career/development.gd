@@ -75,18 +75,19 @@ const GIFTS: Array[Array] = [
 	[&"handling", &"acceleration", &"passing"],
 	[&"pace", &"control", &"passing", &"stamina"],
 	[&"pace", &"acceleration", &"control", &"shooting"]]
-## The potential of a newcomer lies around TOWN_LEVEL, moved by PULL times
-## what his team is better or worse than the average team, and scattered by
-## PROMISE_SPREAD. A good team draws good youngsters, but not quite as good
-## as itself: that is what keeps the teams apart and still lets them change
-## places. A team further than PULL_REACH from the average draws the
-## youngsters of one that is that far from it, so that nobody runs away
-## from the others and nobody is lost for good.
-const TOWN_LEVEL := 0.512
-const PULL := 0.8
+## The potential of a newcomer lies around the level of the division his team
+## plays in, from the best one down, moved by PULL times what the team is
+## better or worse than the average of that division, and scattered by
+## PROMISE_SPREAD. That keeps the divisions apart, whoever goes up and down
+## between them. Within one a good team draws good youngsters, but not quite
+## as good as itself, so that the teams can change places. A team further than
+## PULL_REACH from the average draws the youngsters of one that is that far
+## from it.
+const DIVISION_LEVELS: Array[float] = [0.555, 0.445, 0.365, 0.29]
+const PULL := 0.3
 const PULL_REACH := 0.12
 const PROMISE_SPREAD := 0.10
-const LOWEST_PROMISE := 0.4
+const LOWEST_PROMISE := 0.2
 const HIGHEST_PROMISE := 0.93
 ## The share of START_GAP that a player of the youngest starting age still
 ## has ahead of him when a career starts, and what is left of it with every
@@ -176,11 +177,18 @@ static func value(person: CareerPlayer) -> float:
 	return person.rating() + age_credit(years(person))
 
 
+## The same as it is shown on a screen, in whole points. Two players who are
+## shown to be worth the same are worth the same in a swap.
+static func worth(person: CareerPlayer) -> int:
+	return roundi(value(person) * 100.0)
+
+
 ## What the youngsters who come to a team can become, on average: the level
-## of the town, and more or less by how the team is rated against the
-## average of all teams.
-static func promise(team_rating: float, average_rating: float) -> float:
-	return TOWN_LEVEL + PULL * clampf(team_rating - average_rating, -PULL_REACH, PULL_REACH)
+## of its division, and more or less by how the team is rated against the
+## average of the teams there.
+static func promise(division: int, team_rating: float, average_rating: float) -> float:
+	return DIVISION_LEVELS[division] \
+			+ PULL * clampf(team_rating - average_rating, -PULL_REACH, PULL_REACH)
 
 
 ## A youngster from the neighbourhood for this position: an invented name, a
@@ -222,6 +230,23 @@ static func set_rating(player: PlayerData, wanted: float) -> void:
 			continue
 		player.attributes.set(rating, SavedValues.thousandth(
 				clampf(player.attributes.get(rating) + shift, LOWEST, HIGHEST)))
+
+
+## Brings a whole team to this level: every rating of every player moves the
+## same share of its way down to nothing, or up to perfection. So who is
+## better than whom stays as it was, and nobody leaves the range there is.
+## The hands of an outfield player stay as they are.
+static func set_level(team: TeamData, wanted: float) -> void:
+	var level := team.rating()
+	var down := wanted / maxf(level, 0.001)
+	var up := (1.0 - wanted) / maxf(1.0 - level, 0.001)
+	for player in team.players:
+		for rating in PlayerAttributes.NAMES:
+			if rating == &"handling" and not player.is_keeper():
+				continue
+			var now: float = player.attributes.get(rating)
+			player.attributes.set(rating, SavedValues.thousandth(clampf(
+					now * down if wanted < level else 1.0 - (1.0 - now) * up, LOWEST, HIGHEST)))
 
 
 ## True if `a` belongs before `b` in a list of the best: by rating, and by

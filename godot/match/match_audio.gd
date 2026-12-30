@@ -24,7 +24,7 @@ const FLAT_VOICES := 5
 const SAME_SOUND_GAP := 0.06
 ## Sounds that take longer than that before they may start again.
 const LONGER_GAPS: Dictionary[StringName, float] = {
-	SoundBank.NET: 0.5, SoundBank.FENCE: 0.15, SoundBank.POST: 0.1, SoundBank.SLIDE: 0.2,
+	SoundBank.NET: 0.5, SoundBank.FENCE: 0.15, SoundBank.POST: 0.1, SoundBank.BIN: 0.12, SoundBank.SLIDE: 0.2,
 	SoundBank.WHISTLE_SHORT: 0.4, SoundBank.WHISTLE_LONG: 0.8,
 	SoundBank.CROWD_CHEER: 2.0, SoundBank.CROWD_OOH: 1.2, SoundBank.CROWD_APPLAUSE: 1.5}
 ## A sound quieter than this is not worth a voice.
@@ -64,6 +64,8 @@ const CROSSBAR_PITCH := 0.84
 const TRAFFIC_GAIN := 0.4
 const WIND_GAIN := 0.22
 const CROWD_CALM_GAIN := 0.1
+## This many people are as loud as a crowd gets.
+const FULL_HOUSE := 900.0
 const CROWD_EXCITED_GAIN := 0.4
 const BIRD_GAIN := 0.2
 const WHISTLE_GAIN := 0.4
@@ -95,6 +97,9 @@ const NEAR_MISS_MARGIN := 1.5
 var daytime := true
 ## How worked up the crowd is, from 0 (calm) to 1 (a goal).
 var excitement := 0.0
+## How loud the crowd is, from almost nothing to 1: a dozen people do not
+## sound like nine hundred.
+var crowd_size := 1.0
 ## How often each sound has been started, for tests and for tuning.
 var started: Dictionary[StringName, int] = {}
 
@@ -150,6 +155,17 @@ func _init() -> void:
 	_add_loop(_crowd, SoundBank.CROWD_LOOP, AudioSettings.CROWD, CROWD_CALM_GAIN)
 
 
+## The teams come out, and those who are there clap.
+func welcome() -> void:
+	_play_flat(SoundBank.CROWD_CHEER, AudioSettings.CROWD, APPLAUSE_GAIN)
+	_play_flat(SoundBank.CROWD_APPLAUSE, AudioSettings.CROWD, APPLAUSE_GAIN, 1.0, 0.5)
+
+
+## Makes the crowd as loud as so many people are.
+func set_crowd(people: int) -> void:
+	crowd_size = clampf(pow(people / FULL_HOUSE, 0.4), 0.05, 1.0)
+
+
 ## Plays what `event`, one entry of `sim.events`, sounds like. Call it once for
 ## every event, after the tick that produced it.
 func handle_event(event: Dictionary, sim: MatchSim) -> void:
@@ -178,7 +194,7 @@ func handle_event(event: Dictionary, sim: MatchSim) -> void:
 		&"deflection", &"block":
 			_play_at(SoundBank.BALL_BODY, ball, _loudness(impact, LOUD_BODY_SPEED))
 		&"hit":
-			_play_hit(event["tag"], ball, impact)
+			_play_hit(event["tag"], ball, impact, sim.pitch)
 		&"catch":
 			_play_at(SoundBank.CATCH, ball, _loudness(impact, LOUD_SAVE_SPEED))
 			if _is_shot_on_its_way() and impact > HARD_SHOT_SPEED:
@@ -316,7 +332,8 @@ func _follow_crowd(sim: MatchSim, delta: float) -> void:
 		target = clampf(near, 0.0, 1.0) * clampf(central, 0.0, 1.0) * NEAR_GOAL_EXCITEMENT
 	var rate := EXCITEMENT_RISE if target > excitement else EXCITEMENT_FALL
 	excitement = move_toward(excitement, target, rate * delta)
-	_crowd.volume_db = linear_to_db(lerpf(CROWD_CALM_GAIN, CROWD_EXCITED_GAIN, excitement))
+	_crowd.volume_db = linear_to_db(lerpf(CROWD_CALM_GAIN, CROWD_EXCITED_GAIN, excitement)
+			* crowd_size)
 	_crowd.pitch_scale = lerpf(1.0, 1.06, excitement)
 
 
@@ -374,16 +391,25 @@ func _play_kick(where: Vector3, speed: float) -> void:
 
 
 ## The ball against something that does not move.
-func _play_hit(tag: StringName, where: Vector3, speed: float) -> void:
+func _play_hit(tag: StringName, where: Vector3, speed: float, pitch: Pitch) -> void:
 	match tag:
 		&"post", &"crossbar":
-			_play_at(SoundBank.POST, where, _loudness(speed, LOUD_FRAME_SPEED),
+			_play_at(SoundBank.TIMBER if pitch.wooden else SoundBank.POST, where,
+					_loudness(speed, LOUD_FRAME_SPEED),
 					CROSSBAR_PITCH if tag == &"crossbar" else 1.0)
 			if _is_shot_on_its_way() and speed > HARD_SHOT_SPEED:
 				_play_flat(SoundBank.CROWD_OOH, AudioSettings.CROWD, OOH_GAIN * _reaction(speed),
 						1.0, 0.15)
+		&"bin":
+			_play_at(SoundBank.BIN, where, _loudness(speed, LOUD_FRAME_SPEED))
+			if _is_shot_on_its_way() and speed > HARD_SHOT_SPEED:
+				_play_flat(SoundBank.CROWD_OOH, AudioSettings.CROWD, OOH_GAIN * _reaction(speed),
+						1.0, 0.15)
+		&"wall":
+			_play_at(SoundBank.BALL_BODY, where, _loudness(speed, LOUD_FENCE_SPEED))
 		&"fence":
-			_play_at(SoundBank.FENCE, where, _loudness(speed, LOUD_FENCE_SPEED))
+			_play_at(SoundBank.TIMBER if pitch.fence_height < 1.0 else SoundBank.FENCE, where,
+					_loudness(speed, LOUD_FENCE_SPEED))
 		&"body":
 			_play_at(SoundBank.BALL_BODY, where, _loudness(speed, LOUD_BODY_SPEED))
 
@@ -429,6 +455,8 @@ func _play_flat(sound: StringName, bus: StringName, gain: float, pitch := 1.0,
 		_queue.append({"at": _time + delay, "sound": sound, "bus": bus, "gain": gain,
 				"pitch": pitch})
 		return
+	if bus == AudioSettings.CROWD:
+		gain *= crowd_size
 	var index := _take_voice(sound, gain, pitch, _flat_until, _flat_gain)
 	if index < 0 or not is_inside_tree():
 		return

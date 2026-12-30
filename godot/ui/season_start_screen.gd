@@ -14,6 +14,16 @@ const CONTINUE := "Continue"
 const BEGIN := "Begin"
 const BEGIN_SURE := "Sure? Replace the saved one"
 const UNREADABLE := "The saved season cannot be read. A new one leaves it as %s."
+## For a season that was saved before there were four divisions.
+const OUTDATED := "The saved season is one of two divisions and cannot go on. " \
+		+ "A new one leaves it as %s."
+const NO_ROOM := "%d teams take part. The weakest of yours stay out: %s."
+## The same where there is a single line for it.
+const NO_ROOM_SHORT := "No room for %s."
+## No more teams than this are named by a note, the others are counted.
+const MOST_NAMED := 3
+## From this height on there is room for a note below the form.
+const HIGH := 820.0
 
 ## What was chosen the last time, kept for as long as the game runs: the id
 ## of the team and the places of the half length and of the level.
@@ -27,8 +37,8 @@ var store: SeasonStore
 var database: TeamDatabase
 ## The season that was found in the store, or null.
 var saved: Season
-## The teams of a new season, the best first: the upper half of the board
-## starts in the first division.
+## The teams of a new season, the best first: two rows of the board for each
+## division.
 var entrants: Array[TeamData] = []
 var board: TeamBoard
 var card: TeamCard
@@ -43,6 +53,7 @@ var saved_lines: Array[String] = []
 var _saved_view: Control
 var _new_view: Control
 var _replace_note: Label
+var _absent_note: Label
 var _side: Control
 
 
@@ -51,13 +62,12 @@ func _init() -> void:
 	heading = "Season"
 
 
-## The sixteen teams of a new season. Teams people made themselves take part
-## if they keep to the budget; if that makes more than sixteen, the weakest of
-## the teams that come with the game make room for them. Where a team without
+## The teams of a new season. Teams people made themselves take part if they
+## keep to the budget; if that makes more than there is room for, the weakest
+## of the teams that come with the game make room for them. Where a team without
 ## a limit stands in for one of the game, the team of the game plays. They are
 ## in the order in which a season puts them into its divisions: the best first.
 static func teams_for_a_season(from: TeamDatabase) -> Array[TeamData]:
-	var count := Season.DIVISION_SIZE * Season.DIVISION_NAMES.size()
 	var by_rating := func(a: TeamData, b: TeamData) -> bool:
 		return a.rating() > b.rating() or (a.rating() == b.rating() and a.id < b.id)
 	var wanted: Array[TeamData] = []
@@ -72,9 +82,30 @@ static func teams_for_a_season(from: TeamDatabase) -> Array[TeamData]:
 			return not a.built_in
 		return by_rating.call(a, b))
 	var chosen: Array[TeamData] = []
-	chosen.assign(wanted.slice(0, count))
+	chosen.assign(wanted.slice(0, Season.TEAM_COUNT))
 	chosen.sort_custom(by_rating)
 	return chosen
+
+
+## The names of the teams somebody made for which a season has no room: the
+## weakest of them, if more of them keep to the budget than can take part.
+static func crowded_out(from: TeamDatabase) -> PackedStringArray:
+	var chosen := teams_for_a_season(from)
+	var names := PackedStringArray()
+	for team in from.teams:
+		if not team.built_in and TeamBudget.keeps_to(team) and not chosen.has(team):
+			names.append(team.name)
+	return names
+
+
+## "A, B and C", or "A, B, C and 2 more" if there are more names than `most`.
+static func name_some(names: PackedStringArray, most := MOST_NAMED) -> String:
+	var said := names.slice(0, most)
+	if names.size() > most:
+		said.append("%d more" % (names.size() - most))
+	if said.size() < 2:
+		return "".join(said)
+	return "%s and %s" % [", ".join(said.slice(0, -1)), said[-1]]
 
 
 ## Shows or hides the five who start on the card of a team, and the line
@@ -136,6 +167,8 @@ func fit() -> void:
 	if _side != null:
 		_side.custom_minimum_size.x = 360.0 if size.x >= 1200.0 else 336.0
 		show_squad(card, is_roomy())
+		_absent_note.visible = _absent_note.text != "" and is_high()
+		show_hint()
 
 
 ## Says in the small print what is wrong, in red: `problem`, or else whatever
@@ -148,11 +181,33 @@ func show_hint(problem := "") -> void:
 
 ## What is wrong with what is saved, or "".
 func warning() -> String:
-	return UNREADABLE % store.kept_as if store.kept_as != "" else ""
+	if store.kept_as == "":
+		return ""
+	return (OUTDATED if store.outdated else UNREADABLE) % store.kept_as
 
 
+## The keys, or where there is no room for a note below the form which teams
+## take no part.
 func keys() -> String:
-	return "Enter or A: pick the team   ·   Escape or B: back" if is_setting_up() else HINT
+	if not is_setting_up():
+		return HINT
+	var absent := "" if is_high() else absent_teams(true)
+	return absent if absent != "" else "Enter or A: pick the team   ·   Escape or B: back"
+
+
+## Which of the teams somebody made take no part and why, or "". `short` is
+## for a single line.
+func absent_teams(short := false) -> String:
+	var names := crowded_out(database)
+	if names.is_empty():
+		return ""
+	return NO_ROOM_SHORT % name_some(names, 1) if short \
+			else NO_ROOM % [Season.TEAM_COUNT, name_some(names)]
+
+
+## True on a screen that has room to spare below the form.
+func is_high() -> bool:
+	return size.y >= HIGH or not is_inside_tree()
 
 
 ## True while a new season is being set up, false while the saved one is
@@ -285,8 +340,8 @@ func _build_saved_view() -> void:
 	var shown := maxi(saved.division_of(saved.own_id), 0)
 	standings.add_child(Ui.label(Ui.caps(saved.divisions[shown].name), UiTheme.CAPTION))
 	var table := LeagueTableView.new()
-	table.show_league(saved.divisions[shown], saved.own_id,
-			Season.PROMOTED if shown > 0 else 0, Season.PROMOTED if shown == 0 else 0)
+	table.show_league(saved.divisions[shown], saved.own_id, Season.going_up(shown),
+			Season.going_down(shown))
 	standings.add_child(table)
 
 
@@ -295,8 +350,7 @@ func _build_new_view() -> void:
 	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(view)
 	_new_view = view
-	board = TeamBoard.new(entrants, PackedStringArray(Season.DIVISION_NAMES),
-			Season.DIVISION_SIZE, true)
+	board = make_board()
 	view.add_child(board)
 	var side := Ui.column(8)
 	side.custom_minimum_size.x = 360.0
@@ -318,6 +372,9 @@ func _build_new_view() -> void:
 	_replace_note = Ui.label("This replaces the saved season.", UiTheme.SMALL)
 	_replace_note.visible = saved != null
 	side.add_child(_replace_note)
+	_absent_note = Ui.paragraph(absent_teams(), UiTheme.SMALL)
+	_absent_note.visible = _absent_note.text != ""
+	side.add_child(_absent_note)
 	for tile in board.tiles:
 		tile.tag = "Yours"
 		tile.toggled.connect(_on_tile_toggled.bind(tile))
@@ -329,6 +386,12 @@ func _build_new_view() -> void:
 	if start != null:
 		start.set_pressed_no_signal(true)
 	_show_chosen()
+
+
+## The teams to pick from, under the names of the divisions they start in.
+func make_board() -> TeamBoard:
+	return TeamBoard.new(entrants, PackedStringArray(Season.DIVISION_NAMES),
+			Season.DIVISION_SIZE, true)
 
 
 func _show_view(setting_up: bool) -> void:
