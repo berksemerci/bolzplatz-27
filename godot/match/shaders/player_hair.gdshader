@@ -7,6 +7,7 @@ shader_type spatial;
 render_mode cull_disabled;
 
 #include "player_light.gdshaderinc"
+#include "weather.gdshaderinc"
 
 uniform sampler2D hair_map : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec3 hair : source_color = vec3(0.2, 0.13, 0.08);
@@ -34,11 +35,13 @@ void fragment() {
 	vec3 lock = texture(hair_map, UV).rgb;
 	float bright = lock.b * 1.7;
 	vec3 colour = greyed(as_light(hair), grey, UV2, UV2.y);
+	float rough = 0.55;
+	drench(colour, rough, 0.8);
 	// White hair lets more light through: its depths are not as dark.
 	ALBEDO = as_colour(clamp(colour * mix(bright * bright, bright, grey * 0.7)
 			+ 0.012 * bright, 0.0, 0.8));
 	NORMAL_MAP = vec3(lock.rg, 1.0);
-	ROUGHNESS = 0.55;
+	ROUGHNESS = rough;
 	SPECULAR = 0.35;
 	if (!FRONT_FACING) {
 		ALBEDO *= 0.35;

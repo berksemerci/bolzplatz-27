@@ -1472,7 +1472,8 @@ mesh for them. One place after the other is rebuilt in Blender.
   the stands and the surroundings can read; a third says how much of the light
   comes from the clouded sky. `WeatherView` sets them for a match and sets them
   back when it ends, so there is one of each material, and menus and previews
-  stay dry. Rain makes floors dark and glossy and stands in their hollows. Snow
+  stay dry. Rain makes floors dark and glossy and stands in their hollows; it
+  makes shirts and hair darker, and skin shine. Snow
   lies on what faces the sky, and on the pitch it is trodden down and swept off
   the lines. What falls is moved by its shader around the camera, without any
   particles to keep track of, and leaves out what is under a roof. The skies with
