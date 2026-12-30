@@ -4,8 +4,8 @@ extends Node3D
 ## Surroundings that were made in Blender, with their light baked: what all
 ## such places share. Everything that stands still comes as a few large
 ## meshes; what a ground may have more or less of is placed in the game, each
-## kind drawn in one go. HarbourModels, CanalModels and LotModels say what
-## stands where.
+## kind drawn in one go. HarbourModels, CanalModels, TerracesModels and
+## LotModels say what stands where.
 ##
 ## The materials, the twigs of the trees and some things every town has, such
 ## as cars, lie in the folder of the harbour and serve all places.
