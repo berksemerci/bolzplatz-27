@@ -58,8 +58,9 @@ code nor data.
 
 - Players, pitch, cage and thirteen kinds of places around it, from a harbour
   to a rooftop, by day, in the evening and at night under floodlights. The
-  players, the stands, those who sit in them, the lots and what is built on
-  them are modelled in Blender, by scripts that are part of the source.
+  players, the stands, those who sit in them, the harbour, the canal, the lots
+  and what is built on them are modelled in Blender, by scripts that are part
+  of the source.
 - Spectators who sit, stand, cheer and greet the teams, and before a match in
   a career the way into the ground, through the tunnel with both teams.
 - A scoreboard at the ground that shows how the match stands.

@@ -72,16 +72,22 @@ def wall(kit, x0, x1, y0, y1, holes=(), z=0.0, deep=0.16, layer="brick", paint=(
 
 
 def pane(kit, x0, y0, x1, y1, z, by="lit"):
-    """Glass. One that is `lit` shines at night, sooner or later by chance."""
-    kit.use("plain", (kit.between(0.1, 1.0), 0.0, 0.0), by)
+    """Glass. One that is `lit` shines at night, sooner or later by chance; a
+    part of them, `kit.asleep`, stays dark, and the others are not alike."""
+    first, dim, warm = kit.between(0.1, 1.0), 0.0, 0.0
+    if by == "lit" and kit.asleep > 0.0:
+        dim = 1.0 if kit.between(0.0, 1.0) < kit.asleep else kit.between(0.0, 0.75)
+        warm = kit.between(0.0, 1.0)
+    kit.use("plain", (first, dim, warm), by)
     kit.add([(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)], [[0, 1, 2, 3]],
             [(0, 0), (1, 0), (1, 1), (0, 1)])
 
 
 def window(kit, x, y, wide, high, z=-0.14, across=2, up=3, paint=FRAME, by="own", thin=0.045,
-           stone=True, plain=False):
+           stone=True, plain=False, sharp=False):
     """What is in an opening of a wall: frame, bars and glass; a sill below it
-    and a beam above. `x` is its middle and `y` its bottom."""
+    and a beam above. `x` is its middle and `y` its bottom. `sharp`: without
+    rounded edges."""
     a, b = x - wide / 2, x + wide / 2
     with kit.light(0.0):
         pane(kit, a, y, b, y + high, z)
@@ -108,7 +114,7 @@ def window(kit, x, y, wide, high, z=-0.14, across=2, up=3, paint=FRAME, by="own"
                 kit.box((a - 0.09, y - 0.11, -0.05), (b + 0.09, y, 0.07), 0.0, 0)
             return
         t = thin * 1.5
-        edge = 0.0 if plain else 0.006
+        edge = 0.0 if sharp else 0.006
         for low, top in (((a, y, z - 0.02), (a + t, y + high, z + 0.05)),
                          ((b - t, y, z - 0.02), (b, y + high, z + 0.05)),
                          ((a + t, y, z - 0.02), (b - t, y + t, z + 0.05)),
@@ -122,9 +128,9 @@ def window(kit, x, y, wide, high, z=-0.14, across=2, up=3, paint=FRAME, by="own"
             kit.box((a + t, at - thin / 2, z - 0.01), (b - t, at + thin / 2, z + 0.028), 0.0)
         if stone:
             kit.use("concrete", STONE)
-            kit.box((a - 0.09, y - 0.11, -0.13), (b + 0.09, y, 0.07), 0.0 if plain else 0.012, 0)
+            kit.box((a - 0.09, y - 0.11, -0.13), (b + 0.09, y, 0.07), 0.0 if sharp else 0.012, 0)
             kit.box((a - 0.16, y + high, -0.1), (b + 0.16, y + high + 0.2, 0.025),
-                    0.0 if plain else 0.012, 0)
+                    0.0 if sharp else 0.012, 0)
 
 
 def dark(kit, x0, y0, x1, y1, z):

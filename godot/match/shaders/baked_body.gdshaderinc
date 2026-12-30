@@ -60,7 +60,9 @@ void fragment() {
 			+ without_sun(seen, baked, place);
 	if (by == LIT_GLASS) {
 		float on = step(look.r * look.r * 0.85 + 0.1, lamps);
-		glow += as_light(window_light) * on * 1.4;
+		// Not every room is lit alike: green dims it, blue makes it warmer.
+		glow += as_light(window_light) * mix(vec3(1.0), vec3(1.0, 0.72, 0.42), look.b)
+				* on * 1.4 * (1.0 - look.g * look.g);
 	} else if (by == LAMP) {
 		glow += as_light(lamp_light) * step(0.3, lamps) * 6.0;
 	}

@@ -4,7 +4,8 @@ extends Node3D
 ## Surroundings that were made in Blender, with their light baked: what all
 ## such places share. Everything that stands still comes as a few large
 ## meshes; what a ground may have more or less of is placed in the game, each
-## kind drawn in one go. HarbourModels and LotModels say what stands where.
+## kind drawn in one go. HarbourModels, CanalModels and LotModels say what
+## stands where.
 ##
 ## The materials, the twigs of the trees and some things every town has, such
 ## as cars, lie in the folder of the harbour and serve all places.
@@ -14,6 +15,11 @@ const SKIES := "res://art/sky/"
 const BAKED_SHADER := "res://match/shaders/baked.gdshader"
 const COPIES_SHADER := "res://match/shaders/baked_copies.gdshader"
 const LEAVES_SHADER := "res://match/shaders/leaves.gdshader"
+const TUFTS_SHADER := "res://match/shaders/tufts.gdshader"
+const WATER_SHADER := "res://match/shaders/water.gdshader"
+const SKY_SHADER := "res://match/shaders/mirrored_sky.gdshader"
+## The kinds of tufts in a places.json, as in blender/lot/growth.py.
+const TUFTS: PackedStringArray = ["Grass", "Tall", "Weed", "Dandelion", "Daisy"]
 const TIMES: PackedStringArray = ["day", "evening", "night"]
 ## The tile of the picture of twigs that has blossom.
 const BLOSSOM_TILE := 2
@@ -36,6 +42,7 @@ var _extras := {}
 var _standing: Array[PackedVector3Array] = []
 ## Where the copies of a MultiMesh stand: without a screen it forgets.
 var _places := {}
+var _tufts: ShaderMaterial
 
 
 ## Puts everything up around the ground of `view`.
@@ -114,6 +121,84 @@ func _put_benches(sites: Array, copies: ShaderMaterial) -> void:
 	for site: Vector3 in sites:
 		benches.append(_upright(site.x, site.y, deg_to_rad(site.z)))
 	_copies("Bench", benches, copies)
+
+
+## Tufts of grass, weeds and flowers where the ground has them. The file
+## `sites` says for each: x and z in centimetres, a turn in degrees, a size in
+## percent, and a tone; and where the ground has its light on the light map.
+func _sow(sites: String) -> void:
+	var found: Dictionary = (load(sites) as JSON).data
+	var material := ShaderMaterial.new()
+	material.shader = load(TUFTS_SHADER)
+	_tufts = material
+	var light: Array = found["light"]
+	material.set_shader_parameter("light_u", Vector3(light[0], light[1], light[2]))
+	material.set_shader_parameter("light_v", Vector3(light[3], light[4], light[5]))
+	_materials.append(material)
+	_baked.append(material)
+	for kind in TUFTS:
+		var places: Array[Transform3D] = []
+		var tones: Array[Color] = []
+		for tuft: Array in found[kind]:
+			places.append(_upright(tuft[0] * 0.01, tuft[1] * 0.01, deg_to_rad(tuft[2]),
+					tuft[3] * 0.01))
+			var tone: float = tuft[4] * 0.01
+			tones.append(Color(0.84 + 0.16 * tone, 0.92 + 0.08 * tone, 0.8 + 0.1 * tone))
+		_copies(kind, places, material, tones)
+		(get_node(kind) as MultiMeshInstance3D).cast_shadow = \
+				GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		flat.append(kind)
+
+
+## Shows a mesh a second time, upside down under the water at `level`, where
+## the water finds its reflection.
+func _mirror(part: String, mesh: Mesh, material: Material, level: float) -> void:
+	var below := _show(part + "Mirrored", mesh, material)
+	flat.append(String(below.name))
+	below.transform = Transform3D(Basis.from_scale(Vector3(1.0, -1.0, 1.0)),
+			Vector3(0.0, 2.0 * level, 0.0))
+
+
+## Water at `level` between two banks, and the sky it shows.
+func _pour(far_edge: float, edge: float, level: float) -> ShaderMaterial:
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(620.0, edge - far_edge + 0.4)
+	var water := ShaderMaterial.new()
+	water.shader = load(WATER_SHADER)
+	water.set_shader_parameter("waves", load(SHARED + "waves.webp"))
+	water.set_shader_parameter("shore", load(folder + "shore.webp"))
+	_materials.append(water)
+	var surface := _show("Water", plane, water)
+	surface.position = Vector3(0.0, level, (edge + far_edge) * 0.5)
+	var bowl := SphereMesh.new()
+	bowl.radius = 330.0
+	bowl.height = 660.0
+	bowl.radial_segments = 24
+	bowl.rings = 11
+	var above := ShaderMaterial.new()
+	above.shader = load(SKY_SHADER)
+	_materials.append(above)
+	_sky_materials.append(above)
+	var below := _show("MirroredSky", _lower_half(bowl), above)
+	below.position.y = level - 0.05
+	flat.append_array(["Water", "MirroredSky"])
+	return water
+
+
+## The lower half of a ball.
+func _lower_half(ball: SphereMesh) -> Mesh:
+	var arrays := ball.get_mesh_arrays()
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var kept := PackedInt32Array()
+	for i in range(0, indices.size(), 3):
+		if maxf(points[indices[i]].y, maxf(points[indices[i + 1]].y,
+				points[indices[i + 2]].y)) < 1.0:
+			kept.append_array([indices[i], indices[i + 1], indices[i + 2]])
+	arrays[Mesh.ARRAY_INDEX] = kept
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 
 static func _upright(x: float, z: float, turn: float, size := 1.0) -> Transform3D:

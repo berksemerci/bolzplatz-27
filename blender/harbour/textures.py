@@ -4,7 +4,7 @@
     blender -b --factory-startup -P blender/harbour/build.py -- textures
 
 There are two sets. `ground` holds what covers large areas (setts, masonry,
-brick, asphalt), `things` holds paint, rust, wood, rope and whatever else
+brick, asphalt, gravel, grass), `things` holds paint, rust, wood, rope and whatever else
 boats and cargo are made of. Each set is one picture for the colours and one
 for the surface, with its materials as square tiles that the game loads as
 the layers of a texture array:
@@ -30,7 +30,8 @@ THINGS_SIZE = 512
 
 ## The layers of both sets, in their order: the name and how many metres of
 ## the world one tile covers.
-GROUND = [("setts", 3.0), ("granite", 3.0), ("brick", 2.25), ("asphalt", 4.0)]
+GROUND = [("setts", 3.0), ("granite", 3.0), ("brick", 2.25), ("asphalt", 4.0),
+          ("flags", 3.0), ("clinker", 2.4), ("gravel", 2.5), ("lawn", 2.5)]
 THINGS = [
     ("steel", 2.0), ("iron", 1.2), ("deck", 1.6), ("carvel", 1.6),
     ("timber", 1.0), ("rope", 0.24), ("canvas", 1.0), ("netting", 0.7),
@@ -194,6 +195,91 @@ def asphalt(size, metres):
     dust = n.step(0.3, 2.2, n.fractal(size, 68, 3, 100, 0.8)) * 0.4
     albedo = n.cover(albedo, c(0.56, 0.52, 0.45), dust)
     return _finish(albedo, height, 0.86 + 0.05 * fine + 0.05 * dust, stone, metres,
+                   n.hollows(height, 5) * 90.0)
+
+
+def flags(size, metres):
+    """Slabs of pale stone, as pavements are laid with."""
+    edge, u, v, own = _courses(size, 6, 5, 71, wave=0.0007, spread=0.24, corner=0.05)
+    fine = n.fractal(size, 72, 60, None, 0.3)
+    rough = n.fractal(size, 73, 8, 200, 0.8)
+    wide = n.fractal(size, 74, 2, 12, 1.0)
+    stone = n.step(0.012, 0.03, edge + rough * 0.004)
+    dome = n.step(0.01, 0.09, edge + rough * 0.012)
+    lean = (own[..., 1] - 0.5) * u + (own[..., 2] - 0.5) * v
+    height = stone * (0.006 + dome * 0.0022 + lean * 0.0022 + rough * 0.0006 + fine * 0.0002) \
+        + (1.0 - stone) * fine * 0.0003
+    grey = n.paint(own[..., 0], [
+        (0.0, c(0.6, 0.58, 0.54)), (0.35, c(0.68, 0.655, 0.61)), (0.7, c(0.64, 0.63, 0.61)),
+        (1.0, c(0.72, 0.68, 0.61))])
+    f1, f2, tone = n.cells(size, 240, 240, 75)
+    albedo = grey * (n.blur(1.0 + (tone - 0.5) * 0.2, 0.7) + rough * 0.05 + fine * 0.02)[..., None]
+    albedo *= (0.86 + 0.14 * dome)[..., None]
+    stains = n.step(0.4, 2.0, n.fractal(size, 76, 3, 80, 0.9))
+    albedo = n.cover(albedo, albedo * c(0.76, 0.72, 0.66), stains * 0.8)
+    joint = c(0.4, 0.37, 0.31) * (1.0 + 0.15 * fine + 0.1 * wide)[..., None]
+    albedo = n.cover(albedo, joint, 1.0 - stone)
+    return _finish(albedo, height, 0.8 - 0.06 * dome + 0.04 * rough + 0.12 * (1 - stone), stone, metres,
+                   n.hollows(height, 7) * 70.0)
+
+
+def clinker(size, metres):
+    """Paving bricks laid on edge, from red to violet, as along a canal."""
+    edge, u, v, own = _courses(size, 26, 12, 81, wave=0.0012, bond=0.5, corner=0.14)
+    fine = n.fractal(size, 82, 40, None, 0.4)
+    rough = n.fractal(size, 83, 10, 160, 0.7)
+    wide = n.fractal(size, 84, 2, 9, 1.0)
+    whole = n.step(0.05, 0.12, edge + rough * 0.02)
+    dome = n.step(0.04, 0.3, edge + rough * 0.02)
+    height = whole * (0.005 + dome * 0.003 + own[..., 0] * 0.0035 + rough * 0.0005 + fine * 0.00015)
+    tone = n.paint(own[..., 1], [
+        (0.0, c(0.5, 0.33, 0.28)), (0.3, c(0.6, 0.4, 0.32)), (0.55, c(0.55, 0.41, 0.37)),
+        (0.8, c(0.66, 0.47, 0.37)), (1.0, c(0.43, 0.34, 0.34))])
+    albedo = tone * (0.86 + own[..., 2] * 0.26 + 0.05 * rough + 0.03 * fine)[..., None]
+    albedo *= (0.78 + 0.25 * dome)[..., None]
+    sand = c(0.55, 0.49, 0.39) * (0.9 + 0.14 * fine + 0.1 * wide)[..., None]
+    albedo = n.cover(albedo, sand, 1.0 - whole)
+    dust = n.step(0.2, 2.2, n.fractal(size, 86, 3, 90, 0.8)) * 0.4
+    albedo = n.cover(albedo, c(0.56, 0.5, 0.43), dust)
+    return _finish(albedo, height, 0.84 - 0.1 * dome * own[..., 0] + 0.08 * dust, whole, metres,
+                   n.hollows(height, 6) * 70.0)
+
+
+def gravel(size, metres):
+    """Fine gravel, trodden into a path."""
+    fine = n.fractal(size, 91, 60, None, 0.3)
+    wide = n.fractal(size, 92, 2, 12, 1.0)
+    f1, f2, tone = n.cells(size, 130, 130, 93)
+    g1, _, small = n.cells(size, 260, 260, 94)
+    loose = n.step(-1.1, 1.4, n.fractal(size, 95, 3, 40, 0.9))
+    stone = n.step(0.6, 0.25, f1) * (tone < 0.35 + 0.65 * loose)
+    height = stone * (0.0025 + tone * 0.003) + n.step(0.6, 0.2, g1) * 0.0012 + wide * 0.0012 + fine * 0.0002
+    earth = c(0.6, 0.53, 0.42) * (0.93 + 0.1 * wide + 0.05 * fine + 0.12 * (small - 0.5))[..., None]
+    pebble = n.paint(tone, [(0.0, c(0.52, 0.48, 0.42)), (0.4, c(0.68, 0.63, 0.55)),
+                            (0.75, c(0.6, 0.58, 0.55)), (1.0, c(0.78, 0.74, 0.66))])
+    albedo = n.cover(earth, pebble, stone * 0.9)
+    return _finish(albedo, height, 0.93 + 0.03 * fine, stone * 0.5, metres, n.hollows(height, 4) * 90.0)
+
+
+def lawn(size, metres):
+    """Short grass seen from above, with clover and dry ends in it."""
+    def blades(seed, lie):
+        return n.fractal(size, seed, 40, None, 0.35, stretch=(1.0, 5.0) if lie else (5.0, 1.0))
+
+    a, b, d = blades(101, True), blades(102, False), n.fractal(size, 103, 60, None, 0.3)
+    wide = n.fractal(size, 104, 2, 12, 1.0)
+    middle = n.fractal(size, 105, 10, 60, 0.8)
+    top = np.maximum(np.maximum(a, b), 0.8 * d)
+    height = 0.004 * np.clip(top * 0.4 + 0.5, 0.0, 1.6) + 0.002 * middle
+    light = np.clip(0.5 + 0.28 * top, 0.0, 1.3)
+    green = n.paint(light, [(0.0, c(0.15, 0.2, 0.08)), (0.5, c(0.31, 0.4, 0.17)),
+                            (0.9, c(0.45, 0.53, 0.25)), (1.3, c(0.58, 0.62, 0.36))])
+    green *= (1.0 + 0.1 * wide + 0.07 * middle)[..., None]
+    dry = n.step(0.3, 2.0, 0.7 * wide + 0.8 * middle + 0.3 * d)
+    green = n.cover(green, c(0.55, 0.52, 0.31) * (0.6 + 0.55 * light)[..., None], dry * 0.6)
+    clover = n.step(1.1, 1.8, n.fractal(size, 106, 5, 30, 0.8))
+    green = n.cover(green, c(0.24, 0.38, 0.17) * (0.7 + 0.5 * light)[..., None], clover * 0.7)
+    return _finish(green, height, np.full((size, size), 0.9), np.full((size, size), 0.6), metres,
                    n.hollows(height, 5) * 90.0)
 
 

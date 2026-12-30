@@ -229,13 +229,15 @@ func test_every_ground_is_built_without_a_window() -> void:
 		lighting.show_ground(ground)
 		var sizes: Array[int] = [_vertices(stadium.houses), _vertices(stadium.props),
 				_vertices(stadium.leaves), _vertices(stadium.pools)]
-		# What stands around an empty lot is the same for all of them.
-		if ground.setting != GroundData.Setting.LOT:
+		var made := stadium.models != null
+		# What was made in Blender is not in these meshes.
+		if not made:
 			built[str(sizes)] = true
 			others += 1
-		var made := stadium.models != null
-		check(made == [GroundData.Setting.HARBOUR, GroundData.Setting.LOT].has(ground.setting),
-				"%s has models made in Blender if it is a harbour or an empty lot" % ground.name)
+		check(made == [GroundData.Setting.HARBOUR, GroundData.Setting.CANAL,
+				GroundData.Setting.LOT].has(ground.setting),
+				"%s has models made in Blender if it is a harbour, a canal or an empty lot"
+				% ground.name)
 		check(made or (sizes[0] > 2000 and sizes[1] > 2000),
 				"%s has houses and things around it (%s vertices)" % [ground.name, sizes])
 		check(stadium.get_child_count() == 5 + int(made) + int(ground.masts),
@@ -256,8 +258,8 @@ func test_every_ground_is_built_without_a_window() -> void:
 				"%s has no more patches of ground than there is room for" % ground.name)
 		check(int(lighting.time_of_day) == int(ground.time_of_day) and lighting.masts == ground.masts,
 				"%s is lit as it usually is" % ground.name)
-	check(others == 17 and built.size() == others,
-			"no two of the other grounds are built alike (%d)" % built.size())
+	check(others == 15 and built.size() == others,
+			"no two of the grounds built in code are alike (%d of %d)" % [built.size(), others])
 	stadium.free()
 	cage.free()
 	lighting.free()
@@ -265,7 +267,7 @@ func test_every_ground_is_built_without_a_window() -> void:
 
 func test_a_ground_is_built_the_same_every_time() -> void:
 	var pitch := Pitch.new()
-	var ground := GroundDatabase.new().find("canalside")
+	var ground := GroundDatabase.new().find("mill-lane")
 	var first := StadiumView.new()
 	first.build(pitch, ground)
 	var second := StadiumView.new()
@@ -285,6 +287,15 @@ func test_a_ground_is_built_the_same_every_time() -> void:
 	check((first.props.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array)
 			!= (second.props.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array),
 			"other details make another place of the same kind")
+	# A place made in Blender: its trees, cars and benches.
+	var canal := GroundDatabase.new().find("canalside")
+	first.build(pitch, canal)
+	second.build(pitch, canal.copy())
+	check(first.models.standing() == second.models.standing(), "and so does one made in Blender")
+	other_details = canal.copy()
+	other_details.details += 1
+	second.build(pitch, other_details)
+	check(first.models.standing() != second.models.standing(), "where other details change it too")
 	first.free()
 	second.free()
 

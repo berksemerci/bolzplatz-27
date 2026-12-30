@@ -1322,9 +1322,10 @@ match. `--lag=6` holds every packet back for six frames each way, and with
 
 ## How it looks
 
-The look is low-poly and plain: flat colours, few textures, soft light.
-Only the players come from files. `MeshBuilder` puts coloured shapes together
-into one mesh, and the other views use it for everything they draw.
+Players, stands, balls and the places that were made in Blender come from
+files, with materials and baked light. The other places are low-poly and
+plain, with flat colours: `MeshBuilder` puts coloured shapes together into one
+mesh for them. One place after the other is rebuilt in Blender.
 
 - **Figures** (`player_mesh.gd`, `player_view.gd`). Each player is three
   meshes, body, head and hair, on one skeleton. They are sculpted by the
@@ -1348,7 +1349,13 @@ into one mesh, and the other views use it for everything they draw.
 - **Surroundings** (`stadium_view.gd` and `scenery/`). One script for each of
   the thirteen kinds of places, from the harbour to the rooftop, puts together
   what stands there, merged into five meshes. Nothing tall stands between the
-  camera and the pitch.
+  camera and the pitch. The harbour, the canal and the empty lot were made in
+  Blender, by the scripts in [`blender/harbour`](../blender/harbour),
+  [`blender/canal`](../blender/canal) and [`blender/lot`](../blender/lot); they
+  lie in `art/models`. `baked_place.gd` puts such a place up: a few large meshes
+  with a light map for the day, the evening and the night, copies of trees,
+  cars and benches, and water, under which everything it reflects stands a
+  second time upside down.
 - **Stands** (`stands_view.gd`). Benches, a stand with one to three tiers on
   each side and in each corner, a kiosk and advertising boards at an empty lot
   that is built up.
