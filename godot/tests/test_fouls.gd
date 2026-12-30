@@ -5,31 +5,28 @@ extends TestCase
 
 ## Gives every foul and never a card.
 class Whistler extends Referee:
-	func judge_foul(_rng: RandomNumberGenerator, _offending_team: int) -> Call:
+	func judge_foul(_rng: RandomNumberGenerator, _offending_team: int, _foul_seen: Foul) -> Call:
 		return Call.FOUL
 
-	func judge_card(_rng: RandomNumberGenerator, _offending_team: int, _ball_distance: float,
-			_from_behind: bool, _from_side: bool, _played_ball: bool) -> Card:
+	func judge_card(_rng: RandomNumberGenerator, _offending_team: int, _foul_seen: Foul) -> Card:
 		return Card.NONE
 
 
 ## Gives every foul and a yellow card with it.
 class Booker extends Whistler:
-	func judge_card(_rng: RandomNumberGenerator, _offending_team: int, _ball_distance: float,
-			_from_behind: bool, _from_side: bool, _played_ball: bool) -> Card:
+	func judge_card(_rng: RandomNumberGenerator, _offending_team: int, _foul_seen: Foul) -> Card:
 		return Card.YELLOW
 
 
 ## Gives every foul and a red card with it.
 class Butcher extends Whistler:
-	func judge_card(_rng: RandomNumberGenerator, _offending_team: int, _ball_distance: float,
-			_from_behind: bool, _from_side: bool, _played_ball: bool) -> Card:
+	func judge_card(_rng: RandomNumberGenerator, _offending_team: int, _foul_seen: Foul) -> Card:
 		return Card.RED
 
 
 ## Sees nothing.
 class Blind extends Referee:
-	func judge_foul(_rng: RandomNumberGenerator, _offending_team: int) -> Call:
+	func judge_foul(_rng: RandomNumberGenerator, _offending_team: int, _foul_seen: Foul) -> Call:
 		return Call.NOTHING
 
 
@@ -294,15 +291,119 @@ func test_second_yellow_card_sends_the_player_off() -> void:
 	check(sim.restart_taker != 8 and sim.pass_receiver != 8, "and takes no part in the match")
 
 
-func test_team_never_loses_more_than_two_players() -> void:
-	var sim := _match(Butcher.new())
-	for slider_id: int in [9, 8, 7, 6]:
-		_foul(sim, slider_id, 3, Vector3.ZERO)
-	check(sim.players[9].sent_off and sim.players[8].sent_off, "two straight red cards")
-	check(not sim.players[7].sent_off and not sim.players[6].sent_off, "but no third")
-	check(sim.sent_off_count(1) == MatchSim.MAX_SENT_OFF, "the team keeps three players")
-	check(sim.red_cards == [0, 2], "two red cards are counted")
-	check(sim.players[7].yellow_cards == 1, "the next offender gets a last warning instead")
+func test_third_red_card_loses_the_match() -> void:
+	# What it stands at when the third man goes, and what the match is lost by.
+	for case: Array in [[[0, 0], [3, 0]], [[1, 2], [3, 0]], [[5, 2], [5, 0]], [[3, 4], [3, 0]]]:
+		var sim := _match(Butcher.new())
+		_foul(sim, 9, 3, Vector3.ZERO)
+		_foul(sim, 8, 3, Vector3.ZERO)
+		check(sim.sent_off_count(1) == 2 and sim.forfeited_by == -1, "with three players left it goes on")
+		sim.score.assign(case[0])
+		for team in 2:
+			for goal: int in case[0][team]:
+				sim.goals.append({"minute": 10, "team": team, "player": team * 5 + 3, "own_goal": false})
+		var seen := _foul(sim, 7, 3, Vector3.ZERO)
+		check(sim.players[7].sent_off and sim.red_cards == [0, 3], "a third player is sent off")
+		check(sim.forfeited_by == 1 and seen.has(&"card"), "his team cannot go on")
+		check(sim.phase == MatchSim.Phase.OUT, "but first the referee shows the card")
+		seen = _collect(sim, MatchSim.RED_SECONDS + 0.2)
+		check(sim.phase == MatchSim.Phase.FULL_TIME and seen.has(&"full_time"), "then it is over")
+		check(sim.score == case[1], "%s becomes %s, not %s" % [case[0], case[1], sim.score])
+		check(sim.winner() == 0, "for the team that is still there")
+		check(sim.goals.size() == case[0][0] and sim.goals.all(func(goal: Dictionary) -> bool:
+				return goal["team"] == 0), "the goals of the team that forfeits do not count")
+		var result := MatchResult.from_sim(sim, MatchSetup.friendly(TeamDatabase.new()))
+		check(result.forfeited_by == 1 and result.winner() == 0, "the result says so")
+		var kept := MatchResult.from_dict(result.to_dict())
+		check(kept.forfeited_by == 1 and kept.score == result.score, "also once it has been saved")
+
+
+func test_stopping_a_chance_costs_a_card() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9
+	var fair := Referee.new()
+	fair.competence = 1.0
+	var soft := Foul.new()
+	soft.kind = Foul.Kind.TRIP
+	soft.impact = 3.0
+	for case: Array in [
+			[Foul.Chance.CLEAR, false, Foul.Kind.TRIP, Referee.Card.RED, "a clear chance is a red card"],
+			[Foul.Chance.CLEAR, true, Foul.Kind.TRIP, Referee.Card.YELLOW,
+				"with a penalty for it a yellow one"],
+			[Foul.Chance.CLEAR, true, Foul.Kind.PULL, Referee.Card.RED,
+				"unless he never went for the ball"],
+			[Foul.Chance.PROMISING, false, Foul.Kind.PULL, Referee.Card.YELLOW,
+				"a promising attack is a yellow card"],
+			[Foul.Chance.NONE, false, Foul.Kind.TRIP, Referee.Card.NONE, "a soft trip is none"]]:
+		soft.chance = case[0]
+		soft.in_area = case[1]
+		soft.kind = case[2]
+		var usual := 0
+		for i in 400:
+			usual += int(fair.judge_card(rng, 0, soft) == case[3])
+		check(usual > 390, "%s (%d of 400)" % [case[4], usual])
+
+
+func test_the_match_sees_what_a_foul_has_spoiled() -> void:
+	for case: Array in [[10.0, INF, Foul.Chance.CLEAR], [10.0, 0.5, Foul.Chance.PROMISING],
+			[1.0, INF, Foul.Chance.PROMISING], [-10.0, INF, Foul.Chance.NONE]]:
+		var sim := _match(Referee.new())
+		_open_play(sim, [3, 8])
+		var victim := sim.players[3]
+		if case[1] < INF:
+			sim.players[7].position = Vector3(case[0] + 4.0, 0.0, case[1])
+		_give_ball(sim, victim, Vector3(case[0], 0.0, 0.0))
+		victim.velocity = Vector3(5.0, 0.0, 0.0)
+		check(sim._chance_of(victim, sim.players[8]) == case[2], "at %.0f m, a defender at %s"
+				% [case[0], case[1]])
+		victim.velocity = Vector3(-5.0, 0.0, 0.0)
+		check(sim._chance_of(victim, sim.players[8]) == Foul.Chance.NONE, "going back he has none")
+		victim.velocity = Vector3(5.0, 0.0, 0.0)
+		sim.controller = -1
+		check(sim._chance_of(victim, sim.players[8]) == Foul.Chance.NONE, "nor without the ball")
+
+
+func test_a_clumsy_challenge_on_his_feet_can_be_a_foul() -> void:
+	var kinds := {}
+	var fouls := 0
+	for seed_value in 400:
+		var sim := MatchSim.new(seed_value + 1)
+		sim.referee = Whistler.new()
+		var behind := seed_value % 2 == 0
+		_open_play(sim, [3, 8])
+		var carrier := sim.players[3]
+		var challenger := sim.players[8]
+		_give_ball(sim, carrier, Vector3.ZERO)
+		carrier.velocity = Vector3(3.0, 0.0, 0.0)
+		challenger.position = carrier.position + Vector3(-0.7 if behind else 0.7, 0.0, 0.1)
+		challenger.velocity = Vector3(6.0 if behind else -4.0, 0.0, 0.0)
+		sim.events.clear()
+		sim._challenge(challenger, carrier)
+		for event in sim.events:
+			if event["type"] == &"contact":
+				fouls += 1
+				kinds[event["kind"]] = kinds.get(event["kind"], 0) + 1
+				check(sim.phase == MatchSim.Phase.OUT and sim.fouls == [0, 1], "it is whistled for")
+				check((carrier.down_time > 0.0) == (event["kind"] == &"trip" or behind),
+						"whoever is tripped or run over goes down")
+	check_between(fouls, 8, 90, "now and then a challenge gets the man (%s)" % kinds)
+	check(kinds.has(&"push"), "from behind it is a push")
+
+
+func test_hard_tackles_are_punished_harder() -> void:
+	var gentle := Foul.new()
+	gentle.impact = 3.0
+	var hard := Foul.new()
+	hard.impact = 8.0
+	check(hard.hardness() > gentle.hardness() + 1.0, "speed counts")
+	gentle.from_side = true
+	check(gentle.hardness() > 0.0, "so does the side he comes from")
+	hard.kind = Foul.Kind.TRIP
+	check(hard.hardness() < 1.5, "a trip is less than a slide")
+	var player := PlayerSim.new()
+	player.knock_down(Vector3(2.0, 0.0, 0.0), 1.0)
+	check(player.down_time > PlayerSim.KNOCKED_DOWN_SECONDS, "who is hit hard stays down longer")
+	check(player.fall_direction.is_equal_approx(Vector3.RIGHT), "and falls the way he was pushed")
 
 
 func test_advantage_lets_the_fouled_team_play_on() -> void:
@@ -419,11 +520,26 @@ func test_ai_match_under_a_merciless_referee() -> void:
 	check(not broken, "the match stays in order")
 	check(sim.phase == MatchSim.Phase.FULL_TIME, "it reaches full time")
 	check(sim.red_cards[0] + sim.red_cards[1] >= 1, "players were sent off")
+	var too_few := maxi(sim.red_cards[0], sim.red_cards[1]) == MatchSim.FORFEIT_SENT_OFF
+	check(too_few == (sim.forfeited_by >= 0), "it is forfeited if a team has too few left")
+	if sim.forfeited_by >= 0:
+		check(sim.score[sim.forfeited_by] == 0, "and then that team has not scored")
 	for team in 2:
-		check(sim.sent_off_count(team) <= MatchSim.MAX_SENT_OFF,
-				"team %d keeps at least three players" % team)
+		check(sim.sent_off_count(team) <= MatchSim.FORFEIT_SENT_OFF,
+				"team %d keeps at least two players" % team)
 		check(sim.sent_off_count(team) == sim.red_cards[team],
 				"team %d: every red card is a player off the pitch" % team)
+
+
+## A slide at the usual speed.
+func _slide(ball_distance: float, from_behind: bool, from_side: bool, played_ball: bool) -> Foul:
+	var foul := Foul.new()
+	foul.impact = 5.0
+	foul.ball_distance = ball_distance
+	foul.from_behind = from_behind
+	foul.from_side = from_side
+	foul.played_ball = played_ball
+	return foul
 
 
 func test_referee_personality_changes_his_decisions() -> void:
@@ -436,15 +552,16 @@ func test_referee_personality_changes_his_decisions() -> void:
 	poor.competence = 0.2
 	var biased := Referee.new()
 	biased.bias = 1.0
+	var slide := Foul.new()
 	var given := {"sharp": 0, "poor": 0, "for": 0, "against": 0}
 	for i in samples:
-		if sharp.judge_foul(rng, 0) == Referee.Call.FOUL:
+		if sharp.judge_foul(rng, 0, slide) == Referee.Call.FOUL:
 			given["sharp"] += 1
-		if poor.judge_foul(rng, 0) == Referee.Call.FOUL:
+		if poor.judge_foul(rng, 0, slide) == Referee.Call.FOUL:
 			given["poor"] += 1
-		if biased.judge_foul(rng, 0) == Referee.Call.FOUL:
+		if biased.judge_foul(rng, 0, slide) == Referee.Call.FOUL:
 			given["for"] += 1
-		if biased.judge_foul(rng, 1) == Referee.Call.FOUL:
+		if biased.judge_foul(rng, 1, slide) == Referee.Call.FOUL:
 			given["against"] += 1
 	check_between(float(given["sharp"]) / samples, 0.85, 1.0, "a competent referee sees most fouls")
 	check_between(float(given["poor"]) / samples, 0.05, 0.4, "a poor one misses most of them")
@@ -457,20 +574,20 @@ func test_referee_personality_changes_his_decisions() -> void:
 	var cards := {"front": 0, "side": 0, "behind": 0, "behind_red": 0,
 			"late_behind_red": 0, "strict": 0, "ball_first": 0}
 	for i in samples:
-		if fair.judge_card(rng, 0, 0.5, false, false, false) != Referee.Card.NONE:
+		if fair.judge_card(rng, 0, _slide(0.5, false, false, false)) != Referee.Card.NONE:
 			cards["front"] += 1
-		var behind := fair.judge_card(rng, 0, 0.5, true, false, false)
+		var behind := fair.judge_card(rng, 0, _slide(0.5, true, false, false))
 		if behind != Referee.Card.NONE:
 			cards["behind"] += 1
 		if behind == Referee.Card.RED:
 			cards["behind_red"] += 1
-		if fair.judge_card(rng, 0, 5.0, true, false, false) == Referee.Card.RED:
+		if fair.judge_card(rng, 0, _slide(5.0, true, false, false)) == Referee.Card.RED:
 			cards["late_behind_red"] += 1
-		if fair.judge_card(rng, 0, 0.0, true, false, true) != Referee.Card.NONE:
+		if fair.judge_card(rng, 0, _slide(0.0, true, false, true)) != Referee.Card.NONE:
 			cards["ball_first"] += 1
-		if fair.judge_card(rng, 0, 0.5, false, true, false) != Referee.Card.NONE:
+		if fair.judge_card(rng, 0, _slide(0.5, false, true, false)) != Referee.Card.NONE:
 			cards["side"] += 1
-		if strict.judge_card(rng, 0, 0.5, false, true, false) != Referee.Card.NONE:
+		if strict.judge_card(rng, 0, _slide(0.5, false, true, false)) != Referee.Card.NONE:
 			cards["strict"] += 1
 	check(float(cards["front"]) / samples < 0.02, "a fair tackle from the front is no card")
 	check_between(float(cards["behind"]) / samples, 0.5, 0.9, "from behind it usually is one")
@@ -481,3 +598,33 @@ func test_referee_personality_changes_his_decisions() -> void:
 			"late and from behind is a red card more often")
 	check(float(cards["side"]) / samples < 0.15, "a tackle from the side is seldom a card")
 	check(float(cards["strict"]) / samples > 0.5, "but a strict referee books most of them")
+
+
+func test_a_ball_at_head_height_is_headed() -> void:
+	for case: Array in [[14.0, &"shot"], [-14.0, &"header"], [0.0, &"header"]]:
+		var sim := _match(Referee.new())
+		_open_play(sim, [3, 4, 8])
+		var p := sim.players[3]
+		var dir := sim.attack_dir[0]
+		p.position = Vector3(case[0] * dir, 0.0, 1.0)
+		sim.players[4].position = Vector3((case[0] - 1.0) * dir, 0.0, -5.0)
+		sim.controller = -1
+		sim.ball.position = p.position + Vector3(0.1, 1.8, 0.0)
+		sim.ball.velocity = Vector3(0.0, -1.0, 6.0)
+		sim.events.clear()
+		sim._ball_contacts()
+		var seen: Array = sim.events.filter(func(event: Dictionary) -> bool:
+			return event["type"] == case[1] and event["player"] == 3)
+		check(seen.size() == 1, "%.0f m up the pitch it is a %s" % [case[0], case[1]])
+		if case[1] == &"shot":
+			check(seen.size() == 1 and seen[0].get("header") == true and sim.shots[0] == 1,
+					"with the head, and it counts as a shot")
+			check(sim.ball.velocity.x * dir > 8.0, "at the goal")
+		elif case[0] < 0.0:
+			check(sim.ball.velocity.x * dir > 3.0 and sim.ball.velocity.y > 2.0,
+					"away from his own goal")
+		check(sim.last_touch_player == 3 and p.touch_lock > 0.0, "and he has played it")
+	var p := PlayerSim.new()
+	check(not p.can_head(Vector3(0.0, 0.9, 0.0)), "too low for a header")
+	check(not p.can_head(Vector3(0.0, 2.6, 0.0)), "too high for one")
+	check(not p.can_head(Vector3(1.0, 1.8, 0.0)), "too far away")

@@ -31,6 +31,12 @@ const DRAW_BACK_PER_METRE := 0.035
 const DRAW_BACK_PER_SPEED := 0.005
 const MAX_DRAW_BACK := 0.2
 
+## The angle of the lens in play, and when it closes in on somebody.
+const FIELD := 36.0
+const CLOSE_FIELD := 15.0
+## How far up the middle of such a picture is.
+const CLOSE_HEIGHT := 2.9
+
 ## The point on the pitch the camera looks at.
 var focus := Vector3.ZERO
 
@@ -39,10 +45,14 @@ var _last_ball := Vector3.ZERO
 var _ball_velocity := Vector3.ZERO
 var _draw_back := 0.0
 var _lift := 0.0
+## Whom it closes in on, for how long, and how far it has done so.
+var _close_at := Vector3.ZERO
+var _close_left := 0.0
+var _close := 0.0
 
 
 func _init() -> void:
-	fov = 36.0
+	fov = FIELD
 	near = 0.5
 	far = 600.0
 	if MatchLighting.in_compatibility_renderer():
@@ -61,13 +71,23 @@ func snap_to(ball_position: Vector3, pitch: Pitch) -> void:
 	_focus_speed = Vector3.ZERO
 	_draw_back = 0.0
 	_lift = 0.0
+	_close_left = 0.0
+	_close = 0.0
 	focus = _wanted_focus(ball_position, pitch)
 	_place(pitch)
+
+
+## Shows for some seconds what goes on at `place` from closer by.
+func close_in(place: Vector3, seconds: float) -> void:
+	_close_at = place
+	_close_left = seconds
 
 
 func follow(ball_position: Vector3, pitch: Pitch, delta: float) -> void:
 	if delta <= 0.0:
 		return
+	_close_left = maxf(0.0, _close_left - delta)
+	_close = move_toward(_close, 1.0 if _close_left > 0.0 else 0.0, delta * 1.6)
 	var moved := ball_position - _last_ball
 	_last_ball = ball_position
 	# A ball that is put down somewhere else has not flown there.
@@ -107,7 +127,13 @@ func _place(pitch: Pitch) -> void:
 	var back := 1.0 + _draw_back
 	var eye := Vector3(focus.x, HEIGHT * back,
 			pitch.half_width + DISTANCE * back + focus.z * 0.5)
-	look_at_from_position(eye, Vector3(focus.x, 1.3 + _lift, focus.z), Vector3.UP)
+	var close := smoothstep(0.0, 1.0, _close)
+	var target := Vector3(focus.x, 1.3 + _lift, focus.z)
+	if close > 0.0:
+		eye.x = lerpf(eye.x, _close_at.x, close * 0.6)
+		target = target.lerp(Vector3(_close_at.x, CLOSE_HEIGHT, _close_at.z), close)
+	fov = lerpf(FIELD, CLOSE_FIELD, close)
+	look_at_from_position(eye, target, Vector3.UP)
 	if attributes != null:
 		(attributes as CameraAttributesPractical).dof_blur_far_distance = \
 				eye.z + pitch.half_width + FAR_BLUR_START

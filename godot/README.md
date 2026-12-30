@@ -168,23 +168,23 @@ match those are the people at this machine.
   cage with turf, goals and a chain-link fence, thirteen kinds of places
   around it, and three times of day. See [How it looks](#how-it-looks).
 
-Not in yet: headers, handball, a referee you can see on the pitch,
-substitutions, and music. There is no offside, as in the original.
+Not in yet: handball, substitutions, and music. There is no offside, as in the original.
 
 ## Balance
 
 Attack and defence are tuned on matches the computer plays against itself.
-Over sixty matches of two halves of two and a half minutes each, a match
+Over ninety-six matches of two halves of two and a half minutes each, a match
 has on average:
 
 | | Per match |
 |---|---|
-| Goals | 3.0 |
-| Shots | 21, of which 14 % are goals |
-| Passes | 183, of which 89 % arrive |
-| Time a team keeps the ball | 4.3 seconds at a time |
-| Fouls | 4.3 |
-| Yellow cards | 1.6 |
+| Goals | 3.8 |
+| Shots | 21, of which 18 % are goals |
+| Headers | 1.6, of which 0.7 at the goal |
+| Passes | 184 |
+| Fouls | 5.9 |
+| Yellow cards | 1.7 |
+| Red cards | 0.15, one in seven matches |
 
 Three out of four penalties are scored (74 % of 300).
 
@@ -354,11 +354,19 @@ only say how the levels do against each other.
 
 ## Fouls and cards
 
-The slide tackle is the only way to commit a foul.
+A slide tackle is the usual way to commit a foul, and a clumsy challenge on
+his feet the other one.
 
 - A slide that reaches the ball first is fair, even if the opponent then
   stumbles over it. A slide that reaches the man first, or goes through him
   from behind, brings him down and is a possible foul.
+- Whoever is beaten in a challenge sometimes gets the man: from the front or
+  the side he **trips** him, from behind he **pushes** an opponent he runs
+  into or **holds** the shirt of one who gets away. It happens more often at
+  speed and from behind, and less in his own penalty area or on a yellow card.
+- `sim/foul.gd` describes a foul: how fast the two met, from which side, how
+  far away the ball was, whether the ball was played as well, and what it has
+  spoiled.
 - Whether it is given depends on the referee. He has three values: how much
   he sees (`competence`), how quickly he shows a card (`strictness`) and
   whether he leans towards a team (`bias`). An average referee misses about
@@ -366,13 +374,18 @@ The slide tackle is the only way to commit a foul.
 - If the fouled player had already played the ball and his team still has it,
   the referee plays **advantage**. If the other team wins the ball within two
   seconds, he gives the free kick after all.
-- Cards are shown when play next stops. A tackle from behind is usually a
-  yellow card; one from the side, or a late one after the ball has gone,
-  sometimes is; late and from behind can be a red card at once. A second
-  yellow card is a red one.
-- A player who is sent off watches from behind the fence, and his team plays
-  on with one player less. A team cannot lose more than two players; after
-  that a red card becomes a last warning.
+- Cards are shown when play next stops, for two reasons. One is how hard the
+  foul was: the harder, the later and the more from behind, the likelier a
+  yellow and then a red card. The other is what it has spoiled: a **clear
+  chance** (near the goal with nobody but the goalkeeper in the way) is a red
+  card, or a yellow one if there is a penalty for it and he went for the ball;
+  a **promising attack** is a yellow card. A second yellow card is a red one.
+- A player who is sent off walks off through the gate and watches from behind
+  the fence, and his team plays on with one player less.
+- A team that has three of its five players sent off **forfeits the match**.
+  It is over at once and lost by 3 : 0. If the other team had scored more
+  than three goals, those stand; the goals of the team that forfeits do not
+  count.
 - A foul gives a **free kick** where it happened, with the opponents four
   metres away; close to goal two of them form a wall. A foul in the
   offender's own penalty area gives a **penalty** from six metres. The
@@ -1332,14 +1345,28 @@ mesh for them. One place after the other is rebuilt in Blender.
   scripts in [`blender/players`](../blender/players) and lie in
   `art/models/players`. Kit, skin and hair colours and the number on the
   shirt come from the shaders `match/shaders/player*.gdshader`. A pose is
-  made of thirteen bones; more of them sit in the joints, turn half as far
-  and keep them round. `tools/show_players.gd` takes pictures of the players
-  in every pose. There are no animation clips: every frame the view works out a pose from what the player in the
-  simulation is doing. Legs are placed by where the feet have to be, so a
-  foot on the ground stays where it is while the body moves over it, and
-  steps get longer and quicker with speed. Kicks, throws and celebrations
-  are started by events of the match; slides, dives and falls follow the
-  timers of the simulation.
+  made of thirteen bones (`player_pose.gd`); more of them sit in the joints,
+  turn half as far and keep them round. There are no recorded animations:
+  every frame the view works out a pose from what the player in the simulation
+  is doing. Legs are placed by where the feet have to be, so a foot on the
+  ground stays where it is while the body moves over it, and steps get longer
+  and quicker with speed. He leans into turns and against his speed when he
+  brakes, and keeps his eyes on the ball.
+- **Movements** (`player_moves.gd`). Everything that is not running is a
+  handful of key poses written down as angles, with a smooth curve through
+  them: shot, pass, header, challenge, push, pull, slide, three ways to fall
+  and to get up again, dive, throw, celebrations, disappointment, and what the
+  referee shows. Events of the match start them (`match_scene.gd`); slides,
+  dives and falls follow the timers of the simulation. A player falls the way
+  he was knocked, a goalkeeper's hands go for the ball itself, and a kick on
+  the run takes the leg that is in the air.
+  `tools/show_players.gd --what=film_kick,film_fall,…` takes pictures of a
+  movement step by step.
+- **Referee** (`referee_view.gd`). He decides nothing, that is up to the
+  simulation. He follows the ball along the far touchline, whistles, points,
+  lets play go on, and comes onto the pitch to show a card, which the camera
+  watches from closer by. `walk_off.gd` is the way out of whoever saw a red
+  one.
 - **Pitch and cage** (`pitch_view.gd`). The turf is one plane; its stripes,
   wear and lines are drawn by a shader from the dimensions in `Pitch`, so
   lines stay sharp at any distance. Goals and fence are built from the same

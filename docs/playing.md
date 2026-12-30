@@ -58,8 +58,13 @@ Escape or B to go back. The mouse works everywhere as well.
 - After a foul there is a free kick, or a penalty inside the box. The referee
   may let play go on if the fouled team keeps the ball, and he does not see
   everything.
+- Hard, late and dangerous fouls get a card, and so does whoever stops an
+  attack with one. If the opponent had only the goalkeeper in front of him, it
+  is a red card.
 - A second yellow card is a red one. The team then plays on with one player
   less.
+- A team that has three players sent off loses the match by 3 : 0, or by more
+  if the other team has scored more than three. Its own goals do not count.
 - **Penalties.** Hold a direction for the corner and the button for the
   power. Without a direction the ball goes down the middle.
 - A cup match that is level goes on for two short halves, and then to

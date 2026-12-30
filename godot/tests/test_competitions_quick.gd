@@ -104,7 +104,7 @@ func test_a_quick_result_is_a_whole_result() -> void:
 					or result.passes[team] < 20:
 				sound = false
 			if result.yellow_cards[team] + result.red_cards[team] > result.fouls[team] \
-					or result.red_cards[team] > MatchSim.MAX_SENT_OFF:
+					or result.red_cards[team] >= MatchSim.FORFEIT_SENT_OFF:
 				sound = false
 			if result.possession[team] < 0.2 or result.possession[team] > 0.8:
 				sound = false

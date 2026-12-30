@@ -27,6 +27,15 @@ const RESTART_NAMES: Array[String] = [
 ## A person who lets a restart wait is told how many seconds he has left once
 ## there are no more than this.
 const HURRY_SECONDS := 5
+## Seconds before the ball gets there he jumps for a header.
+const HEADER_LEAD := 0.13
+## A shot that ends beside the goal after so many ticks was his.
+const REGRET_TICKS := 110
+## What a card is for, as the simulation calls it and as the screen says it.
+const CARD_REASONS := {
+	&"clear_chance": "Denied a clear chance", &"attack": "Stopped a promising attack",
+	&"behind": "Tackle from behind", &"late": "Late challenge", &"hard": "Reckless challenge",
+	&"push": "Pushed an opponent", &"pull": "Held an opponent"}
 const NO_DEVICE := "%s has no keyboard and no gamepad to play with"
 const DEVICE_GONE := "%s has no gamepad any more."
 
@@ -60,6 +69,12 @@ var _slot_colours: Array[Color] = []
 var _shows_tags := false
 var _ball_view := BallView.new()
 var _player_views: Array[PlayerView] = []
+var _referee := RefereeView.new()
+## Those on their way off the pitch after a red card, by player.
+var _leaving: Dictionary[int, WalkOff] = {}
+## Who shot last, and in which tick.
+var _shooter := -1
+var _shot_tick := -1000
 var _camera := CameraRig.new()
 var _hud := MatchHud.new()
 var _lighting := MatchLighting.new()
@@ -197,8 +212,12 @@ func _after_tick() -> void:
 	for event in sim.events:
 		_on_event(event)
 		_animate(event)
+		_referee.handle_event(event, sim)
 		_audio.handle_event(event, sim)
 		_spectators.handle_event(event, sim)
+	if sim.controller >= 0 and sim.last_touch_tick == sim.tick_count \
+			and sim.players[sim.controller].velocity.length() > 1.5:
+		_player_views[sim.controller].play_touch()
 
 
 func _process(delta: float) -> void:
@@ -220,11 +239,30 @@ func _process(delta: float) -> void:
 			view.show_player(walker.position, walker.heading, walker, delta)
 			view.set_marker(false)
 			continue
+		view.watch(ball_position)
+		if _leaving.has(p.id):
+			var way := _leaving[p.id]
+			way.step(delta)
+			if way.understands():
+				view.play(&"HEAD_IN_HANDS")
+			view.show_player(way.walker.position, way.walker.heading, way.walker, delta)
+			view.set_marker(false)
+			if way.is_done():
+				_leaving.erase(p.id)
+			continue
 		var heading := _last_headings[p.id].slerp(p.heading, fraction) \
 				if _last_headings[p.id].dot(p.heading) > -0.99 else p.heading
 		view.show_player(_last_positions[p.id].lerp(p.position, fraction), heading, p, delta)
 		view.set_marker(false)
 		view.set_holding(sim.held_by == p.id)
+	_referee.visible = _entrance == null
+	if _entrance == null:
+		_referee.update(sim, ball_position, delta)
+		_jump_for_headers()
+		var open := 0.0
+		for id in _leaving:
+			open = maxf(open, _leaving[id].gate_open())
+		_pitch_view.open_gate(open)
 	for person in _inputs.size():
 		var id := sim.person_player(_inputs[person].team, _inputs[person].seat) \
 				if _entrance == null else -1
@@ -240,6 +278,21 @@ func _process(delta: float) -> void:
 	_update_hud()
 	_audio.update(sim, delta)
 	_spectators.update(ball_position if _entrance == null else _entrance.middle(), delta)
+
+
+## Lets whoever is about to head the ball jump in time.
+func _jump_for_headers() -> void:
+	if sim.phase != MatchSim.Phase.IN_PLAY or sim.held_by >= 0:
+		return
+	var soon := sim.predict_ball(HEADER_LEAD)
+	if soon.y < PlayerSim.HEAD_LOWEST or soon.y > PlayerSim.HEAD_HIGHEST \
+			or sim.ball.velocity.length() > MatchSim.HEADER_FASTEST_BALL:
+		return
+	for p in sim.players:
+		if p.sent_off or p.is_busy() or p.touch_lock > HEADER_LEAD or p.is_keeper():
+			continue
+		if p.can_head(soon - p.velocity * HEADER_LEAD):
+			_player_views[p.id].play_header(HEADER_LEAD)
 
 
 func _build_world() -> void:
@@ -279,6 +332,9 @@ func _build_world() -> void:
 						kits[team]["socks"])
 			add_child(view)
 			_player_views.append(view)
+	_referee.build([kits[0]["shirt"], kits[1]["shirt"], kits[0]["keeper_shirt"],
+			kits[1]["keeper_shirt"]], pitch)
+	add_child(_referee)
 	add_child(_camera)
 	_camera.make_current()
 	add_child(_hud)
@@ -306,6 +362,9 @@ func _start_match() -> void:
 	sim = setup.create_sim()
 	_ground.lay_out(sim.pitch)
 	sim.set_human(1, _second_player)
+	_leaving.clear()
+	for view in _player_views:
+		view.set_gloomy(false)
 	_remember()
 	_camera.snap_to(sim.ball.position, sim.pitch)
 	_say_who_plays()
@@ -541,6 +600,13 @@ func _add_person(prefix: String, team: int, seat: int) -> void:
 	_tags.append(tag)
 
 
+## The name of a player, or nothing if his team does not say.
+func _player_name(id: int) -> String:
+	var five := setup.teams[id / MatchSim.TEAM_SIZE].line_up()
+	var role := id % MatchSim.TEAM_SIZE
+	return five[role].name if role < five.size() else ""
+
+
 func _on_event(event: Dictionary) -> void:
 	match event["type"]:
 		&"goal":
@@ -571,14 +637,20 @@ func _on_event(event: Dictionary) -> void:
 		&"card":
 			var team: int = event["team"]
 			var title := "Yellow card"
-			var detail := _names[team]
+			var detail: String = CARD_REASONS.get(event["reason"], "Foul")
+			var booked := _player_name(event["player"])
+			if booked != "":
+				detail = "%s  ·  %s" % [booked, detail]
 			if event["red"]:
 				title = "Second yellow: red card" if event["second_yellow"] else "Red card"
-				detail = "%s are down to %d players" % [_names[team],
+				detail += "\n%s are down to %d players" % [_names[team],
 						MatchSim.TEAM_SIZE - sim.sent_off_count(team)]
-			if _foul_detail != "":
-				detail += "  ·  " + _foul_detail
-			_hud.show_message(title, detail, 3.0)
+				if sim.forfeited_by == team:
+					detail += ": they cannot go on"
+			elif _foul_detail != "":
+				detail += "\n" + _foul_detail
+			_hud.show_message(title, detail,
+					MatchSim.RED_SECONDS if event["red"] else MatchSim.YELLOW_SECONDS)
 		&"advantage":
 			_hud.show_message("", "Foul on %s  ·  advantage, play on" % _names[event["team"]], 1.6)
 		&"no_foul":
@@ -603,7 +675,12 @@ func _on_event(event: Dictionary) -> void:
 			if sim.shootout:
 				result = "%s win %d : %d on penalties" % [_names[sim.winner()],
 						sim.shootout_score[sim.winner()], sim.shootout_score[1 - sim.winner()]]
-			_hud.show_message("Full time", result, 0.0)
+			var title := "Full time"
+			if sim.forfeited_by >= 0:
+				title = "Match forfeited"
+				result += "\n%s have had %d players sent off" % [_names[sim.forfeited_by],
+						sim.sent_off_count(sim.forfeited_by)]
+			_hud.show_message(title, result, 0.0)
 			_end_guard.start()
 
 
@@ -640,17 +717,61 @@ func _animate(event: Dictionary) -> void:
 		&"pass":
 			_player_views[event["player"]].play_kick(clampf(pace / 20.0, 0.3, 1.0), pace < 15.0)
 		&"shot", &"clearance":
-			_player_views[event["player"]].play_kick(clampf(pace / 24.0, 0.4, 1.0))
+			if event.has("header"):
+				_player_views[event["player"]].play_header()
+			else:
+				_player_views[event["player"]].play_kick(clampf(pace / 24.0, 0.4, 1.0))
+			if event["type"] == &"shot":
+				_shooter = event["player"]
+				_shot_tick = sim.tick_count
+		&"header":
+			_player_views[event["player"]].play_header()
 		&"tackle":
-			_player_views[event["player"]].play_kick(0.3, true)
+			_player_views[event["player"]].play(&"LUNGE")
+		&"beaten":
+			_player_views[event["player"]].play(&"BEATEN")
+		&"contact":
+			var victim := _player_views[event["victim"]]
+			match event["kind"]:
+				&"push":
+					_player_views[event["player"]].play(&"PUSH")
+					victim.play(&"STUMBLE")
+				&"pull":
+					_player_views[event["player"]].play(&"PULL")
+					victim.play(&"STUMBLE")
+				_:
+					_player_views[event["player"]].play(&"LUNGE")
+		&"parry", &"catch":
+			_player_views[event["player"]].play_save(sim.ball.position)
+		&"out":
+			if _shooter >= 0 and sim.tick_count - _shot_tick < REGRET_TICKS \
+					and event["restart"] == MatchSim.Restart.GOAL_KICK:
+				_player_views[_shooter].play(&"HEAD_IN_HANDS")
+			_shooter = -1
+		&"card":
+			var id: int = event["player"]
+			_camera.close_in(event["place"],
+					(MatchSim.RED_SECONDS if event["red"] else MatchSim.YELLOW_SECONDS) - 0.4)
+			if not event["red"]:
+				_player_views[id].play(&"PROTEST")
+			else:
+				_leaving[id] = WalkOff.new(sim.players[id], event["place"], _last_headings[id],
+						sim.pitch, _player_views[id].time_down())
+				_player_views[id].set_gloomy(true)
 		&"release":
 			if sim.pass_receiver >= 0:
 				_player_views[event["player"]].play_throw()
 			else:
 				_player_views[event["player"]].play_kick(1.0)
 		&"goal":
-			if not event["own_goal"]:
-				_celebrate(event["team"], event["player"], MatchSim.GOAL_SECONDS - 0.2)
+			_shooter = -1
+			_celebrate(event["team"], -1 if event["own_goal"] else event["player"],
+					MatchSim.GOAL_SECONDS - 0.2)
+			_despair(1 - event["team"])
+		&"full_time":
+			if sim.winner() >= 0:
+				_celebrate(sim.winner(), -1, 5.0)
+				_despair(1 - sim.winner())
 		&"shootout_kick":
 			if event["scored"]:
 				_celebrate(event["team"], event["player"],
@@ -662,6 +783,13 @@ func _celebrate(team: int, scorer: int, seconds: float) -> void:
 	for p in sim.players:
 		if p.team == team and not p.sent_off:
 			_player_views[p.id].play_celebration(seconds, p.id == scorer)
+
+
+## The others hang their heads, each in his way.
+func _despair(team: int) -> void:
+	for p in sim.players:
+		if p.team == team and not p.sent_off and not p.is_busy():
+			_player_views[p.id].play(&"HEAD_IN_HANDS" if p.id % 3 == 0 else &"DISMAY")
 
 
 func _update_hud() -> void:

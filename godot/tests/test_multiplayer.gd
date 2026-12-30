@@ -20,9 +20,9 @@ const ROUNDING := 1e-4
 ## meant to alter how a match plays has to record them anew: the test prints
 ## what it got.
 const RECORDED := {
-	"nobody": ["fcc1639c7ebe4fbc", "5466107f1d0dcf56", "a0a3db2d722ce417"],
-	"one": ["2ddfc6f485173c0e", "6416b36ac478972f", "37875fbf18d3fbaf"],
-	"one each": ["d3dc9535b0113ac8", "7a392248894b0bd2", "7c59a03ab709ccec"],
+	"nobody": ["180c13542bc06738", "1ee6798ae9d753b2", "5d088b5ecab1465a"],
+	"one": ["0f4980089b9fc749", "2cf9bbd7af4c5d37", "a58b9f16a497c2e0"],
+	"one each": ["4c2f662e0379c504", "7afc95c02872cc88", "bf96e547731d9258"],
 }
 
 const GAMEPAD_GUID := "03000000c82d00000161000000010000"

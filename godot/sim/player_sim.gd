@@ -23,6 +23,10 @@ const FOOT_OFFSET := 0.3
 const FOOT_REACH := 0.65
 ## Highest ball centre the feet can control.
 const MAX_CONTROL_HEIGHT := 0.7
+## Heights of a ball centre he can head, and how far from him it may be.
+const HEAD_LOWEST := 1.3
+const HEAD_HIGHEST := 2.25
+const HEAD_REACH := 0.5
 ## How long a pass or shot waits for the ball to come into reach.
 const ACTION_WINDOW := 0.45
 const DIVE_SECONDS := 0.45
@@ -33,7 +37,9 @@ const SLIDE_SPEED_FACTOR := 1.15
 const SLIDE_MIN_SPEED := 4.5
 ## Time to get up after a slide, and after being brought down.
 const SLIDE_DOWN_SECONDS := 0.55
-const KNOCKED_DOWN_SECONDS := 0.9
+const KNOCKED_DOWN_SECONDS := 1.1
+## How much longer he stays down after the hardest hit.
+const HARD_FALL_SECONDS := 0.6
 
 var id := 0
 var team := 0
@@ -78,6 +84,9 @@ var slide_speed := 0.0
 var slide_touched_ball := false
 ## True once he has run into an opponent during the current slide.
 var slide_hit := false
+## The way he was knocked over, and how hard, from 0 to 1.
+var fall_direction := Vector3.ZERO
+var fall_force := 0.0
 var yellow_cards := 0
 ## A player who was sent off takes no further part in the match.
 var sent_off := false
@@ -99,6 +108,15 @@ func can_reach(ball_position: Vector3) -> bool:
 	var dx := ball_position.x - foot.x
 	var dz := ball_position.z - foot.z
 	return dx * dx + dz * dz <= FOOT_REACH * FOOT_REACH
+
+
+## True if he can head a ball at `ball_position`, jumping for it if need be.
+func can_head(ball_position: Vector3) -> bool:
+	if ball_position.y < HEAD_LOWEST or ball_position.y > HEAD_HIGHEST:
+		return false
+	var dx := ball_position.x - position.x
+	var dz := ball_position.z - position.z
+	return dx * dx + dz * dz <= HEAD_REACH * HEAD_REACH
 
 
 func is_busy() -> bool:
@@ -155,11 +173,14 @@ func stop_slide() -> void:
 	velocity = Vector3.ZERO
 
 
-## Puts him on the ground, whatever he was doing.
-func knock_down(seconds := KNOCKED_DOWN_SECONDS) -> void:
+## Puts him on the ground, whatever he was doing. `push` is the way he is
+## knocked over, `force` how hard, from 0 to 1.
+func knock_down(push := Vector3.ZERO, force := 0.0) -> void:
 	dive_time = 0.0
 	slide_time = 0.0
-	down_time = maxf(down_time, seconds)
+	down_time = maxf(down_time, KNOCKED_DOWN_SECONDS + HARD_FALL_SECONDS * force)
+	fall_direction = push.normalized() if push.length() > 0.1 else heading
+	fall_force = force
 	velocity = Vector3.ZERO
 	cancel_action()
 

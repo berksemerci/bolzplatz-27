@@ -219,6 +219,9 @@ func _scorers(team: int) -> String:
 ## How the match was decided, in a line, or "" if the score says it all.
 func _decided(names: Array, score: Array) -> String:
 	var named: bool = str(names[0]) != "" and str(names[1]) != ""
+	if result != null and result.forfeited_by >= 0:
+		return "%s forfeit the match: too many red cards" % names[result.forfeited_by] if named \
+				else "Forfeited: too many red cards"
 	if result != null and result.has_shootout() and result.shootout[0] != result.shootout[1]:
 		var better := 0 if result.shootout[0] > result.shootout[1] else 1
 		var penalties := "%d : %d on penalties" % [result.shootout[better],

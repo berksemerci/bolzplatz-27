@@ -24,6 +24,10 @@ var extra_time := false
 var shootout: Array[int] = []
 ## True if the team that lost gave the match up.
 var given_up := false
+## The team (0 or 1) that lost the match because too many of its players had
+## been sent off, or -1. Its own goals are gone from the score and the list,
+## and the other team's score may be higher than its goals in the list.
+var forfeited_by := -1
 
 
 ## The team that won (0 or 1), or -1 for a draw. A match that ended level is
@@ -44,7 +48,9 @@ func has_shootout() -> bool:
 ## The score as it is written: "2:1", or "1:1 (4:3 on penalties)".
 func score_text() -> String:
 	var text := "%d:%d" % [score[0], score[1]]
-	if has_shootout():
+	if forfeited_by >= 0:
+		text += ", forfeited"
+	elif has_shootout():
 		text += " (%d:%d on penalties)" % [shootout[0], shootout[1]]
 	elif extra_time:
 		text += " after extra time"
@@ -63,6 +69,7 @@ static func from_sim(sim: MatchSim, setup: MatchSetup) -> MatchResult:
 	result.fouls = sim.fouls.duplicate()
 	result.yellow_cards = sim.yellow_cards.duplicate()
 	result.red_cards = sim.red_cards.duplicate()
+	result.forfeited_by = sim.forfeited_by
 	result.extra_time = sim.half >= 3 and sim.extra_half_seconds > 0.0
 	if sim.shootout:
 		result.shootout = sim.shootout_score.duplicate()
@@ -89,6 +96,8 @@ func to_dict() -> Dictionary:
 			"shootout": shootout}
 	if given_up:
 		values["given_up"] = true
+	if forfeited_by >= 0:
+		values["forfeited_by"] = forfeited_by
 	return values
 
 
@@ -105,6 +114,9 @@ static func from_dict(values: Dictionary) -> MatchResult:
 	result.possession.assign(values.get("possession", [0.5, 0.5]))
 	result.extra_time = bool(values.get("extra_time", false))
 	result.given_up = values.get("given_up") == true
+	var forfeit: Variant = values.get("forfeited_by", -1)
+	if forfeit is int or forfeit is float:
+		result.forfeited_by = clampi(int(forfeit), -1, 1)
 	var penalties := _ints(values.get("shootout", []))
 	if penalties.size() == 2:
 		result.shootout = penalties

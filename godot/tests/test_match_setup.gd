@@ -128,7 +128,7 @@ func test_the_result_is_read_off_the_match() -> void:
 	var database := TeamDatabase.new()
 	var setup := MatchSetup.new(database.teams[0], database.teams[15])
 	setup.half_seconds = 60.0
-	setup.seed_value = 5
+	setup.seed_value = 6
 	var sim := setup.create_sim()
 	_play(sim)
 	var result := MatchResult.from_sim(sim, setup)

@@ -13,7 +13,8 @@ extends RefCounted
 ## played first time. The goalkeeper stands between ball and goal, comes for
 ## loose balls and dives for shots. A defender who cannot get to the ball on
 ## his feet may slide for it, and thinks twice before he does so from behind,
-## in his own penalty area or on a yellow card.
+## in his own penalty area or on a yellow card, and he does not do it at all
+## when one more red card would lose the match.
 ##
 ## A team plays at one of five levels. The level sets how quickly the team
 ## decides and reacts and how well it chooses, on the ball and without it;
@@ -41,6 +42,8 @@ const SHOT_LANE_WIDTH := 0.8
 const BALL_AHEAD_DISTANCE := 1.5
 ## Seconds a player sticks to the side he has chosen to go round an opponent.
 const DODGE_SECONDS := 0.8
+## So many corners go high into the middle, if somebody is there.
+const CROSS_SHARE := 0.6
 
 ## What a level sets: for each variable one value per level, from BEGINNER to
 ## EXPERT. The one in the middle is NORMAL and is the variable's own default.
@@ -312,6 +315,9 @@ func _wants_to_slide(sim: MatchSim, p: PlayerSim, carrier: PlayerSim) -> bool:
 		chance *= 0.3
 	if p.yellow_cards > 0:
 		chance *= 0.4
+	if sim.sent_off_count(team) >= MatchSim.FORFEIT_SENT_OFF - 1:
+		# One more red card and the match is lost.
+		chance = 0.0
 	_slide_wait[slot] = 1.5
 	if sim.rng.randf() >= chance:
 		return false
@@ -544,6 +550,17 @@ func _take_restart(sim: MatchSim, p: PlayerSim) -> void:
 				cmd.power = 0.9
 				return
 	var mate := _best_pass(sim, p, true)
+	if sim.restart_type == MatchSim.Restart.CORNER and sim.rng.randf() < CROSS_SHARE:
+		# Into the middle, to whoever is nearest to the goal.
+		var before_goal := goal * 0.8
+		for i in range(team * MatchSim.TEAM_SIZE + 1, (team + 1) * MatchSim.TEAM_SIZE):
+			var other := sim.players[i]
+			if other == p or other.sent_off or MatchSim.flat_distance(other.position, ball) \
+					< MatchSim.CROSS_SHORTEST:
+				continue
+			if mate == null or MatchSim.flat_distance(other.position, before_goal) \
+					< MatchSim.flat_distance(mate.position, before_goal):
+				mate = other
 	if mate == null:
 		for i in range(team * MatchSim.TEAM_SIZE + 1, (team + 1) * MatchSim.TEAM_SIZE):
 			var other := sim.players[i]

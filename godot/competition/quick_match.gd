@@ -111,7 +111,8 @@ static func play(home: TeamData, away: TeamData, rng: RandomNumberGenerator) -> 
 				result.red_cards[team] += 1
 			elif card < RED_SHARE + YELLOW_SHARE:
 				result.yellow_cards[team] += 1
-		result.red_cards[team] = mini(result.red_cards[team], MatchSim.MAX_SENT_OFF)
+		# No match is abandoned that nobody has seen.
+		result.red_cards[team] = mini(result.red_cards[team], MatchSim.FORFEIT_SENT_OFF - 1)
 	result.possession[0] = clampf(
 			0.5 + POSSESSION_SLOPE * gap + rng.randfn(0.0, POSSESSION_SPREAD), 0.25, 0.75)
 	result.possession[1] = 1.0 - result.possession[0]

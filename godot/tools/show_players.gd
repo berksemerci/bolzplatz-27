@@ -25,7 +25,18 @@ var _lighting := MatchLighting.new()
 var _out := ""
 var _shots := {
 	"turn": _turn, "poses": _poses, "steps": _steps, "portraits": _portraits, "looks": _looks,
-	"kits": _kits, "group": _group, "hands": _hands}
+	"kits": _kits, "group": _group, "hands": _hands,
+	"film_pass": _film.bind(["PASS", "TOUCH"], 0.05),
+	"film_run": _film.bind(["run", "sprint", "walk"], 0.09),
+	"film_kick": _film.bind(["SHOT", "PASS", "HEADER"], 0.075),
+	"film_ball": _film.bind(["LUNGE", "BEATEN", "THROW"], 0.07),
+	"film_body": _film.bind(["PUSH", "PULL", "STUMBLE"], 0.08),
+	"film_slide": _film.bind(["slide", "fall_forward"], 0.19),
+	"film_fall": _film.bind(["fall_back", "fall_side"], 0.24),
+	"film_dive": _film.bind(["dive_low", "dive_high"], 0.13),
+	"film_cheer": _film.bind(["LEAP", "ARMS_UP", "FIST"], 0.09),
+	"film_mood": _film.bind(["DISMAY", "HEAD_IN_HANDS", "PROTEST"], 0.27),
+	"film_referee": _film.bind(["SHOW_CARD", "POINT", "PLAY_ON"], 0.27)}
 
 
 func _initialize() -> void:
@@ -103,6 +114,50 @@ func _steps() -> void:
 	for i in 7:
 		var at := Vector3((i - 3) * 1.15, 0.0, 0.0)
 		_pose(_add(YELLOW, BLACK, 2 + i * 6, 9, at, PI * 0.5), "sprint", at, PI * 0.5, i * 4)
+
+
+## A movement in eight pictures, `gap` seconds apart: a row for each.
+func _film(rows: Array, gap: float) -> void:
+	_look(Vector3(0.0, 2.6 + rows.size() * 0.5, 12.5), Vector3(0.0, 0.75, -0.8), 28.0 + rows.size())
+	for row in rows.size():
+		var what: String = rows[row]
+		for i in 8:
+			var at := Vector3((i - 3.5) * 1.55, 0.0, 1.4 - row * 2.6)
+			var view := _add([RED, BLUE, YELLOW][row], WHITE if row != 2 else BLACK, 2, 9, at,
+					0.95, what.begins_with("dive") or what == "THROW")
+			_play_film(view, what, at, 0.95, i * gap)
+
+
+## Lets a player go through `seconds` of something.
+func _play_film(view: PlayerView, what: String, at: Vector3, facing: float, seconds: float) -> void:
+	var p := PlayerSim.new()
+	p.heading = Vector3(sin(facing), 0.0, cos(facing))
+	var side := Vector3(-p.heading.z, 0.0, p.heading.x)
+	match what:
+		"walk", "run", "sprint":
+			p.velocity = p.heading * {"walk": 1.6, "run": 4.2, "sprint": 7.6}[what]
+			view.stride_phase = 0.0
+		"slide":
+			p.velocity = p.heading * 5.0
+			p.start_slide(p.heading)
+		"fall_forward":
+			p.knock_down(p.heading, 0.2)
+		"fall_back":
+			p.knock_down(-p.heading, 0.2)
+		"fall_side":
+			p.knock_down(side, 0.9)
+		"dive_low", "dive_high":
+			view.watch(at + side * 1.1 + Vector3(0.0, 0.3 if what == "dive_low" else 1.5, 0.0))
+			p.start_dive(side * 4.0)
+		"LEAP", "ARMS_UP", "FIST":
+			view.play_celebration(9.0, true)
+			view._cheer = PlayerMoves.named(what)
+		_:
+			view.play(what)
+	for i in roundi(seconds / DT):
+		if p.is_busy():
+			p.step(DT)
+		view.show_player(at, p.heading, p, DT)
 
 
 func _portraits() -> void:

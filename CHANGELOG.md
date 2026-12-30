@@ -16,8 +16,16 @@ code nor data.
   momentum, stamina and seven ratings, passes, shots with aim and power,
   tackles, slides, a goalkeeper who dives, catches, parries and throws.
 - Rules and a referee: kick-off, kick-ins, corners, goal kicks, free kicks
-  with a wall, penalties, advantage, yellow and red cards, two halves, and
-  for a match that somebody has to win extra time and a penalty shoot-out.
+  with a wall, penalties, advantage, two halves, and for a match that somebody
+  has to win extra time and a penalty shoot-out.
+- Slides, trips, pushes and pulled shirts are fouls. How hard they were and
+  what they spoiled decides on a yellow or a red card, which a referee on the
+  pitch shows. Whoever sees a red one walks off, and a team with three players
+  sent off forfeits the match.
+- Headers, and corners that come in high.
+- Movements of the players for everything they do: running, braking and
+  turning, shots, passes, headers, challenges, falls to every side, getting
+  up, dives to the ball, joy and disappointment.
 - A computer opponent that plays as a team, at five levels, and plays both
   teams if nobody takes part.
 - Up to four people on one machine, together or against each other, on the
