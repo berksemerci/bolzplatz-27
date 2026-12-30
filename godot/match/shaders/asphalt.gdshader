@@ -46,6 +46,8 @@ uniform sampler2D asphalt_normal : hint_normal, repeat_enable, filter_linear_mip
 uniform sampler2D marks_picture : repeat_disable, filter_linear_mipmap_anisotropic;
 uniform sampler2D relief : hint_normal, repeat_disable, filter_linear_mipmap_anisotropic;
 
+#include "weather_floor.gdshaderinc"
+
 varying vec2 ground;
 
 void vertex() {
@@ -147,6 +149,16 @@ void fragment() {
 	}
 	ROUGHNESS = clamp(0.93 - 0.4 * tar - (1.0 - age) * 0.12 + 0.1 * bare, 0.3, 1.0);
 	SPECULAR = 0.15;
+	if (wetness > 0.0) {
+		// Old asphalt has sunk here and there, and where it cracked.
+		float sunk = clamp(1.0 - stuff.b + (patched ? 0.6 * cracks + 0.3 * age : 0.0), 0.0, 1.5);
+		rain_on_floor(p, pixel, sunk, patched ? 0.6 : 0.63, 0.75, vec4(0.0), 0.035,
+				TIME, colour,
+				ROUGHNESS, SPECULAR, near);
+	}
+	if (snow > 0.0) {
+		snow_over_floor(p, 1.0 - stuff.b, colour, ROUGHNESS, SPECULAR, near);
+	}
 	rope_at = vec4(99.0, 0.0, 1.0, 0.0);
 	roped = 0.0;
 	if (line_kind == ROPED) {

@@ -98,9 +98,10 @@ func _init(ground: GroundData, players: Array[PlayerSim]) -> void:
 	_build_curtain()
 
 
-## Says which match this is, and what is new outside the ground, if anything.
-func announce(title: String, teams: String, news := "") -> void:
-	_caption.text = Ui.caps(title)
+## Says which match this is, what is new outside the ground, if anything, and
+## what the weather is.
+func announce(title: String, teams: String, news := "", weather := "") -> void:
+	_caption.text = Ui.caps(title if weather == "" else "%s  ·  %s" % [title, weather])
 	_text.text = teams
 	_news.text = "New behind the stands: %s" % news
 	_news.visible = news != ""

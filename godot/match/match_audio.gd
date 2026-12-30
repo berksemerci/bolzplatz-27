@@ -67,6 +67,11 @@ const CROWD_CALM_GAIN := 0.1
 ## This many people are as loud as a crowd gets.
 const FULL_HOUSE := 900.0
 const CROWD_EXCITED_GAIN := 0.4
+const RAIN_GAIN := 0.26
+## Snow swallows what is far away: so much is left of the streets and of the
+## wind, and the wind sounds this much lower.
+const UNDER_SNOW := 0.5
+const WIND_IN_SNOW := 0.75
 const BIRD_GAIN := 0.2
 const WHISTLE_GAIN := 0.4
 const CHEER_GAIN := 0.8
@@ -93,8 +98,9 @@ const FIERCE_SHOT_SPEED := 26.0
 ## A shot that goes out this close to the goal frame is a near miss.
 const NEAR_MISS_MARGIN := 1.5
 
-## No birds at night.
+## No birds at night, nor in rain and snow.
 var daytime := true
+var weather := Weather.Kind.CLEAR
 ## How worked up the crowd is, from 0 (calm) to 1 (a goal).
 var excitement := 0.0
 ## How loud the crowd is, from almost nothing to 1: a dozen people do not
@@ -114,6 +120,8 @@ var _flat_until := PackedFloat64Array()
 var _flat_gain := PackedFloat32Array()
 var _traffic := AudioStreamPlayer.new()
 var _wind := AudioStreamPlayer.new()
+## There only while it rains.
+var _rain: AudioStreamPlayer
 var _crowd := AudioStreamPlayer.new()
 ## Seconds this node has been updated for.
 var _time := 0.0
@@ -159,6 +167,21 @@ func _init() -> void:
 func welcome() -> void:
 	_play_flat(SoundBank.CROWD_CHEER, AudioSettings.CROWD, APPLAUSE_GAIN)
 	_play_flat(SoundBank.CROWD_APPLAUSE, AudioSettings.CROWD, APPLAUSE_GAIN, 1.0, 0.5)
+
+
+## Lets the weather be heard: rain on the floor, or streets that are dull and
+## far away under snow.
+func set_weather(wanted: Weather.Kind) -> void:
+	weather = wanted
+	if _rain != null:
+		_rain.queue_free()
+		_rain = null
+	if weather == Weather.Kind.RAIN:
+		_rain = AudioStreamPlayer.new()
+		_add_loop(_rain, SoundBank.RAIN_LOOP, AudioSettings.AMBIENCE, RAIN_GAIN)
+	var snows := weather == Weather.Kind.SNOW
+	_traffic.volume_db = linear_to_db(TRAFFIC_GAIN * (UNDER_SNOW if snows else 1.0))
+	_wind.pitch_scale = WIND_IN_SNOW if snows else 1.0
 
 
 ## Makes the crowd as loud as so many people are.
@@ -342,11 +365,12 @@ func _follow_ambience(delta: float) -> void:
 	if is_equal_approx(_gust, _gust_target):
 		_gust_target = _rng.randf_range(0.35, 1.0)
 	_gust = move_toward(_gust, _gust_target, 0.12 * delta)
-	_wind.volume_db = linear_to_db(WIND_GAIN * _gust)
+	_wind.volume_db = linear_to_db(WIND_GAIN * _gust
+			* (UNDER_SNOW if weather == Weather.Kind.SNOW else 1.0))
 	_next_bird -= delta
 	if _next_bird <= 0.0:
 		_next_bird = _rng.randf_range(BIRD_PAUSE_MIN, BIRD_PAUSE_MAX)
-		if daytime:
+		if daytime and weather == Weather.Kind.CLEAR:
 			_play_flat(SoundBank.BIRDS[_rng.randi() % SoundBank.BIRDS.size()],
 					AudioSettings.AMBIENCE, BIRD_GAIN * _rng.randf_range(0.4, 1.0),
 					_rng.randf_range(0.9, 1.15))

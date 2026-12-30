@@ -107,6 +107,8 @@ var models: BakedPlace
 
 ## The ground whose surroundings are built.
 var place: GroundData
+## What a bridge or a roof of the surroundings keeps dry.
+var shelter := AABB()
 ## Where every choice that is left to chance comes from. It starts from the
 ## ground's `details`, so a ground looks the same every time.
 var rng := RandomNumberGenerator.new()
@@ -214,6 +216,16 @@ static func scenery_for(setting: int) -> GroundScenery:
 		GroundData.Setting.LOT:
 			return LotScenery.new()
 	return FlatsScenery.new()
+
+
+## What falls on the surroundings, for those that have to know before the
+## lights are set.
+func set_weather(weather: Weather.Kind) -> void:
+	for material in _materials:
+		material.set_shader_parameter("shelter",
+				Vector3(shelter.position.z, shelter.end.z, shelter.end.y))
+	if models != null:
+		models.set_weather(weather)
 
 
 ## `lamps` is how brightly street lamps and windows shine, `flood` how much

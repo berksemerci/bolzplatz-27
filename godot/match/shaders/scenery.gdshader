@@ -7,6 +7,8 @@
 //   0.0           the glass of a lamp
 shader_type spatial;
 
+#include "weather.gdshaderinc"
+
 // From 0 by day to 1 at night.
 uniform float lamps = 0.0;
 uniform vec3 window_light : source_color = vec3(1.0, 0.78, 0.46);
@@ -14,6 +16,8 @@ uniform vec3 lamp_light : source_color = vec3(1.0, 0.9, 0.72);
 // Light that spills out of the cage when the floodlights are on.
 uniform float flood = 0.0;
 uniform vec2 flood_reach = vec2(40.0, 28.0);
+// What a bridge keeps dry: from one z to another, up to a height.
+uniform vec3 shelter = vec3(0.0);
 
 varying vec3 world;
 
@@ -32,8 +36,13 @@ void fragment() {
 	float lamp = 1.0 - step(0.1, kind);
 	float lit_window = step(0.2, kind) * (1.0 - step(0.7, kind))
 			* step((kind - 0.3) / 0.35 * 0.85 + 0.1, lamps);
-	ALBEDO = mix(colour, colour * 0.25, lit_window);
 	ROUGHNESS = mix(0.9, 0.25, glass);
+	bool dry = world.z > shelter.x && world.z < shelter.y && world.y < shelter.z;
+	if (wetness + snow > 0.0 && !dry) {
+		weather(colour, ROUGHNESS, world, normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz),
+				0.8 * (1.0 - glass), 1.0);
+	}
+	ALBEDO = mix(colour, colour * 0.25, lit_window);
 	SPECULAR = mix(0.3, 0.6, glass);
 	vec2 away = world.xz / flood_reach;
 	// The light does not reach what lies far below a cage on a roof.

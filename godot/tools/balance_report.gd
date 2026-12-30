@@ -6,11 +6,13 @@ extends SceneTree
 ## Run it from the godot folder:
 ##
 ##   godot --headless --path . --script res://tools/balance_report.gd -- [matches] [seconds per half] [penalties]
+##       [--weather=rain|snow] [--ground=ID]
 ##
 ## The defaults are 24 matches with halves of 150 seconds. Match m is played
 ## with the seed m * 101, and the simulation is deterministic: two runs print
 ## the same report unless the simulation changed in between. With a third
-## argument that many penalties are staged as well, one per seed from 1 up.
+## argument that many penalties are staged as well, one per seed from 1 up. The
+## matches are played on dry grass, or in this weather and on this ground.
 ##
 ## Every match is played once. After each tick the _follow_ functions and
 ## _count_events read the match and its events, and change nothing. Their
@@ -50,6 +52,8 @@ class MatchState:
 
 var matches := 24
 var half_seconds := 150.0
+var weather := Weather.Kind.CLEAR
+var ground: GroundData
 var totals := {}                        # plain counts by name, see _add() and _n()
 var scores: Array[String] = []
 var goals_per_match: Array[int] = []
@@ -59,7 +63,14 @@ var spell_ticks: Array[int] = []        # how long each spell lasted
 
 
 func _init() -> void:
-	var args := OS.get_cmdline_user_args()
+	var args: Array[String] = []
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--weather="):
+			weather = Weather.from_name(argument.get_slice("=", 1))
+		elif argument.begins_with("--ground="):
+			ground = GroundDatabase.new().find(argument.get_slice("=", 1))
+		else:
+			args.append(argument)
 	if args.size() > 0:
 		matches = maxi(1, int(args[0]))
 	if args.size() > 1:
@@ -71,8 +82,9 @@ func _init() -> void:
 		shot_rows.append(row)
 	for m in range(1, matches + 1):
 		_play_match(m * SEED_STEP)
-	print("Balance report: %d matches, 2 x %.0f s, seeds %d to %d" % [
-			matches, half_seconds, SEED_STEP, matches * SEED_STEP])
+	print("Balance report: %d matches, 2 x %.0f s, seeds %d to %d, %s weather, %s" % [
+			matches, half_seconds, SEED_STEP, matches * SEED_STEP, Weather.KEYS[weather],
+			"grass" if ground == null else ground.name])
 	_print_results()
 	_print_shots()
 	_print_possession()
@@ -85,6 +97,10 @@ func _init() -> void:
 func _play_match(seed_value: int) -> void:
 	var sim := MatchSim.new(seed_value)
 	sim.half_seconds = half_seconds
+	if ground != null:
+		ground.lay_out(sim.pitch, weather)
+	else:
+		sim.pitch.surface = sim.pitch.surface.in_weather(weather)
 	var state := MatchState.new()
 	while sim.phase != MatchSim.Phase.FULL_TIME and sim.tick_count < MAX_TICKS:
 		sim.tick()

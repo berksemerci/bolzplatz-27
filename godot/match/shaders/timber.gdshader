@@ -6,6 +6,7 @@
 shader_type spatial;
 
 #include "colour_space.gdshaderinc"
+#include "weather.gdshaderinc"
 
 // Red: tone of the grain, where 0.5 leaves the colour as it is. Green: the
 // order in which paint comes off, where it is low first. Blue: cracks, knots.
@@ -40,11 +41,17 @@ void fragment() {
 			* grain * grain * (1.0 - 0.45 * look.b);
 	float coat = 1.0 + (look.r * 2.0 - 1.0) * 0.38;
 	vec3 colour = mix(wood, paint * coat * coat * (1.0 - 0.35 * thin), cover);
-	ALBEDO = as_colour(colour * mix(0.7, 1.0, COLOR.a));
+	colour *= mix(0.7, 1.0, COLOR.a);
 	ROUGHNESS = mix(0.92, 0.62, cover);
+	float lies = 0.0;
+	if (wetness + snow > 0.0) {
+		lies = weather(colour, ROUGHNESS, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz,
+				normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz), mix(1.0, 0.4, cover), COLOR.a);
+	}
+	ALBEDO = as_colour(colour);
 	SPECULAR = 0.35;
 	NORMAL_MAP = texture(normals, UV).rgb;
-	NORMAL_MAP_DEPTH = mix(1.0, 0.6, cover);
+	NORMAL_MAP_DEPTH = mix(1.0, 0.6, cover) * (1.0 - 0.85 * lies);
 	AO = COLOR.a;
 	AO_LIGHT_AFFECT = 0.25;
 }

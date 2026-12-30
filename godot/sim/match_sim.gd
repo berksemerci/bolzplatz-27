@@ -484,7 +484,7 @@ func tick() -> void:
 	_accept_commands()
 	_run_restart()
 	for p in players:
-		p.step(DT)
+		p.step(DT, pitch.surface.footing)
 	_slide_contacts()
 	_separate_players()
 	for p in players:

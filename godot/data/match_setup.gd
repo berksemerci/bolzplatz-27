@@ -49,6 +49,8 @@ var entrance := false
 ## The time of day as GroundData.Daytime counts it, or -1 for the time the
 ## ground is usually played at.
 var time_of_day := -1
+## The weather it is played in. Only a season has any other than fine weather.
+var weather := Weather.Kind.CLEAR
 
 
 func _init(home: TeamData = null, away: TeamData = null) -> void:
@@ -118,7 +120,9 @@ func free_slot(team: int) -> String:
 func create_sim() -> MatchSim:
 	var sim := MatchSim.new(seed_value if seed_value >= 0 else randi())
 	if ground != null:
-		ground.lay_out(sim.pitch)
+		ground.lay_out(sim.pitch, weather)
+	else:
+		sim.pitch.surface = sim.pitch.surface.in_weather(weather)
 	sim.half_seconds = half_seconds
 	sim.needs_winner = needs_winner
 	sim.extra_half_seconds = half_seconds / 3.0

@@ -48,6 +48,8 @@ uniform sampler2D turf_normal : hint_normal, repeat_enable, filter_linear_mipmap
 // The whole floor. Red: where feet have been, blue: where dust drifts to.
 uniform sampler2D marks_picture : repeat_disable, filter_linear_mipmap_anisotropic;
 
+#include "weather_floor.gdshaderinc"
+
 varying vec2 ground;
 
 void vertex() {
@@ -190,6 +192,14 @@ void fragment() {
 
 	ROUGHNESS = mix(0.62, 0.95, clamp(trodden + bare + wear_amount * 0.4, 0.0, 1.0));
 	SPECULAR = 0.22 * (1.0 - bare);
+	if (wetness > 0.0) {
+		// It drains well: water stands only where the yarn is thin.
+		rain_on_floor(p, pixel, clamp(1.0 - stuff.b + thin * 1.5, 0.0, 2.0), 0.74, 0.5,
+				vec4(0.0), 0.1, TIME, colour, ROUGHNESS, SPECULAR, near);
+	}
+	if (snow > 0.0) {
+		snow_over_floor(p, 1.0 - stuff.b, colour, ROUGHNESS, SPECULAR, near);
+	}
 	rope_at = vec4(99.0, 0.0, 1.0, 0.0);
 	roped = 0.0;
 	if (line_kind == ROPED) {

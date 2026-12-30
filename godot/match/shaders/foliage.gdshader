@@ -3,6 +3,8 @@
 // a vertex sways in the wind: 0 at the foot of a crown, 1 at its top.
 shader_type spatial;
 
+#include "weather.gdshaderinc"
+
 uniform float wind = 1.0;
 uniform float flood = 0.0;
 uniform vec2 flood_reach = vec2(40.0, 28.0);
@@ -22,8 +24,14 @@ void vertex() {
 
 void fragment() {
 	vec3 colour = to_linear(COLOR.rgb);
-	ALBEDO = colour;
 	ROUGHNESS = 1.0;
+	colour *= 1.0 - 0.25 * wetness;
+	if (snow > 0.0) {
+		vec3 way = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+		colour = mix(colour, snow_colour(world), snow * smoothstep(0.12, 0.5, way.y
+				+ (weather_noise(world.xz * 3.1) - 0.5) * 0.35));
+	}
+	ALBEDO = colour;
 	SPECULAR = 0.1;
 	vec2 away = world.xz / flood_reach;
 	EMISSION = colour * flood * 0.3 * exp(-dot(away, away) * 2.2)

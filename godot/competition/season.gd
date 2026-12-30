@@ -33,6 +33,21 @@ const DIVISION_SIZE := 8
 const TEAM_COUNT := 32
 ## Teams that go up from a division to the one above it; as many come down.
 const PROMOTED := 2
+## What the weather of a season is like: from its first round of the leagues to
+## its last one spell follows the other, and in each spell there are matches
+## by day and late ones. That is how the odd seasons are; in the even ones it
+## is late where it says day, and day where it says late.
+const DAY := false
+const LATE := true
+const SPELLS: Array[Array] = [
+	[Weather.Kind.CLEAR, [DAY, LATE, LATE, DAY]],  # rounds 1 to 4
+	[Weather.Kind.RAIN, [LATE, DAY, LATE]],        # rounds 5 to 7
+	[Weather.Kind.SNOW, [DAY, LATE]],              # rounds 8 and 9
+	[Weather.Kind.RAIN, [DAY]],                    # round 10
+	[Weather.Kind.CLEAR, [LATE, DAY, DAY, LATE]],  # rounds 11 to 14
+]
+## One late match in so many is played in the evening, the others at night.
+const EVENING_EVERY := 3
 ## A win in the league by this many goals or more is worth a line in the news.
 const BIG_WIN := 3
 ## No more teams than this are named that are through to the next round.
@@ -180,6 +195,53 @@ func matchday_title(matchday: int) -> String:
 			round_index + 1, divisions[0].round_count()]
 
 
+## The weather on a matchday. A day of the cup has that of the round of the
+## leagues which comes next, or, after the last one, of that before it.
+func weather_on(matchday: int) -> Weather.Kind:
+	return _spell_of(matchday)[0]
+
+
+## True if the matches of a matchday are played late, in the evening or at
+## night. It follows from the matchday and the number of the season alone, so
+## a season that was saved goes on as it would have.
+func is_late(matchday: int) -> bool:
+	var late: bool = _spell_of(matchday)[1]
+	# A day of the cup is not like the round that comes next.
+	if is_cup_day(matchday):
+		late = not late
+	return late if number % 2 == 1 else not late
+
+
+## When a match of a matchday is played, at a ground where it can be played at
+## these times (see GroundData.times).
+func time_on(matchday: int, possible: Array[GroundData.Daytime]) -> GroundData.Daytime:
+	if not is_late(matchday):
+		return GroundData.Daytime.DAY
+	var dusk := (matchday + number) % EVENING_EVERY == 0
+	for time: GroundData.Daytime in [GroundData.Daytime.EVENING, GroundData.Daytime.NIGHT] \
+			if dusk else [GroundData.Daytime.NIGHT, GroundData.Daytime.EVENING]:
+		if possible.has(time):
+			return time
+	return GroundData.Daytime.DAY
+
+
+## The weather of the round of the leagues that a matchday belongs to, and
+## whether that round is played late in an odd season.
+func _spell_of(matchday: int) -> Array:
+	var next := clampi(matchday, 0, _calendar.size() - 1)
+	while next < _calendar.size() - 1 and is_cup_day(next):
+		next += 1
+	while next > 0 and is_cup_day(next):
+		next -= 1
+	var left := round_of_matchday(next)
+	for spell in SPELLS:
+		var late: Array = spell[1]
+		if left < late.size():
+			return [spell[0], late[left]]
+		left -= late.size()
+	return [SPELLS[-1][0], DAY]
+
+
 ## All fixtures of a matchday, played or not: those of the person's division
 ## first on a league day.
 func fixtures_of_matchday(matchday: int) -> Array[Fixture]:
@@ -248,6 +310,7 @@ func next_setup(control := "p1") -> MatchSetup:
 	setup.controls[0 if fixture.home == own_id else 1] = control
 	setup.title = next_title()
 	setup.needs_winner = is_cup_day(day)
+	setup.weather = weather_on(day)
 	setup.seed_value = hash([rng.state, number, day]) & 0x7fffffff
 	return setup
 

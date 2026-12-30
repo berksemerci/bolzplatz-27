@@ -5,7 +5,7 @@ extends Control
 ## season is. As a strip it is a row of marks, one per matchday: squares for
 ## the league, diamonds for the cup, filled in once they are played. As a
 ## list it also says for each matchday whom the person's team plays, where,
-## and how it went.
+## and how it went, or that it will rain or snow.
 
 const STRIP_HEIGHT := 24.0
 const TALLEST_LINE := 44.0
@@ -19,7 +19,7 @@ var strip := false
 ## "opponent" (a name, or ""), "shirt" (the opponent's colour), "where"
 ## ("home", "away" or ""), "score" (the person's team first, or ""),
 ## "outcome" ("W", "D", "L" or "") and "note" (what to say where there is no
-## opponent to name).
+## opponent to name), and "weather" ("Rain" or "Snow", or "" in fine weather).
 var days: Array[Dictionary] = []
 
 
@@ -46,7 +46,9 @@ func _day(season: Season, matchday: int) -> Dictionary:
 	var round_index := season.round_of_matchday(matchday)
 	var day := {"cup": cup_day, "played": matchday < season.day, "next": matchday == season.day,
 			"opponent": "", "shirt": UiTheme.FENCE, "where": "", "score": "", "outcome": "",
-			"note": ""}
+			"note": "", "weather": ""}
+	if season.weather_on(matchday) != Weather.Kind.CLEAR:
+		day["weather"] = Weather.NAMES[season.weather_on(matchday)]
 	day["title"] = season.cup.round_name(round_index) if cup_day \
 			else "Round %d" % (round_index + 1)
 	var own := season.own_id
@@ -186,3 +188,6 @@ func _draw_list() -> void:
 					HORIZONTAL_ALIGNMENT_CENTER)
 			UiDraw.text(self, strong, Rect2(score_left, top, score_width - 26.0, line_height),
 					day["score"], letters, UiTheme.CHALK, HORIZONTAL_ALIGNMENT_RIGHT)
+		elif day["weather"] != "":
+			UiDraw.text(self, plain, Rect2(score_left, top + 1.0, score_width, line_height),
+					day["weather"], where_letters, ink, HORIZONTAL_ALIGNMENT_RIGHT)

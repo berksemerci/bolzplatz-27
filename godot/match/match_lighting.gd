@@ -23,6 +23,20 @@ const SKIES: Array[Texture2D] = [
 	preload("res://art/sky/evening.webp"),
 	preload("res://art/sky/night.webp"),
 ]
+## The same when it rains or snows (tools/paint_clouds.gd).
+const CLOUDS: Array[Texture2D] = [
+	preload("res://art/sky/day_clouds.webp"),
+	preload("res://art/sky/evening_clouds.webp"),
+	preload("res://art/sky/night_clouds.webp"),
+]
+## Under clouds: how strong a sun would give the places whose light is baked as
+## much light of the sky as they have then.
+const SKY_LIGHT: Array[float] = [3.0, 2.1, 0.0]
+## How strong the little that comes through of the sun is there, and how far its
+## shadows are blurred. A light as wide as the sky would blur them by itself, but
+## that takes the graphics card two thousandths of a second for every picture.
+const BEHIND_CLOUDS: Array[float] = [0.8, 0.45, 0.0]
+const CLOUD_BLUR := 6.0
 
 ## The Compatibility renderer adds light up in written colours, where twice
 ## the light is far less than twice the number. So much of the energy of a
@@ -58,6 +72,8 @@ const CAGE_LAMP := Color(0.95, 0.97, 1.0)
 const BOUNCE := 0.16
 
 var time_of_day := TimeOfDay.DAY
+## What the sky looks like. It is seen after the next `set_time_of_day`.
+var weather := Weather.Kind.CLEAR
 ## The floodlights of an empty lot as GroundData.lights, or -1 for a ground that
 ## is lit by `key` alone.
 var lights := -1
@@ -205,6 +221,14 @@ func masts_on() -> float:
 	return [0.0, AT_DUSK, 1.0][time_of_day] if lights > 0 else 0.0
 
 
+## How much more the light of the sky counts now, measured by the sun, than it
+## does in fine weather (`cloud_light` in weather.gdshaderinc).
+func cloud_light() -> float:
+	if weather == Weather.Kind.CLEAR or time_of_day == TimeOfDay.NIGHT:
+		return 1.0
+	return SKY_LIGHT[time_of_day] / BEHIND_CLOUDS[time_of_day]
+
+
 ## Takes over which floodlights a ground has, but not its time of day.
 func take_masts(ground: GroundData) -> void:
 	masts = ground == null or ground.masts
@@ -286,6 +310,11 @@ func set_time_of_day(time: TimeOfDay) -> void:
 			moon.light_energy = 0.7
 			_air(Color(0.2, 0.26, 0.46), 0.5, Color(0.05, 0.07, 0.13), 0.002)
 			environment.tonemap_exposure = 1.0
+	key.light_angular_distance = 0.6
+	key.shadow_blur = 1.0
+	key.shadow_opacity = 1.0
+	if weather != Weather.Kind.CLEAR:
+		_cover_sky()
 	if lights >= 0:
 		_light_lot()
 	elif not _cage_lamps.is_empty():
@@ -297,6 +326,31 @@ func set_time_of_day(time: TimeOfDay) -> void:
 		key.light_volumetric_fog_energy = 0.6 if time == TimeOfDay.EVENING else 0.0
 		fill.light_volumetric_fog_energy = 0.0
 		moon.light_volumetric_fog_energy = 0.0
+		if weather != Weather.Kind.CLEAR:
+			# The beams of the masts are seen in what falls.
+			environment.volumetric_fog_enabled = time == TimeOfDay.NIGHT
+			environment.volumetric_fog_density = 0.0016
+
+
+## Clouds take the sun away. What light there is comes from all of the sky, and
+## what falls from it hides whatever is far away.
+func _cover_sky() -> void:
+	var thick := 1.0 if weather == Weather.Kind.RAIN else 1.3
+	match time_of_day:
+		TimeOfDay.DAY:
+			_light(key, Color(0.93, 0.96, 1.0), BEHIND_CLOUDS[0], 62.0, -40.0)
+			_light(fill, Color(0.85, 0.92, 1.0), 0.16, 45.0, 130.0)
+			_air(Color(0.78, 0.82, 0.87), 1.15, Color(0.6, 0.64, 0.68), 0.0027 * thick)
+		TimeOfDay.EVENING:
+			_light(key, Color(0.8, 0.85, 1.0), BEHIND_CLOUDS[1], 58.0, -50.0)
+			_light(fill, Color(0.8, 0.82, 1.0), 0.14, 45.0, 130.0)
+			_air(Color(0.52, 0.57, 0.7), 1.1, Color(0.36, 0.36, 0.42), 0.003 * thick)
+		TimeOfDay.NIGHT:
+			_air(Color(0.24, 0.28, 0.42), 0.5, Color(0.085, 0.09, 0.12), 0.004 * thick)
+	if time_of_day != TimeOfDay.NIGHT:
+		key.light_angular_distance = 0.0
+		key.shadow_blur = CLOUD_BLUR
+		key.shadow_opacity = 0.75
 
 
 ## At night the masts of a cage light it, each from its corner.
@@ -358,7 +412,7 @@ func _aim(light: DirectionalLight3D, elevation: float, bearing: float) -> void:
 
 
 func _air(ambient: Color, ambient_energy: float, fog: Color, fog_density: float) -> void:
-	_sky.panorama = SKIES[time_of_day]
+	_sky.panorama = SKIES[time_of_day] if weather == Weather.Kind.CLEAR else CLOUDS[time_of_day]
 	environment.ambient_light_color = ambient
 	environment.ambient_light_energy = ambient_energy
 	environment.fog_light_color = fog

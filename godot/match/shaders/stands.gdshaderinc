@@ -12,6 +12,7 @@
 //        is, or how freely cloth moves
 
 #include "colour_space.gdshaderinc"
+#include "weather.gdshaderinc"
 
 // See blender/stands/tiles.py.
 uniform sampler2DArray look_tiles : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -219,6 +220,15 @@ void fragment() {
 	float open = seen_sky * mix(1.0, surface.b, float(stuff <= PLATE));
 	if (decked > 0.5) {
 		open *= under_cover(back, world.y);
+	}
+	float lies = 0.0;
+	if (wetness + snow > 0.0) {
+		// The roof keeps most of it off the rows below, and the deck all of it.
+		float sheltered = decked > 0.5 && world.y < ROOF.y - 0.3 ? smoothstep(3.6, 2.6, back) : 1.0;
+		lies = weather(seen, rough, world, up_there, stuff == TIMBER || stuff == CONCRETE
+				|| stuff == CLOTH ? 1.0 : 0.3, seen_sky * sheltered);
+		slopes *= 1.0 - 0.85 * lies;
+		metal *= 1.0 - lies;
 	}
 	// At night light comes from the masts at the corners of the pitch, about as
 	// high as the roof: what looks away from the pitch, lies on top or is far
