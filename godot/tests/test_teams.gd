@@ -112,6 +112,49 @@ func test_a_team_survives_being_written_down_and_read_again() -> void:
 			snappedf(team.players[4].attributes.shooting, 0.001)), "and so are the players")
 
 
+func test_a_team_of_an_earlier_version_is_given_the_ratings_it_lacks() -> void:
+	for team in TeamDatabase.built_in_teams():
+		var values: Dictionary = JSON.parse_string(JSON.stringify(team.to_dict()))
+		var weights := {}
+		for player: Dictionary in values["players"]:
+			var saved: Dictionary = player["attributes"]
+			weights[player["name"]] = _rating_before(saved, int(player["role"]))
+			for rating: StringName in PlayerData.LATER_RATINGS:
+				saved.erase(String(rating))
+		var read := TeamData.from_dict(values)
+		check(read.problem() == "" and TeamBudget.keeps_to(read),
+				"%s can still be played with" % team.name)
+		for player in read.players:
+			var before: float = weights[player.name]
+			check(player.rating() <= before + 0.00001 and player.rating() > before - 0.001,
+					"%s is as good as he was (%.4f, %.4f)" % [player.name, player.rating(), before])
+			for rating: StringName in PlayerData.LATER_RATINGS:
+				check_between(player.attributes.get(rating), 0.15, 0.95,
+						"with a sensible %s" % rating)
+		check(TeamData.from_dict(JSON.parse_string(JSON.stringify(read.to_dict()))).to_dict()
+				== read.to_dict(), "and is the same when it is saved and read again")
+	var fast := PlayerData.from_dict({"name": "Fast", "role": 3, "attributes": {"pace": 0.5,
+			"acceleration": 0.9, "stamina": 0.3, "control": 0.5, "passing": 0.5, "shooting": 0.5}})
+	check(fast.attributes.jumping > fast.attributes.heading
+			and fast.attributes.heading > fast.attributes.strength,
+			"who has the legs for a sprint can jump, and who tires soon is not strong")
+
+
+## How good a player was before he had strength, jumping and heading.
+func _rating_before(saved: Dictionary, role: int) -> float:
+	var weights := {"pace": 0.2, "acceleration": 0.15, "control": 0.2, "passing": 0.1,
+			"stamina": 0.1, "shooting": 0.25}
+	if role == PlayerSim.Role.KEEPER:
+		weights = {"handling": 0.6, "acceleration": 0.15, "passing": 0.15, "control": 0.1}
+	elif CareerPlayer.group_of(role as PlayerSim.Role) == CareerPlayer.Group.DEFENDER:
+		weights = {"pace": 0.2, "acceleration": 0.15, "control": 0.2, "passing": 0.25,
+				"stamina": 0.15, "shooting": 0.05}
+	var sum := 0.0
+	for rating: String in weights:
+		sum += float(saved[rating]) * float(weights[rating])
+	return sum
+
+
 func test_a_broken_team_file_does_no_harm() -> void:
 	var team := TeamData.from_dict({"name": "Half a team", "id": "half", "shirt": "not a colour",
 			"players": [{"name": "Only One", "role": 7, "attributes": {"pace": 5.0}}, "rubbish"]})

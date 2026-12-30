@@ -25,7 +25,7 @@ var change: Label
 var season: Label
 var career: Label
 ## A word after his name: that he stops this summer, as what he plays if that
-## is not his own position, or that he is new.
+## is not his own position, that this season is his last one, or that he is new.
 var tag: Label
 
 
@@ -65,6 +65,8 @@ func show_member(shown: CareerPlayer, as_role := -1, season_number := 0) -> void
 		tag.text = "stops"
 	elif elsewhere:
 		tag.text = "as %s" % TeamDraft.KIND_SHORT[TeamDraft.kind_of(as_role as PlayerSim.Role)]
+	elif Development.is_last_season(shown):
+		tag.text = "last season"
 	elif season_number > 1 and shown.joined == season_number:
 		tag.text = "new"
 	tag.visible = tag.text != ""

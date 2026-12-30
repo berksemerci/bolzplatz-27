@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 extends TestCase
-## What the ratings of a player are worth on the pitch: each of the seven is
+## What the ratings of a player are worth on the pitch: each of the ten is
 ## put to the test in the situation it is made for, while everything else
 ## stays the same. tools/ratings_report.gd measures the same in whole matches.
 ##
@@ -19,6 +19,8 @@ const RUNS_AT_GOAL := 100
 const PASSES := 40
 const TOUCHES := 40
 const DUELS := 120
+## Headers at the goal per value of the rating.
+const HEADERS := 80
 
 
 ## A match in open play in which only `active` move. All ratings of everybody
@@ -269,15 +271,16 @@ func _share_controlled(control: float) -> float:
 
 
 ## Player 3 stands with the ball at his feet and an opponent goes for it.
-## Returns the share of these duels in which he keeps it.
-func _share_of_duels(control: float) -> float:
+## Returns the share of these duels in which he keeps it, with this value for the
+## rating called `rating`.
+func _share_of_duels(rating: StringName, value: float) -> float:
 	var kept := 0
 	var fought := 0
 	for seed_value in range(1, DUELS + 1):
 		var sim := _open_play(seed_value, [3, 8])
 		var carrier := sim.players[3]
 		var opponent := sim.players[8]
-		carrier.attributes.control = control
+		carrier.attributes.set(rating, value)
 		_steer(sim, carrier)
 		_steer(sim, opponent)
 		carrier.position = Vector3.ZERO
@@ -305,7 +308,7 @@ func test_control_brings_a_hard_ball_down_and_keeps_it() -> void:
 	var duels: Array[float] = []
 	for value: float in [LOW, HIGH]:
 		touches.append(_share_controlled(value))
-		duels.append(_share_of_duels(value))
+		duels.append(_share_of_duels(&"control", value))
 	print("    with poor control he brings down %.2f of the hard balls and keeps %.2f of the duels"
 			% [touches[0], duels[0]])
 	print("    and with good control %.2f and %.2f" % [touches[1], duels[1]])
@@ -314,3 +317,142 @@ func test_control_brings_a_hard_ball_down_and_keeps_it() -> void:
 			% [touches[1], touches[0]])
 	check(duels[1] > duels[0] + 0.08, "and survives more duels (%.2f against %.2f)"
 			% [duels[1], duels[0]])
+
+
+# --- strength -------------------------------------------------------------------
+
+func test_a_strong_man_holds_the_other_off() -> void:
+	var weak := _share_of_duels(&"strength", LOW)
+	var strong := _share_of_duels(&"strength", HIGH)
+	print("    a weak man keeps the ball in %.2f of his duels, a strong one in %.2f" % [weak, strong])
+	# Measured: 0.25 and 0.32.
+	check(strong > weak + 0.02, "strength keeps the ball in a duel (%.2f against %.2f)"
+			% [strong, weak])
+	var sim := _open_play(1, [3, 8])
+	sim.players[3].attributes.strength = HIGH
+	sim.players[8].attributes.strength = LOW
+	_steer(sim, sim.players[3])
+	_steer(sim, sim.players[8])
+	sim.ball.place(Vector3(10.0, 0.0, 10.0))
+	sim.players[3].position = Vector3(-0.2, 0.0, 0.0)
+	sim.players[8].position = Vector3(0.2, 0.0, 0.0)
+	sim.tick()
+	var kept := absf(sim.players[3].position.x + 0.2)
+	var gave := absf(sim.players[8].position.x - 0.2)
+	check(gave > kept * 2.0 and gave > 0.01,
+			"shoulder to shoulder the other one gives way (%.3f m against %.3f m)" % [gave, kept])
+
+
+func test_a_strong_man_stays_on_his_feet() -> void:
+	var weak := PlayerAttributes.new()
+	weak.strength = LOW
+	var strong := PlayerAttributes.new()
+	strong.strength = HIGH
+	check(strong.push_over_speed() > weak.push_over_speed() + 0.5,
+			"it takes a harder shove to bring him down")
+	check(strong.kept_stride() > weak.kept_stride() + 0.2
+			and strong.kept_stumbling() > weak.kept_stumbling() + 0.2
+			and weak.kept_stumbling() > 0.0 and strong.kept_stride() < 1.0,
+			"and he keeps more of his speed when he stays up")
+	check(strong.shot_speed() > weak.shot_speed() + 0.03,
+			"his shot is a little harder (%.2f against %.2f)" % [strong.shot_speed(),
+			weak.shot_speed()])
+	strong.shooting = LOW
+	weak.shooting = HIGH
+	check(weak.shot_speed() > strong.shot_speed(), "but who shoots well shoots harder")
+
+
+# --- in the air -----------------------------------------------------------------
+
+## A ball hangs in the air at `height` between player 3, who is a little further
+## from it, and player 8. Returns the one of the two who gets his head to it, or
+## -1. Player 3 jumps as well as `jumping` says.
+func _first_header(jumping: float, height: float, alone := false) -> int:
+	var sim := _open_play(1, [3, 8])
+	sim.players[3].attributes.jumping = jumping
+	_steer(sim, sim.players[3])
+	_steer(sim, sim.players[8])
+	sim.players[3].position = Vector3(-0.4, 0.0, 0.0)
+	sim.players[8].position = Vector3(9.0 if alone else 0.25, 0.0, 0.0)
+	# Both look past the ball, so that neither has it at his feet.
+	sim.players[3].heading = Vector3.BACK
+	sim.players[8].heading = Vector3.BACK
+	sim.ball.place(Vector3(0.0, 0.0, 0.0))
+	sim.ball.position.y = height
+	sim.tick()
+	return sim.last_touch_player
+
+
+func test_who_jumps_well_gets_to_a_high_ball_first() -> void:
+	check(_first_header(MIDDLE, 1.9) == 8, "of two who jump as well the nearer one heads the ball")
+	check(_first_header(HIGH, 1.9) == 3, "who jumps better gets there before him")
+	check(_first_header(LOW, 1.9) == 8, "and who jumps worse does not")
+	check(_first_header(HIGH, 2.28, true) == 3 and _first_header(LOW, 2.28, true) == -1,
+			"and some balls only he can reach")
+
+
+## A shot goes over the head of a goalkeeper who stands in its way, this high.
+## True if he gets his hands to it.
+func _reaches(jumping: float, height: float) -> bool:
+	var sim := _open_play(1, [5])
+	var keeper := sim.keeper_of(1)
+	keeper.attributes.jumping = jumping
+	_steer(sim, keeper)
+	keeper.position = Vector3(sim.pitch.half_length - 1.0, 0.0, 0.0)
+	keeper.heading = Vector3.LEFT
+	sim.ball.place(keeper.position + Vector3(-2.0, 0.0, 0.0))
+	sim.ball.position.y = height
+	sim.ball.velocity = Vector3(12.0, 0.8, 0.0)
+	for i in roundi(0.4 * MatchSim.TICK_RATE):
+		sim.tick()
+		if sim.last_touch_player == keeper.id:
+			return true
+	return false
+
+
+func test_a_goalkeeper_who_jumps_well_gets_to_a_high_shot() -> void:
+	check(_reaches(HIGH, 1.6) and _reaches(LOW, 1.6), "a shot at his face is for any goalkeeper")
+	check(_reaches(HIGH, 2.3) and not _reaches(LOW, 2.3), "one above his hands is not")
+
+
+## Player 3 heads a ball that falls towards him at the empty goal, 6 m away.
+## Returns the share of his headers that go in, and how fast they are.
+func _headers(heading: float) -> Array[float]:
+	var scored := 0
+	var speed := 0.0
+	for seed_value in range(1, HEADERS + 1):
+		var sim := _open_play(seed_value, [3])
+		var p := sim.players[3]
+		p.attributes.heading = heading
+		_steer(sim, p)
+		p.position = Vector3(sim.pitch.half_length - 6.0, 0.0,
+				lerpf(-4.0, 4.0, float(seed_value) / HEADERS))
+		p.heading = Vector3.RIGHT
+		sim.ball.place(p.position)
+		sim.ball.position.y = 1.8
+		sim.tick()
+		speed += sim.ball.velocity.length() / HEADERS
+		for i in MatchSim.TICK_RATE:
+			sim.tick()
+			if sim.score[0] > 0:
+				break
+		scored += sim.score[0]
+	return [float(scored) / HEADERS, speed]
+
+
+func test_who_heads_well_heads_hard_and_straight() -> void:
+	var poor := _headers(LOW)
+	var good := _headers(HIGH)
+	print("    a poor header goes in %.2f of the time at %.1f m/s, a good one %.2f at %.1f m/s"
+			% [poor[0], poor[1], good[0], good[1]])
+	# Measured: 0.57 at 11.3 m/s and 0.75 at 13.2 m/s.
+	check(good[0] > poor[0] + 0.05, "more of his headers go in (%.2f against %.2f)"
+			% [good[0], poor[0]])
+	check(good[1] > poor[1] + 1.0, "and they are harder (%.1f m/s against %.1f)"
+			% [good[1], poor[1]])
+	var foot := PlayerAttributes.new()
+	foot.shooting = HIGH
+	foot.control = HIGH
+	check(foot.header_error() == PlayerAttributes.new().header_error()
+			and foot.header_speed() == PlayerAttributes.new().header_speed(),
+			"what he can do with his feet does not matter")

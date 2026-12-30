@@ -285,7 +285,7 @@ func _jump_for_headers() -> void:
 	if sim.phase != MatchSim.Phase.IN_PLAY or sim.held_by >= 0:
 		return
 	var soon := sim.predict_ball(HEADER_LEAD)
-	if soon.y < PlayerSim.HEAD_LOWEST or soon.y > PlayerSim.HEAD_HIGHEST \
+	if soon.y < PlayerSim.HEAD_LOWEST \
 			or sim.ball.velocity.length() > MatchSim.HEADER_FASTEST_BALL:
 		return
 	for p in sim.players:

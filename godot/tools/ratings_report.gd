@@ -19,9 +19,9 @@ extends SceneTree
 ##   --save=FILE     also write what was counted to FILE
 ##   --load=A,B,...  do not play: add up files written with --save
 ##
-## Seventeen rows of two hundred matches take four hours one after the other.
-## Six processes side by side, each with a --part and a --save of its own,
-## play them in 40 minutes, and --load prints the report for all of them.
+## The twenty-three rows of two hundred matches take six hours one after the other.
+## Six processes side by side, each with a --part and a --save of its own, play
+## them in an hour, and --load prints the report for all of them.
 ##
 ## The two teams of a match for a rating are alike to the last player: every
 ## rating of everybody is MIDDLE, except the one of the row, which all five of

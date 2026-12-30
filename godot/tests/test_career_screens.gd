@@ -689,21 +689,48 @@ func test_the_squad_says_what_the_best_five_would_change() -> void:
 	hub.free()
 
 
-func test_who_stops_is_marked_in_the_squad() -> void:
-	var career := _summer_with(Career.Stage.NEWCOMERS, func(one: Career) -> bool:
-		return one.squad().any(func(member: CareerPlayer) -> bool: return member.retiring))
-	check(career != null, "in some summer somebody of the team stops")
-	if career == null:
-		return
-	var hub := _hub(_session(career), 4)
+func test_the_last_season_is_announced() -> void:
+	var career := _career()
+	for member in career.squad():
+		member.age = 24
+	career.squad()[1].age = 35
+	career.squad()[6].age = 35
+	var names := [career.squad()[1].data.name, career.squad()[6].data.name]
+	var hub := _hub(_session(career))
+	check(hub.news.plain.contains("At 35, this is the last season of %s and %s." % names),
+			"the news of a new season name who plays his last one")
+	hub.show_sheet(4)
 	var sheet := hub.extras[0] as CareerSquadSheet
 	for row in sheet.rows:
-		check((row.tag.text == "stops") == row.member.retiring, "%s: %s" % [
-				row.member.data.name, row.tag.text])
-	check(hub.next_note.text.ends_with("The next step of the summer: newcomers.")
+		check((row.tag.text == "last season") == names.has(row.member.data.name),
+				"%s: %s" % [row.member.data.name, row.tag.text])
+	hub.free()
+	var page := CareerPlayerScreen.new(career, career.squad(), 1)
+	page.ensure_built()
+	check(Array(_texts(page)).any(func(text: String) -> bool:
+			return text.contains("last season")), "his own page says it as well")
+	page.free()
+	_play_to(career)
+	while career.due() != Career.Stage.DEVELOPMENT:
+		career.advance()
+	var session := _session(career)
+	hub = _hub(session, 4)
+	sheet = hub.extras[0] as CareerSquadSheet
+	for row in sheet.rows:
+		check((row.tag.text == "stops") == names.has(row.member.data.name),
+				"%s: %s" % [row.member.data.name, row.tag.text])
+	check(hub.next_note.text.ends_with("The next step of the summer: development.")
 			and not hub.next_note.text.contains("See how it ended"),
 			"and the hub says what is next, not what is over (%s)" % hub.next_note.text)
 	hub.free()
+	career.finish_summer()
+	var stopped := career.retirements().filter(
+			func(entry: Dictionary) -> bool: return entry["team"] == OWN)
+	var news := session.opening_news()
+	check(stopped.size() == 2 and news.size() >= 2, "the next season")
+	for i in stopped.size():
+		check(news[i] == "%s has stopped. %s, 18, from your own youth has his place." % [
+				stopped[i]["name"], stopped[i]["follower"]], news[i])
 	hub = _hub(_session(_summer(Career.Stage.SUMMARY)))
 	check(hub.next_note.text.contains("See how it ended"), "before that, the end can be seen")
 	hub.free()
@@ -1136,8 +1163,8 @@ func test_the_summer_can_be_finished_at_once_from_every_step() -> void:
 
 func test_finishing_the_summer_says_what_is_left_to_the_career() -> void:
 	var career := _summer_with(Career.Stage.NEWCOMERS, func(one: Career) -> bool:
-		return one.open_places().size() == 1 and one.suggested_signings().size() == 2)
-	check(career != null, "in some summer one comes for who stops and one for who does not")
+		return one.suggested_signings().size() == 2)
+	check(career != null, "in some summer the career would take both")
 	if career == null:
 		return
 	var plan := career.suggested_signings()
@@ -1149,13 +1176,13 @@ func test_finishing_the_summer_says_what_is_left_to_the_career() -> void:
 		screen.finish_summer()
 		var question := screen.above() as QuestionScreen
 		for signing in plan:
-			check(question.detail.contains(signing[0].data.name)
-					== (takes or signing[1].retiring), "whom it takes (%s)" % question.detail)
+			check(question.detail.contains(signing[0].data.name) == takes,
+					"whom it takes (%s)" % question.detail)
 		_answer(screen, 0)
 		var there := _names(copy.squad())
 		for signing in plan:
-			check(there.has(signing[0].data.name) == (takes or signing[1].retiring),
-					"and it takes no other, as the page was told")
+			check(there.has(signing[0].data.name) == takes,
+					"and it takes nobody if the page was told so")
 		screen.free()
 	career = _summer_with(Career.Stage.OFFERS, func(one: Career) -> bool:
 		return one.offers().size() == 2)
@@ -1182,11 +1209,15 @@ func test_retirements_are_named() -> void:
 		return
 	var screen := _summer_screen(_session(career))
 	var page := screen.sheet as RetirementsPage
-	var own := career.open_places()
-	check(page.own_lines.size() == own.size() and page.own_lines[0].begins_with(own[0].data.name),
-			"he is named (%s)" % [page.own_lines])
+	var own := career.retirements().filter(
+			func(entry: Dictionary) -> bool: return entry["team"] == OWN)
+	check(page.own_lines.size() == own.size() and page.own_lines[0].begins_with(own[0]["name"])
+			and page.own_lines[0].contains(own[0]["follower"]) and _names(career.squad()).has(
+			own[0]["follower"]), "he is named, and who has his place (%s)" % [page.own_lines])
 	check(page.others.lines.size() == career.retirements().size() - own.size(),
 			"and so are those of the other teams")
+	for line in page.others.lines:
+		check(line["cells"].size() == 5 and line["cells"][4] != "", "with who follows them")
 	check(screen.first_focus() == screen.next, "there is nothing to do but to go on")
 	screen.free()
 
@@ -1194,57 +1225,53 @@ func test_retirements_are_named() -> void:
 func test_a_newcomer_takes_the_place_that_is_chosen() -> void:
 	var store := _store()
 	var career := _summer_with(Career.Stage.NEWCOMERS, func(one: Career) -> bool:
-		return one.open_places().size() == 1)
-	check(career != null, "in some summer one player of the team stops")
+		var plan := one.suggested_signings()
+		return plan.size() == 1 and not plan[0][0].data.is_keeper())
+	check(career != null, "in some summer the career would take one newcomer")
 	if career == null:
 		return
 	var session := _session(career, store)
 	var screen := _summer_screen(session)
 	var page := screen.sheet as NewcomersPage
-	var leaving := career.open_places()[0]
-	var follower: CareerPlayer = null
-	for signing in career.suggested_signings():
-		if signing[1] == leaving:
-			follower = signing[0]
-	check(page.rows.size() == career.newcomers().size() and page.rows.size() == 4,
-			"four youngsters would like to join")
-	page.choose(follower)
-	check(page.place_taken() == leaving and page.take.text == "Take %s" % follower.data.name
+	var newcomer: CareerPlayer = career.suggested_signings()[0][0]
+	var leaving: CareerPlayer = career.suggested_signings()[0][1]
+	check(page.rows.size() == 2, "two youngsters would like to join")
+	page.choose(newcomer)
+	check(page.place_taken() == leaving and page.take.text == "Take %s" % newcomer.data.name
 			and not page.take.disabled, "the career suggests whose place one takes")
-	check(page.duel.players == [leaving, follower]
+	check(page.duel.players == [leaving, newcomer]
 			and page.duel.line("Overall")["values"] == PackedStringArray([
-			CareerText.points(leaving.rating()), CareerText.points(follower.rating())]),
+			CareerText.points(leaving.rating()), CareerText.points(newcomer.rating())]),
 			"and the two are compared")
-	var stays: CareerPlayer = null
+	var other: CareerPlayer = null
 	for member in career.squad():
-		if member.group() == follower.group() and not member.retiring:
-			stays = member
-	page.instead.step(page._places.find(stays) - page.instead.index)
-	check(page.place_taken() == stays, "another place can be chosen")
+		if member.group() == newcomer.group() and member != leaving:
+			other = member
+	page.instead.step(page._places.find(other) - page.instead.index)
+	check(page.place_taken() == other, "another place can be chosen")
 	page.take_current()
 	_check_walkable(screen.above(), "the question whether he may go")
 	_answer(screen, 1)
-	check(career.squad().has(stays) and career.newcomers().has(follower), "asked, he can stay")
+	check(career.squad().has(other) and career.newcomers().has(newcomer), "asked, he can stay")
 	page.take_current()
 	_answer(screen, 0)
-	check(not career.squad().has(stays) and career.squad().has(follower)
-			and not career.newcomers().has(follower) and page.rows.size() == 3,
+	check(not career.squad().has(other) and career.squad().has(newcomer)
+			and not career.newcomers().has(newcomer) and page.rows.size() == 1,
 			"or go, and the newcomer has his place")
-	_check_walkable(screen, "the newcomers who are left")
+	_check_walkable(screen, "the newcomer who is left")
 	check(_text(store.load_career(NAME)) == _text(career), "which is saved at once")
-	check(career.open_places() == [leaving], "the place of the one who stops is still open")
 	page.choose(career.newcomers()[0])
 	screen.go_on()
-	check(career.due() == Career.Stage.OFFERS and career.open_places().is_empty()
-			and career.squad().size() == 8, "and is filled when the summer goes on")
+	check(career.due() == Career.Stage.OFFERS and career.squad().size() == 8,
+			"and the summer goes on")
 	screen.free()
 	_clean_up()
 
 
 func test_the_newcomers_page_says_what_the_career_will_do() -> void:
 	var career := _summer_with(Career.Stage.NEWCOMERS, func(one: Career) -> bool:
-		return one.open_places().size() == 1 and one.suggested_signings().size() >= 2)
-	check(career != null, "in some summer more comes than a follower for the one who stops")
+		return one.suggested_signings().size() == 2)
+	check(career != null, "in some summer the career would take both newcomers")
 	if career == null:
 		return
 	var plan := career.suggested_signings()
@@ -1258,12 +1285,11 @@ func test_the_newcomers_page_says_what_the_career_will_do() -> void:
 		screen.go_on()
 		var there := _names(copy.squad())
 		for signing in plan:
-			var comes: bool = left_to_career or signing[1].retiring
-			check(page.plan_text.text.contains(signing[0].data.name) == comes
-					and there.has(signing[0].data.name) == comes
-					and there.has(signing[1].data.name) != comes,
+			check(page.plan_text.text.contains(signing[0].data.name) == left_to_career
+					and there.has(signing[0].data.name) == left_to_career
+					and there.has(signing[1].data.name) != left_to_career,
 					"%s comes for %s, as announced: %s" % [signing[0].data.name,
-					signing[1].data.name, comes])
+					signing[1].data.name, left_to_career])
 		screen.free()
 
 
@@ -1271,8 +1297,8 @@ func test_a_place_a_newcomer_cannot_take_is_explained() -> void:
 	var is_keeper := func(member: CareerPlayer) -> bool: return member.data.is_keeper()
 	var career := _summer_with(Career.Stage.NEWCOMERS, func(one: Career) -> bool:
 		var others := one.newcomers().size() - one.newcomers().filter(is_keeper).size()
-		return one.open_places().is_empty() and others >= 2)
-	check(career != null, "in some summer nobody stops")
+		return others >= 2)
+	check(career != null, "in some summer two outfield players come")
 	if career == null:
 		return
 	var field_players := career.newcomers().filter(func(member: CareerPlayer) -> bool:
@@ -1388,33 +1414,22 @@ func test_a_player_of_another_team_can_be_asked_for_once() -> void:
 
 func test_what_the_years_do_is_said_as_it_is() -> void:
 	var note := CareerText.ages_note()
-	check(note == "The young grow until %d. From %d the legs slow down, a goalkeeper's from %d."
-			% [28, 29, 31], note)
-	check(Development.growth_rate(27) > 0.0 and Development.growth_rate(28) == 0.0,
-			"nobody grows from 28 on")
-	check(Development.loss(&"pace", 28) == 0.0 and Development.loss(&"pace", 29) > 0.0,
-			"and the legs go from 29 on")
+	check(note == "Players get better until 28. Their bodies hold until 32 and then give way. "
+			+ "The season at 35 is the last.", note)
+	check(Development.growth_share(27) > 0.0 and Development.growth_share(28) == 0.0,
+			"nobody's body grows from 28 on")
+	check(Development.wear(32) == 0.0 and Development.wear(33) > 0.0, "and it goes after 32")
 	var member := CareerPlayer.new()
-	for keeper: bool in [false, true]:
-		member.data.role = PlayerSim.Role.KEEPER if keeper else PlayerSim.Role.FORWARD_LEFT
-		member.age = 31 if keeper else 29
-		check(Development.years(member) == 29, "a goalkeeper's two years later")
-		var prime := 26 if keeper else 24
-		check(CareerText.worth_note(member).contains("under %d," % prime),
-				"what he is worth is said for him (%s)" % CareerText.worth_note(member))
-		for age in range(16, 38):
+	for role: PlayerSim.Role in [PlayerSim.Role.KEEPER, PlayerSim.Role.FORWARD_LEFT]:
+		member.data.role = role
+		for age in range(18, 36):
 			member.age = age
-			check(signf(member.value() - member.rating()) == signf(prime - age),
-					"at %d it is as the note says" % age)
-	check(CareerText.worth_note().contains("under 24 (a goalkeeper 26)"), CareerText.worth_note())
-	var career := _summer_with(Career.Stage.NEWCOMERS, func(one: Career) -> bool:
-		return one.newcomers().any(func(who: CareerPlayer) -> bool: return who.data.is_keeper()))
-	var screen := _summer_screen(_session(career))
-	var page := screen.sheet as NewcomersPage
-	check(_texts(page).has(note), "the page of the newcomers says it")
-	for who in career.newcomers():
-		page.choose(who)
-		check(page.worth_note.text == CareerText.worth_note(who), "and what he is worth")
+			check(signf(member.value() - member.rating()) == signf(28 - age),
+					"at %d what he is worth is as the note says" % age)
+	check(CareerText.worth_note().contains("under 28,"), CareerText.worth_note())
+	var screen := _summer_screen(_session(_summer(Career.Stage.NEWCOMERS)))
+	check(_texts(screen.sheet).has(note) and _texts(screen.sheet).has(CareerText.worth_note()),
+			"the page of the newcomers says both")
 	screen.free()
 
 
@@ -1434,10 +1449,22 @@ func test_numbers_are_written_as_people_read_them() -> void:
 	check(CareerSquadRow.tally(0, 0) == CareerText.NO_CHANGE
 			and CareerSquadRow.tally(12, 3) == "12 · 3", "nothing played is a dash")
 	var member := CareerPlayer.new()
-	member.changes = {"pace": 0.04, "passing": -0.03, "control": 0.001}
-	check(DevelopmentRow.biggest_changes(member) == "Pace +4, Passing -3",
-			"the ratings that changed most are named (%s)"
-			% DevelopmentRow.biggest_changes(member))
+	check(DevelopmentRow.body_and_skill(member) == "", "nothing is said without a summer")
+	member.data.role = PlayerSim.Role.FORWARD_LEFT
+	member.changes = {"pace": -0.05, "strength": -0.05, "passing": 0.02, "heading": 0.02}
+	check(DevelopmentRow.body_and_skill(member) == "Body -2.0, skill +1.0",
+			"what the body lost and the skill won is told apart (%s)"
+			% DevelopmentRow.body_and_skill(member))
+	var words := {"Good season": 1.2, "Poor season": 0.8, "": 1.0}
+	for word: String in words:
+		member.form = words[word]
+		check(DevelopmentRow.season_word(member) == word
+				and (CareerText.form_note(member) == "") == (word == ""),
+				"and how the season went (%s)" % word)
+	member.age = 35
+	check(DevelopmentRow.season_word(member) == "One more season", "or that one is left")
+	member.retiring = true
+	check(DevelopmentRow.season_word(member) == "Stops", "or none")
 
 
 ## Every text on a screen, from top to bottom.

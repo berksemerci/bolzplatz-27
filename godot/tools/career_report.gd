@@ -2,8 +2,8 @@
 extends SceneTree
 ## Career report: lets careers run for many seasons with quick results and
 ## prints what becomes of the teams: how far their ratings and those of the
-## divisions lie apart, who wins, who goes up and down, and how the players
-## age. The
+## divisions lie apart, who wins, who goes up and down, how old the players of
+## each division are, and what the years and the seasons do to them. The
 ## constants of Development are tuned on this report.
 ##
 ## Run it from the godot folder:
@@ -31,7 +31,15 @@ extends SceneTree
 const SHOWN: Array[int] = [1, 2, 3, 5, 10, 15, 20, 30, 40, 50, 75, 100]
 ## How many seasons lie between the two ratings of a team that are compared.
 const YEARS_ON := 10
-const AGES_SHOWN: Array[int] = [17, 19, 21, 23, 25, 27, 29, 31, 33, 35]
+const AGES_SHOWN: Array[int] = [18, 20, 22, 24, 26, 28, 30, 32, 33, 34, 35]
+## The seasons for which the ages in each division are printed.
+const AGE_SEASONS: Array[int] = [1, 2, 6, 11, 21, 51]
+## The bands of ages they are counted in, each from the age after the last one
+## up to this one.
+const AGE_BANDS: Array[int] = [21, 25, 29, 32, 35, 99]
+## What a typical player is like at the start and at the end.
+const TYPICAL_RATING := 0.42
+const TYPICAL_COUNT := 400
 
 
 ## What is kept of one career.
@@ -62,7 +70,6 @@ var runs: Array[Run] = []
 ## Counted over all careers.
 var retired := 0
 var retired_age_sum := 0
-var came := 0
 var taken := 0
 var summers := 0
 var best_rating := 0.0
@@ -76,6 +83,14 @@ var top_scorer_count := 0
 ## ratings, players] by age, for the five who start and for the bench.
 var by_age_playing := {}
 var by_age_bench := {}
+## How many players of each age there were, by season and division, and of how
+## many teams how many players were older than is usual in their division.
+var ages_in := {}
+var veterans_in := {}
+## The form of everybody who started a good part of the matches, a list for
+## each kind of position, and how many players went to another team.
+var forms: Array[Array] = [[], [], []]
+var changed_teams := 0
 var age_sum_playing := 0
 var age_sum_bench := 0
 var players_playing := 0
@@ -113,6 +128,9 @@ func _init() -> void:
 	_print_champions()
 	_print_ups_and_downs()
 	_print_players()
+	_print_ages()
+	_print_forms()
+	_print_typical()
 	if with_own:
 		_print_own()
 	quit()
@@ -169,8 +187,16 @@ func _look_at(career: Career, run: Run) -> void:
 		ratings.append(entrant.rating())
 		divisions.append(career.season.division_of(entrant.id))
 		var members := career.squad(entrant.id)
+		var where := [career.season.number, divisions[-1]]
+		if not ages_in.has(where):
+			ages_in[where] = {}
+			veterans_in[where] = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+		var veterans := 0
 		for i in members.size():
 			var member := members[i]
+			ages_in[where][member.age] = ages_in[where].get(member.age, 0) + 1
+			if member.age > Development.USUAL_UP_TO[divisions[-1]]:
+				veterans += 1
 			var playing := i < MatchSim.TEAM_SIZE
 			var by_age := by_age_playing if playing else by_age_bench
 			if not by_age.has(member.age):
@@ -193,6 +219,7 @@ func _look_at(career: Career, run: Run) -> void:
 				single_ratings += 1
 				if value <= Development.LOWEST or value >= Development.HIGHEST:
 					single_ratings_at_a_limit += 1
+		veterans_in[where][veterans] += 1
 	run.ratings.append(ratings)
 	run.divisions.append(divisions)
 
@@ -200,6 +227,12 @@ func _look_at(career: Career, run: Run) -> void:
 func _walk_through_summer(career: Career) -> void:
 	summers += 1
 	career.advance()
+	var homes := {}
+	for entrant in career.teams:
+		for member in career.squad(entrant.id):
+			homes[member.id] = entrant.id
+			if member.season_matches >= 7:
+				forms[member.group()].append(member.form)
 	career.advance()
 	for entry in career.retirements():
 		retired += 1
@@ -213,9 +246,12 @@ func _walk_through_summer(career: Career) -> void:
 		career.pick_best_five()
 	for entrant in career.teams:
 		for member in career.squad(entrant.id):
-			if member.joined == career.season.number:
+			if member.joined != career.season.number:
+				continue
+			if homes.has(member.id):
+				changed_teams += 1
+			else:
 				taken += 1
-	came += career.teams.size() * Career.NEWCOMERS
 
 
 ## Asks for the player who is furthest above the weakest starter of his kind,
@@ -463,10 +499,10 @@ func _print_players() -> void:
 			float(age_sum_playing) / maxi(players_playing, 1),
 			float(age_sum_bench) / maxi(players_bench, 1)])
 	var team_summers := float(summers * TeamDatabase.BUILT_IN.size())
-	print("per team and summer: %.2f stop, at %.1f years on average; %.2f newcomers are taken"
+	print("per team and summer: %.2f stop, at %.1f years on average; %.2f youngsters come, "
 			% [retired / team_summers, float(retired_age_sum) / maxi(retired, 1),
-			taken / team_summers] + " of the %.2f who come" % (
-			(came + retired * Career.FOLLOWERS) / team_summers))
+			taken / team_summers] + "and %.2f players come from another team"
+			% (changed_teams / team_summers))
 	print("the best player ever was rated %.3f; single ratings went from %.3f to %.3f, "
 			% [best_rating, lowest_single_rating, highest_single_rating]
 			+ "and %.2f %% of them stood at a limit"
@@ -488,6 +524,121 @@ func _print_players() -> void:
 	print("rating if he starts   %s" % playing)
 	print("rating on the bench   %s" % bench)
 	print("share who start       %s" % share)
+
+
+## How old the players of each division are, and how many of a squad are older
+## than is usual there.
+func _print_ages() -> void:
+	print("\nAGES BY DIVISION (share of the players, as a season starts, and how many teams "
+			+ "have 0, 1, 2, 3 and more\nplayers who are older than is usual there)")
+	var heading := "%-7s %-20s" % ["season", "division"]
+	var from := Development.YOUNGEST
+	for band in AGE_BANDS:
+		heading += "%8s" % ("%d-%d" % [from, band] if band < 99 else "older")
+		from = band + 1
+	print(heading + "%8s%8s   %s" % ["mean", "usual", "teams with 0, 1, 2, 3, more"])
+	for season in AGE_SEASONS:
+		for division in Season.DIVISION_NAMES.size():
+			var count: Dictionary = ages_in.get([season, division], {})
+			if count.is_empty():
+				continue
+			var total := 0
+			var sum := 0
+			var usual := 0
+			var in_band: Array[int] = []
+			in_band.resize(AGE_BANDS.size())
+			for age: int in count:
+				total += count[age]
+				sum += age * count[age]
+				if age <= Development.USUAL_UP_TO[division]:
+					usual += count[age]
+				for i in AGE_BANDS.size():
+					if age <= AGE_BANDS[i]:
+						in_band[i] += count[age]
+						break
+			var line := "%-7d %-20s" % [season, Season.DIVISION_NAMES[division]]
+			for part in in_band:
+				line += "%7.0f%%" % (100.0 * part / total)
+			var veterans: Array = veterans_in[[season, division]]
+			var teams := total / float(TeamDatabase.SQUAD_SIZE)
+			line += "%8.1f%7.0f%%   " % [float(sum) / total, 100.0 * usual / total]
+			for i in 4:
+				line += "%4.0f%%" % (100.0 * veterans[i] / teams)
+			print(line + "%4.0f%%" % (100.0 * (veterans.slice(4).reduce(
+					func(a: int, b: int) -> int: return a + b)) / teams))
+
+
+## How the seasons of the players went, as SeasonForm sees them.
+func _print_forms() -> void:
+	print("\nFORM (of those who started at least 7 matches: how fast a season let them learn)")
+	for kind in forms.size():
+		var values: Array = forms[kind]
+		values.sort()
+		if values.is_empty():
+			continue
+		var good := values.filter(func(form: float) -> bool:
+			return SeasonForm.title(form) == "Good season").size()
+		var poor := values.filter(func(form: float) -> bool:
+			return SeasonForm.title(form) == "Poor season").size()
+		print("%-12s mean %.3f, one in ten below %.2f, one in ten above %.2f, lowest %.2f, "
+				% [TeamDraft.KIND_NAMES[kind], _mean(values), _quantile(values, 0.1),
+				_quantile(values, 0.9), values[0]] + "highest %.2f; good %.0f %%, poor %.0f %%"
+				% [values[-1], 100.0 * good / values.size(), 100.0 * poor / values.size()])
+
+
+## What becomes of a youngster of an ordinary team who plays every match, with
+## ordinary seasons, with good and with poor ones only, and on the bench.
+func _print_typical() -> void:
+	print("\nA TYPICAL FORWARD, who is rated %.2f at 18 (the mean of %d of them)" % [
+			TYPICAL_RATING, TYPICAL_COUNT])
+	var heading := "%-22s" % "age"
+	for age in range(Development.YOUNGEST, Development.LAST_AGE + 1):
+		heading += "%6d" % age
+	print(heading)
+	var body: Array[float] = []
+	var skill: Array[float] = []
+	for line: Array in [["ordinary seasons", 1.0, 1.0], ["good seasons (1.2)", 1.0, 1.2],
+			["poor seasons (0.8)", 1.0, 0.8], ["always on the bench", 0.0, 1.0]]:
+		var text := "%-22s" % line[0]
+		for values: Array in _typical(line[1], line[2]):
+			text += "%6.3f" % values[0]
+			if line[0] == "ordinary seasons":
+				body.append(values[1])
+				skill.append(values[2])
+		print(text)
+	for part: Array in [["  his body", body], ["  his skill", skill]]:
+		var text := "%-22s" % part[0]
+		for value: float in part[1]:
+			text += "%6.3f" % value
+		print(text)
+
+
+## The mean rating, and those of body and skill, at every age.
+func _typical(share: float, form: float) -> Array[Array]:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1
+	var sums: Array[Array] = []
+	for age in range(Development.YOUNGEST, Development.LAST_AGE + 1):
+		sums.append([0.0, 0.0, 0.0])
+	for i in TYPICAL_COUNT:
+		var person := Development.newcomer(rng, PlayerSim.Role.FORWARD_LEFT,
+				TYPICAL_RATING + Development.START_GAP)
+		Development.set_rating(person.data, TYPICAL_RATING)
+		for sum in sums:
+			var body := 0.0
+			var skill := 0.0
+			for rating in PlayerAttributes.NAMES:
+				if rating == &"handling":
+					continue
+				if PlayerAttributes.is_body(rating):
+					body += person.data.attributes.get(rating) / PlayerAttributes.BODY_COUNT
+				else:
+					skill += person.data.attributes.get(rating) / 4.0
+			sum[0] += person.rating() / TYPICAL_COUNT
+			sum[1] += body / TYPICAL_COUNT
+			sum[2] += skill / TYPICAL_COUNT
+			Development.develop(person, share, form, rng)
+	return sums
 
 
 func _print_own() -> void:

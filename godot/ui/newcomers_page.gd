@@ -2,12 +2,11 @@
 class_name NewcomersPage
 extends SummerPage
 ## The youngsters who would like to join the person's team. Each can take
-## the place of a player who stops, or of one who is let go for him; the two
-## stand side by side to be compared. What is not decided here the career
-## settles when the summer goes on, and a line says beforehand what it will
-## do.
+## the place of a player who is let go for him; the two stand side by side to be
+## compared. What is not decided here the career settles when the summer goes
+## on, and a line says beforehand what it will do.
 
-const REST_NAMES: PackedStringArray = ["Leave it to the career", "Only fill open places"]
+const REST_NAMES: PackedStringArray = ["Leave it to the career", "Take nobody else"]
 const NOBODY := "There are no more newcomers this summer."
 const NOTHING_LEFT := "When you go on, nobody else joins the team."
 
@@ -23,8 +22,6 @@ var rest: UiChooser
 var plan_text: Label
 ## Why he cannot take that place, in red.
 var warning: Label
-## What the worth of the newcomer who is chosen is made of.
-var worth_note: Label
 
 ## Those the chooser can stand on, in its order.
 var _places: Array[CareerPlayer] = []
@@ -59,8 +56,7 @@ func _init(of: SummerScreen = null) -> void:
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_list)
 	left.add_child(Ui.paragraph(CareerText.ages_note(), UiTheme.SMALL))
-	worth_note = Ui.paragraph(CareerText.worth_note(), UiTheme.SMALL)
-	left.add_child(worth_note)
+	left.add_child(Ui.paragraph(CareerText.worth_note(), UiTheme.SMALL))
 	_said = Ui.paragraph("", UiTheme.SMALL)
 	_said.add_theme_color_override(&"font_color", CareerText.UP)
 	_said.visible = false
@@ -174,7 +170,6 @@ func choose(newcomer: CareerPlayer) -> void:
 		row.current = row.member == newcomer
 	if newcomer == null:
 		return
-	worth_note.text = CareerText.worth_note(newcomer)
 	_name_places(_suggestion_for(newcomer))
 	_show_duel()
 	screen.link_focus()
@@ -185,14 +180,11 @@ func place_taken() -> CareerPlayer:
 	return _places[instead.index] if instead.index < _places.size() else null
 
 
-## Takes the newcomer who is chosen. If somebody who could have stayed has
-## to go for him, that is asked about first.
+## Takes the newcomer who is chosen, once somebody has said yes to who has to go
+## for him.
 func take_current() -> void:
 	var leaving := place_taken()
 	if current == null or session.career.signing_problem(current, leaving) != "":
-		return
-	if leaving.retiring:
-		_sign(current, leaving)
 		return
 	var question := QuestionScreen.new("Let %s go?" % leaving.data.name,
 			"%s takes his place, and %s leaves the career for good." % [current.data.name,
@@ -218,28 +210,24 @@ func _sign(newcomer: CareerPlayer, leaving: CareerPlayer) -> void:
 
 
 ## The player the career would replace with this newcomer. Without one it is
-## somebody who stops, or else the one of his kind who is worth least.
+## the one of his kind who is worth least.
 func _suggestion_for(newcomer: CareerPlayer) -> CareerPlayer:
 	for signing in session.career.suggested_signings():
 		if signing[0] == newcomer:
 			return signing[1]
 	var found: CareerPlayer = null
 	for member in session.career.squad():
-		if member.group() != newcomer.group():
-			continue
-		if found == null or (member.retiring and not found.retiring) \
-				or (member.retiring == found.retiring and member.value() < found.value()):
+		if member.group() == newcomer.group() \
+				and (found == null or member.value() < found.value()):
 			found = member
 	return found
 
 
-## Fills the chooser: those who stop first, then those who play the same
-## kind of position, then the others.
+## Fills the chooser: those who play the same kind of position first, then the
+## others.
 func _name_places(wanted: CareerPlayer) -> void:
 	_places = session.career.squad()
 	_places.sort_custom(func(a: CareerPlayer, b: CareerPlayer) -> bool:
-		if a.retiring != b.retiring:
-			return a.retiring
 		if a.group() != b.group():
 			return absi(a.group() - current.group()) < absi(b.group() - current.group()) \
 					or (absi(a.group() - current.group()) == absi(b.group() - current.group())
@@ -247,8 +235,7 @@ func _name_places(wanted: CareerPlayer) -> void:
 		return a.value() < b.value() or (a.value() == b.value() and a.id < b.id))
 	var names := PackedStringArray()
 	for member in _places:
-		names.append("%s, %s" % [member.data.name, "stops" if member.retiring
-				else TeamDraft.KIND_SHORT[int(member.group())]])
+		names.append("%s, %s" % [member.data.name, TeamDraft.KIND_SHORT[int(member.group())]])
 	instead.labels = names
 	instead.index = maxi(_places.find(wanted), 0)
 
@@ -257,7 +244,7 @@ func _show_duel() -> void:
 	var leaving := place_taken()
 	if current == null or leaving == null:
 		return
-	duel.show_pair(leaving, current, "Stops" if leaving.retiring else "Leaves", "Newcomer")
+	duel.show_pair(leaving, current, "Leaves", "Newcomer")
 	var problem := session.career.signing_problem(current, leaving)
 	EditorParts.say(warning, problem)
 	take.text = "Take %s" % current.data.name
@@ -270,9 +257,7 @@ func _say_plan() -> void:
 	for signing in session.career.suggested_signings():
 		var newcomer: CareerPlayer = signing[0]
 		var leaving: CareerPlayer = signing[1]
-		if leaving.retiring:
-			parts.append("%s follows %s, who stops." % [newcomer.data.name, leaving.data.name])
-		elif leaves_to_career():
+		if leaves_to_career():
 			parts.append("%s takes the place of %s, who leaves." % [newcomer.data.name,
 					leaving.data.name])
 	plan_text.text = " ".join(parts) if not parts.is_empty() else NOTHING_LEFT

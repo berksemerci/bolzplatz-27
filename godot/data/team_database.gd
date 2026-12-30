@@ -17,6 +17,12 @@ const ROLES: Array[int] = [
 	PlayerSim.Role.KEEPER, PlayerSim.Role.DEFENDER_LEFT, PlayerSim.Role.DEFENDER_RIGHT,
 	PlayerSim.Role.FORWARD_LEFT, PlayerSim.Role.FORWARD_RIGHT,
 	PlayerSim.Role.KEEPER, PlayerSim.Role.DEFENDER_LEFT, PlayerSim.Role.FORWARD_RIGHT]
+## The ratings of a new player in the order in which they are drawn, and those
+## that came later. In another order the teams of the game would get other
+## players.
+const DRAWN: Array[StringName] = [
+	&"pace", &"acceleration", &"control", &"passing", &"shooting", &"stamina", &"handling"]
+const DRAWN_LATER: Array[StringName] = [&"strength", &"jumping", &"heading"]
 ## Players on the bench are this much weaker than those who play.
 const BENCH_GAP := 0.04
 
@@ -287,6 +293,8 @@ static func make_id(name: String) -> String:
 static func built_in_teams() -> Array[TeamData]:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2027
+	var later := RandomNumberGenerator.new()
+	later.seed = 2028
 	var used_names := {}
 	var result: Array[TeamData] = []
 	for row in BUILT_IN:
@@ -304,7 +312,7 @@ static func built_in_teams() -> Array[TeamData]:
 		team.second_socks = Color.html(row[6])
 		for i in SQUAD_SIZE:
 			var strength: float = row[8] - (BENCH_GAP if i >= MatchSim.TEAM_SIZE else 0.0)
-			var player := make_player(rng, ROLES[i] as PlayerSim.Role, strength)
+			var player := make_player(rng, ROLES[i] as PlayerSim.Role, strength, later)
 			player.number = NUMBERS[i]
 			while used_names.has(player.name):
 				player.name = make_name(rng)
@@ -314,27 +322,35 @@ static func built_in_teams() -> Array[TeamData]:
 	return result
 
 
-## A new player for this position whose ratings lie around `strength`.
+## A new player for this position whose ratings lie around `strength`. The
+## ratings of DRAWN_LATER come from `later` if it is given.
 static func make_player(rng: RandomNumberGenerator, role: PlayerSim.Role,
-		strength: float) -> PlayerData:
+		strength: float, later: RandomNumberGenerator = null) -> PlayerData:
 	var player := PlayerData.new()
 	player.name = make_name(rng)
 	player.role = role
 	player.look = rng.randi_range(0, 99)
 	var a := player.attributes
-	for rating in PlayerAttributes.NAMES:
+	for rating in DRAWN:
 		a.set(rating, strength + rng.randf_range(-0.09, 0.09))
+	for rating in DRAWN_LATER:
+		a.set(rating, strength + (later if later != null else rng).randf_range(-0.09, 0.09))
 	match role:
 		PlayerSim.Role.KEEPER:
 			a.handling += 0.08
+			a.jumping += 0.05
 			a.shooting -= 0.1
+			a.heading -= 0.1
 		PlayerSim.Role.DEFENDER_LEFT, PlayerSim.Role.DEFENDER_RIGHT:
 			a.passing += 0.04
 			a.control += 0.03
+			a.strength += 0.03
 			a.handling = 0.3
 		_:
 			a.shooting += 0.08
 			a.pace += 0.04
+			a.heading += 0.06
+			a.strength += 0.02
 			a.handling = 0.3
 	for rating in PlayerAttributes.NAMES:
 		a.set(rating, clampf(a.get(rating), 0.2, 0.95))

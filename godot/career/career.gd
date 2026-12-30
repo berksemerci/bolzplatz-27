@@ -33,18 +33,26 @@ enum Stage {
 	SEASON,       ## A season is being played.
 	SUMMARY,      ## The season is over: how it went and whether the target was met.
 	DEVELOPMENT,  ## Everybody is a year older: who grew and who lost.
-	RETIREMENTS,  ## Who stops playing.
-	NEWCOMERS,    ## Youngsters have come: whom to take, and in whose place.
+	RETIREMENTS,  ## Who has stopped, and who of the own youth has his place.
+	NEWCOMERS,    ## Youngsters would like to come: whom to take, and in whose place.
 	OFFERS,       ## Other teams offer swaps, and one can be asked for.
 }
 
 ## A career of version 1 had two divisions.
 const SAVE_VERSION := 2
 const TEAM_COUNT := Season.TEAM_COUNT
-## Youngsters who come to every team each summer whatever happens, and
-## those who come for the position of every player of the team who stops.
+## Youngsters who would like to join the person's team every summer.
 const NEWCOMERS := 2
-const FOLLOWERS := 2
+## A team gives a younger player for one who has grown too old for the division
+## below if he can become this much less than the other one at most, or this
+## much more.
+const LESS_PROMISE := 0.06
+const MORE_PROMISE := 0.01
+## The most players of a team of the computer who are let go in a summer
+## because they are too old for its division, and how much worse the youngster
+## is, at least, who follows somebody who stops.
+const MOST_LET_GO := 3
+const STEP_DOWN := 0.02
 ## The most teams that offer a swap in a summer.
 const MOST_OFFERS := 2
 ## A team that offers a swap never loses by it in its own eyes, and gains at
@@ -125,8 +133,7 @@ var _own_tallied := false
 ## What players did for the person's team in all seasons, by their key:
 ## "id", "name", "goals", "matches", "first" and "last" (seasons).
 var _records := {}
-## Who stopped this summer: "id", "name", "age", "team" (its id),
-## "team_name", "role", "matches" and "goals".
+## Who stopped this summer: see retirements().
 var _retired: Array[Dictionary] = []
 ## The youngsters the person's team can still take this summer.
 var _newcomers: Array[CareerPlayer] = []
@@ -156,6 +163,9 @@ static func create(entrants: Array[TeamData], own_team_id: String, seed_value: i
 				if entrant.id == own_team_id else entrant))
 	career.own_id = own_team_id if career.team(own_team_id) != null else ""
 	career.season = Season.create(career.teams, career.own_id, career.rng.randi(), true)
+	for entrant in career.teams:
+		career._hand_out_ages(entrant)
+		career._fill_up(entrant)
 	career.target = career._expectation()
 	return career
 
@@ -363,18 +373,17 @@ func best_five_rating() -> float:
 
 
 ## Finishes the step of the summer that is due and goes on to the next one,
-## which it returns. What the person has left open is settled: newcomers
-## take the places of those who stop, and offers nobody answered are
-## declined. With `with_defaults` the career also takes the newcomers it
-## would take itself, see suggested_signings(). During a season nothing
-## happens.
+## which it returns. What the person has left open is settled: offers nobody
+## answered are declined, and with `with_defaults` the career takes the
+## newcomers it would take itself, see suggested_signings(). During a season
+## nothing happens.
 func advance(with_defaults := true) -> Stage:
 	_catch_up()
 	match stage:
 		Stage.SUMMARY:
 			_develop_everybody()
 		Stage.DEVELOPMENT:
-			_draw_retirements()
+			_say_goodbye()
 		Stage.RETIREMENTS:
 			_bring_newcomers()
 		Stage.NEWCOMERS:
@@ -416,8 +425,9 @@ func development_report(team_id := "") -> Array[CareerPlayer]:
 
 ## Who stopped this summer, those of the person's team first: for each
 ## "id", "name", "age", "team" (its id), "team_name", "role", "matches" and
-## "goals". Empty from the end of a season to the step of the retirements;
-## during a season these are still those of the summer before it.
+## "goals", and "follower", the name of the youngster who has his place. Empty
+## from the end of a season to the step of the retirements; during a season
+## these are still those of the summer before it.
 func retirements() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	for own_first: bool in [true, false]:
@@ -433,24 +443,19 @@ func newcomers() -> Array[CareerPlayer]:
 	return _newcomers.duplicate()
 
 
-## The players of the person's team who stop and whose places are still
-## open: each of them is followed by a newcomer before the summer is over.
-func open_places() -> Array[CareerPlayer]:
-	var result: Array[CareerPlayer] = []
-	for member in squad():
-		if member.retiring:
-			result.append(member)
-	return result
+## The players of the person's team who play their last season, or have just
+## played it.
+func last_seasons() -> Array[CareerPlayer]:
+	return squad().filter(Development.is_last_season)
 
 
-## What the career would do with the newcomers who are left, as the teams of
-## the computer do it: each entry is a newcomer and the player whose place he
-## takes. The best newcomer of the same kind of position follows each player
-## who stops. Another newcomer takes the place of the one worth least among
-## those of his kind who are not the best of the squad, if he is worth more.
+## What the career would do with the newcomers who are left: each entry is a
+## newcomer and the player whose place he takes. That is the one worth least
+## among those of his kind who are not the best of the squad, if the newcomer
+## is worth more.
 func suggested_signings() -> Array[Array]:
 	_catch_up()
-	return _plan(_squad(own_team()), _newcomers, true)
+	return _plan(_squad(own_team()), _newcomers)
 
 
 ## Why this newcomer cannot take the place of this player of the person's
@@ -464,28 +469,16 @@ func signing_problem(newcomer: CareerPlayer, instead_of: CareerPlayer) -> String
 	if not members.has(instead_of):
 		return "He is not in the squad."
 	members[members.find(instead_of)] = newcomer
-	var left := _newcomers.duplicate()
-	left.erase(newcomer)
-	var open := 0
-	var in_goal := false
-	for member in members:
-		if member.retiring:
-			open += 1
-		if member.data.is_keeper():
-			in_goal = true
-	if left.size() < open:
-		return "A newcomer has to be left for the place of everybody who stops."
-	if not in_goal or (not _has_keeper(members) and (open == 0 or _best_of_kind(left,
-			CareerPlayer.Group.KEEPER) == null)):
+	if not members.any(func(member: CareerPlayer) -> bool: return member.data.is_keeper()):
 		return "The squad needs a goalkeeper."
 	return ""
 
 
-## A newcomer takes the place of a player of the person's team, who leaves:
-## he stops anyway, or he is let go. The newcomer gets his number. If he
-## takes the place of one of the five, the best of the bench in that
-## position starts instead of him, should there be a better one. Returns
-## false, and changes nothing, if signing_problem() names a problem.
+## A newcomer takes the place of a player of the person's team, who is let go.
+## The newcomer gets his number. If he takes the place of one of the five, the
+## best of the bench in that position starts instead of him, should there be a
+## better one. Returns false, and changes nothing, if signing_problem() names
+## a problem.
 func sign(newcomer: CareerPlayer, instead_of: CareerPlayer) -> bool:
 	if signing_problem(newcomer, instead_of) != "":
 		return false
@@ -506,7 +499,7 @@ func offers() -> Array[SwapOffer]:
 func accept_offer(offer: SwapOffer) -> bool:
 	if due() != Stage.OFFERS or not _offers.has(offer) or not _stands(offer):
 		return false
-	_exchange(team(offer.team_id), offer.theirs, offer.yours)
+	_exchange(own_team(), offer.yours, team(offer.team_id), offer.theirs)
 	_offers.erase(offer)
 	for other in _offers.duplicate():
 		if not _stands(other):
@@ -540,7 +533,7 @@ func swap_problem(mine: CareerPlayer, theirs: CareerPlayer) -> String:
 		return "He does not play for another team."
 	if mine.group() != theirs.group():
 		return "%s want a player for the same position." % other.name
-	if _brings_namesakes(other, theirs, mine):
+	if _brings_namesakes(own, mine, other, theirs):
 		return "Two players of one name cannot play for the same team."
 	if Development.worth(mine) < Development.worth(theirs):
 		return "%s would lose by it." % other.name
@@ -553,7 +546,7 @@ func swap_problem(mine: CareerPlayer, theirs: CareerPlayer) -> String:
 func ask_for(mine: CareerPlayer, theirs: CareerPlayer) -> bool:
 	if swap_problem(mine, theirs) != "":
 		return false
-	_exchange(team_of(theirs), theirs, mine)
+	_exchange(own_team(), mine, team_of(theirs), theirs)
 	_asked = true
 	for offer in _offers.duplicate():
 		if not _stands(offer):
@@ -756,40 +749,55 @@ func _next_id() -> int:
 	return _last_id
 
 
-## A copy of a team that belongs to the career, with a squad of eight in
-## which everybody has an age and no two have the same name. A squad that is
-## too small is filled up with youngsters.
+## A copy of a team that belongs to the career, with at most eight players of
+## whom no two have the same name.
 func _adopt(source: TeamData) -> TeamData:
 	var entrant := TeamData.from_dict(source.to_dict())
 	entrant.built_in = source.built_in
 	if entrant.players.size() > TeamDatabase.SQUAD_SIZE:
 		entrant.players.resize(TeamDatabase.SQUAD_SIZE)
-	var bands := Development.STARTING_AGES.duplicate()
-	for i in range(bands.size() - 1, 0, -1):
-		var other := rng.randi_range(0, i)
-		var band: Array = bands[i]
-		bands[i] = bands[other]
-		bands[other] = band
 	var names := {}
-	for i in entrant.players.size():
-		var player := entrant.players[i]
+	for player in entrant.players:
 		CareerPlayer.tidy(player)
 		player.name = _told_apart(player.name, names)
 		var member := CareerPlayer.new()
 		member.id = _next_id()
 		member.data = player
-		member.age = rng.randi_range(bands[i][0], bands[i][1])
-		member.potential = Development.starting_potential(player, member.age, rng)
 		_people[player] = member
+	return entrant
+
+
+## Gives the players of a team ages as they are usual in its division. In a team
+## of the computer the ratings of everybody then follow from his age, but the
+## team is as good as it was. The players of the person's team keep the ratings
+## they have.
+func _hand_out_ages(entrant: TeamData) -> void:
+	var members := _squad(entrant)
+	var ages := Development.starting_ages(season.division_of(entrant.id), members.size(), rng)
+	for i in members.size():
+		members[i].age = ages[i]
+	if entrant.id != own_id:
+		var level := entrant.rating()
+		Development.suit_to_ages(members)
+		_put_in_order(entrant, Development.best_order(members))
+		Development.set_level(entrant, level)
+	for member in members:
+		member.potential = Development.starting_potential(member.data, member.age, rng)
+
+
+## Fills up a squad that is too small with youngsters.
+func _fill_up(entrant: TeamData) -> void:
+	var names := {}
+	for player in entrant.players:
+		names[player.name] = true
 	while entrant.players.size() < TeamDatabase.SQUAD_SIZE:
-		var member := Development.newcomer(rng, _missing_role(entrant),
-				rng.randfn(entrant.rating(), Development.PROMISE_SPREAD))
+		var member := Development.newcomer(rng, _missing_role(entrant), rng.randfn(
+				entrant.rating() + Development.START_GAP * 0.5, Development.PROMISE_SPREAD))
 		member.id = _next_id()
 		member.data.name = _told_apart(member.data.name, names)
 		member.data.number = _free_number(entrant)
 		entrant.players.append(member.data)
 		_people[member.data] = member
-	return entrant
 
 
 ## The name, or the name with a number after it if somebody has it already.
@@ -867,11 +875,14 @@ func _tally(fixture: Fixture) -> void:
 	if not fixture.is_played():
 		return
 	var sides: Array[TeamData] = [team(fixture.home), team(fixture.away)]
-	for side in sides:
-		for player in side.line_up():
-			var member := _people[player]
+	for at in 2:
+		var side := sides[at]
+		var five := side.line_up()
+		for i in five.size():
+			var member := _people[five[i]]
 			member.matches += 1
 			member.season_matches += 1
+			_count_defending(member, fixture.result, at, i)
 			if side.id == own_id:
 				_record_of(member)["matches"] += 1
 	for goal in fixture.result.goals:
@@ -887,6 +898,19 @@ func _tally(fixture: Fixture) -> void:
 			_record_of(scorer)["goals"] += 1
 	if fixture.involves(own_id):
 		_take_pay(fixture)
+
+
+## Counts for one of the five of a team, by his place among them, how long a
+## match was, what his team let in and how often he won the ball. What is not
+## known of one match is not known of the season.
+func _count_defending(member: CareerPlayer, result: MatchResult, side: int, place: int) -> void:
+	member.season_length += result.length
+	if member.season_conceded >= 0:
+		member.season_conceded += result.score[1 - side]
+	if place >= result.balls_won[side].size():
+		member.season_balls_won = CareerPlayer.UNKNOWN
+	elif member.season_balls_won >= 0:
+		member.season_balls_won += result.balls_won[side][place]
 
 
 ## Takes in what a match of the person's team was worth.
@@ -1028,130 +1052,215 @@ func _matches_of(team_id: String) -> int:
 	return count
 
 
-## The first step of the summer: every player of every team develops by how
-## much he played, and is a year older.
+## The first step of the summer: every player of every team is a year older and
+## develops, by how much he played and how his season went. Those who have
+## played their last season stop as they are.
 func _develop_everybody() -> void:
+	var averages: Array[SeasonForm] = []
+	for league in season.divisions:
+		var everybody: Array[CareerPlayer] = []
+		for entrant in league.teams:
+			everybody.append_array(_squad(entrant))
+		averages.append(SeasonForm.new(everybody))
 	for entrant in teams:
 		var played := _matches_of(entrant.id)
+		var division := season.division_of(entrant.id)
+		var place := season.divisions[division].position_of(entrant.id)
 		for member in _squad(entrant):
-			Development.develop(member,
-					float(member.season_matches) / played if played > 0 else 0.0, rng)
+			var share := float(member.season_matches) / played if played > 0 else 0.0
+			member.form = averages[division].of(member, place, share)
+			member.retiring = Development.is_last_season(member)
+			Development.develop(member, share, member.form, rng)
 	stage = Stage.DEVELOPMENT
 
 
-## The second step: those who stop say so. They keep their places until
-## newcomers take them.
-func _draw_retirements() -> void:
+## The second step: those who have played their last season stop, and a
+## youngster of the own youth who plays the same position has the place of
+## each of them.
+func _say_goodbye() -> void:
+	var levels := _levels()
+	var taken := _names_taken()
 	for entrant in teams:
 		for member in _squad(entrant):
-			if rng.randf() >= Development.retire_chance(member):
-				continue
-			member.retiring = true
-			_retired.append({"id": member.id, "name": member.data.name, "age": member.age,
-					"team": entrant.id, "team_name": entrant.name,
-					"role": int(member.data.role), "matches": member.matches,
-					"goals": member.goals})
+			# Careers of an earlier version have older players.
+			if member.retiring or member.age > Development.LAST_AGE:
+				_follow(entrant, member, levels, taken)
 	stage = Stage.RETIREMENTS
 
 
-## The third step: youngsters come to every team, FOLLOWERS for the
-## position of every player who stops and NEWCOMERS for any position. The
-## teams of the computer take theirs at once; those of the person's team
-## wait for its choice. Who comes depends on the division a team will play in
-## next: going up draws better youngsters at once.
-func _bring_newcomers() -> void:
+## A youngster takes the place of somebody who stops.
+func _follow(entrant: TeamData, old: CareerPlayer, levels: Array[float],
+		taken: Dictionary) -> void:
+	var youngster := _youngster(entrant, old.data.role, levels, taken)
+	if youngster.rating() > old.rating() - STEP_DOWN:
+		Development.set_rating(youngster.data, old.rating() - STEP_DOWN)
+	_retired.append({"id": old.id, "name": old.data.name, "age": old.age, "team": entrant.id,
+			"team_name": entrant.name, "role": int(old.data.role), "matches": old.matches,
+			"goals": old.goals, "follower": youngster.data.name})
+	_replace(entrant, old, youngster)
+
+
+## The average rating of the teams in each division, as they will be next
+## season.
+func _levels() -> Array[float]:
 	var levels: Array[float] = []
 	levels.resize(Season.DIVISION_NAMES.size())
 	for entrant in teams:
 		levels[season.next_division_of(entrant.id)] += entrant.rating() / Season.DIVISION_SIZE
+	return levels
+
+
+## The names of everybody who plays or has played for the person's team.
+func _names_taken() -> Dictionary:
 	var taken := {}
 	for member: CareerPlayer in _people.values():
 		taken[member.data.name] = true
 	for record: Dictionary in _records.values():
 		taken[record["name"]] = true
+	for newcomer in _newcomers:
+		taken[newcomer.data.name] = true
+	return taken
+
+
+## Somebody of 18 who would like to play for a team, with a name nobody has.
+## How good he is depends on the division the team will play in next: going up
+## draws better youngsters at once.
+func _youngster(entrant: TeamData, role: PlayerSim.Role, levels: Array[float],
+		taken: Dictionary) -> CareerPlayer:
+	var division := season.next_division_of(entrant.id)
+	var promise := Development.promise(division, entrant.rating(), levels[division])
+	var youngster := Development.newcomer(rng, role,
+			rng.randfn(promise, Development.PROMISE_SPREAD))
+	while taken.has(youngster.data.name):
+		youngster.data.name = TeamDatabase.make_name(rng)
+	taken[youngster.data.name] = true
+	youngster.id = _next_id()
+	return youngster
+
+
+## The third step: the teams of the computer renew themselves, so that every
+## division keeps the ages that are usual there, and youngsters come who would
+## like to join the person's team. They wait for its choice.
+func _bring_newcomers() -> void:
+	var levels := _levels()
+	var taken := _names_taken()
+	_replace_the_retired(levels, taken)
+	_move_up()
+	_let_go(levels, taken)
 	for entrant in teams:
-		var roles: Array[int] = []
-		for member in _squad(entrant):
-			if member.retiring:
-				for i in FOLLOWERS:
-					roles.append(int(member.data.role))
+		if entrant.id != own_id:
+			_put_in_order(entrant, Development.best_order(_squad(entrant)))
+	_newcomers.clear()
+	if own_team() != null:
 		for i in NEWCOMERS:
-			roles.append(rng.randi_range(0, MatchSim.TEAM_SIZE - 1))
-		var division := season.next_division_of(entrant.id)
-		var promise := Development.promise(division, entrant.rating(), levels[division])
-		var arrivals: Array[CareerPlayer] = []
-		for role in roles:
-			var newcomer := Development.newcomer(rng, role as PlayerSim.Role,
-					rng.randfn(promise, Development.PROMISE_SPREAD))
-			while taken.has(newcomer.data.name):
-				newcomer.data.name = TeamDatabase.make_name(rng)
-			taken[newcomer.data.name] = true
-			newcomer.id = _next_id()
-			arrivals.append(newcomer)
-		if entrant.id == own_id:
-			_newcomers = arrivals
-			continue
-		for signing in _plan(_squad(entrant), arrivals, true):
-			_replace(entrant, signing[1], signing[0])
-		_put_in_order(entrant, Development.best_order(_squad(entrant)))
+			_newcomers.append(_youngster(own_team(),
+					rng.randi_range(0, MatchSim.TEAM_SIZE - 1) as PlayerSim.Role, levels, taken))
 	stage = Stage.NEWCOMERS
 
 
+## In a career that was saved in the summer by an earlier version, somebody who
+## stops may still be there.
+func _replace_the_retired(levels: Array[float], taken: Dictionary) -> void:
+	for entrant in teams:
+		for member in _squad(entrant):
+			if member.retiring:
+				_replace(entrant, member, _youngster(entrant, member.data.role, levels, taken))
+
+
+## Players of the computer's teams who have grown too old for their division
+## go to a team one division above, if one there has room for somebody older
+## and a younger player of the same kind who is not as good yet but can become
+## about as much: he comes in return. The best ones choose first, and nobody
+## changes teams twice in a summer.
+func _move_up() -> void:
+	for division in range(1, Season.DIVISION_NAMES.size()):
+		var oldest := Development.USUAL_UP_TO[division]
+		var oldest_above := Development.USUAL_UP_TO[division - 1]
+		var leaving: Array[CareerPlayer] = []
+		var above: Array[CareerPlayer] = []
+		var homes := {}
+		for entrant in teams:
+			var there := season.next_division_of(entrant.id)
+			if entrant.id == own_id or there > division or there < division - 1:
+				continue
+			for member in _squad(entrant):
+				if member.joined > season.number:
+					continue
+				homes[member] = entrant
+				if there == division and member.age > oldest and member.age <= oldest_above:
+					leaving.append(member)
+				elif there == division - 1 and member.age <= oldest:
+					above.append(member)
+		leaving.sort_custom(Development.is_better)
+		for member in leaving:
+			var other := _swap_for(member, homes, above)
+			if other != null:
+				_exchange(homes[member], member, homes[other], other)
+				above.erase(other)
+
+
+## The one of these for whom a team would take `member`: he plays the same kind
+## of position, is not as good yet, and what he can become is nearest to what
+## `member` can. Null if there is none.
+func _swap_for(member: CareerPlayer, homes: Dictionary,
+		candidates: Array[CareerPlayer]) -> CareerPlayer:
+	var best: CareerPlayer = null
+	var nearest := 1.0
+	for other in candidates:
+		var more := other.potential - member.potential
+		if other.group() != member.group() or other.rating() >= member.rating() \
+				or more > MORE_PROMISE or more < -LESS_PROMISE or absf(more) >= nearest \
+				or not _has_room(homes[other]) \
+				or _brings_namesakes(homes[member], member, homes[other], other):
+			continue
+		best = other
+		nearest = absf(more)
+	return best
+
+
+## True if a team can take somebody older: its players are not older, on
+## average, than the middle of the ages that are usual in its division.
+func _has_room(entrant: TeamData) -> bool:
+	var sum := 0
+	for member in _squad(entrant):
+		sum += member.age
+	return sum * 2 <= entrant.players.size() * (Development.YOUNGEST
+			+ Development.USUAL_UP_TO[season.next_division_of(entrant.id)])
+
+
+## A few of those who are too old for their division and have found no other
+## team stay, a different number in every team. The others leave the town, at
+## most MOST_LET_GO of a team in a summer, and a youngster has the place of
+## each.
+func _let_go(levels: Array[float], taken: Dictionary) -> void:
+	for entrant in teams:
+		if entrant.id == own_id:
+			continue
+		var oldest := Development.USUAL_UP_TO[season.next_division_of(entrant.id)]
+		var too_old := _squad(entrant).filter(
+				func(member: CareerPlayer) -> bool: return member.age > oldest)
+		too_old.sort_custom(Development.is_better)
+		var stay := rng.randi_range(0, Development.MOST_VETERANS)
+		var leave: Array = too_old.slice(maxi(stay, too_old.size() - MOST_LET_GO))
+		for member: CareerPlayer in leave:
+			_replace(entrant, member, _youngster(entrant, member.data.role, levels, taken))
+
+
 ## Who of these newcomers takes whose place in a squad: each entry is a
-## newcomer and the member he follows. The places of those who stop are
-## filled first, goalkeepers before the others, each by the newcomer of the
-## same kind of position who is worth most. With `everything`, each of the
-## others then takes the place of the member of his kind who is worth least
-## among those who are not the best of the squad, if he is worth more.
-func _plan(members: Array[CareerPlayer], arrivals: Array[CareerPlayer],
-		everything: bool) -> Array[Array]:
+## newcomer and the member who leaves. The newcomers choose in the order of
+## their worth, and each takes the place of the member of his kind who is worth
+## least among those who are not the best of the squad, if he is worth more.
+func _plan(members: Array[CareerPlayer], arrivals: Array[CareerPlayer]) -> Array[Array]:
 	var plan: Array[Array] = []
 	var after := members.duplicate()
-	var left := arrivals.duplicate()
-	left.sort_custom(Development.is_worth_more)
-	var places: Array[CareerPlayer] = []
-	for keepers_first: bool in [true, false]:
-		for member in members:
-			if member.retiring and member.data.is_keeper() == keepers_first:
-				places.append(member)
-	for place in places:
-		var pick: CareerPlayer = null
-		after.erase(place)
-		if not _has_keeper(after):
-			pick = _best_of_kind(left, CareerPlayer.Group.KEEPER)
-		if pick == null:
-			pick = _best_of_kind(left, place.group())
-		if pick == null and not left.is_empty():
-			pick = left[0]
-		if pick == null:
-			break
-		plan.append([pick, place])
-		left.erase(pick)
-		after.append(pick)
-	if not everything:
-		return plan
-	for newcomer in left:
+	var ranked := arrivals.duplicate()
+	ranked.sort_custom(Development.is_worth_more)
+	for newcomer in ranked:
 		var spare := _least_needed(after, newcomer.group())
 		if spare != null and newcomer.value() > spare.value():
 			plan.append([newcomer, spare])
 			after[after.find(spare)] = newcomer
 	return plan
-
-
-## True if somebody of these is a goalkeeper who does not stop.
-func _has_keeper(members: Array[CareerPlayer]) -> bool:
-	for member in members:
-		if member.data.is_keeper() and not member.retiring:
-			return true
-	return false
-
-
-## The first of a list who plays this kind of position, or null.
-func _best_of_kind(members: Array[CareerPlayer], kind: CareerPlayer.Group) -> CareerPlayer:
-	for member in members:
-		if member.group() == kind:
-			return member
-	return null
 
 
 ## The member of this kind of position a squad can do without most easily:
@@ -1160,7 +1269,7 @@ func _best_of_kind(members: Array[CareerPlayer], kind: CareerPlayer.Group) -> Ca
 func _least_needed(members: Array[CareerPlayer], kind: CareerPlayer.Group) -> CareerPlayer:
 	var of_kind: Array[CareerPlayer] = []
 	for member in members:
-		if member.group() == kind and not member.retiring:
+		if member.group() == kind:
 			of_kind.append(member)
 	of_kind.sort_custom(Development.is_better)
 	var spare: CareerPlayer = null
@@ -1186,16 +1295,14 @@ func _replace(entrant: TeamData, old: CareerPlayer, newcomer: CareerPlayer) -> v
 ## Keeps the line-up of the person's team sound after somebody new has
 ## taken a place in it. If the place is one of the five and somebody on the
 ## bench is better in that position, the two change places. And the first of
-## the squad is a goalkeeper, as long as it has one: one who stays rather
-## than one who stops and still waits for the newcomer who follows him.
+## the squad is a goalkeeper, as long as it has one.
 func _settle_in(entrant: TeamData, place: int) -> void:
 	var members := _squad(entrant)
 	if place < MatchSim.TEAM_SIZE:
 		var kind := CareerPlayer.group_of(place as PlayerSim.Role)
 		var best: CareerPlayer = null
 		for member in members.slice(MatchSim.TEAM_SIZE):
-			if member.group() == kind and not member.retiring \
-					and (best == null or Development.is_better(member, best)):
+			if member.group() == kind and (best == null or Development.is_better(member, best)):
 				best = member
 		if best != null and (members[place].group() != kind
 				or Development.is_better(best, members[place])):
@@ -1204,11 +1311,8 @@ func _settle_in(entrant: TeamData, place: int) -> void:
 	if not members[0].data.is_keeper():
 		var keeper: CareerPlayer = null
 		for member in members:
-			if not member.data.is_keeper():
-				continue
-			if keeper == null or (keeper.retiring and not member.retiring) \
-					or (keeper.retiring == member.retiring
-					and Development.is_better(member, keeper)):
+			if member.data.is_keeper() \
+					and (keeper == null or Development.is_better(member, keeper)):
 				keeper = member
 		if keeper != null:
 			members[members.find(keeper)] = members[0]
@@ -1216,14 +1320,15 @@ func _settle_in(entrant: TeamData, place: int) -> void:
 	_put_in_order(entrant, members)
 
 
-## Ends the step of the newcomers for the person's team: the places of
-## those who stop are filled, and with `everything` the career also takes
-## whom it would take itself. The newcomers nobody took go home.
+## Ends the step of the newcomers for the person's team: with `everything` the
+## career takes whom it would take itself, and the others go home.
 func _settle_newcomers(everything: bool) -> void:
 	var own := own_team()
 	if own != null:
-		for signing in _plan(_squad(own), _newcomers, everything):
-			_replace(own, signing[1], signing[0])
+		_replace_the_retired(_levels(), _names_taken())
+		if everything:
+			for signing in _plan(_squad(own), _newcomers):
+				_replace(own, signing[1], signing[0])
 	_newcomers.clear()
 
 
@@ -1273,14 +1378,14 @@ func _is_fair(offer: SwapOffer) -> bool:
 	return offer.theirs.group() == offer.yours.group() \
 			and absi(offer.theirs.age - offer.yours.age) >= YEARS_APART \
 			and gain >= 0.0 and gain <= FAIR_GAIN \
-			and not _brings_namesakes(team(offer.team_id), offer.theirs, offer.yours)
+			and not _brings_namesakes(own_team(), offer.yours, team(offer.team_id), offer.theirs)
 
 
-## True if a swap with another team would bring two players of one name
+## True if a swap between two teams would bring two players of one name
 ## together in a squad.
-func _brings_namesakes(other: TeamData, theirs: CareerPlayer, mine: CareerPlayer) -> bool:
-	return _named(own_team(), theirs.data.name) != null \
-			or _named(other, mine.data.name) != null
+func _brings_namesakes(here: TeamData, mine: CareerPlayer, there: TeamData,
+		theirs: CareerPlayer) -> bool:
+	return _named(here, theirs.data.name) != null or _named(there, mine.data.name) != null
 
 
 ## True as long as both players of an offer are where they were when it was
@@ -1290,20 +1395,20 @@ func _stands(offer: SwapOffer) -> bool:
 	var other := team(offer.team_id)
 	return other != null and other != own_team() and team_of(offer.theirs) == other \
 			and team_of(offer.yours) == own_team() \
-			and not _brings_namesakes(other, offer.theirs, offer.yours)
+			and not _brings_namesakes(own_team(), offer.yours, other, offer.theirs)
 
 
-## Two players change teams: each takes the place and the number of the
-## other. `theirs` comes to the person's team, `mine` goes to `other`.
-func _exchange(other: TeamData, theirs: CareerPlayer, mine: CareerPlayer) -> void:
-	var own := own_team()
-	var here := own.players.find(mine.data)
-	var there := other.players.find(theirs.data)
+## Two players change teams: `mine` of the team `here` and `theirs` of the team
+## `there`. Each takes the place and the number of the other.
+func _exchange(here: TeamData, mine: CareerPlayer, there: TeamData,
+		theirs: CareerPlayer) -> void:
+	var place := here.players.find(mine.data)
+	var other_place := there.players.find(theirs.data)
 	var number := mine.data.number
 	mine.data.number = theirs.data.number
 	theirs.data.number = number
-	own.players[here] = theirs.data
-	other.players[there] = mine.data
+	here.players[place] = theirs.data
+	there.players[other_place] = mine.data
 	mine.joined = season.number + 1
 	theirs.joined = season.number + 1
 
@@ -1318,9 +1423,7 @@ func _start_next_season() -> void:
 		if entrant.id != own_id:
 			_put_in_order(entrant, Development.best_order(_squad(entrant)))
 		for member in _squad(entrant):
-			member.season_matches = 0
-			member.season_goals = 0
-			member.retiring = false
+			member.start_season()
 	season = season.next_season()
 	_tallied_days = 0
 	_own_tallied = false
@@ -1378,4 +1481,5 @@ static func _retired_entry(values: Dictionary) -> Dictionary:
 			"team_name": SavedValues.text(values, "team_name"),
 			"role": SavedValues.whole(values, "role"),
 			"matches": SavedValues.whole(values, "matches"),
-			"goals": SavedValues.whole(values, "goals")}
+			"goals": SavedValues.whole(values, "goals"),
+			"follower": SavedValues.text(values, "follower")}

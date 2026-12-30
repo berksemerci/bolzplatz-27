@@ -2,20 +2,39 @@
 class_name PlayerAttributes
 extends RefCounted
 ## Ratings of a player, each from 0.0 (poor) to 1.0 (excellent).
+##
+## The first five are those of his body, which the years take from him, and the
+## others those of his skill, which he keeps. The screens call control
+## "Technique" and shooting "Finishing".
 
 ## The ratings by name, in the order in which they are stored and shown.
 const NAMES: Array[StringName] = [
-	&"pace", &"acceleration", &"control", &"passing", &"shooting", &"stamina", &"handling"]
+	&"pace", &"acceleration", &"stamina", &"strength", &"jumping",
+	&"control", &"passing", &"shooting", &"heading", &"handling"]
+## How many of them, from the first one on, are ratings of the body.
+const BODY_COUNT := 5
+## Every rating of the player the match was tuned with.
+const AVERAGE := 0.6
 
-var pace := 0.6
-var acceleration := 0.6
-var control := 0.6
-var passing := 0.6
-var shooting := 0.6
-var stamina := 0.6
+var pace := AVERAGE
+var acceleration := AVERAGE
+var stamina := AVERAGE
+## How hard he is to push off the ball and off his feet.
+var strength := AVERAGE
+## How high he gets with his head, and a goalkeeper with his hands.
+var jumping := AVERAGE
+var control := AVERAGE
+var passing := AVERAGE
+var shooting := AVERAGE
+var heading := AVERAGE
 ## Goalkeepers only: how quickly he reacts, how seldom a shot slips past his
 ## hands and how hard a shot he can hold.
-var handling := 0.6
+var handling := AVERAGE
+
+
+## True for a rating of his body, false for one of his skill.
+static func is_body(rating: StringName) -> bool:
+	return NAMES.find(rating) < BODY_COUNT
 
 
 ## Sprint speed in metres per second.
@@ -80,9 +99,52 @@ func shot_error() -> float:
 	return lerpf(1.46, 0.69, shooting)
 
 
-## How hard he shoots, compared to an average player.
+## How hard he shoots, compared to an average player: mostly by how he meets
+## the ball, and a little by how strong he is.
 func shot_speed() -> float:
-	return lerpf(0.9, 1.1, shooting)
+	return lerpf(0.9, 1.1, shooting) + 0.08 * (strength - AVERAGE)
+
+
+## The highest ball centre he can head, jumping for it.
+func head_height() -> float:
+	return lerpf(2.1, 2.35, jumping)
+
+
+## Speed of a header at the goal in metres per second.
+func header_speed() -> float:
+	return lerpf(10.0, 13.5, heading)
+
+
+## How far his headers stray, compared to HEADER_ERROR and
+## HEADED_PASS_ERROR.
+func header_error() -> float:
+	return 1.4 - 0.8 * heading
+
+
+## The highest ball a goalkeeper gets his hands to.
+func catch_height() -> float:
+	return lerpf(2.0, 2.5, jumping)
+
+
+## Up to this height a goalkeeper reaches a ball without stretching for it.
+func easy_catch_height() -> float:
+	return lerpf(1.1, 1.6, jumping)
+
+
+## A shove this hard, in metres per second, brings him down.
+func push_over_speed() -> float:
+	return lerpf(1.5, 3.0, strength)
+
+
+## Share of his speed he keeps when he is shoved or held and stays on his feet.
+func kept_stride() -> float:
+	return 0.4 + 0.5 * (strength - AVERAGE)
+
+
+## Share of his speed he keeps when a fair slide has taken the ball from him
+## and he stumbles over it.
+func kept_stumbling() -> float:
+	return 0.3 + 0.5 * (strength - AVERAGE)
 
 
 func copy() -> PlayerAttributes:

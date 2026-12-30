@@ -2,15 +2,18 @@
 class_name PlayerScreen
 extends UiScreen
 ## One player of a team that is being made: his name, his number, where he
-## plays, how he looks and his seven ratings. The figure of the match stands
+## plays, how he looks and his ten ratings. The figure of the match stands
 ## beside them in the kit of the team and turns slowly.
 ##
 ## It lies over the editor of the team and works on the same draft. Page up
 ## and page down, or LB and RB on a gamepad, go to the player before and
 ## after him.
 
+## What the ratings are called on every screen, in the order of
+## PlayerAttributes.NAMES: first those of the body, then those of the skill.
 const RATING_NAMES: PackedStringArray = [
-	"Pace", "Acceleration", "Control", "Passing", "Shooting", "Stamina", "Handling"]
+	"Pace", "Acceleration", "Stamina", "Strength", "Jumping",
+	"Technique", "Passing", "Finishing", "Heading", "Handling"]
 ## How wide the captions of the lines are, so that the controls line up.
 const CAPTION_WIDTH := 96.0
 const RATING_WIDTH := 120.0
@@ -130,14 +133,14 @@ func build() -> void:
 	hair.changed.connect(_on_hair_changed)
 	who.add_child(EditorParts.row("Hair style", hair, CAPTION_WIDTH))
 
-	var marks := Ui.column(4)
+	var marks := Ui.column(3)
 	marks.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	marks.size_flags_stretch_ratio = 1.15
 	halves.add_child(marks)
 	for i in PlayerAttributes.NAMES.size():
 		var slider := HSlider.new()
 		slider.step = 1.0
-		slider.custom_minimum_size = Vector2(120.0, 30.0)
+		slider.custom_minimum_size = Vector2(120.0, 24.0)
 		slider.value_changed.connect(_on_rating_changed.bind(i))
 		var line := EditorParts.row(RATING_NAMES[i], slider, RATING_WIDTH)
 		var value := Ui.label("", UiTheme.STRONG)
@@ -172,7 +175,7 @@ func first_focus() -> Control:
 ## Where room is short, the lines are lower.
 func fit() -> void:
 	for line in _rating_rows:
-		line.custom_minimum_size.y = 50.0 if is_roomy() else 38.0
+		line.custom_minimum_size.y = 42.0 if is_roomy() else 28.0
 	figure.custom_minimum_size = Vector2(224.0, 320.0) if is_roomy() else Vector2(170.0, 236.0)
 
 

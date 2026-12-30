@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 class_name RetirementsPage
 extends SummerPage
-## Who stops this summer: a card for everybody of the person's team with
-## what he has played and scored, and a list of those of the other teams.
+## Who stops this summer: a card for everybody of the person's team with what he
+## has played and scored and which youngster of the own youth has his place, and
+## a list of those of the other teams.
 
 const NOBODY := "Nobody of your team stops this summer."
 const NOBODY_ELSE := "Nobody of another team stops this summer."
-const WHAT_NOW := "He plays no more after this summer. Newcomers for his place are already waiting."
-const WHAT_NOW_ALL := "They play no more after this summer. Newcomers for their places are " \
-		+ "already waiting."
+const WHAT_NOW := "Everybody stops after the season at %d. A youngster of %d from the own youth, " \
+		+ "who plays the same position, has the place."
 
 ## What is said about those of the person's team, one line for each.
 var own_lines: Array[String] = []
@@ -34,8 +34,8 @@ func _init(of: SummerScreen = null) -> void:
 		left.add_child(Ui.paragraph(NOBODY, UiTheme.HEADING))
 	for entry in own:
 		left.add_child(_card(entry, own.size() > 2))
-	if not own.is_empty():
-		left.add_child(Ui.paragraph(WHAT_NOW if own.size() == 1 else WHAT_NOW_ALL, UiTheme.SMALL))
+	left.add_child(Ui.paragraph(WHAT_NOW % [Development.LAST_AGE, Development.YOUNGEST],
+			UiTheme.SMALL))
 	var slab := PanelContainer.new()
 	slab.theme_type_variation = UiTheme.SLAB
 	slab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -48,11 +48,12 @@ func _init(of: SummerScreen = null) -> void:
 	var lines: Array[Dictionary] = []
 	for entry in rest:
 		lines.append({"cells": PackedStringArray([entry["name"], entry["team_name"],
-				str(entry["age"]), str(entry["matches"]), str(entry["goals"])])})
+				str(entry["matches"]), str(entry["goals"]), entry["follower"]])})
 	var right := HORIZONTAL_ALIGNMENT_RIGHT
 	others.show_table([["Player", 1.7, HORIZONTAL_ALIGNMENT_LEFT],
-			["Team", 1.9, HORIZONTAL_ALIGNMENT_LEFT], ["Age", 0.5, right], ["Matches", 1.0, right],
-			["Goals", 0.8, right]], lines, NOBODY_ELSE)
+			["Team", 1.9, HORIZONTAL_ALIGNMENT_LEFT], ["Matches", 0.9, right],
+			["Goals", 0.7, right], ["In his place", 1.6, HORIZONTAL_ALIGNMENT_LEFT]], lines,
+			NOBODY_ELSE)
 
 
 ## A card for one who stops. With many of them the cards are flat.
@@ -65,6 +66,12 @@ func _card(entry: Dictionary, flat: bool) -> Control:
 	var about := "%s  ·  %d years  ·  %s, %s" % [TeamDraft.KIND_NAMES[TeamDraft.kind_of(
 			entry["role"])], entry["age"], CareerText.matches(entry["matches"]),
 			CareerText.goals(entry["goals"])]
-	own_lines.append("%s: %s" % [entry["name"], about])
 	lines.add_child(Ui.paragraph(about, UiTheme.SMALL))
+	if entry["follower"] != "":
+		var next := "%s comes up from the youth" % entry["follower"]
+		about += "  ·  " + next
+		var follower := Ui.paragraph(next, UiTheme.SMALL)
+		follower.add_theme_color_override(&"font_color", CareerText.UP)
+		lines.add_child(follower)
+	own_lines.append("%s: %s" % [entry["name"], about])
 	return card
