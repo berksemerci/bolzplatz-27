@@ -390,6 +390,29 @@ func test_a_look_is_a_complexion_and_a_hair_style() -> void:
 				== PlayerLook.hair_style(look), "another face leaves the rest of look %d alone" % look)
 
 
+func test_every_hair_style_is_seen_as_often_as_it_should() -> void:
+	var seen := {}
+	for pair in 100:
+		var look := PlayerLook.drawn(pair, 5)
+		check(PlayerLook.complexion(look) == pair % 5 and PlayerLook.face(look) == 5,
+				"number %d has the complexion and the face that were drawn" % pair)
+		var key := [pair % 5, PlayerLook.hair_style(look)]
+		seen[key] = seen.get(key, 0) + 1
+	for shade in PlayerLook.COMPLEXIONS:
+		var together := 0
+		for style in PlayerLook.HAIR_STYLES:
+			var share := int(PlayerLook.HAIR_SHARES[shade][style])
+			together += share
+			check(seen.get([shade, style], 0) == share, "complexion %d has %s %d times of twenty"
+					% [shade, PlayerLook.HAIR_NAMES[style], share])
+		check(together == 20, "the shares of complexion %d make twenty" % shade)
+	var styles := {}
+	for team in TeamDatabase.built_in_teams():
+		for player in team.players:
+			styles[PlayerLook.hair_style(player.look)] = true
+	check(styles.size() == PlayerLook.HAIR_STYLES, "every hair style is worn in some team")
+
+
 func test_random_players_fit_the_budget() -> void:
 	var database := _database()
 	for seed_value in 25:

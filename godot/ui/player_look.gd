@@ -19,8 +19,9 @@ const COUNT := COMPLEXIONS * HAIR_STYLES
 const FACES := 30000000
 ## The highest number a look can be.
 const LAST := COUNT * FACES - 1
-## How often each hair style is seen, of twenty men with each complexion.
-const HAIR_SHARES: Array[PackedInt32Array] = [
+## How often each hair style is seen, of twenty men with each complexion. (Not
+## as packed arrays: the engine misreads those inside a constant.)
+const HAIR_SHARES: Array[Array] = [
 	[6, 4, 2, 1, 1, 5, 0, 1], [6, 4, 3, 1, 1, 4, 0, 1], [4, 6, 3, 1, 1, 1, 2, 2],
 	[2, 7, 3, 1, 1, 0, 4, 2], [6, 4, 2, 1, 1, 5, 0, 1]]
 ## The hair styles in the order of PlayerMesh.Hair.
@@ -74,9 +75,9 @@ static func of(wanted_complexion: int, wanted_hair: int, wanted_face := 0) -> in
 static func drawn(pair: int, chance: int) -> int:
 	@warning_ignore("integer_division")
 	var left := pair / COMPLEXIONS % 20
-	var shares := HAIR_SHARES[posmod(pair, COMPLEXIONS)]
+	var shares: Array = HAIR_SHARES[posmod(pair, COMPLEXIONS)]
 	for style in shares.size():
-		left -= shares[style]
+		left -= int(shares[style])
 		if left < 0:
 			return of(pair, style, chance)
 	return of(pair, 0, chance)
