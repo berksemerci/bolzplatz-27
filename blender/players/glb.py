@@ -15,7 +15,8 @@ FLOAT, U8, U16, U32 = 5126, 5121, 5123, 5125
 def write(path, name, channels, triangles):
     """`channels`: arrays with one row for each vertex: position, normal,
     tangent (4), uv, bones (4), weights (4), and if wanted uv2 and colour (4,
-    from 0 to 1). All in the axes of the game."""
+    from 0 to 1). All in the axes of the game. `move:NAME` and `turn:NAME` say
+    how far position and normal go when the shape NAME is at full strength."""
     blob, views, accessors = b'', [], []
 
     def add(array, kind, component, target=None, normalized=False, limits=False):
@@ -50,6 +51,27 @@ def write(path, name, channels, triangles):
     if 'colour' in channels:
         c = np.round(np.clip(channels['colour'], 0, 1) * 255).astype(np.uint8)
         attributes['COLOR_0'] = add(c, 'VEC4', U8, 34962, True)
+    def few(array):
+        """Numbers of which most are 0: only the others are written."""
+        array = np.asarray(array, np.float32)
+        rows = np.nonzero(np.abs(array).max(1) > 0)[0]
+        if not len(rows):
+            rows = np.array([0])
+        places = add(rows.astype(np.uint16), 'SCALAR', U16)
+        values = add(array[rows], 'VEC3', FLOAT)
+        a = dict(componentType=FLOAT, count=len(array), type='VEC3',
+                 min=np.minimum(array.min(0), 0).tolist(), max=np.maximum(array.max(0), 0).tolist(),
+                 sparse=dict(count=len(rows),
+                             indices=dict(bufferView=accessors[places]['bufferView'],
+                                          componentType=U16),
+                             values=dict(bufferView=accessors[values]['bufferView'])))
+        del accessors[-2:]
+        accessors.append(a)
+        return len(accessors) - 1
+
+    shapes = [k[5:] for k in channels if k.startswith('move:')]
+    targets = [dict(POSITION=few(channels['move:' + k]), NORMAL=few(channels['turn:' + k]))
+               for k in shapes]
     index = add(np.asarray(triangles, np.uint32).reshape(-1), 'SCALAR', U32, 34963)
 
     binds = [bind_pose(b) for b in BONES]
@@ -58,13 +80,18 @@ def write(path, name, channels, triangles):
     for bone, m in zip(BONES, binds):
         nodes[1]['children'].append(len(nodes))
         nodes.append(dict(name=bone, matrix=m.T.ravel().tolist()))
+    mesh = dict(name=name, primitives=[dict(attributes=attributes, indices=index)])
+    if shapes:
+        mesh['primitives'][0]['targets'] = targets
+        mesh['weights'] = [0] * len(shapes)
+        mesh['extras'] = dict(targetNames=shapes)
     file = dict(
         asset=dict(version='2.0', generator='Bolzplatz 27, blender/players',
                    copyright='Bolzplatz 27 contributors, CC BY-SA 4.0'),
         scene=0, scenes=[dict(nodes=[0, 1])], nodes=nodes,
         skins=[dict(joints=list(range(2, 2 + len(BONES))), skeleton=1,
                     inverseBindMatrices=add(inverse.reshape(-1, 16), 'MAT4', FLOAT))],
-        meshes=[dict(name=name, primitives=[dict(attributes=attributes, indices=index)])],
+        meshes=[mesh],
         accessors=accessors, bufferViews=views, buffers=[dict(byteLength=len(blob))])
     text = json.dumps(file, separators=(',', ':')).encode()
     text += b' ' * (-len(text) % 4)

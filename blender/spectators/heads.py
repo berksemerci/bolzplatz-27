@@ -20,24 +20,39 @@ TYPES = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 WIDTH = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
 
 
-def read_glb(name):
-    """The channels of the one mesh in a file of the players, in our axes."""
+def read_glb(name, shape=None):
+    """The channels of the one mesh in a file of the players, in our axes, with
+    its shapes at the strengths that `shape` names."""
     with open(os.path.join(PLAYERS, name + '.glb'), 'rb') as f:
         data = f.read()
     size = struct.unpack('<I', data[12:16])[0]
     j, blob = json.loads(data[20:20 + size]), data[28 + size:]
 
+    def numbers(a, count, component, width):
+        kind = np.dtype(TYPES[component])
+        view = j['bufferViews'][a['bufferView']]
+        q = np.frombuffer(blob, kind, count * width,
+                          view.get('byteOffset', 0) + a.get('byteOffset', 0))
+        return q.reshape(-1, width)
+
     def read(i):
         a = j['accessors'][i]
-        view = j['bufferViews'][a['bufferView']]
-        kind, width = np.dtype(TYPES[a['componentType']]), WIDTH[a['type']]
-        q = np.frombuffer(blob, kind, a['count'] * width,
-                          view.get('byteOffset', 0) + a.get('byteOffset', 0))
-        q = q.reshape(-1, width).astype(float)
-        return q / np.iinfo(kind).max if a.get('normalized') else q
+        width = WIDTH[a['type']]
+        if 'sparse' in a:
+            few = a['sparse']
+            q = np.zeros((a['count'], width))
+            where = numbers(few['indices'], few['count'], few['indices']['componentType'], 1)
+            q[where[:, 0]] = numbers(few['values'], few['count'], a['componentType'], width)
+            return q
+        q = numbers(a, a['count'], a['componentType'], width).astype(float)
+        return q / np.iinfo(TYPES[a['componentType']]).max if a.get('normalized') else q
 
-    p = j['meshes'][0]['primitives'][0]
+    mesh = j['meshes'][0]
+    p = mesh['primitives'][0]
     out = {k: read(i) for k, i in p['attributes'].items()}
+    shapes = dict(zip(mesh.get('extras', {}).get('targetNames', []), p.get('targets', [])))
+    for name, strength in (shape or {}).items():
+        out['POSITION'] += strength * read(shapes[name]['POSITION'])
     turned = np.array([-1.0, 1, -1])
     out['POSITION'] = out['POSITION'] * turned
     out['NORMAL'] = out['NORMAL'] * turned
@@ -76,19 +91,42 @@ class Source:
         self.v, self.t, self.paint = v, t, paint
 
 
-def face(number):
-    """The head of a player with skin, brows, beard and eyes."""
-    c, t = read_glb('head_%d' % number)
+## The faces in the crowd: the head of the players with some of its traits (see
+## blender/players/traits.py), how thick the brows are, and how much beard there
+## is above the lip, on the chin and at the sides.
+SOFT = dict(jaw_wide=-1.3, jaw_low=1.0, chin_wide=-1.2, brow_ridge=-1.4, brow_high=1.1, throat=-1.2,
+            neck_wide=-1.4, nose_wide=-1.0, nose_bridge=-1.0, nose_out=-.7, eye_size=1.1,
+            eye_open=.8, chin_long=-.6)
+FACES = {
+    'young': (dict(face_long=-.5, chin_long=-.5, jaw_wide=-.8, cheeks=-.4, nose_up=.8, ear_size=.8,
+                   brow_ridge=-.5), .5, (0, 0, 0)),
+    'bearded': (dict(head_wide=.6, jaw_wide=1.0, nose_wide=1.1, lip_lower=.8, brow_ridge=.6,
+                     beard=1.0), 1.0, (1, 1, 1)),
+    'old': (dict(old=1.0, chin_long=.8, nose_hump=1.0, nose_out=.8, nose_up=-.8, cheekbones=.8,
+                 cheeks=-.8, lip_upper=-.7), 1.0, (0, 0, 0)),
+    'round': (dict(SOFT, cheeks=1.2, face_long=-.8, nose_up=.9, lip_lower=.6), .3, (0, 0, 0)),
+    'slim': (dict(SOFT, cheekbones=1.2, cheeks=-.8, face_long=.4, lip_upper=.9, lip_lower=1.0,
+                  eye_tilt=1.0), .3, (0, 0, 0)),
+}
+
+
+def face(name):
+    """One of the faces with skin, brows, beard and eyes."""
+    shape, brows, beard = FACES[name]
+    c, t = read_glb('head', shape)
     kind = np.round(c['COLOR_0'][:, 0] * 15).astype(int)
-    look = picture('head_%d_skin' % number)
+    look, hairs, areas = (picture('head_' + k) for k in ('skin', 'hairs', 'areas'))
     uv, eye = c['TEXCOORD_0'], c['TEXCOORD_1']
 
     def paint(i, k):
         """Colours at triangles `i`, whose corners count as `k` says."""
         def at(a):
             return (a[t[i]] * k[..., None]).sum(1)
-        tint = look_up(look, at(uv))
-        cover = np.clip((1 - tint[:, 3]) / .95, 0, 1)
+        where = at(uv)
+        tint, hair_, area = (look_up(a, where) for a in (look, hairs, areas))
+        edge = .93 - .43 * brows
+        cover = np.maximum(hair_[:, 0] * smoothstep(edge - .05, edge + .09, area[:, 3]),
+                           np.clip(area[:, :3] @ np.array(beard, float), 0, 1))
         skin = tint[:, :3] ** 2.2 * 1.25
         # Seen from further away, brows, lips and lids need a little help.
         out = np.c_[skin * (1 - cover[:, None]) + .62 * cover[:, None], 1 - cover]

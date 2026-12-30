@@ -303,6 +303,16 @@ func _jump_for_headers() -> void:
 			_player_views[p.id].play_header(HEADER_LEAD)
 
 
+## Has the faces of everybody who plays made side by side, before the figures
+## ask for them one after the other.
+func _prepare_faces() -> void:
+	var faces: Array[PlayerFace] = []
+	for team in setup.teams:
+		for player in team.line_up():
+			faces.append(PlayerFace.of(player.look, player.age))
+	FaceMaker.prepare(faces)
+
+
 func _build_world() -> void:
 	get_viewport().msaa_3d = Viewport.MSAA_4X
 	add_child(_lighting)
@@ -327,6 +337,7 @@ func _build_world() -> void:
 	add_child(_ball_view)
 	_take_weather()
 	set_time_of_day(_time_of_day)
+	_prepare_faces()
 	for team in 2:
 		var five := setup.teams[team].line_up()
 		for role in MatchSim.TEAM_SIZE:
@@ -334,12 +345,13 @@ func _build_world() -> void:
 			var keeper := role == PlayerSim.Role.KEEPER
 			var look := five[role].look if role < five.size() else team * 7 + role
 			var number := five[role].number if role < five.size() else role + 1
+			var age := five[role].age if role < five.size() else PlayerData.USUAL_AGE
 			if keeper:
 				view.setup(kits[team]["keeper_shirt"], kits[team]["keeper_shorts"], look, number,
-						true)
+						true, PlayerView.AS_SHIRT, age)
 			else:
 				view.setup(kits[team]["shirt"], kits[team]["shorts"], look, number, false,
-						kits[team]["socks"])
+						kits[team]["socks"], age)
 			add_child(view)
 			_player_views.append(view)
 	_referee.build([kits[0]["shirt"], kits[1]["shirt"], kits[0]["keeper_shirt"],

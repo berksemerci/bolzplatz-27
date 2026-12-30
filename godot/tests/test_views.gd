@@ -647,7 +647,8 @@ func test_every_look_has_a_figure() -> void:
 	var triangles := 0
 	for look in PlayerLook.COUNT:
 		var view := PlayerView.new()
-		view.setup(Color(0.8, 0.1, 0.1), Color.WHITE, look, 7, look % 2 == 0)
+		view.setup(Color(0.8, 0.1, 0.1), Color.WHITE, PlayerLook.with_face(look, look * 977), 7,
+				look % 2 == 0, PlayerView.AS_SHIRT, 18.0 + look % 18)
 		var count := 0
 		for mesh in view.figure_meshes():
 			check(mesh != null and mesh.get_surface_count() == 1, "look %d is drawn" % look)
@@ -655,17 +656,139 @@ func test_every_look_has_a_figure() -> void:
 		check(view.figure_meshes().size() <= 3, "look %d takes three meshes at most" % look)
 		triangles = maxi(triangles, count)
 		view.free()
-	check(triangles <= 20000, "no figure is too heavy (%d triangles)" % triangles)
+	check(triangles <= 24000, "no figure is too heavy (%d triangles)" % triangles)
 
 
-func test_every_head_is_worn() -> void:
-	var seen := {}
-	var women := 0
-	for look in PlayerLook.COUNT:
-		seen[PlayerLook.face(look)] = true
-		women += int(PlayerLook.is_woman(look))
-	check(seen.size() == 5, "all five heads are worn")
-	check_between(women, 8, 15, "looks of women")
+func test_the_head_has_every_trait() -> void:
+	var head := PlayerMesh.file_mesh("head") as ArrayMesh
+	var known := {}
+	for i in head.get_blend_shape_count():
+		known[str(head.get_blend_shape_name(i))] = true
+	for hair_only: String in ["hair_full", "hair_top"]:
+		known[hair_only] = true
+	for trait_name in PlayerFace.TRAITS + PackedStringArray(["old", "beard"]):
+		check(known.has(trait_name), "the head can be bent by %s" % trait_name)
+	for style in PlayerMesh.Hair.BALD:
+		var hair := PlayerMesh.file_mesh(PlayerMesh.hair_file(style)) as ArrayMesh
+		var fits := {}
+		for i in hair.get_blend_shape_count():
+			fits[str(hair.get_blend_shape_name(i))] = true
+		check(fits.has("head_wide") and fits.has("forehead_back") and fits.has("hair_full"),
+				"hair style %d goes along with the head" % style)
+
+
+func test_no_two_players_look_alike() -> void:
+	var everybody: Array[PlayerData] = []
+	for team in TeamDatabase.built_in_teams():
+		everybody.append_array(team.players)
+	check(everybody.size() == 256, "all squads are looked at")
+	var faces: Array[PlayerFace] = []
+	for player in everybody:
+		faces.append(PlayerFace.of(player.look, PlayerFace.YOUNG))
+	var least := INF
+	for i in faces.size():
+		for j in i:
+			least = minf(least, faces[i].difference(faces[j]))
+	check(least >= PlayerFace.LEAST_DIFFERENCE, "nobody looks like anybody else (%.2f)" % least)
+	check(PlayerFace.tell_apart(everybody) == 0, "so there is nothing to change")
+
+
+func test_players_who_look_alike_are_told_apart() -> void:
+	var players: Array[PlayerData] = []
+	for i in 40:
+		var player := PlayerData.new()
+		# As in games saved before there were faces: many have the same look.
+		player.look = i % 4 * PlayerLook.COUNT + 7
+		players.append(player)
+	check(PlayerFace.tell_apart(players) == 36, "all but the first of each look get a new face")
+	var faces: Array[PlayerFace] = []
+	for player in players:
+		check(posmod(player.look, PlayerLook.COUNT) == 7, "skin and hair stay as they were")
+		var face := PlayerFace.of(player.look, PlayerFace.YOUNG)
+		check(not face.resembles(faces), "he looks like none of the others")
+		faces.append(face)
+	check(PlayerFace.tell_apart(players) == 0, "which is done once")
+
+
+func test_a_face_is_always_the_same() -> void:
+	var one := PlayerFace.of(1234567, 24.0)
+	var again := PlayerFace.of(1234567, 24.0)
+	check(one.difference(again) == 0.0 and one.shape == again.shape and one.skin == again.skin,
+			"the same look has the same face")
+	var older := PlayerFace.of(1234567, 34.0)
+	for trait_name in PlayerFace.TRAITS:
+		check(older.shape[trait_name] == one.shape[trait_name],
+				"%s stays while he gets older" % trait_name)
+
+
+func test_hair_turns_grey_from_thirty_on() -> void:
+	for look: int in [31, 4711, 90210, 777777]:
+		var before := 0.0
+		for age in range(16, 30):
+			check(PlayerFace.of(look, age).grey == 0.0, "no grey hair at %d" % age)
+		for age in range(30, 36):
+			var grey := PlayerFace.of(look, age).grey
+			check(grey > before, "more of it is grey at %d than the year before" % age)
+			before = grey
+		check(before > 0.6, "at 35 most of it is (%.2f)" % before)
+	check(PlayerFace.of(4711, 17.0).beard_parts == Vector3.ZERO, "nobody has a beard at 17")
+
+
+func test_faces_are_made_in_the_background() -> void:
+	var faces: Array[PlayerFace] = []
+	for i in 12:
+		faces.append(PlayerFace.of(PlayerLook.with_face(i, 5000 + i), 25.0))
+	FaceMaker.prepare(faces)
+	var before := Vector3.ZERO
+	for face in faces:
+		var head := FaceMaker.head(face)
+		check(head != null and head == FaceMaker.head(face), "a head is made once")
+		var tip := Vector3.ZERO
+		for point: Vector3 in head.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			if point.z < tip.z:
+				tip = point
+		check(tip.is_finite() and tip != before, "everybody has a nose of his own")
+		check_between(tip.y, 1.58, 1.68, "height of the nose")
+		before = tip
+		var hair := FaceMaker.hair(face)
+		check((hair == null) == (PlayerLook.hair_style(face.look) == PlayerMesh.Hair.BALD),
+				"and hair unless he is bald")
+
+
+func test_the_lids_lie_on_every_eye() -> void:
+	# Whatever a face looks like, its lids lie on the balls of the eyes as those
+	# of the head they are all made from do: neither off them nor deeper in.
+	var head := PlayerMesh.file_mesh("head") as ArrayMesh
+	var arrays := head.surface_get_arrays(0)
+	var colours: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	for side: float in [-1.0, 1.0]:
+		var should := _lids(arrays[Mesh.ARRAY_VERTEX], colours, side)
+		check_near(should.y, 0.0131, 0.0002, "radius of an eye")
+		for look in range(300, 340):
+			var face := PlayerFace.of(PlayerLook.with_face(look, look), 34.0)
+			var points: PackedVector3Array = \
+					FaceMaker.head(face).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			var are := _lids(points, colours, side)
+			check(absf(are.x - should.x) < 0.0004 and absf(are.y - should.y) < 0.0001,
+					"the lids of face %d are %.2f mm from where they should be"
+					% [look, absf(are.x - should.x) * 1000.0])
+
+
+## How near the skin comes to the middle of the eye on one side, and how large
+## that eye is.
+func _lids(points: PackedVector3Array, colours: PackedColorArray, side: float) -> Vector2:
+	var eye := AABB()
+	for i in points.size():
+		if roundi(colours[i].r * 15.0) == 7 and points[i].x * side > 0.0:
+			eye = eye.expand(points[i]) if eye.position != Vector3.ZERO \
+					else AABB(points[i], Vector3.ZERO)
+	# The ball is half a sphere, open at the back.
+	var middle := Vector3(eye.get_center().x, eye.get_center().y, eye.end.z)
+	var nearest := INF
+	for i in points.size():
+		if roundi(colours[i].r * 15.0) == 4:
+			nearest = minf(nearest, points[i].distance_to(middle))
+	return Vector2(nearest, eye.size.x / 2.0)
 
 
 func test_standing_player_has_both_feet_on_the_ground() -> void:

@@ -5,13 +5,19 @@ extends RefCounted
 ## knows his attributes; his name, number and looks are for the people
 ## watching.
 
+## The age of everybody who is not in a career.
+const USUAL_AGE := 25
+
 var name := ""
 var number := 1
 ## The position he is at home in.
 var role := PlayerSim.Role.KEEPER
 var attributes := PlayerAttributes.new()
-## Picks his skin tone and hair in the match view.
+## Picks his face, his skin and his hair: see PlayerLook.
 var look := 0
+## How old he looks. A career keeps it at his age. Outside a career no time
+## passes, so it is not saved with him.
+var age := USUAL_AGE
 
 
 ## One figure for how good he is in his position, from 0 to 1.

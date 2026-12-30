@@ -166,8 +166,7 @@ func show_player(place: int) -> void:
 	record.show_table([["", 1.8, HORIZONTAL_ALIGNMENT_LEFT], ["Matches", 1.0, right],
 			["Goals", 0.8, right]], _record_lines(one))
 	if team != null:
-		figure.show_figure(KitPalette.kit_of(team), one.data.look, one.data.number,
-				one.data.is_keeper())
+		figure.show_figure(KitPalette.kit_of(team), one.data, one.data.is_keeper())
 
 
 func _unhandled_input(event: InputEvent) -> void:
