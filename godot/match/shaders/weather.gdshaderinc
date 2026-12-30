@@ -56,6 +56,13 @@ void soak(inout vec3 colour, inout float roughness, float drinks, float up, floa
 	roughness = mix(roughness, min(roughness, mix(0.2, 0.42, drinks)), wet * 0.9);
 }
 
+// Somebody who has been out in the rain for a while: what he wears soaks it up
+// and gets darker (`drinks` 1), skin shines and hardly changes its colour (0).
+void drench(inout vec3 colour, inout float roughness, float drinks) {
+	colour *= 1.0 - mix(0.05, 0.34, drinks) * wetness;
+	roughness = mix(roughness, min(roughness, mix(0.36, 0.56, drinks)), wetness);
+}
+
 // All of it for a thing that stands in the open. Returns how much snow covers
 // it, for the caller to smooth its normal with.
 float weather(inout vec3 colour, inout float roughness, vec3 at, vec3 way, float drinks,

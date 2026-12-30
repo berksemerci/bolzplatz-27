@@ -6,6 +6,7 @@
 shader_type spatial;
 
 #include "player_light.gdshaderinc"
+#include "weather.gdshaderinc"
 
 const int EYE = 7;
 const int LASH = 8;
@@ -114,10 +115,12 @@ void fragment() {
 		colour = mix(colour, bristle * mix(0.75, 1.15, hairs.g), covered);
 		// Shade in the folds of skin is red, not grey.
 		colour *= mix(mix(vec3(0.72, 0.5, 0.45), vec3(0.6), covered), vec3(1.0), shape.b);
+		float oily = grain(UV2 * 170.0) * 0.6 + grain(UV2 * 520.0) * 0.4;
+		float rough = mix(0.72 - 0.16 * oily, 0.8, covered);
+		drench(colour, rough, covered * 0.8);
 		ALBEDO = as_colour(colour);
 		NORMAL_MAP = vec3(bend * 0.5 + 0.5, 1.0);
-		float oily = grain(UV2 * 170.0) * 0.6 + grain(UV2 * 520.0) * 0.4;
-		ROUGHNESS = mix(0.72 - 0.16 * oily, 0.8, covered);
+		ROUGHNESS = rough;
 		SPECULAR = mix(0.36, 0.15, covered);
 		AO = shape.b;
 		AO_LIGHT_AFFECT = 0.25;
