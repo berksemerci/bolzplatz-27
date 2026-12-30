@@ -75,16 +75,20 @@ def _pair(name, left):
     return name + '_L', name + '_R', left
 
 
-def _legs(out, share, p, left, follow=1.0, middle=.050):
+def _legs(out, share, p, left, follow=1.0, middle=.050, parted=False):
     """Hips, thigh, shin and foot for points of a leg or of a garment on it.
     `follow` is how far something loose goes along with the thigh, `middle`
-    how far from the centre it takes to belong to one leg."""
+    how far from the centre it takes to belong to one leg. Below the crotch
+    what is `parted` belongs to one leg however near the centre it is."""
     x, y, z = p.T
     ax = np.abs(x)
     # The crease in front is where the thigh folds against the belly; at the
     # back the seat stays with the hips for longer.
     crease = .905 - .035 * smoothstep(.01, -.07, z) + .20 * np.maximum(0, ax - .10)
-    down = smoothstep(crease + .095, crease - .085, y) * smoothstep(-.012, middle, ax) * follow
+    one_leg = smoothstep(-.012, middle, ax)
+    if parted:
+        one_leg = np.maximum(one_leg, smoothstep(.785, .720, y))
+    down = smoothstep(crease + .095, crease - .085, y) * one_leg * follow
     end = np.maximum(0, 2 * down - 1)
     begin = np.maximum(0, 1 - 2 * down)
     out.take('HIPS', share * begin)
@@ -145,7 +149,7 @@ def weights(part, rest):
         out.take(_pair('WRIST', left), 1 - hand)
         out.take(_pair('HAND', left), hand)
     elif part in ('shorts', 'leg', 'sock'):
-        _legs(out, one, p, left)
+        _legs(out, one, p, left, parted=True)
     elif part == 'boot':
         toes = smoothstep(.088, .128, z)
         out.take(_pair('FOOT', left), 1 - toes)

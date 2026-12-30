@@ -6,7 +6,8 @@ extends Node3D
 ## out of everybody's way, and comes onto the pitch to whoever is to see a
 ## card.
 
-const LOOK := 21
+const LOOK := 11 + 27 * PlayerLook.COUNT
+const AGE := 33.0
 const KITS: Array[Color] = [Color(0.07, 0.07, 0.08), Color(0.93, 0.8, 0.08),
 	Color(0.35, 0.68, 0.86), Color(0.86, 0.36, 0.1)]
 const SHORTS := Color(0.06, 0.06, 0.07)
@@ -61,7 +62,7 @@ func build(shirts: Array[Color], pitch: Pitch) -> void:
 			best_distance = nearest
 			best = kit
 	_view = PlayerView.new()
-	_view.setup(best, SHORTS, LOOK, 0, false, SHORTS)
+	_view.setup(best, SHORTS, LOOK, 0, false, SHORTS, AGE)
 	add_child(_view)
 	var box := BoxMesh.new()
 	box.size = CARD_SIZE
