@@ -5,10 +5,9 @@ extends RefCounted
 ## with him what only the years bring: his age, what he has played and
 ## scored, and how he changed last summer.
 ##
-## Age lives here and not in PlayerData. Outside a career no time passes, so
-## an age would mean nothing to a quick match or to the team editor; and a
-## career needs more than an age for every player, all of which belongs in
-## one place.
+## His age is kept here, with all the rest that a career needs to know about a
+## player. Outside a career no time passes. PlayerData.age only says how old he
+## is drawn, and always follows this one.
 
 const UNKNOWN := -1
 
@@ -19,9 +18,15 @@ enum Group { KEEPER, DEFENDER, FORWARD }
 ## matches are counted by it, so two players of the same name stay apart.
 var id := 0
 ## Name, number, position, ratings and look: what the rest of the game knows.
-var data := PlayerData.new()
+var data := PlayerData.new():
+	set(value):
+		data = value
+		data.age = age
 ## His age in the season that is being played.
-var age := 24
+var age := 24:
+	set(value):
+		age = value
+		data.age = age
 ## The rating he can grow to at best. It is not meant to be shown: what a
 ## person sees of a youngster is what he can do today.
 var potential := 0.6
@@ -51,6 +56,10 @@ var retiring := false
 ## name, by how much. Empty for somebody who has not been through a summer
 ## with this career.
 var changes := {}
+
+
+func _init() -> void:
+	data.age = age
 
 
 func rating() -> float:

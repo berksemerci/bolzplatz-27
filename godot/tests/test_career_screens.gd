@@ -1465,6 +1465,8 @@ func test_numbers_are_written_as_people_read_them() -> void:
 	check(DevelopmentRow.season_word(member) == "One more season", "or that one is left")
 	member.retiring = true
 	check(DevelopmentRow.season_word(member) == "Stops", "or none")
+	member.form = 0.8
+	check(CareerText.form_note(member) == "", "whoever stops learns nothing from a poor season")
 
 
 ## Every text on a screen, from top to bottom.

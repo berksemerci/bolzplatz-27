@@ -28,6 +28,9 @@ static func worth_note() -> String:
 ## What there is to say about the last summer of a player: how his season went,
 ## and what that did to what he learned.
 static func form_note(member: CareerPlayer) -> String:
+	# Whoever stops has nothing left to learn.
+	if member.retiring:
+		return ""
 	match SeasonForm.title(member.form):
 		"Good season":
 			return "He had a good season and learned faster for it."

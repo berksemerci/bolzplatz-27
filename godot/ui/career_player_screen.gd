@@ -54,6 +54,8 @@ func build() -> void:
 	var stand := Ui.column(4)
 	parts.add_child(stand)
 	figure = FigureView.new(170.0, 236.0)
+	# His face shows how old he is: the lines, and the hair that turns grey.
+	figure.close_up = true
 	stand.add_child(figure)
 	var names := PackedStringArray()
 	for i in people.size():

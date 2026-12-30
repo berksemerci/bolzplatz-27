@@ -49,10 +49,11 @@ code nor data.
   Division up, with newcomers, swaps with other teams, and a target for every
   season.
 - Players who age. They get better up to 28, hold until 32 and then lose pace,
-  strength and spring while their skill still grows. Everybody plays his last
-  season at 35, and a youngster of 18 from the club's own youth has his place.
-  Those of a good season learn faster than those of a poor one. The better a
-  division, the older the players in it.
+  strength and spring while their skill still grows. Their hair turns grey from
+  30 on, and nobody looks like anybody else. Everybody plays his last season at
+  35, and a youngster of 18 from the club's own youth has his place. Those of a
+  good season learn faster than those of a poor one. The better a division, the
+  older the players in it.
 - A ground of your own in the career. It begins as an empty lot with rubbish
   bins for goals on bare earth. Matches bring in money, more for those who
   win, and money builds it up in sixty small steps: goals and nets, surface,

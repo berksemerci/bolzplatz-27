@@ -506,20 +506,19 @@ and deleted, and the game asks before it deletes one. A new team starts with
 a name, two kits and a squad drawn at random, or as a copy of any other team.
 
 The editor has three tabs. "Team" has the name, the three letters for the
-scoreboard (suggested from the name until they are set by hand) and the
-ground the team is at home at. "Kits" has shirt, shorts and socks of both
-kits, from a palette of thirty-two colours or mixed from hue, saturation and
-brightness. The kits are drawn as they are chosen, and a warning says when
-the two shirts look so much alike that there would be no kit to change into.
-"Squad" has the eight players. The first five start, in the order
-goalkeeper, two defenders, two forwards: a player has the position of his
-place, and two players change places with the arrows beside them, or with X
-on a gamepad. Each player has a screen of his own for his name, his number
-(no number twice), the position of a substitute, his look (five complexions,
-eight hair styles and his own face or one of sixty others, shown on the figure
-of the match) and his ten
-ratings. "Random" draws a name, a player or the whole squad; the names are
-put together from the same invented parts as those of the game's teams.
+scoreboard (suggested from the name until they are set by hand) and the ground
+the team is at home at. "Kits" has shirt, shorts and socks of both kits, from a
+palette of thirty-two colours or mixed from hue, saturation and brightness. The
+kits are drawn as they are chosen, and a warning says when the two shirts look
+so much alike that there would be no kit to change into. "Squad" has the eight
+players. The first five start, in the order goalkeeper, two defenders, two
+forwards: a player has the position of his place, and two players change places
+with the arrows beside them, or with X on a gamepad. Each player has a screen
+of his own for his name, his number (no number twice), the position of a
+substitute, his look (five complexions, eight hair styles and his own face or
+one of sixty others, shown on the figure of the match) and his ten ratings.
+"Random" draws a name, a player or the whole squad; the names are put together
+from the same invented parts as those of the game's teams.
 
 Nothing is saved before "Save" is pressed, and leaving with changes asks
 first. A team with something wrong (no name, a name another team has, fewer
@@ -978,9 +977,9 @@ those anybody gets. Over twenty seasons, in 24 careers each:
 
 | Plays better by | Second | First | Champions | Seasons there | Relegated |
 |---|---|---|---|---|---|
-| 0.15 (wins 62 % against equals) | season 2 | season 4 | season 7, all | 59 % | 7 % |
-| 0.07 | season 2 | season 5, 92 % | season 12, 38 % | 14 % | 19 % |
-| 0.00 | season 4 | season 10, 42 % | never | 0 % | 15 % |
+| 0.15 (wins 65 % against equals) | season 2 | season 3 | season 4, all | 80 % | 1 % |
+| 0.07 | season 2 | season 3 | season 6, all | 65 % | 8 % |
+| 0.00 | season 3 | season 6, 96 % | season 12, 71 % | 18 % | 16 % |
 
 The seasons are those in which the division is reached for the first time, in
 the middle of the careers that reach it, with how many of them do. "Relegated"
@@ -1001,18 +1000,19 @@ which every coin is spent at once on whatever costs least next:
 
 | Plays better by | Steps built after season 1 | 2 | 4 | 6 | 8 | Ground complete in season | Longest wait |
 |---|---|---|---|---|---|---|---|
-| 0.40 (wins nearly always) | 18 | 31 | 55 | 60 | 60 | 5 to 6 | 3 matches |
-| 0.15 | 15 | 23 | 42 | 57 | 60 | 6 to 8 | 3 matches |
-| 0.07 | 13 | 20 | 34 | 48 | 58 | 7 to 10 | 5 matches |
-| 0.00 | 11 | 17 | 25 | 38 | 49 | 9 to 13 | 5 matches |
-| -0.10 | 10 | 14 | 21 | 28 | 38 | 13 to 15 | 7 matches |
+| 0.40 (wins nearly always) | 19 | 31 | 56 | 60 | 60 | 5 | 3 matches |
+| 0.15 | 15 | 24 | 46 | 60 | 60 | 6 | 3 matches |
+| 0.07 | 14 | 21 | 40 | 56 | 60 | 6 to 8 | 4 matches |
+| 0.00 | 12 | 18 | 30 | 45 | 58 | 7 to 10 | 4 matches |
+| -0.10 | 10 | 15 | 23 | 34 | 46 | 10 to 12 | 6 matches |
 
-"Longest wait" is the most matches in a row after which nothing at all could
-be built, in the middle of the careers. Those who watch bring in 6 % of the
-income of a first season and 80 to 90 % once there are stands; the kiosk and
-the advertisers bring a third of all income to a team that wins, and next to
-nothing to one that loses. Whoever builds the stands before anything else is
-not done sooner. `tools/ground_report.gd` plays such careers in a few seconds:
+"Longest wait" is the most matches in a row after which nothing at all could be
+built, in the middle of the careers. Those who watch bring in 6 % of the income
+of a first season and 80 to 90 % once there are stands; the kiosk and the
+advertisers bring a third of all income to a team that wins, and hardly
+anything in its first seasons to one that loses. Whoever builds the stands
+before anything else is not done sooner. `tools/ground_report.gd` plays such
+careers in a few seconds:
 
 ```
 godot --headless --path . --script res://tools/ground_report.gd -- 16 24 --better=0.15
@@ -1027,6 +1027,13 @@ other one by the name with a number after it. The length of a half and the
 level of the computer are kept with the career; a file from before they were
 is read with the usual ones. A career from before there were four divisions
 cannot go on; its file is left alone, and the screen says how many there are.
+
+A player is drawn as old as he is: `PlayerData.age` always follows
+`CareerPlayer.age`, and from 30 on his hair turns grey. Nobody in a career looks
+like anybody else. Whoever comes in a summer gets a face none of the others has
+(`PlayerFace.tell_apart`), and those who are there keep theirs for as long as
+the career lasts. A career from before there were faces is given them when it is
+loaded.
 
 ## Playing a career
 

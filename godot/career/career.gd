@@ -137,6 +137,9 @@ var _records := {}
 var _retired: Array[Dictionary] = []
 ## The youngsters the person's team can still take this summer.
 var _newcomers: Array[CareerPlayer] = []
+## Youngsters who have just been made and may still look like somebody else:
+## see _tell_apart().
+var _unseen: Array[CareerPlayer] = []
 var _offers: Array[SwapOffer] = []
 ## True once a swap the person asked for has been made this summer.
 var _asked := false
@@ -166,6 +169,7 @@ static func create(entrants: Array[TeamData], own_team_id: String, seed_value: i
 	for entrant in career.teams:
 		career._hand_out_ages(entrant)
 		career._fill_up(entrant)
+	career._tell_apart()
 	career.target = career._expectation()
 	return career
 
@@ -726,6 +730,7 @@ static func from_dict(values: Dictionary) -> Career:
 	career._last_id = SavedValues.whole(values, "last_id")
 	for key: int in keys:
 		career._last_id = maxi(career._last_id, key)
+	career._tell_apart()
 	return career
 
 
@@ -1085,6 +1090,7 @@ func _say_goodbye() -> void:
 			# Careers of an earlier version have older players.
 			if member.retiring or member.age > Development.LAST_AGE:
 				_follow(entrant, member, levels, taken)
+	_tell_apart()
 	stage = Stage.RETIREMENTS
 
 
@@ -1135,7 +1141,30 @@ func _youngster(entrant: TeamData, role: PlayerSim.Role, levels: Array[float],
 		youngster.data.name = TeamDatabase.make_name(rng)
 	taken[youngster.data.name] = true
 	youngster.id = _next_id()
+	_unseen.append(youngster)
 	return youngster
+
+
+## Gives another face to everybody who could be taken for somebody else of the
+## career. Those who have just come are the last to be asked, so that nobody
+## who has been seen ever changes; and the players of the person's team are the
+## first, so that they start with the faces they have in the editor.
+func _tell_apart() -> void:
+	var players: Array[PlayerData] = []
+	var own := own_team()
+	if own != null:
+		players.append_array(own.players)
+	for entrant in teams:
+		if entrant != own:
+			players.append_array(entrant.players)
+	for newcomer in _newcomers:
+		players.append(newcomer.data)
+	for youngster in _unseen:
+		if players.has(youngster.data):
+			players.erase(youngster.data)
+			players.append(youngster.data)
+	_unseen.clear()
+	PlayerFace.tell_apart(players)
 
 
 ## The third step: the teams of the computer renew themselves, so that every
@@ -1155,6 +1184,7 @@ func _bring_newcomers() -> void:
 		for i in NEWCOMERS:
 			_newcomers.append(_youngster(own_team(),
 					rng.randi_range(0, MatchSim.TEAM_SIZE - 1) as PlayerSim.Role, levels, taken))
+	_tell_apart()
 	stage = Stage.NEWCOMERS
 
 
@@ -1330,6 +1360,8 @@ func _settle_newcomers(everything: bool) -> void:
 			for signing in _plan(_squad(own), _newcomers):
 				_replace(own, signing[1], signing[0])
 	_newcomers.clear()
+	if not _unseen.is_empty():
+		_tell_apart()
 
 
 ## The fourth step: one or two other teams offer a swap, if they find one
