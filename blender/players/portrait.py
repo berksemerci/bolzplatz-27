@@ -39,7 +39,11 @@ SIZE = 1024
 SKIN, EYE, LASH = 4 / 15, 7 / 15, 8 / 15
 HEAD_TRIANGLES = 4600
 LARGER = 1.05
-HAIR_TRIANGLES = {'short': 2600, 'cropped': 1500, 'curls': 4600, 'bun': 2500, 'long': 2600}
+HAIR_TRIANGLES = {'short': 2600, 'cropped': 1500, 'curls': 4600, 'bun': 2500, 'long': 2600,
+                  'parted': 2600, 'afro': 3000}
+## Styles of single curls, which are too much for few triangles: only tufts are
+## left of them.
+CURLY = ('curls', 'afro')
 
 
 def _side(q):
@@ -205,7 +209,8 @@ def build_head():
     x, y, z = q[:, 0], q[:, 1] - H.MIDDLE, q[:, 2]
     dots = smoothstep(.56, .70, noise(*(q * 1500).T, 41)) * R.beard_area(x, y, z)
     u, w = H.brow_place(q)
-    brow = (1 - .5 * np.clip(np.abs(w), 0, 1.9)) * smoothstep(-.06, .02, u) * smoothstep(1.10, .98, u)
+    brow = (1 - .5 * np.clip(np.abs(w), 0, 1.9)) * smoothstep(-.06, .02, u) * smoothstep(1.10,
+                                                                                         .98, u)
     brow = brow * (z > .03)
 
     def picture(*columns):
@@ -270,19 +275,21 @@ def build_hair(style):
     low = mesh_object('hair', v, f)
     m = low.modifiers.new('r', 'REMESH')
     m.mode = 'VOXEL'
-    m.voxel_size = .0028 if style == 'curls' else .0016
-    if style == 'curls':
-        # Single curls are too much for few triangles: only tufts are left.
+    m.voxel_size = {'curls': .0032, 'afro': .0028}.get(style, .0016)
+    if style in CURLY:
         m = low.modifiers.new('s', 'SMOOTH')
-        m.factor, m.iterations = .5, 6
+        m.factor, m.iterations = .5, 10
     evaluated(low)
     drop_crumbs(low, 2000)
     reduce(low, 60000)
     drop_faces(low, lambda c, n: scalp.at(c) < .0006)
+    # No tip of a curl touches the forehead.
+    drop_faces(low, lambda c, n: ((scalp.at(c) < .0045) & (R.AREA[style](c) < -.006)
+                                  & (c[:, 2] > .04)))
     drop_crumbs(low, 200)
     whole_v, whole_f = positions(low).copy(), faces_of(low)
     reduce(low, HAIR_TRIANGLES[style])
-    drop_crumbs(low, 12)
+    drop_crumbs(low, 60 if style in CURLY else 12)
     unfold(low, whole_v, whole_f)
     tail = style == 'long'
 
@@ -298,7 +305,7 @@ def build_hair(style):
     unwrap(low, pieces, lambda q: q[:, 1])
     pack([low], {})
     high = mesh_object('high', v, f)
-    reach = {'curls': .0060, 'cropped': .0030}.get(style, .0040)
+    reach = {'curls': .0060, 'afro': .0060, 'cropped': .0030}.get(style, .0040)
     normal, shade = shape_maps([(low, [high])], SIZE * 2, {'hair': reach}, 48)
     low.hide_render = False
     paint_vertices(high, np.repeat(light[:, None] / 1.7, 3, 1), emission=True)
@@ -316,7 +323,7 @@ def build_hair(style):
     # How far inside the hairline: there the shader lets the hair thin out.
     inside = R.as_channel(R.AREA[style](q))
     inside = np.maximum(inside, smoothstep(.004, .010, scalp.at(q)))
-    if style == 'curls':
+    if style in CURLY:
         # Curls hang over their hairline at the sides.
         inside = np.maximum(inside, np.abs(np.arctan2(q[:, 0], q[:, 2] + .015)) > .8)
     colour = np.c_[swing, inside, np.zeros(n), np.ones(n)]

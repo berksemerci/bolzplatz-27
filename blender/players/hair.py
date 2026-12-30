@@ -143,6 +143,8 @@ AREA = {
     'curls': lambda q: hairline(q, .062, .002, -.004, -.040),
     'bun': lambda q: hairline(q, .064, .001, .004, -.036),
     'long': lambda q: hairline(q, .064, .001, .004, -.036),
+    'parted': lambda q: hairline(q, .065, .006, -.014, -.040),
+    'afro': lambda q: hairline(q, .062, .001, -.002, -.038),
 }
 
 
@@ -204,6 +206,80 @@ def short(head, rng):
                      lambda t: -.0010 + (.0025 + up) * np.sin(np.pi * min(1, t * .90)), 20)
         parts.append(locks(head, paths, rng.uniform(.0030, .0054, n), rng.uniform(.0014, .0022, n),
                            rng, 4, 12, .10))
+    return together(parts)
+
+
+def parted(head, rng):
+    """Combed to both sides of a parting, clipped at the sides."""
+    area = AREA['parted']
+    q = scatter(head, 3400, rng, area)
+    angle = np.abs(np.arctan2(q[:, 0], q[:, 2] + .015))
+    h = q[:, 1] - MIDDLE
+    on_top = h > .060
+    parts = [undercoat(head, area, .0030),
+             _short_sides(head, rng, q[~on_top & (angle > 1.02)])]
+    crown = q[on_top]
+    crown = crown[rng.uniform(0, 1, len(crown)) < .62]
+    for share, stand, length in ((1, .0040, .046), (.75, .0072, .058), (.45, .0098, .062)):
+        p0 = crown[rng.permutation(len(crown))[:int(len(crown) * share)]]
+        n = len(p0)
+        # The parting runs back over the left eye and ends at the crown.
+        off = p0[:, 0] - .033
+        side = np.where(off > 0, 1.0, -1.0)
+        there = smoothstep(-.055, -.020, p0[:, 2])
+        front = smoothstep(.000, .060, p0[:, 2])
+        lean = rng.normal(0, .07, (n, 3))
+        phase = rng.uniform(0, 6.28, n)
+
+        def way(p, t):
+            wave = .10 * np.sin(phase + 4 * t)
+            return np.stack([side * there * (1.0 - .25 * t) + wave,
+                             (.30 * front - .55 * t) * there,
+                             -.30 - .55 * (1 - there) - .35 * t + wave], 1) + lean
+
+        close = smoothstep(.001, .016, np.abs(off))
+        up = stand * (.30 + .70 * close) * (.8 + .5 * front * (side < 0)) * rng.uniform(.85, 1.15,
+                                                                                        n)
+        reach = np.where(side > 0, .55, 1.0) * length * rng.uniform(.8, 1.1, n)
+        paths = grow(head, p0, way, reach,
+                     lambda t: -.0010 + (.0022 + up) * np.sin(np.pi * min(1, .12 + t * .80)), 20)
+        parts.append(locks(head, paths, rng.uniform(.0028, .0046, n), rng.uniform(.0011, .0018, n),
+                           rng, 4, 12, .12))
+    return together(parts)
+
+
+def afro(head, rng):
+    """A round, even head of tight curls."""
+    area = AREA['afro']
+    middle, size = np.array([0, MIDDLE + .034, -.014]), np.array([.097, .104, .115])
+    g = Field(middle - size - .01, middle + size + .01, .0018)
+    x, y, z = g.grid()
+    q = np.stack([np.broadcast_to(a, g.d.shape).ravel() for a in (x, y, z)], 1)
+    ball = (np.linalg.norm((q - middle) / size, axis=1) - 1) * .108
+    edge = -.8 * area(q)
+    # The ball of hair is rounded off where it meets the hairline.
+    k = .030
+    h = np.clip(.5 + .5 * (ball - edge) / k, 0, 1)
+    whole = edge * (1 - h) + ball * h + k * h * (1 - h)
+    g.d = whole.reshape(g.d.shape).astype(F32)
+    v, f = g.mesh()
+    parts = [undercoat(head, area, .0046, .70), (v, f, np.full(len(v), .70))]
+    n = 3600
+    steps = 16
+    start = v[rng.permutation(len(v))[:n]]
+    n = len(start)
+    up = unit((start - middle) / size ** 2)
+    t = np.linspace(0, 1, steps)
+    side = unit(np.cross(up, rng.normal(0, 1, (n, 3))))
+    other = np.cross(up, side)
+    a = rng.uniform(0, 6.28, (n, 1)) + rng.uniform(1.0, 1.7, (n, 1)) * 2 * np.pi * t[None]
+    r = rng.uniform(.0026, .0050, (n, 1)) * np.interp(t, [0, .3, 1], [.7, 1, .5])[None]
+    out = rng.uniform(.0010, .0060, (n, 1)) * np.sin(np.pi * t)[None] - .001
+    paths = (start[:, None] + up[:, None] * out[..., None]
+             + side[:, None] * (np.cos(a) * r)[..., None]
+             + other[:, None] * (np.sin(a) * r)[..., None])
+    parts.append(locks(head, paths, np.full(n, .0019), np.full(n, .0016), rng, 3, 8, .4,
+                       lambda p: np.repeat(start[:, None], steps, 1)))
     return together(parts)
 
 
@@ -329,7 +405,8 @@ def long(head, rng):
     return together(parts)
 
 
-STYLES = {'short': short, 'cropped': cropped, 'curls': curls, 'bun': bun, 'long': long}
+STYLES = {'short': short, 'cropped': cropped, 'curls': curls, 'bun': bun, 'long': long,
+          'parted': parted, 'afro': afro}
 
 
 # --- beard ------------------------------------------------------------------------------

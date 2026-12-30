@@ -479,7 +479,7 @@ goalkeeper, two defenders, two forwards: a player has the position of his
 place, and two players change places with the arrows beside them, or with X
 on a gamepad. Each player has a screen of his own for his name, his number
 (no number twice), the position of a substitute, his look (five complexions,
-six hair styles and his own face or one of sixty others, shown on the figure
+eight hair styles and his own face or one of sixty others, shown on the figure
 of the match) and his seven
 ratings. "Random" draws a name, a player or the whole squad; the names are
 put together from the same invented parts as those of the game's teams.

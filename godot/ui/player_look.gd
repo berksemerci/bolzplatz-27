@@ -5,11 +5,11 @@ extends RefCounted
 ## editor can name it and step through it.
 ##
 ## Skin, hair colour and boots come from the number's remainder by five, the
-## hair style from its remainder by six. So there are five complexions and six
-## hair styles, and every pair of them is one number from 0 to 29. How often 30
-## goes into a look is the number of its face: from that, PlayerFace shapes a
-## head that nobody else has. The figure of the match (PlayerView.setup) asks
-## this class.
+## hair style from its remainder by eight. So there are five complexions and
+## eight hair styles, and every pair of them is one number from 0 to 39. How
+## often 40 goes into a look is the number of its face: from that, PlayerFace
+## shapes a head that nobody else has. The figure of the match
+## (PlayerView.setup) asks this class.
 
 const COMPLEXIONS := 5
 const HAIR_STYLES := PlayerMesh.Hair.COUNT
@@ -19,10 +19,13 @@ const COUNT := COMPLEXIONS * HAIR_STYLES
 const FACES := 30000000
 ## The highest number a look can be.
 const LAST := COUNT * FACES - 1
-## How often each hair style is seen, of twenty men.
-const HAIR_SHARES: PackedInt32Array = [6, 6, 3, 1, 2, 2]
+## How often each hair style is seen, of twenty men with each complexion.
+const HAIR_SHARES: Array[PackedInt32Array] = [
+	[6, 4, 2, 1, 1, 5, 0, 1], [6, 4, 3, 1, 1, 4, 0, 1], [4, 6, 3, 1, 1, 1, 2, 2],
+	[2, 7, 3, 1, 1, 0, 4, 2], [6, 4, 2, 1, 1, 5, 0, 1]]
 ## The hair styles in the order of PlayerMesh.Hair.
-const HAIR_NAMES: PackedStringArray = ["Short", "Cropped", "Curls", "Bun", "Long", "Bald"]
+const HAIR_NAMES: PackedStringArray = [
+	"Short", "Cropped", "Curls", "Bun", "Long", "Parted", "Afro", "Bald"]
 
 
 ## Which of the five sets of skin, hair colour and boots a look has.
@@ -46,7 +49,7 @@ static func skin(look: int) -> Color:
 
 
 static func hair(look: int) -> Color:
-	return PlayerView.HAIR_COLOURS[posmod(look * 3 + 1, PlayerView.HAIR_COLOURS.size())]
+	return PlayerView.HAIR_COLOURS[posmod(look, PlayerView.HAIR_COLOURS.size())]
 
 
 static func eyes(look: int) -> Color:
@@ -71,8 +74,9 @@ static func of(wanted_complexion: int, wanted_hair: int, wanted_face := 0) -> in
 static func drawn(pair: int, chance: int) -> int:
 	@warning_ignore("integer_division")
 	var left := pair / COMPLEXIONS % 20
-	for style in HAIR_SHARES.size():
-		left -= HAIR_SHARES[style]
+	var shares := HAIR_SHARES[posmod(pair, COMPLEXIONS)]
+	for style in shares.size():
+		left -= shares[style]
 		if left < 0:
 			return of(pair, style, chance)
 	return of(pair, 0, chance)

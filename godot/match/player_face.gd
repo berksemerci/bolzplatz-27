@@ -47,6 +47,10 @@ const YOUNG := 24.0
 ## Two faces that differ by less than this could be taken for each other.
 const LEAST_DIFFERENCE := 0.85
 
+## Some with fair skin have hair of these colours.
+const FAIR := Color(0.72, 0.55, 0.3)
+const RED := Color(0.5, 0.22, 0.09)
+
 enum Beard { NONE, STUBBLE, MOUSTACHE, CHIN, SHORT, FULL }
 ## How many of a hundred men wear their beard like that.
 const BEARDS: Array[int] = [30, 27, 5, 12, 16, 10]
@@ -150,8 +154,16 @@ func _choose_colours(rng: RandomNumberGenerator) -> void:
 			if rng.randf() < 0.5 else Color(tone.r * 0.95, tone.g * 0.96, tone.b * 0.99), rng.randf())
 	skin = skin.darkened(maxf(0.0, rng.randf_range(-0.10, 0.16)))
 	var colour := PlayerLook.hair(look)
-	hair = colour.darkened(rng.randf_range(0.0, 0.35)) if rng.randf() < 0.5 \
-			else colour.lightened(rng.randf_range(0.0, 0.10))
+	var light := smoothstep(0.55, 0.75, tone.get_luminance())
+	var kind := rng.randf()
+	if kind < 0.2 * light:
+		hair = colour.lerp(FAIR, rng.randf_range(0.5, 1.0))
+	elif kind < 0.32 * light:
+		hair = colour.lerp(RED, rng.randf_range(0.5, 1.0))
+	elif kind < 0.65:
+		hair = colour.darkened(rng.randf_range(0.0, 0.45))
+	else:
+		hair = colour.lightened(rng.randf_range(0.0, 0.06))
 	eyes = PlayerLook.eyes(look).lightened(rng.randf_range(0.0, 0.15))
 	brows = rng.randf_range(0.15, 1.0)
 	lips = rng.randf_range(0.2, 1.0)

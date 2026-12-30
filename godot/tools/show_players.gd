@@ -166,11 +166,11 @@ func _portraits() -> void:
 
 ## Every look a player can have.
 func _looks() -> void:
-	_look(Vector3(0.0, 2.6, 9.4), Vector3(0.0, 1.05, -1.0), 30.0)
+	_look(Vector3(0.0, 2.9, 9.8), Vector3(0.0, 1.35, -1.0), 31.0)
 	for i in PlayerLook.COUNT:
 		var column := i % 10
 		var row := i / 10
-		_add([RED, BLUE, YELLOW][row], WHITE, i, i + 1,
+		_add([RED, BLUE, YELLOW, GREEN][row], WHITE, PlayerLook.with_face(i, i), i + 1,
 				Vector3((column - 4.5) * 0.85, row * 0.55, 0.6 - row * 1.5), 0.2)
 
 

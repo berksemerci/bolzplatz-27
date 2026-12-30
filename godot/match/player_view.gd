@@ -22,8 +22,8 @@ const SKIN_TONES: Array[Color] = [
 	Color(0.87, 0.68, 0.57), Color(0.78, 0.57, 0.43), Color(0.6, 0.42, 0.3),
 	Color(0.4, 0.27, 0.19), Color(0.83, 0.62, 0.48)]
 const HAIR_COLOURS: Array[Color] = [
-	Color(0.13, 0.1, 0.08), Color(0.32, 0.21, 0.11), Color(0.78, 0.62, 0.32),
-	Color(0.06, 0.06, 0.07), Color(0.5, 0.27, 0.13)]
+	Color(0.5, 0.35, 0.18), Color(0.2, 0.13, 0.08), Color(0.09, 0.07, 0.06),
+	Color(0.06, 0.055, 0.055), Color(0.3, 0.19, 0.1)]
 const EYE_COLOURS: Array[Color] = [
 	Color(0.32, 0.2, 0.12), Color(0.36, 0.45, 0.52), Color(0.24, 0.14, 0.08),
 	Color(0.2, 0.12, 0.08), Color(0.38, 0.4, 0.26)]

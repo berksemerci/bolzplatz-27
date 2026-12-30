@@ -12,7 +12,7 @@ ones that follow:
                   the clothes, settled on the body by the cloth simulation
     kit           the figure from the neck down: meshes and textures
     head          the head all faces are made from: mesh, shapes and textures
-    hair:cropped ... (short, curls, bun, long)
+    hair:cropped ... (short, curls, bun, long, parted, afro)
                   one hair style each
     patterns      cloth, skin and digits that the shader lays over all of it
 

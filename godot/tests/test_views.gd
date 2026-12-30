@@ -656,7 +656,7 @@ func test_every_look_has_a_figure() -> void:
 		check(view.figure_meshes().size() <= 3, "look %d takes three meshes at most" % look)
 		triangles = maxi(triangles, count)
 		view.free()
-	check(triangles <= 23000, "no figure is too heavy (%d triangles)" % triangles)
+	check(triangles <= 24000, "no figure is too heavy (%d triangles)" % triangles)
 
 
 func test_the_head_has_every_trait() -> void:
@@ -698,7 +698,7 @@ func test_players_who_look_alike_are_told_apart() -> void:
 	for i in 40:
 		var player := PlayerData.new()
 		# As in games saved before there were faces: many have the same look.
-		player.look = i % 4 * 30 + 7
+		player.look = i % 4 * PlayerLook.COUNT + 7
 		players.append(player)
 	check(PlayerFace.tell_apart(players) == 36, "all but the first of each look get a new face")
 	var faces: Array[PlayerFace] = []

@@ -25,7 +25,7 @@ enum Helper {
 	GROIN_L, GROIN_R, KNEE_L, KNEE_R, TOES_L, TOES_R,
 	TWIST_L, TWIST_R, WRIST_L, WRIST_R, END }
 
-enum Hair { SHORT, CROPPED, CURLS, BUN, LONG, BALD, COUNT }
+enum Hair { SHORT, CROPPED, CURLS, BUN, LONG, PARTED, AFRO, BALD, COUNT }
 
 ## Joints of the standing figure. Left joints are mirrored in x. The scripts
 ## in blender/players/anatomy.py know the same joints.
