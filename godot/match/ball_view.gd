@@ -13,24 +13,26 @@ const NORMAL := preload("res://art/models/pitch/ball_normal.webp")
 ## How much larger than the real ball it is drawn.
 const DRAWN_SCALE := 1.1
 const SHADOW_SIZE := 0.62
+## In snow a white ball is not to be found.
+const WINTER_BALL := Color(1.0, 0.36, 0.05)
 
 var _shadow := MeshInstance3D.new()
+var _leather := StandardMaterial3D.new()
 
 
 func _init() -> void:
 	var scene := MODEL.instantiate()
 	mesh = (scene.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh
 	scene.free()
-	var material := StandardMaterial3D.new()
-	material.albedo_texture = COLOUR
-	material.normal_enabled = true
-	material.normal_texture = NORMAL
-	material.normal_scale = 0.8
-	material.roughness = 0.46
-	material.emission_enabled = true
-	material.emission_energy_multiplier = 0.05
-	material.emission_texture = COLOUR
-	material_override = material
+	_leather.albedo_texture = COLOUR
+	_leather.normal_enabled = true
+	_leather.normal_texture = NORMAL
+	_leather.normal_scale = 0.8
+	_leather.roughness = 0.46
+	_leather.emission_enabled = true
+	_leather.emission_energy_multiplier = 0.05
+	_leather.emission_texture = COLOUR
+	material_override = _leather
 
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(SHADOW_SIZE, SHADOW_SIZE)
@@ -44,6 +46,17 @@ func _init() -> void:
 
 func _process(_delta: float) -> void:
 	place_shadow()
+
+
+## Snow is played in with an orange ball; rain makes the usual one shine.
+func set_weather(weather: Weather.Kind) -> void:
+	var snows := weather == Weather.Kind.SNOW
+	_leather.albedo_color = WINTER_BALL if snows else Color.WHITE
+	_leather.emission = WINTER_BALL if snows else Color.BLACK
+	_leather.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY if snows \
+			else BaseMaterial3D.EMISSION_OP_ADD
+	_leather.emission_energy_multiplier = 0.16 if snows else 0.05
+	_leather.roughness = 0.2 if weather == Weather.Kind.RAIN else 0.46
 
 
 ## Turns the ball by its spin (radians per second) for `delta` seconds.

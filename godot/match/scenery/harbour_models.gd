@@ -8,8 +8,6 @@ extends BakedPlace
 
 const FOLDER := "res://art/models/harbour/"
 const QUAY_SHADER := "res://match/shaders/quay.gdshader"
-const WATER_SHADER := "res://match/shaders/water.gdshader"
-const SKY_SHADER := "res://match/shaders/mirrored_sky.gdshader"
 ## The height of the water and the two quays, as in blender/harbour/plan.py.
 const WATER := -0.95
 const FAR_EDGE := -80.0
@@ -52,7 +50,7 @@ const BOAT_PAINT: Array[Array] = [
 
 func _build() -> void:
 	folder = FOLDER
-	flat = ["Paving", "Water", "MirroredSky"]
+	flat = ["Paving"]
 	var view := _view
 	var fronts := view.plaster()
 	var first := view.rng.randi_range(0, fronts.size() - 1)
@@ -73,13 +71,10 @@ func _build() -> void:
 			material = walls
 		_show(part[0], mesh, material)
 		if REFLECTED.has(part[0]):
-			var below := _show(String(part[0]) + "Mirrored", mesh, material)
-			flat.append(String(below.name))
-			below.transform = Transform3D(Basis.from_scale(Vector3(1.0, -1.0, 1.0)),
-					Vector3(0.0, 2.0 * WATER, 0.0))
+			_mirror(part[0], mesh, material, WATER)
 	for part: Array in _meshes(FOLDER + "extras.glb"):
 		_extras[part[0]] = part[1]
-	_build_water()
+	_pour(FAR_EDGE, EDGE, WATER)
 	_place_extras(things)
 
 
@@ -98,43 +93,3 @@ func _place_extras(things: ShaderMaterial) -> void:
 		crane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	else:
 		Landmarks.build(_view, LANDMARK, 17.0)
-
-
-## The surface of the basin and the sky it shows.
-func _build_water() -> void:
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(620.0, EDGE - FAR_EDGE + 0.4)
-	var water := ShaderMaterial.new()
-	water.shader = load(WATER_SHADER)
-	water.set_shader_parameter("waves", load(FOLDER + "waves.webp"))
-	water.set_shader_parameter("shore", load(FOLDER + "shore.webp"))
-	_materials.append(water)
-	var surface := _show("Water", plane, water)
-	surface.position = Vector3(0.0, WATER, (EDGE + FAR_EDGE) * 0.5)
-	var bowl := SphereMesh.new()
-	bowl.radius = 330.0
-	bowl.height = 660.0
-	bowl.radial_segments = 24
-	bowl.rings = 11
-	var above := ShaderMaterial.new()
-	above.shader = load(SKY_SHADER)
-	_materials.append(above)
-	_sky_materials.append(above)
-	var below := _show("MirroredSky", _lower_half(bowl), above)
-	below.position.y = WATER - 0.05
-
-
-## The lower half of a ball.
-func _lower_half(ball: SphereMesh) -> Mesh:
-	var arrays := ball.get_mesh_arrays()
-	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-	var kept := PackedInt32Array()
-	for i in range(0, indices.size(), 3):
-		if maxf(points[indices[i]].y, maxf(points[indices[i + 1]].y,
-				points[indices[i + 2]].y)) < 1.0:
-			kept.append_array([indices[i], indices[i + 1], indices[i + 2]])
-	arrays[Mesh.ARRAY_INDEX] = kept
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh

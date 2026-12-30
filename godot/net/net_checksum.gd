@@ -25,7 +25,7 @@ static func state_bytes(sim: MatchSim) -> PackedByteArray:
 	for value: int in [sim.phase, sim.half, sim.score[0], sim.score[1], sim.shootout_score[0],
 			sim.shootout_score[1], sim.controller, sim.held_by, sim.pass_receiver,
 			sim.restart_type, sim.restart_team, sim.restart_taker, int(sim.restart_ready),
-			sim.last_touch_player, sim.advantage_team]:
+			sim.last_touch_player, sim.advantage_team, sim.forfeited_by]:
 		buffer.put_8(value)
 	for team in 2:
 		for seat in MatchSim.MAX_PEOPLE:

@@ -37,3 +37,21 @@ common/physics_ticks_per_second=60
 [rendering]
 
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=4
+lights_and_shadows/positional_shadow/soft_shadow_filter_quality=3
+environment/ssao/quality=3
+environment/ssao/half_size=false
+
+[shader_globals]
+
+wetness={
+"type": "float",
+"value": 0.0
+}
+snow={
+"type": "float",
+"value": 0.0
+}
+cloud_light={
+"type": "float",
+"value": 1.0
+}

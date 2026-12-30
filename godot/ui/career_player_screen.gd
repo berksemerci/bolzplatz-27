@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 class_name CareerPlayerScreen
 extends UiScreen
-## The page about one player of a career: who he is, what he can do and how
-## that changed last summer, and what he has played and scored this season,
-## in his career and for the person's team. Nothing can be changed here.
+## The page about one player of a career: who he is, what he can do with his
+## body and what with his skill, how that changed last summer, and what he has
+## played and scored this season, in his career and for the person's team.
+## Nothing can be changed here.
 ##
 ## Page up and page down, or LB and RB on a gamepad, leaf through the others
 ## he was opened with.
@@ -24,8 +25,13 @@ var overall: Label
 var overall_change: Label
 var worth: Label
 var worth_note: Label
-## For each of the seven ratings: the bar, the points, the change.
+## For each rating: the bar, the points, the change.
 var ratings: Array[Array] = []
+## By how much his body and his skill changed last summer, on average.
+var body_change: Label
+var skill_change: Label
+## How the last season went for him, if it was a good or a poor one.
+var form_note: Label
 var record: FactsTable
 var leave: Button
 
@@ -48,6 +54,8 @@ func build() -> void:
 	var stand := Ui.column(4)
 	parts.add_child(stand)
 	figure = FigureView.new(170.0, 236.0)
+	# His face shows how old he is: the lines, and the hair that turns grey.
+	figure.close_up = true
 	stand.add_child(figure)
 	var names := PackedStringArray()
 	for i in people.size():
@@ -102,16 +110,16 @@ func build() -> void:
 	marks.theme_type_variation = UiTheme.SLAB
 	marks.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	parts.add_child(marks)
-	var list := Ui.column(2)
+	var list := Ui.column(1)
 	marks.add_child(list)
-	var top := Ui.row(12)
-	list.add_child(top)
-	var caption := Ui.label(Ui.caps("Ratings"), UiTheme.CAPTION)
-	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(caption)
-	top.add_child(Ui.label("last summer", UiTheme.SMALL))
-	for rating in PlayerScreen.RATING_NAMES:
-		_add_rating(list, rating)
+	for i in PlayerScreen.RATING_NAMES.size():
+		if i == 0:
+			body_change = _add_heading(list, "Body", "last summer")
+		elif i == PlayerAttributes.BODY_COUNT:
+			skill_change = _add_heading(list, "Skill", "")
+		_add_rating(list, PlayerScreen.RATING_NAMES[i])
+	form_note = Ui.paragraph("", UiTheme.SMALL)
+	list.add_child(form_note)
 
 	leave = add_footer_button("Back", back)
 	var chain: Array[Control] = [which, leave]
@@ -127,7 +135,7 @@ func first_focus() -> Control:
 ## Where room is short, the lines and the figure are lower.
 func fit() -> void:
 	for line in _rating_lines:
-		line.custom_minimum_size.y = 52.0 if is_roomy() else 42.0
+		line.custom_minimum_size.y = 38.0 if is_roomy() else 26.0
 	figure.custom_minimum_size = Vector2(224.0, 320.0) if is_roomy() else Vector2(170.0, 236.0)
 
 
@@ -151,7 +159,7 @@ func show_player(place: int) -> void:
 	overall_change.add_theme_color_override(&"font_color",
 			CareerText.change_colour(one.rating_change()))
 	worth.text = CareerText.points(one.value())
-	worth_note.text = CareerText.worth_note(one)
+	worth_note.text = CareerText.worth_note()
 	status.text = _status(one, team)
 	for i in ratings.size():
 		var rating := PlayerAttributes.NAMES[i]
@@ -162,12 +170,16 @@ func show_player(place: int) -> void:
 		(ratings[i][2] as Label).text = CareerText.change(change)
 		(ratings[i][2] as Label).add_theme_color_override(&"font_color",
 				CareerText.change_colour(change))
+	for body: bool in [true, false]:
+		var label := body_change if body else skill_change
+		label.text = CareerText.change(one.change_of(body))
+		label.add_theme_color_override(&"font_color", CareerText.change_colour(one.change_of(body)))
+	form_note.text = CareerText.form_note(one)
 	var right := HORIZONTAL_ALIGNMENT_RIGHT
 	record.show_table([["", 1.8, HORIZONTAL_ALIGNMENT_LEFT], ["Matches", 1.0, right],
 			["Goals", 0.8, right]], _record_lines(one))
 	if team != null:
-		figure.show_figure(KitPalette.kit_of(team), one.data.look, one.data.number,
-				one.data.is_keeper())
+		figure.show_figure(KitPalette.kit_of(team), one.data, one.data.is_keeper())
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -203,8 +215,10 @@ func _status(one: CareerPlayer, team: TeamData) -> String:
 			text = "Starts as a %s" % TeamDraft.KIND_NAMES[TeamDraft.kind_of(
 					place as PlayerSim.Role)].to_lower()
 	if team.id != career.own_id:
-		return "%s for %s" % [text, team.name]
-	return "%s, with the team since season %d" % [text, one.joined] if one.joined > 1 else text
+		text = "%s for %s" % [text, team.name]
+	elif one.joined > 1:
+		text = "%s, with the team since season %d" % [text, one.joined]
+	return text + ". His last season" if Development.is_last_season(one) else text
 
 
 ## What he has played and scored: this season, in his career, and for the
@@ -219,6 +233,22 @@ func _record_lines(one: CareerPlayer) -> Array[Dictionary]:
 			lines.append({"cells": PackedStringArray(["For %s" % career.own_team().name,
 					str(entry["matches"]), str(entry["goals"])])})
 	return lines
+
+
+## The line above the ratings of the body or of the skill. Returns the label for
+## how much they changed.
+func _add_heading(list: Control, called: String, about_change: String) -> Label:
+	var line := Ui.row(12)
+	list.add_child(line)
+	var caption := Ui.label(Ui.caps(called), UiTheme.CAPTION)
+	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(caption)
+	line.add_child(Ui.label(about_change, UiTheme.SMALL))
+	var change := Ui.label("", UiTheme.CAPTION)
+	change.custom_minimum_size.x = 48.0
+	change.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	line.add_child(change)
+	return change
 
 
 func _add_rating(list: Control, called: String) -> void:

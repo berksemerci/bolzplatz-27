@@ -14,10 +14,14 @@
 // COLOR rgb: the root of its paint; a: (material + 16 * who paints it) / 255
 
 #include "air.gdshaderinc"
+#include "weather.gdshaderinc"
 
 uniform sampler2DArray colour_tiles : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray surface_tiles : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D light_map : filter_linear_mipmap, repeat_disable;
+// That of the day, whatever time it is: it knows what lies under a roof, where
+// neither rain nor snow comes.
+uniform sampler2D day_map : hint_default_white, filter_linear_mipmap, repeat_disable;
 // Which light that is: 0 day, 1 evening, 2 night.
 uniform int light_time = 0;
 uniform sampler2D sky : source_color, filter_linear_mipmap, repeat_enable;
@@ -54,6 +58,7 @@ const int LAMP = 10;
 varying vec3 baked;
 varying float seen_sun;
 varying vec2 light_at;
+varying vec2 day_at;
 
 // The sky as a panorama is laid out: up is at the top, away from the camera
 // of a match at both ends.
@@ -102,6 +107,34 @@ float dull(vec3 colour) {
 	return dot(colour, vec3(0.2126, 0.7152, 0.0722));
 }
 
+// Under clouds: no sun, and a sky that is as grey as it is bright. At night the
+// baked light is that of the lamps and stays.
+vec4 cloud_over(vec4 light_here) {
+	float covered = max(wetness, snow);
+	if (covered > 0.0 && light_time < 2) {
+		light_here.rgb = mix(light_here.rgb,
+				vec3(dull(light_here.rgb)) * vec3(0.95, 1.0, 1.07), covered * 0.8);
+	}
+	return light_here;
+}
+
+// How open a point is to what falls from the sky, from 0 to 1.
+float under_sky() {
+	float seen = day_at.x > 1.001 ? max(day_at.x - 1.004, 0.0)
+			: dull(pow(texture(day_map, day_at).rgb, vec3(2.0))) * BRIGHTEST;
+	return clamp(seen * 3.4, 0.0, 1.0);
+}
+
+// Rain and snow on something that was baked. Returns how much snow lies on it.
+float weather_here(inout vec3 colour, inout float roughness, vec3 at, vec3 normal,
+		mat4 to_world, float drinks) {
+	if (wetness + snow <= 0.0) {
+		return 0.0;
+	}
+	return weather(colour, roughness, at, normalize((to_world * vec4(normal, 0.0)).xyz), drinks,
+			under_sky());
+}
+
 // What a smooth surface shows of the sky. `open` is how open the point is.
 vec3 mirror(vec3 normal, vec3 view, mat4 to_world, float roughness, float open) {
 	float edge = pow(1.0 - clamp(dot(normal, view), 0.0, 1.0), 5.0);
@@ -140,7 +173,7 @@ void light() {
 		float meets = max(dot(NORMAL, LIGHT), 0.0);
 		float sun = LIGHT_IS_DIRECTIONAL ? 1.0 : 0.0;
 		float seen = ATTENUATION * mix(1.0, seen_sun, sun);
-		DIFFUSE_LIGHT += as_colour(power * meets * seen + baked * dull(power) * sun);
+		DIFFUSE_LIGHT += as_colour(power * meets * seen + baked * dull(power) * sun * cloud_light);
 		vec3 between = normalize(LIGHT + VIEW);
 		float a = max(ROUGHNESS * ROUGHNESS, 0.004);
 		float h = max(dot(NORMAL, between), 0.0);

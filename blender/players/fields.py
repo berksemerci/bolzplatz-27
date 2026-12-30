@@ -112,6 +112,28 @@ def tube(points, steps=6):
     return f
 
 
+def pillar(sections, x=0.0, z=0.0, steps=6):
+    """A limb that stands upright around the line through `x` and `z`, from
+    what a tape and callipers find: each row has a height, how far the skin is
+    from the line to -x, +x, +z and -z there, and how square the section is
+    (2 for an ellipse). Rows go upwards."""
+    q = spline(sections, steps)
+
+    def f(px, py, pz):
+        a, b, front, back, square = (np.interp(py, q[:, 0], q[:, i]) for i in range(1, 6))
+        u, w = px - x, pz - z
+        ax = np.abs(u) / np.where(u < 0, a, b)
+        az = np.abs(w) / np.where(w < 0, back, front)
+        r = (ax ** square + az ** square + 1e-9) ** (1 / square)
+        d = (r - 1) * np.sqrt(u * u + w * w + 1e-9) / np.maximum(r, .3)
+        return np.maximum(d, np.maximum(q[0, 0] - py, py - q[-1, 0]))
+
+    most = q[:, 1:5].max(0)
+    f.lo = np.array([x - most[0], q[0, 0], z - most[3]])
+    f.hi = np.array([x + most[1], q[-1, 0], z + most[2]])
+    return f
+
+
 class Field:
     """A block of the world as a grid of distances.
 

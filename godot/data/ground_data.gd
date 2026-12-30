@@ -43,6 +43,10 @@ const ENCLOSURE_HEIGHTS: Array[float] = [4.0, 0.0, 0.4, 0.5, 0.5, 1.5, 2.6]
 const ENCLOSURE_BOUNCE: Array[float] = [0.45, 0.0, 0.25, 0.35, 0.45, 0.45, 0.45]
 ## The fences of the back gardens behind an empty lot (blender/lot/layout.py).
 const LOT_GARDENS := AABB(Vector3(-29.6, 0.0, -26.0), Vector3(50.2, 1.7, 0.4))
+## So many floodlights it takes on an empty lot to play in the evening, and at
+## night.
+const EVENING_NEEDS := 2
+const NIGHT_NEEDS := 4
 
 const SURFACE_KEYS: PackedStringArray = ["turf", "meadow", "court", "asphalt", "ash", "earth",
 	"levelled", "packed", "patched"]
@@ -276,8 +280,8 @@ var details := 27
 
 
 ## Makes the pitch of a match what this ground has: its goals, its fence and
-## what the ball bounces on.
-func lay_out(pitch: Pitch) -> void:
+## what the ball bounces on, in this weather.
+func lay_out(pitch: Pitch, weather := Weather.Kind.CLEAR) -> void:
 	pitch.bins = goals == Goals.BINS
 	pitch.wooden = is_wooden()
 	pitch.netted = has_nets()
@@ -301,7 +305,19 @@ func lay_out(pitch: Pitch) -> void:
 			pitch.surface = Surface.asphalt()
 		_:
 			pitch.surface = Surface.grass()
+	pitch.surface = pitch.surface.in_weather(weather)
 	pitch.rebuild_colliders()
+
+
+## The times of day a match of a season can be played at here. By day always;
+## later only where there is light, or where matches are usually played late.
+func times() -> Array[Daytime]:
+	var found: Array[Daytime] = [Daytime.DAY]
+	if masts or lights >= EVENING_NEEDS or time_of_day == Daytime.EVENING:
+		found.append(Daytime.EVENING)
+	if masts or lights >= NIGHT_NEEDS or time_of_day == Daytime.NIGHT:
+		found.append(Daytime.NIGHT)
+	return found
 
 
 ## True if the pitch is earth with nothing laid on it.

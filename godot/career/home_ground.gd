@@ -84,9 +84,6 @@ const CORNERS: Array[Part] = [Part.CORNER_NORTH_EAST, Part.CORNER_SOUTH_EAST,
 	Part.CORNER_SOUTH_WEST, Part.CORNER_NORTH_WEST]
 const NEEDS_NEIGHBOURS := "A corner needs the stands on both its sides first."
 const TOO_HIGH := "A corner can be no higher than the stands on both its sides."
-## So many floodlights it takes to play in the evening, and at night.
-const EVENING_NEEDS := 2
-const NIGHT_NEEDS := 4
 const NOTHING := "Nothing is picked."
 ## How much of the room there is fills up at an empty lot, and what every
 ## step of a part adds to that. Seats are no reason to come.
@@ -280,19 +277,7 @@ func capacity() -> int:
 ## The times of day a match can be played at here, as GroundData.Daytime counts
 ## them. Without light it is over before dusk.
 func times() -> Array[GroundData.Daytime]:
-	var found: Array[GroundData.Daytime] = [GroundData.Daytime.DAY]
-	if steps[Part.FLOODLIGHTS] >= EVENING_NEEDS:
-		found.append(GroundData.Daytime.EVENING)
-	if steps[Part.FLOODLIGHTS] >= NIGHT_NEEDS:
-		found.append(GroundData.Daytime.NIGHT)
-	return found
-
-
-## When the match of a matchday is played: at one after the other of the times
-## there are. There is a match at home about every other matchday.
-func time_on(day: int) -> GroundData.Daytime:
-	var possible := times()
-	return possible[possible.size() - 1 - (day / 2) % possible.size()]
+	return ground().times()
 
 
 ## The ground a match is played at, in the colours of a team.

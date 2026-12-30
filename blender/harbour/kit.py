@@ -79,6 +79,8 @@ class Kit:
         self.coarse = False
         ## (width, height, density) in metres of every chart of the light map.
         self.charts = []
+        # The share of windows that stay dark at night.
+        self.asleep = 0.0
 
     # --- where and with what --------------------------------------------------
 

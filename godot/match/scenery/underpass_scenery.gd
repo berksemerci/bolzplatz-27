@@ -35,6 +35,8 @@ func build(view: StadiumView) -> void:
 	view.island_colour = Color(0.6, 0.6, 0.58)
 	view.outside_floor = StadiumView.Floor.HARD
 	view.outside_colour = Color(0.5, 0.5, 0.49)
+	view.shelter = AABB(Vector3(-REACH, 0.0, _far_row), Vector3(REACH * 2.0, CLEARANCE + 0.05,
+			_near_row - _far_row))
 	_build_bridge(view)
 	_build_far_wall(view)
 	_build_strip(view)

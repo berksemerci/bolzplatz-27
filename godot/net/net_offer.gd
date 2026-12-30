@@ -266,7 +266,7 @@ static func _is_team(value: Variant) -> bool:
 				for rating: Variant in entry[key].values():
 					if not _is_number(rating):
 						return false
-			elif not _is_whole(entry[key]) or float(entry[key]) < 0.0 \
-					or float(entry[key]) > MAX_FIGURE:
+			elif not _is_whole(entry[key]) or float(entry[key]) < 0.0 or float(entry[key]) \
+					> (PlayerLook.LAST if key == "look" else MAX_FIGURE):
 				return false
 	return true

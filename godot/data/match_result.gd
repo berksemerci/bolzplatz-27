@@ -4,6 +4,9 @@ extends RefCounted
 ## What is left of a match when it is over: the score, who scored and when,
 ## and the figures for the table after the final whistle.
 
+## Seconds of a half in the matches that quick results stand for.
+const USUAL_HALF := 150.0
+
 var team_ids: Array[String] = ["", ""]
 var team_names: Array[String] = ["", ""]
 var score: Array[int] = [0, 0]
@@ -15,6 +18,12 @@ var passes: Array[int] = [0, 0]
 var fouls: Array[int] = [0, 0]
 var yellow_cards: Array[int] = [0, 0]
 var red_cards: Array[int] = [0, 0]
+## For each team how often each of the five who started won the ball off the
+## other one, in the order in which they lined up. Empty in a result that was
+## saved before anybody counted it.
+var balls_won: Array[PackedInt32Array] = [PackedInt32Array(), PackedInt32Array()]
+## How long the match was, compared to one of two halves of USUAL_HALF seconds.
+var length := 1.0
 ## Share of the time each team had the ball, the two adding up to 1.
 var possession: Array[float] = [0.5, 0.5]
 ## True if extra time was played. The score then includes its goals.
@@ -24,6 +33,10 @@ var extra_time := false
 var shootout: Array[int] = []
 ## True if the team that lost gave the match up.
 var given_up := false
+## The team (0 or 1) that lost the match because too many of its players had
+## been sent off, or -1. Its own goals are gone from the score and the list,
+## and the other team's score may be higher than its goals in the list.
+var forfeited_by := -1
 
 
 ## The team that won (0 or 1), or -1 for a draw. A match that ended level is
@@ -44,7 +57,9 @@ func has_shootout() -> bool:
 ## The score as it is written: "2:1", or "1:1 (4:3 on penalties)".
 func score_text() -> String:
 	var text := "%d:%d" % [score[0], score[1]]
-	if has_shootout():
+	if forfeited_by >= 0:
+		text += ", forfeited"
+	elif has_shootout():
 		text += " (%d:%d on penalties)" % [shootout[0], shootout[1]]
 	elif extra_time:
 		text += " after extra time"
@@ -63,7 +78,14 @@ static func from_sim(sim: MatchSim, setup: MatchSetup) -> MatchResult:
 	result.fouls = sim.fouls.duplicate()
 	result.yellow_cards = sim.yellow_cards.duplicate()
 	result.red_cards = sim.red_cards.duplicate()
+	result.forfeited_by = sim.forfeited_by
+	for team in 2:
+		result.balls_won[team] = sim.balls_won.slice(team * MatchSim.TEAM_SIZE,
+				(team + 1) * MatchSim.TEAM_SIZE)
+	result.length = sim.half_seconds / USUAL_HALF
 	result.extra_time = sim.half >= 3 and sim.extra_half_seconds > 0.0
+	if result.extra_time:
+		result.length += sim.extra_half_seconds / USUAL_HALF
 	if sim.shootout:
 		result.shootout = sim.shootout_score.duplicate()
 	var ticks := sim.possession_ticks[0] + sim.possession_ticks[1]
@@ -86,9 +108,12 @@ func to_dict() -> Dictionary:
 	var values := {"team_ids": team_ids, "team_names": team_names, "score": score, "goals": goals,
 			"shots": shots, "passes": passes, "fouls": fouls, "yellow_cards": yellow_cards,
 			"red_cards": red_cards, "possession": possession, "extra_time": extra_time,
-			"shootout": shootout}
+			"shootout": shootout, "length": length,
+			"balls_won": [Array(balls_won[0]), Array(balls_won[1])]}
 	if given_up:
 		values["given_up"] = true
+	if forfeited_by >= 0:
+		values["forfeited_by"] = forfeited_by
 	return values
 
 
@@ -105,6 +130,14 @@ static func from_dict(values: Dictionary) -> MatchResult:
 	result.possession.assign(values.get("possession", [0.5, 0.5]))
 	result.extra_time = bool(values.get("extra_time", false))
 	result.given_up = values.get("given_up") == true
+	result.length = clampf(SavedValues.number(values, "length", 1.0), 0.01, 100.0)
+	var won := SavedValues.list(values, "balls_won")
+	for team in mini(won.size(), 2):
+		if won[team] is Array:
+			result.balls_won[team] = PackedInt32Array(_ints(won[team]))
+	var forfeit: Variant = values.get("forfeited_by", -1)
+	if forfeit is int or forfeit is float:
+		result.forfeited_by = clampi(int(forfeit), -1, 1)
 	var penalties := _ints(values.get("shootout", []))
 	if penalties.size() == 2:
 		result.shootout = penalties

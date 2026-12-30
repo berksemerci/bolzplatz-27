@@ -5,6 +5,8 @@
 // gravel. `xz` positions are in metres, as in the match.
 shader_type spatial;
 
+#include "weather.gdshaderinc"
+
 // What a piece of ground is made of. StadiumView.Floor has the same list.
 const int GRASS = 0;
 const int WATER = 1;
@@ -39,6 +41,9 @@ uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 uniform float flood = 0.0;
 uniform vec2 flood_reach = vec2(40.0, 28.0);
 uniform vec3 flood_colour : source_color = vec3(0.85, 0.92, 1.0);
+
+// What a bridge keeps dry: from one z to another, up to a height.
+uniform vec3 shelter = vec3(0.0);
 
 varying vec2 ground;
 varying float height;
@@ -165,9 +170,42 @@ void fragment() {
 		}
 	}
 
-	ALBEDO = colour;
 	ROUGHNESS = mix(0.95, 0.08, shine);
 	SPECULAR = mix(0.2, 0.7, shine);
+	float open = 1.0;
+	if (shelter.z > 0.0) {
+		// Wheels and the wind carry a little of it under the bridge.
+		float under = min(p.y - shelter.x, shelter.y - p.y);
+		open = 1.0 - smoothstep(-0.2, 0.7, under + weather_noise(p * 1.1) - 0.5);
+	}
+	if (wetness > 0.0) {
+		// Puddles stand in the streets, seldom on what drinks.
+		float hollow = weather_noise(p * 0.29) * 0.6 + weather_noise(p * 0.97) * 0.4
+				+ 0.08 * on_street;
+		float damp = wetness * (1.0 - shine) * open;
+		float water = smoothstep(0.66, 0.71, hollow) * damp;
+		colour *= (1.0 - 0.45 * damp) * (1.0 - 0.35 * water);
+		ROUGHNESS = mix(mix(ROUGHNESS, 0.45, damp * 0.8), 0.04, water);
+		SPECULAR = mix(mix(SPECULAR, 0.5, damp), 0.65, water);
+		if (water + shine > 0.0) {
+			vec2 ring = rings(p, pixel, TIME) * max(water, shine);
+			NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(ring.x, 0.0, ring.y, 0.0)).xyz);
+		}
+	}
+	if (snow > 0.0) {
+		float patch = weather_noise(p * 0.21) * 0.5 + weather_noise(p * 1.7) * 0.3
+				+ weather_noise(p * 6.1) * 0.2;
+		// Wheels have worn four tracks into the snow of a street.
+		float wheel_x = abs(abs(abs(past.x - street_width * 0.5) - 1.75) - 0.75);
+		float wheel_z = abs(abs(abs(past.y - street_width * 0.5) - 1.75) - 0.75);
+		float wheels = max(smoothstep(0.55, 0.2, wheel_x) * step(0.0, in_street_x),
+				smoothstep(0.55, 0.2, wheel_z) * step(0.0, in_street_z));
+		float lies = snow * smoothstep(0.2, 0.42, patch + 0.12 - 0.3 * wheels) * (1.0 - shine);
+		lies *= mix(1.0, 0.8, on_street) * open;
+		colour = mix(colour * mix(1.0, 0.6, wheels * open), snow_colour(vec3(p.x, 0.0, p.y)), lies);
+		ROUGHNESS = mix(ROUGHNESS, 0.92, lies);
+	}
+	ALBEDO = colour;
 	vec2 away = p / flood_reach;
 	EMISSION = colour * flood_colour * flood * 0.55 * exp(-dot(away, away) * 2.2)
 			* (1.0 - shine) * step(-1.0, height);

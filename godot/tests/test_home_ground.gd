@@ -305,9 +305,10 @@ func test_a_better_division_pays_better() -> void:
 func test_lights_let_matches_be_played_later() -> void:
 	var home := HomeGround.new()
 	var played := func() -> Array:
+		var season := Season.create(TeamDatabase.built_in_teams(), "canalside-otters", 1)
 		var found := {}
-		for day in 14:
-			found[home.time_on(day)] = true
+		for day in season.matchday_count():
+			found[season.time_on(day, home.times())] = true
 		var keys := found.keys()
 		keys.sort()
 		return keys

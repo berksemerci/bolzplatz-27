@@ -8,9 +8,6 @@ extends BakedPlace
 
 const FOLDER := "res://art/models/lot/"
 const GROUND_SHADER := "res://match/shaders/lot_ground.gdshader"
-const TUFTS_SHADER := "res://match/shaders/tufts.gdshader"
-## The kinds of tufts in places.json, as in blender/lot/growth.py.
-const TUFTS: PackedStringArray = ["Grass", "Tall", "Weed", "Dandelion", "Daisy"]
 
 const OLD_TREE := Transform3D(Basis.IDENTITY, Vector3(-1.4, 0.0, -28.9))
 ## The van that is always there, in the lane beside the garages.
@@ -46,10 +43,6 @@ const BENCHES: Array[Vector3] = [
 const AIR := Color(0.74, 0.53, 0.32)
 const LANDMARK := Vector3(-27.0, 0.0, -92.0)
 
-## What places.json says: where tufts stand, and where the ground has its
-## light on the light map.
-var _sites := {}
-var _tufts: ShaderMaterial
 ## What trunks, cars and benches are drawn with.
 var _strewn: ShaderMaterial
 
@@ -87,7 +80,6 @@ func set_lights(lamps: float, flood: float) -> void:
 func _build() -> void:
 	folder = FOLDER
 	flat = ["Ground"]
-	flat.append_array(TUFTS)
 	var fronts := _view.plaster()
 	var first := _view.rng.randi_range(0, fronts.size() - 1)
 	var second := (first + _view.rng.randi_range(1, fronts.size() - 1)) % fronts.size()
@@ -108,9 +100,8 @@ func _build() -> void:
 	for file: String in [SHARED + "extras.glb", FOLDER + "extras.glb"]:
 		for part: Array in _meshes(file):
 			_extras[part[0]] = part[1]
-	_sites = (load(FOLDER + "places.json") as JSON).data
 	_place_extras()
-	_sow()
+	_sow(FOLDER + "places.json")
 
 
 ## What a ground can have more or less of, and the copies of houses.
@@ -128,27 +119,3 @@ func _place_extras() -> void:
 	_park(_view.some(place.cars, CARS), copies, 0.045, _view.cage.x + 5.0)
 	_put_benches(_view.some(place.benches, BENCHES), copies)
 	Landmarks.build(_view, LANDMARK, 18.0)
-
-
-## Tufts of grass, weeds and flowers where the ground has them: x and z in
-## centimetres, a turn in degrees, a size in percent, and a tone.
-func _sow() -> void:
-	var material := ShaderMaterial.new()
-	material.shader = load(TUFTS_SHADER)
-	_tufts = material
-	var light: Array = _sites["light"]
-	material.set_shader_parameter("light_u", Vector3(light[0], light[1], light[2]))
-	material.set_shader_parameter("light_v", Vector3(light[3], light[4], light[5]))
-	_materials.append(material)
-	_baked.append(material)
-	for kind in TUFTS:
-		var places: Array[Transform3D] = []
-		var tones: Array[Color] = []
-		for tuft: Array in _sites[kind]:
-			places.append(_upright(tuft[0] * 0.01, tuft[1] * 0.01, deg_to_rad(tuft[2]),
-					tuft[3] * 0.01))
-			var tone: float = tuft[4] * 0.01
-			tones.append(Color(0.84 + 0.16 * tone, 0.92 + 0.08 * tone, 0.8 + 0.1 * tone))
-		_copies(kind, places, material, tones)
-		(get_node(kind) as MultiMeshInstance3D).cast_shadow = \
-				GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

@@ -178,9 +178,9 @@ func _build_halos(kind: Kind, places: Array[Transform3D]) -> void:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for lamp in lamps:
-		_add_halo(tool, lamp, HALOS[kind])
+		add_halo(tool, lamp, HALOS[kind])
 	for place in places:
-		_add_halo(tool, place * _lamp(0.0, 0.0, 0.3, kind), WIDE_HALOS[kind])
+		add_halo(tool, place * _lamp(0.0, 0.0, 0.3, kind), WIDE_HALOS[kind])
 	_halos = MeshInstance3D.new()
 	_halos.name = "Halos"
 	_halos.mesh = tool.commit()
@@ -190,7 +190,8 @@ func _build_halos(kind: Kind, places: Array[Transform3D]) -> void:
 	add_child(_halos)
 
 
-static func _add_halo(tool: SurfaceTool, lamp: Transform3D, look: Vector2) -> void:
+## A sheet for the glow of one lamp, see lamp_halo.gdshader for `look`.
+static func add_halo(tool: SurfaceTool, lamp: Transform3D, look: Vector2) -> void:
 	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, 1), Vector2(1, -1),
 			Vector2(-1, -1), Vector2(-1, 1), Vector2(1, 1)]:
 		tool.set_normal(lamp.basis.z)

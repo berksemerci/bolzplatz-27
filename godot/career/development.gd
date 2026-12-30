@@ -1,81 +1,78 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 class_name Development
 extends RefCounted
-## The rules by which players change from one season to the next: the young
-## grow towards what they can become, the legs of the old slow down, the
-## oldest stop, and youngsters from the neighbourhood come after them.
+## The rules by which players change from one season to the next. Up to the
+## age of 28 a player gets better in everything, the younger the faster. Then
+## his body holds for some years while his skill still grows, and after the age
+## of 32 his body gives way, a little more every year. The season at 35 is
+## everybody's last, and a youngster of 18 takes the place.
 ##
 ## Everything here is a plain function of a player and a random generator;
 ## Career decides when it is called and for whom.
 
-## Nobody younger than this plays.
-const YOUNGEST := 16
-## The ages a squad of eight is given when a career starts: one player from
-## each band, so that every squad has young and old.
-const STARTING_AGES: Array[Array] = [
-	[17, 19], [20, 21], [22, 23], [24, 25], [26, 27], [28, 29], [30, 31], [32, 33]]
-## The ages a newcomer can have.
-const NEWCOMER_AGES: Array[int] = [16, 17, 17, 18]
-
-## The share of the way to his potential a player of nineteen or younger
-## covers in a summer if he played every match. It shrinks evenly from there
-## to nothing at GROWN_UP.
-const GROWTH := 0.38
-const FULL_GROWTH_UNTIL := 19
+## Everybody who joins a team is this old.
+const YOUNGEST := 18
+## Nobody plays another season after the one at this age.
+const LAST_AGE := 35
+## The last birthday that makes a player better in everything.
 const GROWN_UP := 28
-## Somebody who never played grows this much as fast as somebody who always
+## The last birthday on which his body is what it was a year before.
+const BODY_HOLDS := 32
+## The oldest age that is usual in each division, from the best one down, and
+## the most players of a squad who are older than that when a career starts.
+const USUAL_UP_TO: Array[int] = [LAST_AGE, 29, 25, 21]
+const MOST_VETERANS := 3
+
+## How much better a youngster of 18 will be at GROWN_UP if he plays every
+## match and every season goes as an ordinary one does.
+const START_GAP := 0.20
+## How early he gains it: with 1 it would be as much every summer. With this he
+## gains three times as much in the first summer as in the last one.
+const EARLINESS := 1.5
+## Whoever is young gains at least this much in a summer, whatever he can
+## become.
+const LEAST_GROWTH := 0.006
+## Somebody who never played learns this much as fast as somebody who always
 ## did.
 const BENCH_GROWTH := 0.4
-## How much luck there is in a summer: growth and loss are multiplied by a
-## number between these two, the whole summer by the first pair and every
-## single rating by the second.
+## What the summer after GROWN_UP adds to every rating of the skill, and the
+## share of it that is left with each year he is older.
+const PRACTICE := 0.016
+const PRACTICE_KEPT := 0.85
+## Practice adds nothing to a rating this high, and only a part to one that is
+## less than PRACTICE_ROOM below it.
+const PRACTICE_CEILING := 0.95
+const PRACTICE_ROOM := 0.35
+## What the first summer after BODY_HOLDS takes from every rating of the body,
+## and how much more each one after it.
+const WEAR := 0.04
+const WEAR_STEP := 0.01
+## How much luck there is in a summer: what he learns is multiplied by a number
+## between these two, the whole summer by the first pair and every single
+## rating by the second. What his body loses is only multiplied by the third.
 const SUMMER_LUCK: Array[float] = [0.6, 1.4]
 const RATING_LUCK: Array[float] = [0.5, 1.5]
+const WEAR_LUCK: Array[float] = [0.8, 1.2]
 
-## The ratings that go first, the age from which they do, and what each of
-## them loses per summer for every year above that age.
-const LEGS: Array[StringName] = [&"pace", &"acceleration", &"stamina"]
-const LEGS_FROM := 28
-const LEGS_LOSS := 0.007
-## The same for the shot and for a goalkeeper's hands. Passing and control
-## are never lost.
-const SHOT_FROM := 31
-const SHOT_LOSS := 0.004
-const HANDS_FROM := 30
-const HANDS_LOSS := 0.006
-## Goalkeepers age this many years later than everybody else.
-const KEEPER_YEARS := 2
-## The age from which a player may stop, the chance that he does at that age
-## and how much it grows with every year after it.
-const RETIRE_FROM := 33
-const RETIRE_CHANCE := 0.12
-const RETIRE_STEP := 0.16
-
-## What a year is worth to a team that weighs two players against each
-## other: a year of youth below PRIME, a year of age between PRIME and
-## LEGS_FROM, and a year above that.
-const PRIME := 24
+## What a year is worth to a team that weighs two players against each other:
+## a year of youth below GROWN_UP, a year of age between that and BODY_HOLDS,
+## and a year above that.
 const YOUTH_CREDIT := 0.012
 const AGE_DEBIT := 0.006
-const OLD_DEBIT := 0.015
+const OLD_DEBIT := 0.03
 
-## The rating of a newcomer of seventeen lies this far below his potential,
-## give or take START_NOISE. One who is a year younger is another
-## START_GAP_PER_YEAR below it, one who is a year older that much nearer: of
-## two newcomers who are equally good today, the younger one will be better.
-const START_GAP := 0.16
-const START_GAP_PER_YEAR := 0.03
-const START_GAP_AGE := 17
+## How far the rating of a youngster lies from what his promise and START_GAP
+## say, at most.
 const START_NOISE := 0.04
-## How far the one thing a newcomer is good at stands out from his other
+## How far the one thing a youngster is good at stands out from his other
 ## ratings.
 const GIFT := 0.14
-## What a newcomer can be good at, by the kind of his position.
+## What a youngster can be good at, by the kind of his position.
 const GIFTS: Array[Array] = [
-	[&"handling", &"acceleration", &"passing"],
-	[&"pace", &"control", &"passing", &"stamina"],
-	[&"pace", &"acceleration", &"control", &"shooting"]]
-## The potential of a newcomer lies around the level of the division his team
+	[&"handling", &"acceleration", &"passing", &"jumping"],
+	[&"pace", &"control", &"passing", &"stamina", &"strength", &"heading"],
+	[&"pace", &"acceleration", &"control", &"shooting", &"heading"]]
+## The promise of a youngster lies around the level of the division his team
 ## plays in, from the best one down, moved by PULL times what the team is
 ## better or worse than the average of that division, and scattered by
 ## PROMISE_SPREAD. That keeps the divisions apart, whoever goes up and down
@@ -83,17 +80,12 @@ const GIFTS: Array[Array] = [
 ## as good as itself, so that the teams can change places. A team further than
 ## PULL_REACH from the average draws the youngsters of one that is that far
 ## from it.
-const DIVISION_LEVELS: Array[float] = [0.555, 0.445, 0.365, 0.29]
+const DIVISION_LEVELS: Array[float] = [0.70, 0.595, 0.50, 0.485]
 const PULL := 0.3
 const PULL_REACH := 0.12
-const PROMISE_SPREAD := 0.10
-const LOWEST_PROMISE := 0.2
+const PROMISE_SPREAD := 0.08
+const LOWEST_PROMISE := 0.25
 const HIGHEST_PROMISE := 0.93
-## The share of START_GAP that a player of the youngest starting age still
-## has ahead of him when a career starts, and what is left of it with every
-## year he is older.
-const HEADROOM := 0.75
-const HEADROOM_KEPT := 0.72
 ## No rating leaves this range, whatever happens to a player.
 const LOWEST := 0.05
 const HIGHEST := 0.99
@@ -103,70 +95,130 @@ const SQUAD: Array[int] = [2, 3, 3]
 const PLAYING: Array[int] = [1, 2, 2]
 
 
-## How old he is for his legs: a goalkeeper is as fresh as somebody two
-## years younger.
-static func years(person: CareerPlayer) -> int:
-	return person.age - (KEEPER_YEARS if person.data.is_keeper() else 0)
+## The share of what he still has ahead of him that a player of this age gains
+## in the next summer. The last one before GROWN_UP brings all that is left.
+static func growth_share(age: int) -> float:
+	var summers := GROWN_UP - age
+	return EARLINESS / (summers + EARLINESS - 1.0) if summers > 0 else 0.0
 
 
-## The share of the way to his potential a player of this age covers in a
-## summer if he played every match.
-static func growth_rate(age: int) -> float:
-	return GROWTH * clampf(float(GROWN_UP - age) / (GROWN_UP - FULL_GROWTH_UNTIL), 0.0, 1.0)
+## The share of START_GAP that a player of this age still has ahead of him.
+static func growth_left(age: int) -> float:
+	var left := 1.0
+	for year in range(YOUNGEST, age):
+		left *= 1.0 - growth_share(year)
+	return left
 
 
-## What a rating loses in a summer, on average, for somebody whose legs are
-## this old.
-static func loss(rating: StringName, leg_years: int) -> float:
-	if LEGS.has(rating):
-		return LEGS_LOSS * maxi(leg_years - LEGS_FROM, 0)
-	if rating == &"shooting":
-		return SHOT_LOSS * maxi(leg_years - SHOT_FROM, 0)
-	if rating == &"handling":
-		return HANDS_LOSS * maxi(leg_years - HANDS_FROM, 0)
-	return 0.0
+## What the summer in which he turns this old adds to a rating of his skill,
+## beyond growing up.
+static func practice(turning: int) -> float:
+	return PRACTICE * pow(PRACTICE_KEPT, turning - GROWN_UP - 1) if turning > GROWN_UP else 0.0
 
 
-## One summer of a player: he grows towards his potential, the more the
-## younger he is and the more he played, he loses what his age takes, and he
-## is a year older. `share` is the share of his team's matches he started,
-## from 0 to 1. What changed is written to `person.changes`.
-static func develop(person: CareerPlayer, share: float, rng: RandomNumberGenerator) -> void:
-	var a := person.data.attributes
-	var keeper := person.data.is_keeper()
-	var leg_years := years(person)
-	var rise := maxf(person.potential - person.rating(), 0.0) * growth_rate(person.age) \
-			* lerpf(BENCH_GROWTH, 1.0, clampf(share, 0.0, 1.0)) \
-			* rng.randf_range(SUMMER_LUCK[0], SUMMER_LUCK[1])
+## What that summer takes from a rating of his body.
+static func wear(turning: int) -> float:
+	return WEAR + WEAR_STEP * (turning - BODY_HOLDS - 1) if turning > BODY_HOLDS else 0.0
+
+
+## True for somebody who plays his last season, or has just played it.
+static func is_last_season(person: CareerPlayer) -> bool:
+	return person.age >= LAST_AGE
+
+
+## One summer of a player: he is a year older, he learns, and he loses what
+## his age takes. `share` is the share of his team's matches he started, from
+## 0 to 1, and `form` how fast the season let him learn, 1 for an ordinary one
+## (see SeasonForm). What changed is written to `person.changes`. Whoever has
+## played his last season stays as he is.
+static func develop(person: CareerPlayer, share: float, form: float,
+		rng: RandomNumberGenerator) -> void:
 	person.changes = {}
+	if is_last_season(person):
+		return
+	var a := person.data.attributes
+	var learned := lerpf(BENCH_GROWTH, 1.0, clampf(share, 0.0, 1.0)) * form \
+			* rng.randf_range(SUMMER_LUCK[0], SUMMER_LUCK[1])
+	var ahead := maxf(person.potential - person.rating(), 0.0) if person.age < GROWN_UP else 0.0
+	var planned := maxf(ahead * growth_share(person.age), LEAST_GROWTH) \
+			if person.age < GROWN_UP else 0.0
+	person.age += 1
 	for rating in PlayerAttributes.NAMES:
-		var up := rise * rng.randf_range(RATING_LUCK[0], RATING_LUCK[1])
-		var down := loss(rating, leg_years) * rng.randf_range(RATING_LUCK[0], RATING_LUCK[1])
-		if rating == &"handling" and not keeper:
-			continue
 		var before: float = a.get(rating)
-		var after := SavedValues.thousandth(clampf(before + up - down, LOWEST, HIGHEST))
+		var by := planned
+		if not PlayerAttributes.is_body(rating):
+			by += practice(person.age) \
+					* clampf((PRACTICE_CEILING - before) / PRACTICE_ROOM, 0.0, 1.0)
+		by *= learned * rng.randf_range(RATING_LUCK[0], RATING_LUCK[1])
+		if PlayerAttributes.is_body(rating):
+			by -= wear(person.age) * rng.randf_range(WEAR_LUCK[0], WEAR_LUCK[1])
+		if rating == &"handling" and not person.data.is_keeper():
+			continue
+		var after := SavedValues.thousandth(clampf(before + by, LOWEST, HIGHEST))
 		a.set(rating, after)
 		if after != before:
 			person.changes[String(rating)] = SavedValues.thousandth(after - before)
-	person.age += 1
+	# What a summer brings less than it should have is lost, and what it brings
+	# more is won for good: both move what he can become.
+	person.potential = SavedValues.thousandth(maxf(person.rating(),
+			minf(person.rating() + maxf(ahead - planned, 0.0), HIGHEST_PROMISE)))
 
 
-## The chance that he stops before the next season.
-static func retire_chance(person: CareerPlayer) -> float:
-	var leg_years := years(person)
-	if leg_years < RETIRE_FROM:
-		return 0.0
-	return minf(RETIRE_CHANCE + RETIRE_STEP * (leg_years - RETIRE_FROM), 1.0)
+## How much better a rating of his body, or of his skill, is at this age than it
+## was at 18, by the rules above, for somebody who plays every match.
+static func usual_gain(age: int, body: bool) -> float:
+	var gain := START_GAP * (1.0 - growth_left(mini(age, GROWN_UP)))
+	for turning in range(GROWN_UP + 1, age + 1):
+		gain += -wear(turning) if body else practice(turning)
+	return gain
 
 
-## What a year of his age adds to the worth of a player or takes from it.
-static func age_credit(leg_years: int) -> float:
-	if leg_years <= PRIME:
-		return YOUTH_CREDIT * (PRIME - leg_years)
-	if leg_years <= LEGS_FROM:
-		return -AGE_DEBIT * (leg_years - PRIME)
-	return -AGE_DEBIT * (LEGS_FROM - PRIME) - OLD_DEBIT * (leg_years - LEGS_FROM)
+## Gives the players of a squad ratings that go with their ages: the young are
+## not as good yet, the old have slower legs and more skill. How good all of
+## them are together stays about the same.
+static func suit_to_ages(squad: Array[CareerPlayer]) -> void:
+	var average := 0.0
+	for person in squad:
+		average += (usual_gain(person.age, true) + usual_gain(person.age, false)) * 0.5
+	average /= maxi(squad.size(), 1)
+	for person in squad:
+		for rating in PlayerAttributes.NAMES:
+			if rating == &"handling" and not person.data.is_keeper():
+				continue
+			person.data.attributes.set(rating, SavedValues.thousandth(clampf(
+					person.data.attributes.get(rating) - average
+					+ usual_gain(person.age, PlayerAttributes.is_body(rating)),
+					LOWEST, HIGHEST)))
+
+
+## The ages of a squad of `count` as a career starts in this division: spread
+## by chance over those that are usual there, and up to MOST_VETERANS players
+## who are older.
+static func starting_ages(division: int, count: int, rng: RandomNumberGenerator) -> Array[int]:
+	var oldest := USUAL_UP_TO[division]
+	var veterans := rng.randi_range(0, MOST_VETERANS) if oldest < LAST_AGE else 0
+	var ages: Array[int] = []
+	for i in count:
+		if i < veterans:
+			# Of two ages the lower one: most are not much older.
+			ages.append(mini(rng.randi_range(oldest + 1, LAST_AGE),
+					rng.randi_range(oldest + 1, LAST_AGE)))
+		else:
+			ages.append(rng.randi_range(YOUNGEST, oldest))
+	for i in range(count - 1, 0, -1):
+		var other := rng.randi_range(0, i)
+		var moved := ages[i]
+		ages[i] = ages[other]
+		ages[other] = moved
+	return ages
+
+
+## What the years a player has ahead of him or behind him add to his worth.
+static func age_credit(age: int) -> float:
+	if age <= GROWN_UP:
+		return YOUTH_CREDIT * (GROWN_UP - age)
+	return -AGE_DEBIT * (mini(age, BODY_HOLDS) - GROWN_UP) \
+			- OLD_DEBIT * maxi(age - BODY_HOLDS, 0)
 
 
 ## What a player is worth to a team: his rating, and more for the years he
@@ -174,7 +226,7 @@ static func age_credit(leg_years: int) -> float:
 ## computer decide by it whom they keep and which swap they make. It does not
 ## know his potential.
 static func value(person: CareerPlayer) -> float:
-	return person.rating() + age_credit(years(person))
+	return person.rating() + age_credit(person.age)
 
 
 ## The same as it is shown on a screen, in whole points. Two players who are
@@ -191,20 +243,18 @@ static func promise(division: int, team_rating: float, average_rating: float) ->
 			+ PULL * clampf(team_rating - average_rating, -PULL_REACH, PULL_REACH)
 
 
-## A youngster from the neighbourhood for this position: an invented name, a
-## look, an age around seventeen, low ratings and one thing he is good at.
-## `promise` is the rating he can grow to.
+## A youngster of 18 for this position: an invented name, a look, low ratings
+## and one thing he is good at. `promise` is the rating he can grow to.
 static func newcomer(rng: RandomNumberGenerator, role: PlayerSim.Role,
 		promise: float) -> CareerPlayer:
 	var person := CareerPlayer.new()
 	person.data = TeamDatabase.make_player(rng, role, 0.5)
-	person.age = NEWCOMER_AGES[rng.randi_range(0, NEWCOMER_AGES.size() - 1)]
+	person.age = YOUNGEST
 	person.potential = SavedValues.thousandth(clampf(promise, LOWEST_PROMISE, HIGHEST_PROMISE))
 	var gifts: Array = GIFTS[person.group()]
 	var gift: StringName = gifts[rng.randi_range(0, gifts.size() - 1)]
 	person.data.attributes.set(gift, person.data.attributes.get(gift) + GIFT)
-	set_rating(person.data, person.potential - START_GAP
-			- START_GAP_PER_YEAR * (START_GAP_AGE - person.age)
+	set_rating(person.data, maxf(person.potential - START_GAP, LOWEST)
 			+ rng.randf_range(-START_NOISE, START_NOISE))
 	return person
 
@@ -213,10 +263,8 @@ static func newcomer(rng: RandomNumberGenerator, role: PlayerSim.Role,
 ## do today, and the more on top the younger he is.
 static func starting_potential(player: PlayerData, age: int,
 		rng: RandomNumberGenerator) -> float:
-	var ahead := 0.0
-	if age < GROWN_UP:
-		ahead = START_GAP * HEADROOM * pow(HEADROOM_KEPT, age - int(STARTING_AGES[0][0])) \
-				* rng.randf_range(RATING_LUCK[0], RATING_LUCK[1])
+	var ahead := START_GAP * growth_left(mini(age, GROWN_UP)) \
+			* rng.randf_range(RATING_LUCK[0], RATING_LUCK[1])
 	return SavedValues.thousandth(
 			maxf(player.rating(), minf(player.rating() + ahead, HIGHEST_PROMISE)))
 

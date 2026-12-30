@@ -128,7 +128,7 @@ func test_the_result_is_read_off_the_match() -> void:
 	var database := TeamDatabase.new()
 	var setup := MatchSetup.new(database.teams[0], database.teams[15])
 	setup.half_seconds = 60.0
-	setup.seed_value = 5
+	setup.seed_value = 10
 	var sim := setup.create_sim()
 	_play(sim)
 	var result := MatchResult.from_sim(sim, setup)
@@ -148,6 +148,21 @@ func test_the_result_is_read_off_the_match() -> void:
 	check(count[0] == sim.score[0] and count[1] == sim.score[1], "and counted for the right team")
 	check(is_equal_approx(result.possession[0] + result.possession[1], 1.0),
 			"the shares of possession add up")
+	var won := Array(result.balls_won[0]) + Array(result.balls_won[1])
+	check(won == Array(sim.balls_won) and won.size() == 10
+			and won.reduce(func(sum: int, one: int) -> int: return sum + one, 0)
+			>= sim.tackles[0] + sim.tackles[1] and won.max() > 0,
+			"how often everybody won the ball is that of the match (%s)" % [won])
+	check_near(result.length, 60.0 / MatchResult.USUAL_HALF, 0.0001, "and so is its length")
+	var read := MatchResult.from_dict(JSON.parse_string(JSON.stringify(result.to_dict())))
+	check(read.balls_won == result.balls_won and is_equal_approx(read.length, result.length),
+			"both can be read again")
+	var earlier: Dictionary = JSON.parse_string(JSON.stringify(result.to_dict()))
+	earlier.erase("balls_won")
+	earlier.erase("length")
+	read = MatchResult.from_dict(earlier)
+	check(read.balls_won[0].is_empty() and read.length == 1.0 and read.score == result.score,
+			"and a result of an earlier version does without them")
 	check(result.winner() == (-1 if sim.score[0] == sim.score[1]
 			else (0 if sim.score[0] > sim.score[1] else 1)), "the winner is the team with more goals")
 

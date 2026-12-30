@@ -39,7 +39,11 @@ uniform float court_tile = 2.4;
 uniform sampler2D court_surface : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D court_normal : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 // The whole floor. Red: how worn it is, green: dirt and scuffs, blue: cracks.
+// How damp the floor is, from 0 to 1.
+uniform float damp = 0.0;
 uniform sampler2D court_marks : repeat_disable, filter_linear_mipmap_anisotropic;
+
+#include "weather_floor.gdshaderinc"
 
 varying vec2 ground;
 
@@ -105,6 +109,8 @@ void fragment() {
 	} else if (surface == COURT) {
 		float tone = stuff.r * 2.0;
 		colour *= tone * tone;
+		// Laid in fields, no two of quite the same mix, and bleached unevenly.
+		colour *= 0.80 + 0.30 * wide + 0.16 * blotch;
 	} else {
 		float stones = texture(noise, p / 1.1 + vec2(0.23, 0.57)).r;
 		// Damp ground is darker, dust is lighter, and the rake leaves streaks.
@@ -169,6 +175,38 @@ void fragment() {
 		colour *= 1.0 - 0.7 * marks.b * (0.4 + wear_amount);
 		ROUGHNESS = clamp(mix(stuff.g, 0.95, max(wear, dirt)), 0.3, 1.0);
 		SPECULAR = 0.45;
+		// After a shower: darker and glossy, and water stands in the hollows.
+		float hollow = 0.5 * wide + 0.3 * texture(noise, p / 29.0 + vec2(0.21, 0.77)).r
+				+ 0.2 * texture(noise, p / 11.0 + vec2(0.63, 0.09)).r;
+		hollow += 0.02 * (0.5 - stuff.b) + 0.06 * marks.b;
+		float edge = mix(0.80, 0.68, damp);
+		float film = smoothstep(edge, edge + 0.05, hollow) * step(0.01, damp);
+		float wet = smoothstep(edge - 0.3, edge + 0.01, hollow) * damp;
+		colour *= mix(1.0, 0.48, damp) * mix(1.0, 0.82, wet) * mix(1.0, 0.6, film);
+		ROUGHNESS = mix(ROUGHNESS, 0.36, max(damp * 0.6, wet));
+		ROUGHNESS = mix(ROUGHNESS, 0.03, film);
+		SPECULAR = mix(SPECULAR, 0.75, max(film, damp * 0.6));
+		NORMAL_MAP_DEPTH = mix(1.0, 0.03, film);
+	}
+	if (wetness > 0.0 || snow > 0.0) {
+		vec3 near = surface == COURT ? direction(texture(court_normal, p / court_tile).rg)
+				: vec3(0.0, 0.0, 1.0);
+		float low = surface == COURT ? 1.0 - stuff.b + 0.5 * marks.b : grain;
+		if (wetness > 0.0) {
+			// A meadow drinks the rain; red ash turns to mud, and a court holds it.
+			float full = surface == COURT ? 0.62 : (surface == MEADOW ? 0.76 : 0.65);
+			float shore = surface == MEADOW ? 0.16 : 0.035;
+			vec4 mud = surface == COURT ? vec4(0.0) : vec4(bare * 0.3, surface == MEADOW ? 0.3 : 0.55);
+			low += surface == COURT ? 0.0 : busy(p) * 1.2 + wear;
+			rain_on_floor(p, pixel, low, full, surface == MEADOW ? 1.0 : 0.85, mud, shore,
+					TIME, colour, ROUGHNESS, SPECULAR, near);
+		}
+		if (snow > 0.0) {
+			snow_over_floor(p, surface == COURT ? low : 1.0 - low, colour, ROUGHNESS, SPECULAR,
+					near);
+		}
+		NORMAL_MAP = near * 0.5 + 0.5;
+		NORMAL_MAP_DEPTH = 1.0;
 	}
 	if (line_kind == ROPED) {
 		colour = under_rope(colour, rope, as_light(rope_colour));

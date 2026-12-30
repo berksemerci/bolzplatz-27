@@ -45,6 +45,8 @@ var calendar: SeasonCalendar
 ## What the card about the next match says, line by line.
 var next_caption: Label
 var next_title: FitLabel
+## The weather and the time of day it is played at.
+var next_weather: Label
 var next_note: Label
 ## For the home team and the away team: the line, the kit, the name and what
 ## stands below it.
@@ -303,6 +305,8 @@ func _build_overview() -> void:
 		texts.add_child(below)
 		lines.add_child(line)
 		next_sides.append([line, kit, team_name, below])
+	next_weather = Ui.label("", UiTheme.SMALL)
+	lines.add_child(next_weather)
 	next_note = Ui.paragraph("", UiTheme.DIM)
 	lines.add_child(next_note)
 
@@ -365,10 +369,12 @@ func _refresh_next() -> void:
 		next_title.text = season.next_title()
 	for side in next_sides:
 		(side[0] as Control).visible = setup != null
+	next_weather.visible = setup != null
 	next_note.visible = setup == null
 	if setup == null:
 		next_note.text = _no_match_text()
 		return
+	next_weather.text = Weather.describe(setup.weather, setup.time_at(setup.place(Ui.grounds())))
 	var kits := setup.kits()
 	for side in 2:
 		var team := setup.teams[side]
@@ -433,6 +439,7 @@ func _opening_news() -> Array[String]:
 	if season.own_id != "":
 		lines.append("%s play in the %s." % [season.team_name(season.own_id),
 				season.own_league().name])
+	lines.append_array(session.opening_news())
 	if not season.history.is_empty():
 		var last: Dictionary = season.history[-1]
 		lines.append("%s are the champions to beat. %s hold the %s." % [

@@ -21,6 +21,7 @@ void vertex() {
 	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	look = COLOR;
 	light_at = pick_light(UV2, CUSTOM0);
+	day_at = UV2;
 }
 
 void fragment() {
@@ -57,15 +58,33 @@ void fragment() {
 	seen = mix(seen, vec3(0.055, 0.075, 0.022) * (0.6 + 2.2 * colour.g), green * 0.85);
 	roughness = mix(roughness, 0.96, max(sand, green));
 	seen *= mix(vec3(0.42, 0.4, 0.38), vec3(1.0), worn.a);
-	float damp = smoothstep(0.1, 0.45, worn.r);
-	float under_water = smoothstep(0.42, 0.62, worn.r + low * 0.18);
+	// Rain fills the old puddles, and many more between the stones.
+	float rained = wetness * (0.34 + 0.3 * weather_noise(place.xz * 0.37)
+			+ 0.12 * weather_noise(place.xz * 1.3)) * step(-0.3, place.y);
+	float damp = smoothstep(0.1, 0.45, max(worn.r, rained));
+	float under_water = smoothstep(0.42, 0.62, max(worn.r * (1.0 + 0.5 * wetness), rained)
+			+ low * 0.18);
 	seen *= mix(1.0, 0.5, damp);
 	roughness = mix(roughness, 0.38, damp * 0.8);
 	roughness = mix(roughness, 0.05, under_water);
 	slopes = mix(slopes, vec2(0.5), under_water * 0.94);
 
 	vec3 normal = bend(flat_normal, VERTEX, UV, slopes);
-	vec4 light_here = read_light(light_at);
+	if (under_water * wetness > 0.0) {
+		vec2 ring = rings(place.xz, length(fwidth(place.xz)), TIME) * under_water;
+		normal = normalize(normal + (VIEW_MATRIX * vec4(ring.x, 0.0, ring.y, 0.0)).xyz);
+	}
+	float lies = snow > 0.0 ? snow_on(place, normalize((INV_VIEW_MATRIX
+			* vec4(flat_normal, 0.0)).xyz), under_sky()) : 0.0;
+	if (lies > 0.0) {
+		// Where people walk it is trodden, and dark in the joints.
+		lies *= mix(0.62, 1.0, smoothstep(0.35, 0.6, weather_noise(place.xz * 0.23)
+				+ 0.2 * surface.b));
+		seen = mix(seen, snow_colour(place), lies);
+		roughness = mix(roughness, 0.92, lies);
+		normal = normalize(mix(normal, flat_normal, lies * 0.7));
+	}
+	vec4 light_here = cloud_over(read_light(light_at));
 	baked = light_here.rgb;
 	seen_sun = light_here.a;
 	float open = clamp(dull(baked) * 4.0, 0.0, 1.0);

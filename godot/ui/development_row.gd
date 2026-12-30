@@ -3,21 +3,25 @@ class_name DevelopmentRow
 extends Button
 ## One player in the list of who gained and who lost over a season: his
 ## name, a bar from the middle outwards, by how much he changed, his rating
-## now, and the ratings that changed most.
+## now, by how much his body and his skill changed, and how his season went or
+## that he has no more than one left.
 
 const SPOT := 26.0
 const AGE := 62.0
 const CHANGE := 54.0
-const NOW := 52.0
+const NOW := 44.0
+const SEASON := 146.0
 const GAP := 12
 ## Room on the left and the right of the row.
 const EDGE := 14.0
-const SHARES: Array[float] = [1.0, 1.05, 1.15]
+const SHARES: Array[float] = [1.0, 0.95, 1.1]
 
 var member: CareerPlayer
 var bar: ChangeBar
 var change: Label
 var details: Label
+## How his season went, or that he stops or has one more to go.
+var season: Label
 
 var _texts: HBoxContainer
 
@@ -48,26 +52,34 @@ func _init(shown: CareerPlayer = null, most := 0.0) -> void:
 	change = _label(CareerText.change(by), UiTheme.STRONG, CHANGE)
 	change.add_theme_color_override(&"font_color", CareerText.change_colour(by))
 	_label(CareerText.points(shown.rating()), UiTheme.STRONG, NOW)
-	details = _label(biggest_changes(shown), UiTheme.SMALL, 0.0)
+	details = _label(body_and_skill(shown), UiTheme.SMALL, 0.0)
 	details.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	details.size_flags_stretch_ratio = SHARES[2]
 	details.clip_text = true
+	season = _label(season_word(shown), UiTheme.CAPTION, SEASON)
+	season.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	season.add_theme_color_override(&"font_color", CareerText.UP
+			if season.text == "Good season" else CareerText.DOWN)
 
 
-## The two ratings that changed most, by name: "Passing +4, Pace +3".
-static func biggest_changes(shown: CareerPlayer) -> String:
-	var found: Array[Array] = []
-	for i in PlayerAttributes.NAMES.size():
-		var by: float = shown.changes.get(String(PlayerAttributes.NAMES[i]), 0.0)
-		if roundi(absf(by) * 100.0) > 0:
-			found.append([PlayerScreen.RATING_NAMES[i], roundi(by * 100.0)])
-	found.sort_custom(func(a: Array, b: Array) -> bool:
-		return absi(a[1]) > absi(b[1]) or (absi(a[1]) == absi(b[1]) and a[0] < b[0]))
-	var parts := PackedStringArray()
-	for entry in found.slice(0, 2):
-		parts.append("%s %+d" % entry)
-	return ", ".join(parts)
+## By how much the ratings of his body and those of his skill changed on
+## average: "Body +1.9, skill +2.4".
+static func body_and_skill(shown: CareerPlayer) -> String:
+	if shown.changes.is_empty():
+		return ""
+	return "Body %s, skill %s" % [CareerText.change(shown.change_of(true)),
+			CareerText.change(shown.change_of(false))]
+
+
+## What there is to say about him in two words: that he stops, that the next
+## season is his last one, or how the one that is over went.
+static func season_word(shown: CareerPlayer) -> String:
+	if shown.retiring:
+		return "Stops"
+	if Development.is_last_season(shown):
+		return "One more season"
+	return SeasonForm.title(shown.form)
 
 
 ## The line above a list of these rows.
@@ -77,7 +89,7 @@ static func headings() -> HBoxContainer:
 	line.add_child(_heading("", SPOT))
 	for column: Array in [["Player", 0.0, SHARES[0]], ["Age", AGE, 0.0],
 			["Lost  ·  gained", 0.0, SHARES[1]], ["Change", CHANGE, 0.0], ["Now", NOW, 0.0],
-			["Most of all", 0.0, SHARES[2]]]:
+			["On average", 0.0, SHARES[2]], ["", SEASON, 0.0]]:
 		var word := _heading(column[0], column[1])
 		if column[2] > 0.0:
 			word.size_flags_horizontal = Control.SIZE_EXPAND_FILL

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Puts the figure together from the neck down: outfield player and
-goalkeeper, man and woman. All four share one set of textures.
+"""Puts the figure together from the neck down, as an outfield player and as
+a goalkeeper. Both share one set of textures.
 
 The textures carry no colour of a kit. `body_shape` holds the normals (red,
 green) and the shade of nearby things (blue). `body_mask` says what is where:
@@ -23,7 +23,7 @@ import gear as G
 import glb
 from bake import (carry, cloth_places, corners, in_draw_order, join, lay_out, mirrored,
                   pack, raster, reduce, shape_maps, spread, unfold, unwrap, write_webp)
-from fields import noise, smoothstep
+from fields import bump, noise, smoothstep
 from scene import (OUT, clear, drop_faces, faces_of, load, mesh_object, place, positions,
                    save)
 from skinning import weights
@@ -37,8 +37,8 @@ PAIRED = ('arm', 'leg', 'sock', 'boot', 'glove')
 OUTFIELD = ('jersey', 'collar', 'shorts', 'arm', 'leg', 'sock', 'boot')
 KEEPER = ('jersey_long', 'collar', 'shorts', 'glove', 'leg', 'sock', 'boot')
 
-TRIANGLES = {'jersey': 3100, 'jersey_long': 3500, 'shorts': 2000, 'collar': 420, 'arm': 1050,
-             'leg': 420, 'sock': 720, 'boot': 1250, 'glove': 1050}
+TRIANGLES = {'jersey': 3600, 'jersey_long': 4400, 'shorts': 2200, 'collar': 480, 'arm': 1500,
+             'leg': 620, 'sock': 800, 'boot': 1250, 'glove': 1200}
 ROOM = {'jersey': 1.0, 'jersey_long': .78, 'shorts': .80, 'collar': 1.1, 'arm': 1.05, 'leg': .85,
         'sock': .95, 'boot': 1.45, 'glove': .95}
 REACH = {'jersey': .010, 'jersey_long': .010, 'shorts': .006, 'collar': .003, 'arm': .003,
@@ -75,7 +75,8 @@ def _trim_away(name, o):
 def _keep(name):
     """Where a part needs its triangles most."""
     if name == 'arm':
-        return lambda v: smoothstep(A.WRIST - .02, A.KNUCKLES, v[:, 1]) * .55
+        return lambda v: np.maximum(smoothstep(A.WRIST - .02, A.KNUCKLES, v[:, 1]) * .5,
+                                    .45 * bump(v[:, 1] + A.UPPER_ARM, .050))
     if name == 'glove':
         return lambda v: smoothstep(A.WRIST, A.KNUCKLES, v[:, 1]) * .4
     if name == 'boot':
@@ -83,10 +84,13 @@ def _keep(name):
     if name.startswith('jersey'):
         end = C.LONG_SLEEVE if name.endswith('long') else C.SLEEVE
         return lambda v: np.maximum.reduce([
-            .35 * smoothstep(1.34, 1.42, v[:, 1]), .6 * smoothstep(.850, .835, v[:, 1]),
-            .6 * smoothstep(end - .05, end - .02, -A.arm_in(v)[:, 1]) * (C.armhole(v) > 0)])
+            .35 * smoothstep(1.35, 1.43, v[:, 1]), .6 * smoothstep(.850, .835, v[:, 1]),
+            .6 * smoothstep(end - .05, end - .02, -A.arm_in(v)[:, 1]) * (C.armhole(v) > 0),
+            .5 * bump(A.arm_in(v)[:, 1] + A.UPPER_ARM, .055) * (C.armhole(v) > 0)])
     if name == 'shorts':
         return lambda v: .7 * smoothstep(C.SHORTS_HEM + .025, C.SHORTS_HEM + .012, v[:, 1])
+    if name == 'leg':
+        return lambda v: .5 * bump(v[:, 1] - A.KNEE_Y, .040) * (v[:, 2] > 0)
     if name == 'sock':
         return lambda v: .8 * smoothstep(G.SOCK_TOP - .024, G.SOCK_TOP - .012, v[:, 1])
     return None
@@ -101,7 +105,7 @@ def _cuts(name):
         return lambda c, n: np.where(C.armhole(c) > 0, 2 + side(c[:, 0]) * 2, 0) + side(c[:, 2])
     return {
         'shorts': lambda c, n: side(c[:, 0]) * 2 + side(c[:, 2] + .002),
-        'collar': lambda c, n: side(n[:, 0] * c[:, 0] + n[:, 2] * (c[:, 2] + .02)),
+        'collar': lambda c, n: side(n[:, 0] * c[:, 0] + n[:, 2] * (c[:, 2] - A.NECK_Z)),
         'arm': lambda c, n: side(n[:, 0] + .25 * n[:, 2] * (c[:, 1] < A.WRIST)),
         'glove': lambda c, n: side(n[:, 0] + .25 * n[:, 2] * (c[:, 1] < A.WRIST - .02)),
         'leg': lambda c, n: side(c[:, 2] + .004),
@@ -191,7 +195,7 @@ def paint_mask(name, p):
         green = .8 * _line(y - .4085 - .0008 * np.sin(np.arctan2(x - .095, z) * 3), .0008)
     elif name == 'collar':
         red = 0 * x + 1
-        green = .7 * _line(y + (z + .020) * .42 - 1.4625, .0005)
+        green = .7 * _line(A.collar_height(y, z) - A.COLLAR + .0042, .0005)
     elif name in ('arm', 'leg'):
         blue = .5 + .5 * (_uneven(p, 23) - .5)
         if name == 'leg':
@@ -209,7 +213,7 @@ def paint_mask(name, p):
                 red = np.maximum(red, _nail(p, q[3][:3], q[4][:3], at[2], [1, 0, 0]))
             red = np.maximum(red, _nail(p, A.THUMB[2][:3], A.THUMB[3][:3], .0098,
                                         [.45, -.05, .9]))
-            elbow = np.exp(-((y + A.UPPER_ARM) / .030) ** 2 - ((z + .036) / .020) ** 2)
+            elbow = np.exp(-((y + A.UPPER_ARM) / .030) ** 2 - ((z + .040) / .020) ** 2)
             blue += .28 * elbow
     elif name == 'boot':
         lift = G.STUD + .0060 * smoothstep(.130, .190, z) + .0015 * smoothstep(-.055, -.080, z)
@@ -298,16 +302,14 @@ def build():
     write_webp(os.path.join(OUT, 'body_shape.webp'), shape, 88)
     write_webp(os.path.join(OUT, 'body_mask.webp'), spread(mask, covered), 90)
 
-    for woman in (False, True):
-        for keeper in (False, True):
-            parts = []
-            for name in (KEEPER if keeper else OUTFIELD):
-                parts += _vertices(name, low[name], rest[name], woman)
-            channels, triangles = in_draw_order(*join(parts))
-            name = ('keeper_' if keeper else 'player_') + ('woman' if woman else 'man')
-            size = glb.write(os.path.join(OUT, name + '.glb'), name, channels, triangles)
-            print('   %s: %d vertices, %d triangles, %d KB' % (
-                name, len(channels['position']), len(triangles), size // 1024), flush=True)
+    for figure, worn in (('player', OUTFIELD), ('keeper', KEEPER)):
+        parts = []
+        for name in worn:
+            parts += _vertices(name, low[name], rest[name])
+        channels, triangles = in_draw_order(*join(parts))
+        size = glb.write(os.path.join(OUT, figure + '.glb'), figure, channels, triangles)
+        print('   %s: %d vertices, %d triangles, %d KB' % (
+            figure, len(channels['position']), len(triangles), size // 1024), flush=True)
 
 
 def _tucked(name, p):
@@ -332,14 +334,13 @@ def _tucked(name, p):
     return p
 
 
-def _vertices(name, o, rest, woman):
+def _vertices(name, o, rest):
     """The vertices of one part, in the axes of the game; a part that is worn
     on both sides comes twice."""
     now = positions(o).copy()
     # Bones refer to where the cloth was cut: folds have no say in them.
     bones, share = weights(name, in_place(name, rest))
-    worn = _tucked(name, now)
-    place(o, A.womanly(worn) if woman else worn)
+    place(o, _tucked(name, now))
     metres, turned = cloth_places(o)
     n = len(turned)
     colour = np.zeros((n, 4))

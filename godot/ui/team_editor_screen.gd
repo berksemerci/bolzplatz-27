@@ -33,8 +33,6 @@ const CLASH := "The two shirts look too much alike. Against a team in these colo
 		+ "is no kit to change into."
 const NO_LIMIT := "A team without the limit can be as good as you like. Competitions leave " \
 		+ "it out."
-const RATING_NAMES: PackedStringArray = [
-	"Pace", "Acceleration", "Control", "Passing", "Shooting", "Stamina", "Handling"]
 ## The three sliders a colour is mixed with: what each is called, how far it
 ## goes and how far one step takes it.
 const MIX_NAMES: PackedStringArray = ["Hue", "Saturation", "Brightness"]
@@ -279,7 +277,7 @@ func show_player(place: int) -> void:
 	_shown = place
 	var player := draft.player(place)
 	var kind := TeamDraft.kind_of(player.role)
-	figure.show_figure(KitPalette.kit_of(draft.team), player.look, player.number, kind == 0)
+	figure.show_figure(KitPalette.kit_of(draft.team), player, kind == 0)
 	side_name.text = player.name
 	side_role.text = "No. %d  ·  %s" % [player.number, TeamDraft.KIND_NAMES[kind]]
 	side_cost.text = "Overall %d  ·  costs %s" % [roundi(player.rating() * 100.0),
@@ -472,7 +470,7 @@ func _build_squad(page: Control) -> void:
 	side_cost = Ui.label("", UiTheme.SMALL)
 	facts.add_child(side_cost)
 	facts.add_child(HSeparator.new())
-	for title in RATING_NAMES:
+	for title in PlayerScreen.RATING_NAMES:
 		var line := Ui.row(8)
 		facts.add_child(line)
 		var caption := Ui.label(title, UiTheme.SMALL)

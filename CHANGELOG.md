@@ -13,11 +13,24 @@ code nor data.
 
 - A match simulation of its own in fixed steps of a sixtieth of a second:
   ball physics with spin, bounces and a fence that plays along, players with
-  momentum, stamina and seven ratings, passes, shots with aim and power,
+  momentum, stamina and ten ratings, passes, shots with aim and power,
   tackles, slides, a goalkeeper who dives, catches, parries and throws.
 - Rules and a referee: kick-off, kick-ins, corners, goal kicks, free kicks
-  with a wall, penalties, advantage, yellow and red cards, two halves, and
-  for a match that somebody has to win extra time and a penalty shoot-out.
+  with a wall, penalties, advantage, two halves, and for a match that somebody
+  has to win extra time and a penalty shoot-out.
+- Slides, trips, pushes and pulled shirts are fouls. How hard they were and
+  what they spoiled decides on a yellow or a red card, which a referee on the
+  pitch shows. Whoever sees a red one walks off, and a team with three players
+  sent off forfeits the match.
+- Headers, and corners that come in high.
+- Rain and snow. A season begins and ends in fine weather, with rain and snow
+  in between, by day and at night. The ball skids on wet turf, sticks in wet
+  earth and runs slowly through snow, and the players find less hold.
+- Movements of the players for everything they do: running, braking and
+  turning, shots, passes, headers, challenges, falls to every side, getting
+  up, dives to the ball, joy and disappointment.
+- Players built like people, in shirts and shorts that fall like cloth, and
+  each with a face of his own: no two look alike.
 - A computer opponent that plays as a team, at five levels, and plays both
   teams if nobody takes part.
 - Up to four people on one machine, together or against each other, on the
@@ -33,8 +46,13 @@ code nor data.
   quick results for the matches nobody plays, and a cup of its own for four,
   eight or sixteen teams.
 - A career: one team over as many seasons as you like, from the Third
-  Division up, with players who grow, slow down and stop, newcomers, swaps
-  with other teams, and a target for every season.
+  Division up, with newcomers, swaps with other teams, and a target for every
+  season.
+- Players who age. They get better up to 28, hold until 32 and then lose pace,
+  strength and spring while their skill still grows. Their hair turns grey from
+  30 on. Everybody plays his last season at 35, and a youngster of 18 from the
+  club's own youth has his place. Those of a good season learn faster than those
+  of a poor one. The better a division, the older the players in it.
 - A ground of your own in the career. It begins as an empty lot with rubbish
   bins for goals on bare earth. Matches bring in money, more for those who
   win, and money builds it up in sixty small steps: goals and nets, surface,
@@ -58,8 +76,9 @@ code nor data.
 
 - Players, pitch, cage and thirteen kinds of places around it, from a harbour
   to a rooftop, by day, in the evening and at night under floodlights. The
-  players, the stands, those who sit in them, the lots and what is built on
-  them are modelled in Blender, by scripts that are part of the source.
+  players, the stands, those who sit in them, the harbour, the canal, the
+  terraced streets, the lots and what is built on them are modelled in Blender,
+  by scripts that are part of the source.
 - Spectators who sit, stand, cheer and greet the teams, and before a match in
   a career the way into the ground, through the tunnel with both teams.
 - A scoreboard at the ground that shows how the match stands.

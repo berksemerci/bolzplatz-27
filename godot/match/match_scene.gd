@@ -13,18 +13,30 @@ extends Node3D
 ##   --seed=N    start the match from this random seed
 ##   --cup       the match may not end level: extra time and penalties follow
 ##   --half=N    a half lasts N seconds
+##   --weather=W rain or snow; without it, that of the match
 ##   --time=T    day, evening or night; without it, the time the ground is
 ##               usually played at
 ##   --ground=ID the ground to play at; without it, the home team's
 ##   --level=N   how well the computer plays, 0 (beginner) to 4 (expert)
 
 ## How high above the pitch the number of a person floats over his player.
+## How damp a hard court is by day, in the evening and at night.
+const DAMP: Array[float] = [0.0, 0.5, 1.0]
 const TAG_HEIGHT := 2.15
 const RESTART_NAMES: Array[String] = [
 	"Kick-off", "Kick-in", "Corner", "Goal kick", "Free kick", "Penalty"]
 ## A person who lets a restart wait is told how many seconds he has left once
 ## there are no more than this.
 const HURRY_SECONDS := 5
+## Seconds before the ball gets there he jumps for a header.
+const HEADER_LEAD := 0.13
+## A shot that ends beside the goal after so many ticks was his.
+const REGRET_TICKS := 110
+## What a card is for, as the simulation calls it and as the screen says it.
+const CARD_REASONS := {
+	&"clear_chance": "Denied a clear chance", &"attack": "Stopped a promising attack",
+	&"behind": "Tackle from behind", &"late": "Late challenge", &"hard": "Reckless challenge",
+	&"push": "Pushed an opponent", &"pull": "Held an opponent"}
 const NO_DEVICE := "%s has no keyboard and no gamepad to play with"
 const DEVICE_GONE := "%s has no gamepad any more."
 
@@ -58,11 +70,18 @@ var _slot_colours: Array[Color] = []
 var _shows_tags := false
 var _ball_view := BallView.new()
 var _player_views: Array[PlayerView] = []
+var _referee := RefereeView.new()
+## Those on their way off the pitch after a red card, by player.
+var _leaving: Dictionary[int, WalkOff] = {}
+## Who shot last, and in which tick.
+var _shooter := -1
+var _shot_tick := -1000
 var _camera := CameraRig.new()
 var _hud := MatchHud.new()
 var _lighting := MatchLighting.new()
 var _stadium := StadiumView.new()
 var _pitch_view := PitchView.new()
+var _weather_view := WeatherView.new()
 var _stands := StandsView.new()
 var _spectators := SpectatorsView.new()
 var _floodlights := FloodlightsView.new()
@@ -70,8 +89,10 @@ var _scoreboard := ScoreboardView.new()
 var _time_of_day := MatchLighting.TimeOfDay.DAY
 ## The ground the match is played at.
 var _ground: GroundData
-## What the command line asks for: a time of day, or -1, and a ground.
+## What the command line asks for: a time of day and a weather, or -1, and a
+## ground.
 var _wanted_time := -1
+var _wanted_weather := -1
 var _wanted_ground := ""
 var _audio := MatchAudio.new()
 var _last_ball := Vector3.ZERO
@@ -104,6 +125,8 @@ func _ready() -> void:
 			_half_seconds = argument.trim_prefix("--half=").to_float()
 		elif argument.begins_with("--time="):
 			_wanted_time = MatchLighting.time_from_name(argument.trim_prefix("--time="))
+		elif argument.begins_with("--weather="):
+			_wanted_weather = Weather.from_name(argument.trim_prefix("--weather="))
 		elif argument.begins_with("--ground="):
 			_wanted_ground = argument.trim_prefix("--ground=")
 		elif argument.begins_with("--level="):
@@ -128,6 +151,8 @@ func _ready() -> void:
 		setup.ground = grounds.find(_wanted_ground)
 	if _wanted_time >= 0:
 		setup.time_of_day = _wanted_time
+	if _wanted_weather >= 0:
+		setup.weather = _wanted_weather as Weather.Kind
 	_ground = setup.place(grounds)
 	_time_of_day = setup.time_at(_ground) as MatchLighting.TimeOfDay
 	_read_occasion()
@@ -195,8 +220,12 @@ func _after_tick() -> void:
 	for event in sim.events:
 		_on_event(event)
 		_animate(event)
+		_referee.handle_event(event, sim)
 		_audio.handle_event(event, sim)
 		_spectators.handle_event(event, sim)
+	if sim.controller >= 0 and sim.last_touch_tick == sim.tick_count \
+			and sim.players[sim.controller].velocity.length() > 1.5:
+		_player_views[sim.controller].play_touch()
 
 
 func _process(delta: float) -> void:
@@ -218,11 +247,30 @@ func _process(delta: float) -> void:
 			view.show_player(walker.position, walker.heading, walker, delta)
 			view.set_marker(false)
 			continue
+		view.watch(ball_position)
+		if _leaving.has(p.id):
+			var way := _leaving[p.id]
+			way.step(delta)
+			if way.understands():
+				view.play(&"HEAD_IN_HANDS")
+			view.show_player(way.walker.position, way.walker.heading, way.walker, delta)
+			view.set_marker(false)
+			if way.is_done():
+				_leaving.erase(p.id)
+			continue
 		var heading := _last_headings[p.id].slerp(p.heading, fraction) \
 				if _last_headings[p.id].dot(p.heading) > -0.99 else p.heading
 		view.show_player(_last_positions[p.id].lerp(p.position, fraction), heading, p, delta)
 		view.set_marker(false)
 		view.set_holding(sim.held_by == p.id)
+	_referee.visible = _entrance == null
+	if _entrance == null:
+		_referee.update(sim, ball_position, delta)
+		_jump_for_headers()
+		var open := 0.0
+		for id in _leaving:
+			open = maxf(open, _leaving[id].gate_open())
+		_pitch_view.open_gate(open)
 	for person in _inputs.size():
 		var id := sim.person_player(_inputs[person].team, _inputs[person].seat) \
 				if _entrance == null else -1
@@ -240,8 +288,33 @@ func _process(delta: float) -> void:
 	_spectators.update(ball_position if _entrance == null else _entrance.middle(), delta)
 
 
+## Lets whoever is about to head the ball jump in time.
+func _jump_for_headers() -> void:
+	if sim.phase != MatchSim.Phase.IN_PLAY or sim.held_by >= 0:
+		return
+	var soon := sim.predict_ball(HEADER_LEAD)
+	if soon.y < PlayerSim.HEAD_LOWEST \
+			or sim.ball.velocity.length() > MatchSim.HEADER_FASTEST_BALL:
+		return
+	for p in sim.players:
+		if p.sent_off or p.is_busy() or p.touch_lock > HEADER_LEAD or p.is_keeper():
+			continue
+		if p.can_head(soon - p.velocity * HEADER_LEAD):
+			_player_views[p.id].play_header(HEADER_LEAD)
+
+
+## Has the faces of everybody who plays made side by side, before the figures
+## ask for them one after the other.
+func _prepare_faces() -> void:
+	var faces: Array[PlayerFace] = []
+	for team in setup.teams:
+		for player in team.line_up():
+			faces.append(PlayerFace.of(player.look, player.age))
+	FaceMaker.prepare(faces)
+
+
 func _build_world() -> void:
-	get_viewport().msaa_3d = Viewport.MSAA_2X
+	get_viewport().msaa_3d = Viewport.MSAA_4X
 	add_child(_lighting)
 	var pitch := Pitch.new()
 	add_child(_stadium)
@@ -260,8 +333,11 @@ func _build_world() -> void:
 	add_child(_scoreboard)
 	_scoreboard.build(_ground, [setup.teams[0].short_name, setup.teams[1].short_name])
 	_lighting.take_masts(_ground)
-	set_time_of_day(_time_of_day)
+	add_child(_weather_view)
 	add_child(_ball_view)
+	_take_weather()
+	set_time_of_day(_time_of_day)
+	_prepare_faces()
 	for team in 2:
 		var five := setup.teams[team].line_up()
 		for role in MatchSim.TEAM_SIZE:
@@ -269,14 +345,18 @@ func _build_world() -> void:
 			var keeper := role == PlayerSim.Role.KEEPER
 			var look := five[role].look if role < five.size() else team * 7 + role
 			var number := five[role].number if role < five.size() else role + 1
+			var age := five[role].age if role < five.size() else PlayerData.USUAL_AGE
 			if keeper:
 				view.setup(kits[team]["keeper_shirt"], kits[team]["keeper_shorts"], look, number,
-						true)
+						true, PlayerView.AS_SHIRT, age)
 			else:
 				view.setup(kits[team]["shirt"], kits[team]["shorts"], look, number, false,
-						kits[team]["socks"])
+						kits[team]["socks"], age)
 			add_child(view)
 			_player_views.append(view)
+	_referee.build([kits[0]["shirt"], kits[1]["shirt"], kits[0]["keeper_shirt"],
+			kits[1]["keeper_shirt"]], pitch)
+	add_child(_referee)
 	add_child(_camera)
 	_camera.make_current()
 	add_child(_hud)
@@ -287,6 +367,14 @@ func _build_world() -> void:
 		_audio.set_crowd(setup.crowd if setup.crowd >= 0 else Seating.capacity(_ground))
 
 
+## Tells whatever looks or sounds different in rain or snow what the weather
+## is. The rest learns it from the shaders, see set_time_of_day.
+func _take_weather() -> void:
+	for part: Object in [_stadium, _ball_view, _audio]:
+		part.call(&"set_weather", setup.weather)
+	_lighting.weather = setup.weather
+
+
 ## Picks the light of the match: day, evening, or night under floodlights.
 func set_time_of_day(time: MatchLighting.TimeOfDay) -> void:
 	_time_of_day = time
@@ -294,14 +382,21 @@ func set_time_of_day(time: MatchLighting.TimeOfDay) -> void:
 	for place: Node3D in [_stadium, _stands, _spectators, _scoreboard]:
 		place.call(&"set_lights", _lighting.lamps(), _lighting.floodlights())
 	_floodlights.set_lights(_lighting.lamps(), _lighting.masts_on())
+	# Without reflections water would only be a stain.
+	_pitch_view.set_damp(0.0 if MatchLighting.in_compatibility_renderer() else DAMP[time])
+	_weather_view.show_weather(setup.weather, _ground, _lighting.cloud_light(),
+			_stadium.shelter)
 	# The birds are heard while there is daylight.
 	_audio.daytime = time != MatchLighting.TimeOfDay.NIGHT
 
 
 func _start_match() -> void:
 	sim = setup.create_sim()
-	_ground.lay_out(sim.pitch)
+	_ground.lay_out(sim.pitch, setup.weather)
 	sim.set_human(1, _second_player)
+	_leaving.clear()
+	for view in _player_views:
+		view.set_gloomy(false)
 	_remember()
 	_camera.snap_to(sim.ball.position, sim.pitch)
 	_say_who_plays()
@@ -313,7 +408,8 @@ func _start_entrance() -> void:
 		_start_tour()
 		return
 	_entrance = MatchEntrance.new(_ground, sim.players)
-	_entrance.announce(setup.title, "%s against %s" % [_names[0], _names[1]], setup.news_outside)
+	_entrance.announce(setup.title, "%s against %s" % [_names[0], _names[1]], setup.news_outside,
+			_weather_text())
 	add_child(_entrance)
 	_entrance.came_out.connect(_welcome)
 	_entrance.finished.connect(_end_entrance)
@@ -377,7 +473,13 @@ func _show_all_stands(all: bool) -> void:
 
 
 func _say_who_plays() -> void:
-	_hud.show_message(setup.title, "%s against %s" % [_names[0], _names[1]], 2.5)
+	_hud.show_message(setup.title, "%s against %s\n%s" % [_names[0], _names[1], _weather_text()],
+			2.5)
+
+
+## "Rain, night match".
+func _weather_text() -> String:
+	return Weather.describe(setup.weather, _time_of_day)
 
 
 ## Adds what stops the match when somebody asks for a pause.
@@ -537,6 +639,13 @@ func _add_person(prefix: String, team: int, seat: int) -> void:
 	_tags.append(tag)
 
 
+## The name of a player, or nothing if his team does not say.
+func _player_name(id: int) -> String:
+	var five := setup.teams[id / MatchSim.TEAM_SIZE].line_up()
+	var role := id % MatchSim.TEAM_SIZE
+	return five[role].name if role < five.size() else ""
+
+
 func _on_event(event: Dictionary) -> void:
 	match event["type"]:
 		&"goal":
@@ -567,14 +676,20 @@ func _on_event(event: Dictionary) -> void:
 		&"card":
 			var team: int = event["team"]
 			var title := "Yellow card"
-			var detail := _names[team]
+			var detail: String = CARD_REASONS.get(event["reason"], "Foul")
+			var booked := _player_name(event["player"])
+			if booked != "":
+				detail = "%s  ·  %s" % [booked, detail]
 			if event["red"]:
 				title = "Second yellow: red card" if event["second_yellow"] else "Red card"
-				detail = "%s are down to %d players" % [_names[team],
+				detail += "\n%s are down to %d players" % [_names[team],
 						MatchSim.TEAM_SIZE - sim.sent_off_count(team)]
-			if _foul_detail != "":
-				detail += "  ·  " + _foul_detail
-			_hud.show_message(title, detail, 3.0)
+				if sim.forfeited_by == team:
+					detail += ": they cannot go on"
+			elif _foul_detail != "":
+				detail += "\n" + _foul_detail
+			_hud.show_message(title, detail,
+					MatchSim.RED_SECONDS if event["red"] else MatchSim.YELLOW_SECONDS)
 		&"advantage":
 			_hud.show_message("", "Foul on %s  ·  advantage, play on" % _names[event["team"]], 1.6)
 		&"no_foul":
@@ -599,7 +714,12 @@ func _on_event(event: Dictionary) -> void:
 			if sim.shootout:
 				result = "%s win %d : %d on penalties" % [_names[sim.winner()],
 						sim.shootout_score[sim.winner()], sim.shootout_score[1 - sim.winner()]]
-			_hud.show_message("Full time", result, 0.0)
+			var title := "Full time"
+			if sim.forfeited_by >= 0:
+				title = "Match forfeited"
+				result += "\n%s have had %d players sent off" % [_names[sim.forfeited_by],
+						sim.sent_off_count(sim.forfeited_by)]
+			_hud.show_message(title, result, 0.0)
 			_end_guard.start()
 
 
@@ -636,17 +756,61 @@ func _animate(event: Dictionary) -> void:
 		&"pass":
 			_player_views[event["player"]].play_kick(clampf(pace / 20.0, 0.3, 1.0), pace < 15.0)
 		&"shot", &"clearance":
-			_player_views[event["player"]].play_kick(clampf(pace / 24.0, 0.4, 1.0))
+			if event.has("header"):
+				_player_views[event["player"]].play_header()
+			else:
+				_player_views[event["player"]].play_kick(clampf(pace / 24.0, 0.4, 1.0))
+			if event["type"] == &"shot":
+				_shooter = event["player"]
+				_shot_tick = sim.tick_count
+		&"header":
+			_player_views[event["player"]].play_header()
 		&"tackle":
-			_player_views[event["player"]].play_kick(0.3, true)
+			_player_views[event["player"]].play(&"LUNGE")
+		&"beaten":
+			_player_views[event["player"]].play(&"BEATEN")
+		&"contact":
+			var victim := _player_views[event["victim"]]
+			match event["kind"]:
+				&"push":
+					_player_views[event["player"]].play(&"PUSH")
+					victim.play(&"STUMBLE")
+				&"pull":
+					_player_views[event["player"]].play(&"PULL")
+					victim.play(&"STUMBLE")
+				_:
+					_player_views[event["player"]].play(&"LUNGE")
+		&"parry", &"catch":
+			_player_views[event["player"]].play_save(sim.ball.position)
+		&"out":
+			if _shooter >= 0 and sim.tick_count - _shot_tick < REGRET_TICKS \
+					and event["restart"] == MatchSim.Restart.GOAL_KICK:
+				_player_views[_shooter].play(&"HEAD_IN_HANDS")
+			_shooter = -1
+		&"card":
+			var id: int = event["player"]
+			_camera.close_in(event["place"],
+					(MatchSim.RED_SECONDS if event["red"] else MatchSim.YELLOW_SECONDS) - 0.4)
+			if not event["red"]:
+				_player_views[id].play(&"PROTEST")
+			else:
+				_leaving[id] = WalkOff.new(sim.players[id], event["place"], _last_headings[id],
+						sim.pitch, _player_views[id].time_down())
+				_player_views[id].set_gloomy(true)
 		&"release":
 			if sim.pass_receiver >= 0:
 				_player_views[event["player"]].play_throw()
 			else:
 				_player_views[event["player"]].play_kick(1.0)
 		&"goal":
-			if not event["own_goal"]:
-				_celebrate(event["team"], event["player"], MatchSim.GOAL_SECONDS - 0.2)
+			_shooter = -1
+			_celebrate(event["team"], -1 if event["own_goal"] else event["player"],
+					MatchSim.GOAL_SECONDS - 0.2)
+			_despair(1 - event["team"])
+		&"full_time":
+			if sim.winner() >= 0:
+				_celebrate(sim.winner(), -1, 5.0)
+				_despair(1 - sim.winner())
 		&"shootout_kick":
 			if event["scored"]:
 				_celebrate(event["team"], event["player"],
@@ -658,6 +822,13 @@ func _celebrate(team: int, scorer: int, seconds: float) -> void:
 	for p in sim.players:
 		if p.team == team and not p.sent_off:
 			_player_views[p.id].play_celebration(seconds, p.id == scorer)
+
+
+## The others hang their heads, each in his way.
+func _despair(team: int) -> void:
+	for p in sim.players:
+		if p.team == team and not p.sent_off and not p.is_busy():
+			_player_views[p.id].play(&"HEAD_IN_HANDS" if p.id % 3 == 0 else &"DISMAY")
 
 
 func _update_hud() -> void:

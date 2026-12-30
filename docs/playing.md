@@ -58,8 +58,13 @@ Escape or B to go back. The mouse works everywhere as well.
 - After a foul there is a free kick, or a penalty inside the box. The referee
   may let play go on if the fouled team keeps the ball, and he does not see
   everything.
+- Hard, late and dangerous fouls get a card, and so does whoever stops an
+  attack with one. If the opponent had only the goalkeeper in front of him, it
+  is a red card.
 - A second yellow card is a red one. The team then plays on with one player
   less.
+- A team that has three players sent off loses the match by 3 : 0, or by more
+  if the other team has scored more than three. Its own goals do not count.
 - **Penalties.** Hold a direction for the corner and the button for the
   power. Without a direction the ball goes down the middle.
 - A cup match that is level goes on for two short halves, and then to
@@ -96,17 +101,28 @@ match stops and says so.
 
 **Career.** One team over as many seasons as you like, from the Third Division
 up. Each season is played like the one described below, with a target from the
-club. "Squad" is where you decide who starts; young players get better, old
-ones slow down. In the summer some stop, newcomers offer themselves, and other
-teams propose swaps. Money plays no part in that: it is for the ground, see
-below. A career is saved after every matchday and every decision, and you can
-have several.
+club. "Squad" is where you decide who starts. Players get better until they are
+28, and faster if they play and have a good season: goals for a forward, balls
+won and few goals let in for a defender, few goals let in for a goalkeeper, and
+a high place for everybody. Until 32 their bodies hold. After that they lose
+pace, strength and spring, while their skill still grows; you can tell by their
+hair, which turns grey from 30 on. The season at 35 is a player's last, and a
+youngster of 18 from your own youth has his place. In the summer newcomers
+offer themselves and other teams propose swaps. Money plays no part in that: it
+is for the ground, see below. A career is saved after every matchday and every
+decision, and you can have several.
 
 **Season.** One of thirty-two teams, four divisions of eight and a cup, over
 nineteen matchdays. Play your matches or give them a quick result. The season
 is saved after every matchday; a match you leave in the middle has not been
 played. Giving a match up counts as a 0:3 defeat, or as the score at that
 moment if you are further behind.
+
+The weather changes with the season, in a career too: four fine rounds, three
+in the rain, two in the snow, one more in the rain and four fine ones again. In
+the rain the ball skids and runs further, but wet earth holds it. Snow slows it
+down and it hardly bounces. Everybody needs longer to stop and to turn. The
+overview says what the next match will be like.
 
 **Cup.** Four, eight or sixteen teams until one is left. It is over when you
 close the game.
@@ -136,7 +152,7 @@ change that.
   more of them come. Benches in every corner come before the first stand, and a
   corner needs the stands on both its sides.
 - **Lights.** With two floodlights you also play in the evening, with four at
-  night too.
+  night too. Without them every match at home is by day.
 - **Kiosk and advertisers** are not for sale. They come when the town thinks
   well of your team and leave when it keeps losing. "Reputation" on the second
   page says what comes next, and at how much.

@@ -5,6 +5,7 @@
 shader_type spatial;
 
 #include "colour_space.gdshaderinc"
+#include "weather.gdshaderinc"
 
 // Red: tone, where 0.5 leaves the colour as it is. Green: roughness. Blue:
 // where there is still paint.
@@ -34,11 +35,18 @@ void fragment() {
 		colour = mix(mix(as_light(under), as_light(under_young), look.r),
 				paint * tone * tone, look.b);
 	}
-	ALBEDO = as_colour(colour * mix(0.75, 1.0, COLOR.a));
-	METALLIC = metal;
+	colour *= mix(0.75, 1.0, COLOR.a);
 	ROUGHNESS = look.g;
+	float lies = 0.0;
+	if (wetness + snow > 0.0) {
+		lies = weather(colour, ROUGHNESS, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz,
+				normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz), look.g * 0.6, COLOR.a);
+	}
+	ALBEDO = as_colour(colour);
+	METALLIC = metal * (1.0 - lies);
 	SPECULAR = 0.4;
 	NORMAL_MAP = texture(normals, UV).rgb;
+	NORMAL_MAP_DEPTH = 1.0 - 0.85 * lies;
 	AO = COLOR.a;
 	AO_LIGHT_AFFECT = 0.25;
 }

@@ -199,26 +199,28 @@ func test_a_career_needs_thirty_two_teams_that_can_play() -> void:
 	check(_career(1, "nobody").own_id == "", "a team that does not exist is nobody's own")
 
 
+## The player of a team who has this name, or null.
+func _named(career: Career, team_id: String, name: String) -> CareerPlayer:
+	for member in career.squad(team_id):
+		if member.data.name == name:
+			return member
+	return null
+
+
 func test_everybody_is_given_an_age() -> void:
 	var career := _career(5)
 	var keys := {}
 	for team in career.teams:
 		var squad := career.squad(team.id)
-		var youngest := 99
-		var oldest := 0
 		var sound := squad.size() == 8
 		for member in squad:
 			keys[member.id] = true
-			youngest = mini(youngest, member.age)
-			oldest = maxi(oldest, member.age)
-			if member.age < 17 or member.age > 33 or member.potential < member.rating() - 0.001 \
+			if member.age < 18 or member.age > 35 or member.potential < member.rating() - 0.001 \
 					or member.potential > Development.HIGHEST_PROMISE or member.joined != 1 \
 					or member.matches != 0 or not member.changes.is_empty() or member.retiring \
 					or career.person(member.data) != member or career.team_of(member) != team:
 				sound = false
 		check(sound, "%s: eight players, each with an age and a record" % team.name)
-		check(youngest <= 19 and oldest >= 32,
-				"%s has young and old (%d to %d)" % [team.name, youngest, oldest])
 	check(keys.size() == 256, "every player has a key of his own")
 	var ages_differ := false
 	var other := _career(6)
@@ -237,7 +239,7 @@ func test_everybody_is_given_an_age() -> void:
 				count += 1
 			elif member.age >= 28:
 				old += member.potential - member.rating()
-	check(young / count > 0.03 and absf(old) < 0.02,
+	check(young / count > 0.08 and absf(old) < 0.02,
 			"the young have something ahead of them, the old do not (%.3f, %.3f)" % [
 			young / count, old])
 
@@ -266,13 +268,15 @@ func test_squads_of_other_sizes_become_squads_of_eight() -> void:
 		kinds[member.group()] += 1
 	check(kinds == Development.SQUAD, "the squad of five is filled up by position %s" % [kinds])
 	for member in filled.slice(5):
-		check(member.age <= 18 and member.id > 0 and member.potential > member.rating(),
+		check(member.age == 18 and member.id > 0 and member.potential > member.rating(),
 				"with youngsters (%s, %d)" % [member.data.name, member.age])
-	check(career.squad(teams[6].id)[7].data.name == teams[6].players[7].name,
+	check(_named(career, teams[6].id, "Ninth Man") == null
+			and _named(career, teams[6].id, teams[6].players[7].name) != null,
 			"the ninth player of a squad stays at home")
-	var namesakes := career.squad(teams[9].id)
-	check(namesakes[4].data.name == namesakes[3].data.name + " II",
-			"the second of two with one name is told apart (%s)" % namesakes[4].data.name)
+	var shared := teams[9].players[3].name
+	check(_named(career, teams[9].id, shared) != null
+			and _named(career, teams[9].id, shared + " II") != null,
+			"the second of two with one name is told apart (%s)" % shared)
 	check(teams[2].players.size() == 5 and teams[6].players.size() == 9
 			and teams[9].players[4].name == teams[9].players[3].name,
 			"the teams that were handed in are as they were")
@@ -395,10 +399,10 @@ func test_two_players_of_one_name_are_kept_apart() -> void:
 	other.players[4].name = shared
 	var career := Career.create(teams, OWN, 9)
 	var mine := career.squad()[3]
-	var theirs := career.squad(other.id)[3]
-	var second := career.squad(other.id)[4]
-	check(mine.data.name == shared and theirs.data.name == shared
-			and second.data.name == shared + " II" and mine.id != theirs.id,
+	var theirs := _named(career, other.id, shared)
+	var second := _named(career, other.id, shared + " II")
+	check(mine.data.name == shared and theirs != null and second != null
+			and mine.id != theirs.id,
 			"three forwards of one name: two teams, and the second of a team is told apart")
 	_play_on(career)
 	_check_tallies(career, "with three players of one name")

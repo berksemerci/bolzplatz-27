@@ -62,6 +62,7 @@ func open() -> void:
 func make_setup() -> MatchSetup:
 	var setup := season.next_setup("p1")
 	if setup != null:
+		setup.time_of_day = season.time_on(season.day, setup.place(Ui.grounds()).times())
 		setup.half_seconds = half_seconds
 		for team in 2:
 			if not setup.is_human(team):
@@ -184,6 +185,12 @@ func result_note() -> String:
 ## season has none; whoever owns more than a season makes a session of its
 ## own kind and returns them here.
 func extra_sheets() -> Array[HubSheet]:
+	return []
+
+
+## What there is to say before the first matchday, after what division the
+## person's team plays in. A plain season has nothing to add.
+func opening_news() -> Array[String]:
 	return []
 
 

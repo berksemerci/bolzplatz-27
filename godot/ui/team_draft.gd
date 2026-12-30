@@ -465,7 +465,7 @@ func _draw_player(place: int, worth: float) -> void:
 	var one := team.players[place]
 	var drawn := TeamDatabase.make_player(rng, one.role, clampf(worth / 100.0 - 0.03, 0.25, 0.9))
 	one.attributes = drawn.attributes
-	one.look = rng.randi_range(0, PlayerLook.COUNT - 1)
+	one.look = PlayerLook.drawn(rng.randi_range(0, 99), hash(rng.state))
 	one.name = ""
 	one.name = _free_player_name()
 	one.number = _draw_number(place)

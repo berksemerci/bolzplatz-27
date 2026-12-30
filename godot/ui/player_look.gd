@@ -5,28 +5,28 @@ extends RefCounted
 ## editor can name it and step through it.
 ##
 ## Skin, hair colour and boots come from the number's remainder by five, the
-## hair style from its remainder by six. So there are five complexions and six
-## hair styles, and every pair of them is one number from 0 to 29. Each pair
-## also has a face that goes with it. The figure of the match
+## hair style from its remainder by eight. So there are five complexions and
+## eight hair styles, and every pair of them is one number from 0 to 39. How
+## often 40 goes into a look is the number of its face: from that, PlayerFace
+## shapes a head that nobody else has. The figure of the match
 ## (PlayerView.setup) asks this class.
 
 const COMPLEXIONS := 5
 const HAIR_STYLES := PlayerMesh.Hair.COUNT
-## How many looks can be told apart.
+## How many pairs of complexion and hair there are.
 const COUNT := COMPLEXIONS * HAIR_STYLES
+## Faces are numbered from 0 up to this.
+const FACES := 30000000
+## The highest number a look can be.
+const LAST := COUNT * FACES - 1
+## How often each hair style is seen, of twenty men with each complexion. (Not
+## as packed arrays: the engine misreads those inside a constant.)
+const HAIR_SHARES: Array[Array] = [
+	[6, 4, 2, 1, 1, 5, 0, 1], [6, 4, 3, 1, 1, 4, 0, 1], [4, 6, 3, 1, 1, 1, 2, 2],
+	[2, 7, 3, 1, 1, 0, 4, 2], [6, 4, 2, 1, 1, 5, 0, 1]]
 ## The hair styles in the order of PlayerMesh.Hair.
-const HAIR_NAMES: PackedStringArray = ["Short", "Cropped", "Curls", "Bun", "Long", "Bald"]
-## Whose head goes with a hair style (a row) and a complexion (its places).
-## The heads are listed in blender/players/people.py: 1 and 3 are women, 2 has
-## a beard, 4 is the oldest.
-const FACES: PackedInt32Array = [
-	0, 4, 2, 0, 4,
-	4, 0, 0, 2, 2,
-	4, 1, 3, 0, 3,
-	3, 1, 1, 3, 1,
-	1, 3, 1, 1, 3,
-	2, 0, 4, 2, 0]
-const WOMEN: PackedInt32Array = [1, 3]
+const HAIR_NAMES: PackedStringArray = [
+	"Short", "Cropped", "Curls", "Bun", "Long", "Parted", "Afro", "Bald"]
 
 
 ## Which of the five sets of skin, hair colour and boots a look has.
@@ -39,14 +39,10 @@ static func hair_style(look: int) -> int:
 	return posmod(look * 5 + 2, HAIR_STYLES)
 
 
-## Which of the five heads a look has.
+## The number of the face of a look.
 static func face(look: int) -> int:
-	return FACES[hair_style(look) * COMPLEXIONS + complexion(look)]
-
-
-## Whether the figure of a look is a woman.
-static func is_woman(look: int) -> bool:
-	return face(look) in WOMEN
+	@warning_ignore("integer_division")
+	return absi(look) / COUNT
 
 
 static func skin(look: int) -> Color:
@@ -54,7 +50,7 @@ static func skin(look: int) -> Color:
 
 
 static func hair(look: int) -> Color:
-	return PlayerView.HAIR_COLOURS[posmod(look * 3 + 1, PlayerView.HAIR_COLOURS.size())]
+	return PlayerView.HAIR_COLOURS[posmod(look, PlayerView.HAIR_COLOURS.size())]
 
 
 static func eyes(look: int) -> Color:
@@ -65,20 +61,38 @@ static func boots(look: int) -> Color:
 	return PlayerView.BOOT_COLOURS[posmod(look * 2 + 3, PlayerView.BOOT_COLOURS.size())]
 
 
-## The look with this complexion and this hair style.
-static func of(wanted_complexion: int, wanted_hair: int) -> int:
+## The look with this complexion, this hair style and this face.
+static func of(wanted_complexion: int, wanted_hair: int, wanted_face := 0) -> int:
 	for look in COUNT:
 		if complexion(look) == posmod(wanted_complexion, COMPLEXIONS) \
 				and hair_style(look) == posmod(wanted_hair, HAIR_STYLES):
-			return look
+			return look + COUNT * posmod(wanted_face, FACES)
 	return 0
 
 
-## The same hair on another complexion.
+## A look for somebody new, from a number between 0 and 99 for skin and hair and
+## any number at all for the face.
+static func drawn(pair: int, chance: int) -> int:
+	@warning_ignore("integer_division")
+	var left := pair / COMPLEXIONS % 20
+	var shares: Array = HAIR_SHARES[posmod(pair, COMPLEXIONS)]
+	for style in shares.size():
+		left -= int(shares[style])
+		if left < 0:
+			return of(pair, style, chance)
+	return of(pair, 0, chance)
+
+
+## The same hair and face on another complexion.
 static func with_complexion(look: int, wanted: int) -> int:
-	return of(wanted, hair_style(look))
+	return of(wanted, hair_style(look), face(look))
 
 
-## The same complexion with other hair.
+## The same complexion and face with other hair.
 static func with_hair_style(look: int, wanted: int) -> int:
-	return of(complexion(look), wanted)
+	return of(complexion(look), wanted, face(look))
+
+
+## The same skin and hair with another face.
+static func with_face(look: int, wanted: int) -> int:
+	return posmod(look, COUNT) + COUNT * posmod(wanted, FACES)

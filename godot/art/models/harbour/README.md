@@ -19,7 +19,7 @@ blender -b --factory-startup -P blender/harbour/build.py
 | `light_night.webp` | The same for the night: the light of the lamps on the quays. |
 | `leaves.webp` | Twigs for the crowns of trees: leaves twice, blossom, fir. |
 | `shore.webp` | How near a wall or a hull is for every place on the water. |
-| `ground_colour.webp`, `ground_surface.webp` | Setts, granite, brick and asphalt, as tiles of a texture array: colour and paint mask; roughness, slopes and hollows. |
+| `ground_colour.webp`, `ground_surface.webp` | Setts, granite, brick, asphalt, slabs, paving bricks, gravel and lawn, as tiles of a texture array: colour and paint mask; roughness, slopes and hollows. |
 | `things_colour.webp`, `things_surface.webp` | Sixteen more materials in the same way: painted and bare steel, planks, rope, canvas, nets, slates and so on. |
 | `wear.webp` | What years of use have left on the quay, seen from above: puddles, moss, sand, stains. |
 | `waves.webp` | The slopes of small waves, and foam. |

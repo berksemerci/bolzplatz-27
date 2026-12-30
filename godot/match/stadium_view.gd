@@ -100,11 +100,15 @@ var houses: MeshInstance3D
 var props: MeshInstance3D
 var leaves: MeshInstance3D
 var pools: MeshInstance3D
+## The glow of the lamps on the masts of the cage, or null.
+var halos: MeshInstance3D
 ## What was made in Blender, at the places that have it, or null.
 var models: BakedPlace
 
 ## The ground whose surroundings are built.
 var place: GroundData
+## What a bridge or a roof of the surroundings keeps dry.
+var shelter := AABB()
 ## Where every choice that is left to chance comes from. It starts from the
 ## ground's `details`, so a ground looks the same every time.
 var rng := RandomNumberGenerator.new()
@@ -144,6 +148,7 @@ var painted_ground := Rect2()
 
 var _materials: Array[ShaderMaterial] = []
 var _pool_material := ShaderMaterial.new()
+var _halo_material := ShaderMaterial.new()
 var _patches: Array[Vector4] = []
 var _patch_looks: Array[Vector4] = []
 
@@ -213,6 +218,16 @@ static func scenery_for(setting: int) -> GroundScenery:
 	return FlatsScenery.new()
 
 
+## What falls on the surroundings, for those that have to know before the
+## lights are set.
+func set_weather(weather: Weather.Kind) -> void:
+	for material in _materials:
+		material.set_shader_parameter("shelter",
+				Vector3(shelter.position.z, shelter.end.z, shelter.end.y))
+	if models != null:
+		models.set_weather(weather)
+
+
 ## `lamps` is how brightly street lamps and windows shine, `flood` how much
 ## light spills out of the cage; both run from 0 to 1.
 func set_lights(lamps: float, flood: float) -> void:
@@ -222,6 +237,10 @@ func set_lights(lamps: float, flood: float) -> void:
 	_pool_material.set_shader_parameter("strength", 0.5 * smoothstep(0.3, 1.0, lamps))
 	if pools != null:
 		pools.visible = lamps > 0.3
+	if halos != null:
+		# The masts are switched on with the lamps of the street.
+		_halo_material.set_shader_parameter("shining", lamps)
+		halos.visible = lamps > 0.3
 	if models != null:
 		models.set_lights(lamps, flood)
 
@@ -630,6 +649,8 @@ func _fir(foot: Vector3, height: float) -> void:
 ## A mast with three floodlights at every corner of the cage.
 func _build_masts() -> void:
 	var builder := prop_builder
+	var glow := SurfaceTool.new()
+	glow.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for x_sign: float in [-1.0, 1.0]:
 		for z_sign: float in [-1.0, 1.0]:
 			var foot := Vector3(x_sign * (cage.x + 0.7), 0.0, z_sign * (cage.y + 0.7))
@@ -640,16 +661,29 @@ func _build_masts() -> void:
 			var aim := Vector3(-foot.x, -MAST_HEIGHT, -foot.z).normalized()
 			var across := aim.cross(Vector3.UP).normalized()
 			builder.bar(top - across * 0.9, top + across * 0.9, 0.05, METAL, 6)
+			var facing := Basis(across, across.cross(aim), aim)
+			FloodlightsView.add_halo(glow, Transform3D(facing, top + aim * 0.3), Vector2(5.0, 0.3))
 			for i in [-1, 0, 1]:
 				var saved := builder.transform
 				builder.transform = Transform3D(Basis(across, across.cross(aim), -aim),
 						top + across * (i * 0.65) + aim * 0.12 + Vector3.UP * 0.05)
 				builder.box(Vector3.ZERO, Vector3(0.5, 0.34, 0.2), METAL)
 				builder.mark = LAMP_GLASS
+				FloodlightsView.add_halo(glow, Transform3D(facing,
+						builder.transform.origin + aim * 0.15), Vector2(1.3, 0.55))
 				builder.quad(Vector3(-0.21, -0.13, -0.105), Vector3(-0.21, 0.13, -0.105),
 						Vector3(0.21, 0.13, -0.105), Vector3(0.21, -0.13, -0.105), Color.WHITE)
 				builder.mark = 1.0
 				builder.transform = saved
+	_halo_material.shader = FloodlightsView.HALO_SHADER
+	_halo_material.set_shader_parameter("shine", MatchLighting.CAGE_LAMP)
+	halos = MeshInstance3D.new()
+	halos.name = "MastHalos"
+	halos.mesh = glow.commit()
+	halos.material_override = _halo_material
+	halos.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	halos.custom_aabb = halos.mesh.get_aabb().grow(6.0)
+	add_child(halos)
 
 
 ## Puts up what was made in Blender for this place.
@@ -704,6 +738,7 @@ func _look(colour: Color, floor: Floor) -> Vector4:
 
 
 func _clear() -> void:
+	halos = null
 	for part in get_children():
 		remove_child(part)
 		part.free()

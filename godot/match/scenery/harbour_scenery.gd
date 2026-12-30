@@ -11,7 +11,7 @@ extends GroundScenery
 ## The copings, bollards, railings and rowing boats of other places by the
 ## water come from here too.
 
-const APRON := Color(0.62, 0.61, 0.58)
+const APRON := Color(0.44, 0.43, 0.41)
 const COPING := Color(0.74, 0.73, 0.7)
 const IRON := Color(0.16, 0.17, 0.19)
 const DECK := Color(0.52, 0.45, 0.38)

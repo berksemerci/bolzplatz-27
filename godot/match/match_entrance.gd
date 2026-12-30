@@ -98,9 +98,10 @@ func _init(ground: GroundData, players: Array[PlayerSim]) -> void:
 	_build_curtain()
 
 
-## Says which match this is, and what is new outside the ground, if anything.
-func announce(title: String, teams: String, news := "") -> void:
-	_caption.text = Ui.caps(title)
+## Says which match this is, what is new outside the ground, if anything, and
+## what the weather is.
+func announce(title: String, teams: String, news := "", weather := "") -> void:
+	_caption.text = Ui.caps(title if weather == "" else "%s  ·  %s" % [title, weather])
 	_text.text = teams
 	_news.text = "New behind the stands: %s" % news
 	_news.visible = news != ""
@@ -176,7 +177,7 @@ func _send_in(way: Array[Vector3]) -> void:
 		for k in range(1, line.size() - 1):
 			to_gate += line[k].distance_to(line[k - 1])
 		line.append(goal.position)
-		_ways[i] = _rounded(line)
+		_ways[i] = rounded(line)
 		_to_pitch[i] = to_gate
 		_gone[i] = maxf(to_gate - LEAD - BEHIND * pairs[goal.team], 0.0)
 		pairs[goal.team] += 1
@@ -199,7 +200,7 @@ static func _beside(way: Array[Vector3], aside: float) -> PackedVector3Array:
 
 
 ## Nobody turns on the spot: every corner of a way is cut twice.
-static func _rounded(line: PackedVector3Array) -> PackedVector3Array:
+static func rounded(line: PackedVector3Array) -> PackedVector3Array:
 	for pass_ in 2:
 		var next := PackedVector3Array([line[0]])
 		for i in line.size() - 1:
