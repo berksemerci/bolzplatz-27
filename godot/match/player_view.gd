@@ -31,7 +31,9 @@ const BOOT_COLOURS: Array[Color] = [
 	Color(0.1, 0.1, 0.12), Color(0.93, 0.93, 0.9), Color(0.95, 0.5, 0.1),
 	Color(0.12, 0.12, 0.14), Color(0.2, 0.75, 0.7)]
 const GLOVES := Color(0.95, 0.95, 0.93)
-const DEFAULT_AGE := 25.0
+
+## Socks in the colour of the shirt.
+const AS_SHIRT := Color(0.0, 0.0, 0.0, 0.0)
 
 ## Height of the hip joints of a player who stands, with knees not quite
 ## straight.
@@ -176,7 +178,7 @@ var _path_pitch := 0.0
 ## 0 is written on the back. A `keeper` wears long sleeves and gloves. The
 ## `age` shows in the face and in the hair.
 func setup(shirt: Color, shorts: Color, variant: int, number := 0, keeper := false,
-		socks := Color(0, 0, 0, 0), age := DEFAULT_AGE) -> void:
+		socks := AS_SHIRT, age := float(PlayerData.USUAL_AGE)) -> void:
 	_keeper = keeper
 	_kicking_side = 0 if variant % 4 == 3 else 1
 	_offset = variant * 1.7

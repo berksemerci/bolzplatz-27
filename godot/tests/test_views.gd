@@ -648,7 +648,7 @@ func test_every_look_has_a_figure() -> void:
 	for look in PlayerLook.COUNT:
 		var view := PlayerView.new()
 		view.setup(Color(0.8, 0.1, 0.1), Color.WHITE, PlayerLook.with_face(look, look * 977), 7,
-				look % 2 == 0, Color(0.0, 0.0, 0.0, 0.0), 18.0 + look % 18)
+				look % 2 == 0, PlayerView.AS_SHIRT, 18.0 + look % 18)
 		var count := 0
 		for mesh in view.figure_meshes():
 			check(mesh != null and mesh.get_surface_count() == 1, "look %d is drawn" % look)

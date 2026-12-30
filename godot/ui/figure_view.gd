@@ -65,10 +65,10 @@ func _init(width := 190.0, height := 280.0) -> void:
 	_stage.add_child(camera)
 
 
-## Shows a player with this look and number in a kit as MatchSetup.kits()
-## gives it; a `keeper` wears the goalkeeper's shirt, long sleeves and gloves.
-func show_figure(kit: Dictionary, look: int, number: int, keeper := false) -> void:
-	var from := [kit, look, number, keeper]
+## Shows a player in a kit as MatchSetup.kits() gives it; a `keeper` wears the
+## goalkeeper's shirt, long sleeves and gloves.
+func show_figure(kit: Dictionary, player: PlayerData, keeper := false) -> void:
+	var from := [kit, player.look, player.number, player.age, keeper]
 	if figure != null and from == _made_from:
 		return
 	_made_from = from
@@ -77,9 +77,11 @@ func show_figure(kit: Dictionary, look: int, number: int, keeper := false) -> vo
 		figure.queue_free()
 	figure = PlayerView.new()
 	if keeper:
-		figure.setup(kit["keeper_shirt"], kit["keeper_shorts"], look, number, true)
+		figure.setup(kit["keeper_shirt"], kit["keeper_shorts"], player.look, player.number, true,
+				PlayerView.AS_SHIRT, player.age)
 	else:
-		figure.setup(kit["shirt"], kit["shorts"], look, number, false, kit["socks"])
+		figure.setup(kit["shirt"], kit["shorts"], player.look, player.number, false,
+				kit["socks"], player.age)
 	_stage.add_child(figure)
 	_pose(0.0)
 

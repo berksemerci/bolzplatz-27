@@ -324,7 +324,7 @@ func _show() -> void:
 		sliders[i].set_value_no_signal(points)
 		values[i].text = str(points)
 	_showing = false
-	figure.show_figure(KitPalette.kit_of(draft.team), player.look, player.number, own_kind == 0)
+	figure.show_figure(KitPalette.kit_of(draft.team), player, own_kind == 0)
 	meter.show_team(draft.team)
 	overall.text = "Overall %d" % roundi(player.rating() * 100.0)
 	cost.text = "costs %s" % TeamBudget.points(TeamBudget.price(player))
