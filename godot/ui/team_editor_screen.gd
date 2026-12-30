@@ -277,7 +277,7 @@ func show_player(place: int) -> void:
 	_shown = place
 	var player := draft.player(place)
 	var kind := TeamDraft.kind_of(player.role)
-	figure.show_figure(KitPalette.kit_of(draft.team), player.look, player.number, kind == 0)
+	figure.show_figure(KitPalette.kit_of(draft.team), player, kind == 0)
 	side_name.text = player.name
 	side_role.text = "No. %d  ·  %s" % [player.number, TeamDraft.KIND_NAMES[kind]]
 	side_cost.text = "Overall %d  ·  costs %s" % [roundi(player.rating() * 100.0),

@@ -16,9 +16,13 @@ from fields import Field, bump, capsule, ellipsoid, smoothstep
 from scene import faces_of, load, mesh_object, place, positions, save, subdivide
 
 HEM = .825
-SHORTS_TOP, SHORTS_HEM = 1.005, .585
-SLEEVE, LONG_SLEEVE = .205, .505
-NECK = 1.470
+SHORTS_TOP, SHORTS_HEM = 1.005, .598
+SLEEVE, LONG_SLEEVE = .218, .522
+## How the cloth of the shirt behaves: how much wider than the body it is cut,
+## how it holds out against being bent, and its mass.
+CLOTH = dict(slack=.012, stiffness=30, mass=.25)
+## How much room there is below the chest, in metres on every side.
+EASE = .007
 
 
 def _rod(g, a, b, r0, r1, k):
@@ -31,22 +35,24 @@ def _jersey_shape(cell, long):
     def lump(c, r, k):
         g.add(ellipsoid(c, r), k, .03)
 
-    _rod(g, [.045, .70, -.006], [.045, 1.02, -.004], .146, .134, 0)
+    _rod(g, [.052, .70, -.006], [.047, 1.02, -.004], .152, .138, 0)
     lump([0, 1.09, .000], [.166, .20, .122], .06)
-    lump([0, 1.262, -.002], [.178, .190, .128], .06)
-    lump([.064, 1.30, .052], [.092, .078, .064], .05)
-    _rod(g, [0, 1.402, -.020], [.128, 1.376, -.014], .066, .058, .05)
-    _rod(g, [.02, 1.470, -.028], [.120, 1.408, -.018], .046, .043, .04)
-    _rod(g, [0, 1.40, -.020], [0, 1.62, -.010], .068, .068, .03)
+    lump([0, 1.270, -.002], [.180, .195, .130], .06)
+    lump([.066, 1.31, .054], [.094, .080, .064], .05)
+    _rod(g, [0, 1.418, -.022], [.134, 1.390, -.014], .068, .060, .05)
+    _rod(g, [.03, 1.482, -.038], [.138, 1.434, -.022], .040, .037, .040)
+    _rod(g, [0, 1.42, -.030], [0, 1.68, -.022], .074, .074, .03)
 
     def sleeve(a, b, r0, r1, k):
         _rod(g, A.arm_out([0, -a, 0]), A.arm_out([0, -b, 0]), r0, r1, k)
 
     if long:
-        sleeve(0, A.UPPER_ARM, .0620, .0550, .045)
-        sleeve(A.UPPER_ARM, .56, .0550, .0320, .02)
+        sleeve(0, A.UPPER_ARM, .0660, .0580, .045)
+        sleeve(A.UPPER_ARM, .58, .0580, .0340, .02)
     else:
-        sleeve(0, .32, .0620, .0700, .045)
+        sleeve(0, .33, .0660, .0730, .045)
+    _, y, _ = g.grid()
+    g.d -= (EASE * smoothstep(1.41, 1.25, y)).astype(g.d.dtype)
     return g
 
 
@@ -56,10 +62,12 @@ def _shorts_shape(cell):
     def lump(c, r, k):
         g.add(ellipsoid(c, r), k, .03)
 
-    _rod(g, [.036, .95, -.004], [.036, 1.12, -.004], .108, .103, 0)
-    lump([0, .945, -.004], [.158, .105, .114], .03)
-    lump([.064, .900, -.048], [.092, .098, .086], .035)
-    _rod(g, [.096, .90, -.002], [.112, .50, .004], .0900, .1090, .012)
+    _rod(g, [.040, .95, -.004], [.036, 1.12, -.004], .112, .105, 0)
+    lump([0, .945, -.004], [.170, .110, .118], .03)
+    lump([.066, .900, -.050], [.094, .100, .090], .035)
+    # The legs are cut apart from below the crotch.
+    lump([0, .850, -.006], [.060, .078, .084], .03)
+    _rod(g, [.101, .90, .000], [.119, .50, .006], .0935, .1105, .008)
     return g
 
 
@@ -134,15 +142,16 @@ def _drape(o, held, frames, slack, stiffness, mass):
 
 
 def _body(over_shorts):
-    g = A.body()
+    # A coarse body is enough to lie on, and much faster.
+    g = A.body(.0065)
     if over_shorts:
-        g.add(ellipsoid([0, .935, -.004], [.162, .100, .118]), .02, .02)
-        g.add(ellipsoid([.064, .895, -.048], [.090, .100, .086]), .03, .02)
-        g.add(capsule([.094, .92, 0], [.100, .60, .002], .096, .104), .03, .02)
+        g.add(ellipsoid([0, .935, -.004], [.170, .105, .120]), .02, .02)
+        g.add(ellipsoid([.066, .895, -.050], [.092, .100, .090]), .03, .02)
+        g.add(capsule([.094, .92, 0], [.100, .60, .002], .099, .108), .03, .02)
     o = mesh_object('body', *g.mesh())
     o.modifiers.new('c', 'COLLISION')
     o.collision.thickness_outer = 0.003
-    o.collision.cloth_friction = 10
+    o.collision.cloth_friction = 3
     return o
 
 
@@ -161,23 +170,23 @@ def drape_jersey(long, cell=.0085, frames=60):
 
     def above_neck(q):
         # The neckline is lower in front, like the collar that is sewn to it.
-        return (q[:, 1] + (q[:, 2] + .020) * .42 - NECK) / 1.085
+        return (A.collar_height(q[:, 1], q[:, 2]) - A.COLLAR) / np.hypot(1, A.LEAN)
 
     def around_neck(q):
-        return np.hypot(q[:, 0], q[:, 2] + .020)
+        return np.hypot(q[:, 0], q[:, 2] - A.NECK_Z)
 
     o = _cut('jersey', _jersey_shape(cell, long),
              lambda q: (q[:, 1] < HEM) | (past_sleeve(q) > 0)
-             | ((above_neck(q) > 0) & (around_neck(q) < .100)),
+             | ((above_neck(q) > 0) & (around_neck(q) < .105)),
              [_level(HEM), (past_sleeve, along_arm),
               (lambda q: np.where(around_neck(q) < .12, above_neck(q), 1),
-               lambda q: np.tile(np.array([0, 1, .42]) / 1.085, (len(q), 1)))])
+               lambda q: np.tile(np.array([0, 1, A.LEAN]) / np.hypot(1, A.LEAN), (len(q), 1)))])
 
     def held(q):
-        neck = smoothstep(-.022, -.008, above_neck(q)) * (around_neck(q) < .100)
+        neck = smoothstep(-.022, -.008, above_neck(q)) * (around_neck(q) < .105)
         return np.maximum(neck, smoothstep(-.045, -.015, past_sleeve(q)) if long else 0)
 
-    rest, now = _drape(o, held, frames, .038, 12, .22)
+    rest, now = _drape(o, held, frames, **CLOTH)
     save('jersey_long' if long else 'jersey', now, faces_of(o), rest=rest)
 
 
@@ -202,7 +211,7 @@ def armhole(rest):
     """Positive on the sleeve, negative on the body of the shirt, in metres
     from the seam that joins them."""
     ax, y = np.abs(rest[:, 0]), rest[:, 1]
-    return ax - (.158 + (1.42 - y) * .16)
+    return ax - (.170 + (1.44 - y) * .085)
 
 
 def jersey_relief(rest, long):
@@ -256,6 +265,16 @@ def stripe_width(rest):
     return .011 + .016 * smoothstep(.80, SHORTS_HEM, rest[:, 1])
 
 
+def hem(name, rest):
+    """How near a point is to a hem: 1 on it, 0 a hand's breadth away."""
+    if name == 'shorts':
+        return smoothstep(SHORTS_HEM + .060, SHORTS_HEM + .010, rest[:, 1])
+    end = LONG_SLEEVE if name == 'jersey_long' else SLEEVE
+    along = -A.arm_in(rest)[:, 1]
+    sleeve = smoothstep(end - .060, end - .012, along) * (armhole(rest) > 0)
+    return np.maximum(sleeve, .8 * smoothstep(HEM + .050, HEM + .008, rest[:, 1]))
+
+
 def settled(name, rounds=4):
     """What the simulation left: (vertices, rest places, faces). The finest
     wrinkles are smoothed away and the large folds kept."""
@@ -271,14 +290,21 @@ def settled(name, rounds=4):
         low = .35 * low + .65 * np.stack(
             [(np.bincount(a, low[b, i], len(q)) + np.bincount(b, low[a, i], len(q))) / n
              for i in range(3)], 1)
+    # A hem is sewn double: it runs evenly where the cloth above it creases.
+    even = low.copy()
+    for step in range(24):
+        even = .5 * even + .5 * np.stack(
+            [(np.bincount(a, even[b, i], len(q)) + np.bincount(b, even[a, i], len(q))) / n
+             for i in range(3)], 1)
+    low += (even - low) * hem(name, rest)[:, None]
     q = rest + low
     if name.startswith('jersey'):
         # The neck goes under the collar.
-        r = np.hypot(q[:, 0], q[:, 2] + .020)
-        up = smoothstep(NECK - .026, NECK - .003, rest[:, 1] + (rest[:, 2] + .020) * .42)
-        m = 1 + up * (r < .13) * (.0705 / np.maximum(r, .05) - 1)
+        r = np.hypot(q[:, 0], q[:, 2] - A.NECK_Z)
+        up = smoothstep(-.026, -.003, A.collar_height(rest[:, 1], rest[:, 2]) - A.COLLAR)
+        m = 1 + up * (r < .13) * (.0735 / np.maximum(r, .05) - 1)
         q[:, 0] *= m
-        q[:, 2] = -.020 + (q[:, 2] + .020) * m
+        q[:, 2] = A.NECK_Z + (q[:, 2] - A.NECK_Z) * m
         if name == 'jersey_long':
             # The end of the sleeve fits into the cuff of the glove.
             a = A.arm_in(q)
@@ -286,7 +312,7 @@ def settled(name, rounds=4):
             r = np.hypot(a[:, 0], a[:, 2])
             up = (smoothstep(LONG_SLEEVE - .050, LONG_SLEEVE - .015, along)
                   * (armhole(rest) > 0))
-            m = 1 + up * (np.minimum(r, .0290) / np.maximum(r, .001) - 1)
+            m = 1 + up * (np.minimum(r, .0310) / np.maximum(r, .001) - 1)
             side = np.where(q[:, 0] < 0, -1.0, 1.0)
             q = A.arm_out(a * np.stack([m, 0 * m + 1, m], 1))
             q[:, 0] *= side

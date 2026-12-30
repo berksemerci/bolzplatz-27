@@ -22,8 +22,8 @@ const SKIN_TONES: Array[Color] = [
 	Color(0.87, 0.68, 0.57), Color(0.78, 0.57, 0.43), Color(0.6, 0.42, 0.3),
 	Color(0.4, 0.27, 0.19), Color(0.83, 0.62, 0.48)]
 const HAIR_COLOURS: Array[Color] = [
-	Color(0.13, 0.1, 0.08), Color(0.32, 0.21, 0.11), Color(0.78, 0.62, 0.32),
-	Color(0.06, 0.06, 0.07), Color(0.5, 0.27, 0.13)]
+	Color(0.5, 0.35, 0.18), Color(0.2, 0.13, 0.08), Color(0.09, 0.07, 0.06),
+	Color(0.06, 0.055, 0.055), Color(0.3, 0.19, 0.1)]
 const EYE_COLOURS: Array[Color] = [
 	Color(0.32, 0.2, 0.12), Color(0.36, 0.45, 0.52), Color(0.24, 0.14, 0.08),
 	Color(0.2, 0.12, 0.08), Color(0.38, 0.4, 0.26)]
@@ -31,6 +31,9 @@ const BOOT_COLOURS: Array[Color] = [
 	Color(0.1, 0.1, 0.12), Color(0.93, 0.93, 0.9), Color(0.95, 0.5, 0.1),
 	Color(0.12, 0.12, 0.14), Color(0.2, 0.75, 0.7)]
 const GLOVES := Color(0.95, 0.95, 0.93)
+
+## Socks in the colour of the shirt.
+const AS_SHIRT := Color(0.0, 0.0, 0.0, 0.0)
 
 ## Height of the hip joints of a player who stands, with knees not quite
 ## straight.
@@ -170,11 +173,12 @@ var _path_height := 0.0
 var _path_pitch := 0.0
 
 
-## `variant` picks skin, hair and boots, so that players can be told apart.
+## `variant` is the player's look: it picks his face, skin, hair and boots.
 ## Socks take the colour of the shirt unless one is given. A `number` above
-## 0 is written on the back. A `keeper` wears long sleeves and gloves.
+## 0 is written on the back. A `keeper` wears long sleeves and gloves. The
+## `age` shows in the face and in the hair.
 func setup(shirt: Color, shorts: Color, variant: int, number := 0, keeper := false,
-		socks := Color(0, 0, 0, 0)) -> void:
+		socks := AS_SHIRT, age := float(PlayerData.USUAL_AGE)) -> void:
 	_keeper = keeper
 	_kicking_side = 0 if variant % 4 == 3 else 1
 	_offset = variant * 1.7
@@ -186,21 +190,17 @@ func setup(shirt: Color, shorts: Color, variant: int, number := 0, keeper := fal
 		_skeleton.set_bone_rest(bone, rest)
 		_skeleton.set_bone_pose(bone, rest)
 	add_child(_skeleton)
-	_hang(_body, PlayerMesh.body(PlayerLook.is_woman(variant), keeper), _body_colours(shirt,
-			shorts, socks if socks.a > 0.0 else shirt, variant, number))
-	var face := PlayerLook.face(variant)
-	var head := PlayerMesh.head_material(face)
-	head.set_shader_parameter("skin", PlayerLook.skin(variant))
-	head.set_shader_parameter("hair", PlayerLook.hair(variant))
-	head.set_shader_parameter("iris", PlayerLook.eyes(variant))
+	var face := PlayerFace.of(variant, age)
+	_hang(_body, PlayerMesh.body(keeper), _body_colours(shirt,
+			shorts, socks if socks.a > 0.0 else shirt, face, number))
 	var style := PlayerLook.hair_style(variant)
-	head.set_shader_parameter("fringe", 0.0 if style == PlayerMesh.Hair.BALD else 1.0)
-	_hang(_head, PlayerMesh.head(face), head)
+	_hang(_head, FaceMaker.head(face), _head_colours(face, style != PlayerMesh.Hair.BALD))
 	if style != PlayerMesh.Hair.BALD:
 		var hair := PlayerMesh.hair_material(style)
-		hair.set_shader_parameter("hair", PlayerLook.hair(variant))
+		for key: String in ["hair", "grey", "receding"]:
+			hair.set_shader_parameter(key, face.get(key))
 		_hair = MeshInstance3D.new()
-		_hang(_hair, PlayerMesh.hair(style), hair)
+		_hang(_hair, FaceMaker.hair(face), hair)
 		_has_tail = style == PlayerMesh.Hair.LONG
 
 	_shadow.mesh = _shared_shadow_mesh()
@@ -226,20 +226,31 @@ func _hang(part: MeshInstance3D, mesh: Mesh, material: Material) -> void:
 	part.skeleton = NodePath("..")
 
 
+## The material of the head with everything about a face that is not its shape.
+func _head_colours(face: PlayerFace, has_hair: bool) -> ShaderMaterial:
+	var material := PlayerMesh.head_material()
+	for key: String in ["skin", "hair", "grey", "receding", "beard_parts", "stubble", "brows",
+			"freckles", "lips", "lined"]:
+		material.set_shader_parameter(key, face.get(key))
+	material.set_shader_parameter("iris", face.eyes)
+	material.set_shader_parameter("fringe", float(has_hair))
+	return material
+
+
 ## The material of the body in the colours of a kit. Stripes and number take
 ## a colour that can be told from the cloth they are on.
-func _body_colours(shirt: Color, shorts: Color, socks: Color, variant: int,
+func _body_colours(shirt: Color, shorts: Color, socks: Color, face: PlayerFace,
 		number: int) -> ShaderMaterial:
 	var light := Color(0.96, 0.96, 0.94)
 	var dark := Color(0.1, 0.1, 0.14)
 	var trim := light if shirt.get_luminance() < 0.55 else dark
-	var boots := PlayerLook.boots(variant)
+	var boots := PlayerLook.boots(face.look)
 	var material := PlayerMesh.body_material()
 	var colours := {
 		"shirt": shirt, "shirt_trim": trim, "number_colour": trim, "shorts": shorts,
 		"shorts_trim": shirt if TeamData.colour_distance(shirt, shorts) > 0.35 else trim,
 		"socks": socks, "socks_trim": light if socks.get_luminance() < 0.55 else dark,
-		"skin": PlayerLook.skin(variant), "boots": boots,
+		"skin": face.skin, "boots": boots,
 		"boots_trim": light if boots.get_luminance() < 0.4 else dark, "gloves": GLOVES}
 	for key: String in colours:
 		material.set_shader_parameter(key, colours[key])
@@ -961,6 +972,12 @@ func _apply(pose: PlayerPose) -> void:
 				forearm * Transform3D(Basis(pose.hand[side]),
 				Vector3(0.0, -PlayerMesh.FOREARM, 0.0)))
 		_hand[side] = forearm * Vector3(0.0, -PlayerMesh.FOREARM - PlayerMesh.HAND, 0.0)
+		# A hand that turns over takes the forearm with it.
+		var over := wrapf(2.0 * atan2(pose.hand[side].y, pose.hand[side].w), -PI, PI)
+		_skeleton.set_bone_pose(H.TWIST_L + side,
+				forearm * Transform3D(Basis(Vector3.UP, over * 0.5), Vector3.ZERO))
+		_skeleton.set_bone_pose(H.WRIST_L + side, forearm * Transform3D(Basis(Vector3.UP, over),
+				Vector3(0.0, -PlayerMesh.FOREARM, 0.0)))
 
 		var leg_bone: int = B.THIGH_L + side * 3
 		var thigh := hips * Transform3D(Basis(pose.leg[side]),

@@ -23,9 +23,14 @@ code nor data.
   pitch shows. Whoever sees a red one walks off, and a team with three players
   sent off forfeits the match.
 - Headers, and corners that come in high.
+- Rain and snow. A season begins and ends in fine weather, with rain and snow
+  in between, by day and at night. The ball skids on wet turf, sticks in wet
+  earth and runs slowly through snow, and the players find less hold.
 - Movements of the players for everything they do: running, braking and
   turning, shots, passes, headers, challenges, falls to every side, getting
   up, dives to the ball, joy and disappointment.
+- Players built like people, in shirts and shorts that fall like cloth, and
+  each with a face of his own: no two look alike.
 - A computer opponent that plays as a team, at five levels, and plays both
   teams if nobody takes part.
 - Up to four people on one machine, together or against each other, on the

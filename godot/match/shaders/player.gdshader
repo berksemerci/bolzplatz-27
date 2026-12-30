@@ -7,6 +7,7 @@ shader_type spatial;
 render_mode cull_disabled;
 
 #include "player_light.gdshaderinc"
+#include "weather.gdshaderinc"
 
 const int JERSEY = 0;
 const int COLLAR = 1;
@@ -142,6 +143,7 @@ void fragment() {
 		colour *= uneven * (1.0 - 0.45 * mask.g * float(part != GLOVE)) * (1.0 - dark);
 		shiny = 0.35;
 	}
+	drench(colour, rough, cloth_like);
 	// The inside of a sleeve or a leg of the shorts is in the dark.
 	if (!FRONT_FACING) {
 		colour *= 0.55;

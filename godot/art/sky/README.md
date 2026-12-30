@@ -14,8 +14,19 @@ makes them again:
 blender -b --factory-startup -P blender/sky/build.py
 ```
 
+The three skies with clouds are painted by the game itself, from noise in a
+shader of [`tools/paint_clouds.gd`](../../tools/paint_clouds.gd), and have the
+same licence:
+
+```
+godot --path godot --script res://tools/paint_clouds.gd
+```
+
 | File | What it is |
 | --- | --- |
 | `day.webp` | A summer day with small heaps of cloud |
 | `evening.webp` | The sun is about to go down |
 | `night.webp` | A clear night over a town |
+| `day_clouds.webp` | The same day under a closed cover of cloud, for rain and snow |
+| `evening_clouds.webp` | The evening under clouds |
+| `night_clouds.webp` | The night under clouds that the town lights from below |

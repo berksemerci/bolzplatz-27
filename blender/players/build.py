@@ -11,9 +11,8 @@ ones that follow:
     shorts, jersey, jersey_long
                   the clothes, settled on the body by the cloth simulation
     kit           the figure from the neck down: meshes and textures
-    head:0 ... head:4
-                  one person each: sculpted, then made into mesh and textures
-    hair:cropped ... (short, curls, bun, long)
+    head          the head all faces are made from: mesh, shapes and textures
+    hair:cropped ... (short, curls, bun, long, parted, afro)
                   one hair style each
     patterns      cloth, skin and digits that the shader lays over all of it
 
@@ -35,7 +34,6 @@ import kit
 import patterns
 import portrait
 from hair import STYLES
-from people import PEOPLE
 from scene import clear
 
 STAGES = {
@@ -45,9 +43,8 @@ STAGES = {
     'jersey_long': lambda: clothes.drape_jersey(True),
     'kit': kit.build,
     'patterns': patterns.build,
+    'head': portrait.build_head,
 }
-for i in range(len(PEOPLE)):
-    STAGES['head:%d' % i] = lambda i=i: portrait.build_head(i)
 for style in STYLES:
     STAGES['hair:' + style] = lambda style=style: portrait.build_hair(style)
 

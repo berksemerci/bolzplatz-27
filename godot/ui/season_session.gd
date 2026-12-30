@@ -62,6 +62,7 @@ func open() -> void:
 func make_setup() -> MatchSetup:
 	var setup := season.next_setup("p1")
 	if setup != null:
+		setup.time_of_day = season.time_on(season.day, setup.place(Ui.grounds()).times())
 		setup.half_seconds = half_seconds
 		for team in 2:
 			if not setup.is_human(team):

@@ -17,6 +17,8 @@ const RATING_NAMES: PackedStringArray = [
 ## How wide the captions of the lines are, so that the controls line up.
 const CAPTION_WIDTH := 96.0
 const RATING_WIDTH := 120.0
+## How many faces there are to choose from besides the one he came with.
+const FACES := 60
 const NO_POINTS := "No points left for that: lower another rating, or one of another player."
 
 var draft: TeamDraft
@@ -37,6 +39,7 @@ var number: UiChooser
 var kind: UiChooser
 var complexion: ChipChooser
 var hair: UiChooser
+var face: UiChooser
 var sliders: Array[HSlider] = []
 var values: Array[Label] = []
 var name_note: Label
@@ -50,6 +53,9 @@ var _kind_row: UiRow
 var _rating_rows: Array[UiRow] = []
 ## For each complexion its skin, its hair and its boots.
 var _chips: Array[Array] = []
+var _face_names := PackedStringArray(["His own"])
+## The numbers of the faces the players came with, to go back to.
+var _own_faces: Dictionary[PlayerData, int] = {}
 ## True while the controls are being set to what the draft says.
 var _showing := false
 ## True while a rating could not be raised as far as was asked.
@@ -132,6 +138,15 @@ func build() -> void:
 	hair = UiChooser.new(PlayerLook.HAIR_NAMES, 0, 150.0)
 	hair.changed.connect(_on_hair_changed)
 	who.add_child(EditorParts.row("Hair style", hair, CAPTION_WIDTH))
+	for i in FACES:
+		_face_names.append("No. %d" % (i + 1))
+	face = UiChooser.new(_face_names, 0, 150.0)
+	face.changed.connect(_on_face_changed)
+	who.add_child(EditorParts.row("Face", face, CAPTION_WIDTH))
+	# The camera is near his face while something about it can be changed.
+	for control: Control in [complexion, hair, face]:
+		control.focus_entered.connect(func() -> void: figure.close_up = true)
+		control.focus_exited.connect(func() -> void: figure.close_up = false)
 
 	var marks := Ui.column(3)
 	marks.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -157,7 +172,8 @@ func build() -> void:
 	leave = add_footer_button("Back", back)
 	random = add_footer_button("Random player", roll)
 	if read_only:
-		var locked: Array[Control] = [name_field, name_dice, number, kind, complexion, hair, random]
+		var locked: Array[Control] = [name_field, name_dice, number, kind, complexion, hair, face,
+				random]
 		locked.append_array(sliders)
 		for control in locked:
 			EditorParts.lock(control)
@@ -254,6 +270,14 @@ func _on_hair_changed(index: int) -> void:
 	draft.set_look(place, PlayerLook.with_hair_style(draft.player(place).look, index))
 
 
+func _on_face_changed(index: int) -> void:
+	var player := draft.player(place)
+	if not _own_faces.has(player):
+		_own_faces[player] = PlayerLook.face(player.look)
+	draft.set_look(place, PlayerLook.with_face(player.look,
+			_own_faces[player] if index == 0 else index))
+
+
 func _on_rating_changed(wanted: float, index: int) -> void:
 	if _showing or read_only:
 		return
@@ -281,6 +305,7 @@ func _show() -> void:
 		kind.labels = one_kind
 		complexion.chips = one_look
 		hair.labels = PackedStringArray([PlayerLook.HAIR_NAMES[PlayerLook.hair_style(player.look)]])
+		face.labels = PackedStringArray(["His own"])
 	else:
 		var free := draft.free_numbers(place)
 		if not free.has(player.number):
@@ -296,6 +321,8 @@ func _show() -> void:
 		_kind_row.set_enabled(not starts)
 		complexion.index = PlayerLook.complexion(player.look)
 		hair.index = PlayerLook.hair_style(player.look)
+		face.labels = _face_names
+		face.index = PlayerLook.face(player.look) if PlayerLook.face(player.look) <= FACES else 0
 	kind_note.visible = starts and not read_only
 	_showing = true
 	for i in sliders.size():
@@ -305,7 +332,7 @@ func _show() -> void:
 		sliders[i].set_value_no_signal(points)
 		values[i].text = str(points)
 	_showing = false
-	figure.show_figure(KitPalette.kit_of(draft.team), player.look, player.number, own_kind == 0)
+	figure.show_figure(KitPalette.kit_of(draft.team), player, own_kind == 0)
 	meter.show_team(draft.team)
 	overall.text = "Overall %d" % roundi(player.rating() * 100.0)
 	cost.text = "costs %s" % TeamBudget.points(TeamBudget.price(player))
@@ -318,7 +345,7 @@ func _show() -> void:
 ## Up and down walk through everything from the name to the last rating and
 ## on to the buttons; left and right change what they stand on.
 func _link_focus() -> void:
-	var chain: Array[Control] = [which, name_field, number, kind, complexion, hair]
+	var chain: Array[Control] = [which, name_field, number, kind, complexion, hair, face]
 	chain.append_array(sliders)
 	chain.append(leave)
 	Ui.link_column(chain)

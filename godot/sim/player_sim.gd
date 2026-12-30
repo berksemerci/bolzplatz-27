@@ -185,7 +185,8 @@ func knock_down(push := Vector3.ZERO, force := 0.0) -> void:
 	cancel_action()
 
 
-func step(dt: float) -> void:
+## `footing` is how well he stands on the floor, see Surface.
+func step(dt: float, footing := 1.0) -> void:
 	if sent_off:
 		return
 	_tick_timers(dt)
@@ -237,7 +238,7 @@ func step(dt: float) -> void:
 	if speeding_up:
 		acceleration = lerpf(attributes.start_acceleration() * freshness(),
 				TOP_SPEED_ACCELERATION, clampf(speed / attributes.top_speed(), 0.0, 1.0))
-	velocity += change.limit_length(acceleration * dt)
+	velocity += change.limit_length(acceleration * footing * dt)
 	position += velocity * dt
 	speed = velocity.length()
 
@@ -250,7 +251,7 @@ func step(dt: float) -> void:
 	elif speed > 0.6:
 		face = velocity / speed
 	if face != Vector3.ZERO:
-		turn_towards(face, TURN_RATE * dt)
+		turn_towards(face, TURN_RATE * footing * dt)
 
 	if sprinting and speed > speed_limit(false) * 1.05:
 		stamina -= dt / attributes.sprint_seconds()

@@ -317,7 +317,8 @@ func test_a_newcomer_is_eighteen_and_good_at_one_thing() -> void:
 		if person.age != 18 or int(person.data.role) != i % 5 \
 				or absf(person.potential - promise) > 0.0006 or words.size() != 2 \
 				or not TeamDatabase.FIRST_NAMES.has(words[0]) or person.data.look < 0 \
-				or person.data.look > 99 or not person.changes.is_empty() or person.matches != 0 \
+				or person.data.look > PlayerLook.LAST or not person.changes.is_empty() \
+				or person.matches != 0 \
 				or absf(gap - Development.START_GAP) > Development.START_NOISE + 0.005:
 			sound = false
 			said = "%s, %d, %.3f below what he can become" % [person.data.name, person.age, gap]

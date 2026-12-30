@@ -270,7 +270,7 @@ def hand(figure, size=1.0):
     used = np.unique(f)
     back = np.zeros(len(v), int)
     back[used] = np.arange(len(used))
-    v = (v[used] - [0, A.WRIST, 0]) * size * 1.06
+    v = (v[used] - [0, A.WRIST, 0]) * size * .97
     r, at, _ = figure.bind['HAND_L']
     # The players' palm looks to the body, as ours does.
     v = v @ r.T + at

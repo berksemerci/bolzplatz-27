@@ -118,6 +118,12 @@ is saved after every matchday; a match you leave in the middle has not been
 played. Giving a match up counts as a 0:3 defeat, or as the score at that
 moment if you are further behind.
 
+The weather changes with the season, in a career too: four fine rounds, three
+in the rain, two in the snow, one more in the rain and four fine ones again. In
+the rain the ball skids and runs further, but wet earth holds it. Snow slows it
+down and it hardly bounces. Everybody needs longer to stop and to turn. The
+overview says what the next match will be like.
+
 **Cup.** Four, eight or sixteen teams until one is left. It is over when you
 close the game.
 
@@ -146,7 +152,7 @@ change that.
   more of them come. Benches in every corner come before the first stand, and a
   corner needs the stands on both its sides.
 - **Lights.** With two floodlights you also play in the evening, with four at
-  night too.
+  night too. Without them every match at home is by day.
 - **Kiosk and advertisers** are not for sale. They come when the town thinks
   well of your team and leave when it keeps losing. "Reputation" on the second
   page says what comes next, and at how much.

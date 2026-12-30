@@ -15,9 +15,6 @@ const WHITE := Color(0.93, 0.93, 0.91)
 const YELLOW := Color(0.95, 0.74, 0.05)
 const BLACK := Color(0.05, 0.05, 0.06)
 const GREEN := Color(0.05, 0.42, 0.2)
-## The hair the five heads are shown with.
-const PORTRAIT_HAIR: Array[PlayerMesh.Hair] = [PlayerMesh.Hair.SHORT, PlayerMesh.Hair.CURLS,
-		PlayerMesh.Hair.CROPPED, PlayerMesh.Hair.LONG, PlayerMesh.Hair.BALD]
 
 var _stage := Node3D.new()
 var _camera := Camera3D.new()
@@ -163,21 +160,17 @@ func _play_film(view: PlayerView, what: String, at: Vector3, facing: float, seco
 func _portraits() -> void:
 	_look(Vector3(0.0, 1.62, 3.4), Vector3(0.0, 1.58, 0.0), 20.0)
 	for face in 5:
-		# The first look with this head and this hair.
-		var look := 0
-		while PlayerLook.face(look) != face or PlayerLook.hair_style(look) != PORTRAIT_HAIR[face]:
-			look += 1
-		_add([RED, WHITE, BLUE, YELLOW, BLACK][face], WHITE, look, 4 + face,
-				Vector3((face - 2) * 0.42, 0.0, 0.0), 0.35 - face * 0.12)
+		_add([RED, WHITE, BLUE, YELLOW, BLACK][face], WHITE, PlayerLook.of(face, face, face + 1),
+				4 + face, Vector3((face - 2) * 0.42, 0.0, 0.0), 0.35 - face * 0.12)
 
 
 ## Every look a player can have.
 func _looks() -> void:
-	_look(Vector3(0.0, 2.6, 9.4), Vector3(0.0, 1.05, -1.0), 30.0)
+	_look(Vector3(0.0, 2.9, 9.8), Vector3(0.0, 1.35, -1.0), 31.0)
 	for i in PlayerLook.COUNT:
 		var column := i % 10
 		var row := i / 10
-		_add([RED, BLUE, YELLOW][row], WHITE, i, i + 1,
+		_add([RED, BLUE, YELLOW, GREEN][row], WHITE, PlayerLook.with_face(i, i), i + 1,
 				Vector3((column - 4.5) * 0.85, row * 0.55, 0.6 - row * 1.5), 0.2)
 
 

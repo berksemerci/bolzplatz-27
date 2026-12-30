@@ -230,12 +230,12 @@ def body(plan, seed):
 # --- heads ----------------------------------------------------------------------
 
 HEADS = [
-    dict(name='short', face=0, hair='short'),
-    dict(name='beard', face=2, hair='cropped'),
-    dict(name='cap', face=4, hair='cropped', hat='cap'),
-    dict(name='long', face=1, hair='long'),
-    dict(name='curls', face=3, hair='curls'),
-    dict(name='woolly', face=0, hair='cropped', hat='woolly'),
+    dict(name='short', face='young', hair='short'),
+    dict(name='beard', face='bearded', hair='cropped'),
+    dict(name='cap', face='old', hair='cropped', hat='cap'),
+    dict(name='long', face='round', hair='long'),
+    dict(name='curls', face='slim', hair='curls'),
+    dict(name='woolly', face='young', hair='cropped', hat='woolly'),
 ]
 ## A head sits lower on somebody who watches than on somebody who plays, and a
 ## little further forward; and it is a little bigger, to be seen from afar.

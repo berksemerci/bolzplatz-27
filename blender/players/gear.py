@@ -16,19 +16,17 @@ STUD = .0085
 
 def collar(cell=0.0011):
     """A ribbed crew neck with a slight dip in front."""
-    g = Field([0, 1.40, -.13], [.13, 1.54, .10], cell, True)
+    g = Field([0, 1.42, -.14], [.13, 1.57, .10], cell, True)
     x, y, z = g.grid()
-    # A ring around the neck that leans forward.
-    q = y + (z + .020) * .42
-    a = np.arctan2(x, z + .020)
-    front = np.cos(a)
-    r = np.sqrt(x * x + ((z + .020) * .96) ** 2)
-    middle = .0615 + .0030 * smoothstep(.2, 1, front) + .70 * np.maximum(0, 1.484 - q)
-    u = np.maximum(0, np.abs(r - middle) - .0006)
-    v = np.maximum(0, np.maximum(q - 1.4830, 1.4650 - q))
-    g.d = (np.sqrt(u * u + v * v) - .0015).astype(F32)
+    # A ring around the neck that leans forward and lies close to it.
+    q = A.collar_height(y, z) - A.COLLAR
+    r = np.sqrt(x * x + ((z - A.NECK_Z) * .98) ** 2)
+    middle = .0672 + .40 * np.maximum(0, .0120 - q)
+    u = np.maximum(0, np.abs(r - middle) - .0004)
+    v = np.maximum(0, np.maximum(q - .0110, -.0060 - q))
+    g.d = (np.sqrt(u * u + v * v) - .0013).astype(F32)
     # The seam where it is sewn to the shirt.
-    g.d += (.0008 * bump(q - 1.4665, .0009)).astype(F32)
+    g.d += (.0008 * bump(q + .0042, .0009)).astype(F32)
     return g
 
 
@@ -68,19 +66,19 @@ def sock(cell=0.0012):
 
 ## Outline of the sole: z from the heel to the toe, the middle and half the
 ## width.
-SOLE = np.array([[-.0840, .0950, .0040], [-.0780, .0950, .0180], [-.0600, .0955, .0288],
-                 [-.0300, .0965, .0308], [.0100, .0985, .0300], [.0500, .1015, .0345],
-                 [.0850, .1030, .0408], [.1200, .1020, .0408], [.1500, .0985, .0350],
-                 [.1750, .0950, .0275], [.1880, .0933, .0170], [.1945, .0926, .0050]])
+SOLE = np.array([[-.0840, .0950, .0045], [-.0780, .0950, .0200], [-.0600, .0955, .0322],
+                 [-.0300, .0965, .0342], [.0100, .0985, .0330], [.0500, .1015, .0382],
+                 [.0850, .1030, .0455], [.1200, .1020, .0455], [.1500, .0985, .0392],
+                 [.1750, .0950, .0308], [.1880, .0933, .0192], [.1945, .0926, .0055]])
 SOLE = spline(SOLE, 8)
 ## Sections of the upper along the foot: z, middle, half width, height.
-UPPER = np.array([[-.080, .0950, .0070, .044], [-.074, .0950, .0205, .070],
-                  [-.058, .0952, .0290, .088], [-.030, .0955, .0325, .094],
-                  [.000, .0965, .0335, .094], [.030, .0985, .0330, .0790],
-                  [.060, .1005, .0355, .0610], [.090, .1018, .0395, .0480],
-                  [.120, .1010, .0392, .0425], [.150, .0980, .0342, .0395],
-                  [.172, .0950, .0262, .0350], [.184, .0935, .0180, .0300],
-                  [.1905, .0928, .0080, .0240]])
+UPPER = np.array([[-.080, .0950, .0080, .044], [-.074, .0950, .0232, .070],
+                  [-.058, .0952, .0330, .088], [-.030, .0955, .0372, .095],
+                  [.000, .0965, .0380, .096], [.030, .0985, .0372, .0825],
+                  [.060, .1005, .0396, .0640], [.090, .1018, .0440, .0500],
+                  [.120, .1010, .0437, .0440], [.150, .0980, .0382, .0405],
+                  [.172, .0950, .0292, .0355], [.184, .0935, .0200, .0300],
+                  [.1905, .0928, .0090, .0240]])
 _FINE = spline(UPPER, 6)
 STUDS = [(-.060, -.013), (-.060, .015), (-.030, -.017), (-.030, .018), (.050, -.021), (.052, .023),
          (.085, -.028), (.088, .002), (.088, .030), (.122, -.026), (.125, .003), (.122, .026),
@@ -113,11 +111,11 @@ def boot(cell=0.0010):
     g.d = d.astype(F32)
     # The heel counter and the padded edge around the ankle.
     g.brush([.095, .050, -.075], [.020, .024, .014], .0022)
-    g.brush([.128, .060, .000], [.012, .020, .030], -.0032)
-    g.brush([.063, .060, .004], [.012, .020, .030], -.0032)
+    g.brush([.132, .060, .000], [.012, .020, .030], -.0032)
+    g.brush([.059, .060, .004], [.012, .020, .030], -.0032)
     top = BOOT_TOP - .010 - .10 * np.maximum(0, z + .010) + .010 * smoothstep(-.045, -.075, z)
     g.d = smax(g.d, (y - top).astype(F32), .0045)
-    opening = np.sqrt(((x - .0955) / 1.0) ** 2 + ((z + .010) / 1.55) ** 2) - .0262
+    opening = np.sqrt(((x - .0955) / 1.0) ** 2 + ((z + .010) / 1.48) ** 2) - .0302
     inside = np.maximum(opening, .066 - y)
     g.d = smax(g.d, -inside.astype(F32), .0035)
     g.d -= (.0014 * bump(y - top + .0065, .0050) * (np.abs(g.d) < .008)).astype(F32)
@@ -200,21 +198,21 @@ def laces():
 
 # --- gloves --------------------------------------------------------------------
 
-GLOVE_FINGERS = [(.0345, .0780, .0128, .20), (.0115, .0850, .0131, .24),
-                 (-.0120, .0790, .0126, .29), (-.0345, .0640, .0114, .34)]
+GLOVE_FINGERS = [(.0370, .0920, .0138, .20), (.0124, .1000, .0141, .24),
+                 (-.0129, .0935, .0136, .29), (-.0370, .0750, .0124, .34)]
 
 
 def glove(cell=0.0012):
     """A goalkeeper's glove: thick latex palm, ribbed fingers, a wide strap."""
     top = A.WRIST
-    g = Field([-.100, top - .200, -.085], [.070, top + .095, .100], cell)
+    g = Field([-.110, top - .222, -.092], [.074, top + .095, .108], cell)
 
     def rod(a, b, r0, r1, k):
         g.add(capsule(a, b, r0, r1), k, .012)
 
-    rod([0, top + .056, 0], [0, top - .010, 0], .0415, .0315, 0)
-    for z in (-.0300, -.0105, .0105, .0300):
-        rod([-.001, top - .020, z * .68], [.001, A.KNUCKLES + .004, z], .0190, .0165, .014)
+    rod([0, top + .068, 0], [0, top - .010, 0], .0425, .0330, 0)
+    for z in (-.0325, -.0113, .0113, .0325):
+        rod([-.001, top - .020, z * .68], [.001, A.KNUCKLES + .004, z], .0202, .0178, .014)
     g.add(ellipsoid([-.0120, top - .044, .0230], [.0170, .0390, .0200]), .012)
     g.add(ellipsoid([-.0110, top - .048, -.0215], [.0155, .0420, .0180]), .012)
     for z, length, radius, bend in GLOVE_FINGERS:
@@ -235,13 +233,12 @@ def glove(cell=0.0012):
     end = np.maximum(strap + .003, np.maximum(np.abs(z + .004) - .013, -x))
     g.d -= (.0016 * smoothstep(.0008, -.0008, end) * near).astype(F32)
     g.d -= (.0012 * bump(y - top - .0475, .0030) * near).astype(F32)
-    g.d = smax(g.d, (y - top - .050).astype(F32) + 0 * g.d, .002)
+    g.d = smax(g.d, (y - top - .062).astype(F32) + 0 * g.d, .002)
     # Seams between the back and the palm, and a pad across the back.
     g.d += (.0009 * bump(x + .0045, .0011) * (y < top - .01) * near).astype(F32)
     pad = np.maximum(np.abs(y - top + .055) - .022, np.abs(z) - .030)
     g.d -= (.0016 * smoothstep(.0015, -.0015, pad) * (x > .005) * near).astype(F32)
     g.d += (.0010 * bump(np.sin((y + z * .6) * 300), .22) * smoothstep(0, -.002, pad)
             * (x > .005) * near).astype(F32)
-    hollow = capsule([0, top + .100, 0], [0, top + .022, 0], .0415, .0290)
-    g.cut(hollow, .001)
+    # The end is closed: a bent wrist shows a little of it between glove and sleeve.
     return g

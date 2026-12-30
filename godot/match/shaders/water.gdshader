@@ -6,6 +6,7 @@ shader_type spatial;
 render_mode ambient_light_disabled, depth_draw_always, shadows_disabled;
 
 #include "colour_space.gdshaderinc"
+#include "weather.gdshaderinc"
 
 uniform sampler2D before : hint_screen_texture, filter_linear, repeat_disable;
 // Waves that repeat: RG their slopes, B foam.
@@ -35,6 +36,12 @@ void fragment() {
 	float inside = step(0.0, at.x) * step(at.x, 1.0) * step(0.0, at.y) * step(at.y, 1.0);
 	float near_wall = texture(shore, at).r * inside;
 	vec2 lean = slope(place.xz) * mix(0.34, 0.2, near_wall);
+	if (wetness > 0.0) {
+		// Drops break the mirror up: rings close by, a dull skin further off.
+		lean += rings(place.xz, length(fwidth(place.xz)), TIME) * 0.5 * wetness;
+		lean += (vec2(weather_noise(place.xz * 5.0 + TIME * 6.0),
+				weather_noise(place.zx * 5.0 - TIME * 6.0)) - 0.5) * 0.1 * wetness;
+	}
 	vec3 normal = normalize(vec3(-lean.x, 1.0, -lean.y));
 	vec3 view = normalize(CAMERA_POSITION_WORLD - place);
 	float steep = clamp(dot(normal, view), 0.0, 1.0);
@@ -63,7 +70,7 @@ void light() {
 		// Light goes into the water and comes back out of it, whatever way a
 		// wave leans.
 		// The lamps of a pitch are too far away and too low for that.
-		DIFFUSE_LIGHT += as_colour(power * (0.45 * ATTENUATION + 0.2)
+		DIFFUSE_LIGHT += as_colour(power * (0.45 * ATTENUATION + 0.2 * cloud_light)
 				* (LIGHT_IS_DIRECTIONAL ? 1.0 : 0.0));
 		vec3 between = normalize(LIGHT + VIEW);
 		float h = max(dot(NORMAL, between), 0.0);
