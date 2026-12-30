@@ -478,8 +478,9 @@ the two shirts look so much alike that there would be no kit to change into.
 goalkeeper, two defenders, two forwards: a player has the position of his
 place, and two players change places with the arrows beside them, or with X
 on a gamepad. Each player has a screen of his own for his name, his number
-(no number twice), the position of a substitute, his look (five complexions
-and six hair styles, shown on the figure of the match) and his seven
+(no number twice), the position of a substitute, his look (five complexions,
+six hair styles and his own face or one of sixty others, shown on the figure
+of the match) and his seven
 ratings. "Random" draws a name, a player or the whole squad; the names are
 put together from the same invented parts as those of the game's teams.
 
@@ -1342,7 +1343,8 @@ mesh for them. One place after the other is rebuilt in Blender.
 
 - **Figures** (`player_mesh.gd`, `player_view.gd`). Each player is three
   meshes, body, head and hair, on one skeleton. They are sculpted by the
-  scripts in [`blender/players`](../blender/players) and lie in
+  scripts in [`blender/players`](../blender/players), which let shirt and
+  shorts fall onto the body as cloth, and lie in
   `art/models/players`. Kit, skin and hair colours and the number on the
   shirt come from the shaders `match/shaders/player*.gdshader`. A pose is
   made of thirteen bones (`player_pose.gd`); more of them sit in the joints,
@@ -1357,6 +1359,17 @@ mesh for them. One place after the other is rebuilt in Blender.
   up with the arms. He leans into turns and against his speed when he brakes,
   stands on one leg more than on the other, and keeps his eyes on the ball.
   `tests/test_moves.gd` holds him to all that.
+- **Faces** (`player_face.gd`, `face_maker.gd`). No two players have the same
+  face. There is one head in the files, and with it fifty shapes that bend it:
+  a longer nose, a wider jaw, deeper eyes (`blender/players/traits.py`).
+  `PlayerFace` works out from a player's look and age how strong each trait of
+  his is, together with the colour of skin, hair and eyes, brows, freckles and
+  beard. The same look always gives the same face. `FaceMaker` bends the head
+  and the hair to it, on several threads at once and in some thousandths of a
+  second a head. `PlayerFace.difference` says how far apart two faces are, and
+  `PlayerFace.tell_apart` gives new ones to players who look too much alike.
+  With the years come lines, and from thirty on hair, brows and beard turn
+  grey.
 - **Movements** (`player_moves.gd`). Everything that is not running is a
   handful of key poses written down as angles, with a smooth curve through
   them: shot, pass, header, challenge, push, pull, slide, three ways to fall

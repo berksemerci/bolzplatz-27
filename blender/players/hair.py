@@ -352,6 +352,16 @@ def beard_area(x, y, z):
             * np.where(moustache > .3, 1, around_lips) * throat)
 
 
+def beard_parts(x, y, z):
+    """The same, split into what is shaved or left to grow by itself:
+    moustache, chin with the bridge to the moustache, and the sides."""
+    ax = np.abs(x)
+    whole = beard_area(x, y, z)
+    lip = smoothstep(-.0535, -.0495, y) * smoothstep(.0385, .0335, ax) * smoothstep(.045, .055, z)
+    chin = smoothstep(.0390, .0315, ax + .25 * np.maximum(0, -.092 - y)) * smoothstep(.030, .045, z)
+    return np.stack([whole * lip, whole * (1 - lip) * chin, whole * (1 - lip) * (1 - chin)], -1)
+
+
 def beard_hairs(head, rng, count=26000):
     """Single hairs of a short beard: (root, middle, tip, thickness)."""
     q = np.stack([rng.uniform(-.078, .078, count * 3), MIDDLE + rng.uniform(-.128, .032, count * 3),

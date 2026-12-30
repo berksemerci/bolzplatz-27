@@ -4,7 +4,9 @@
 The first thirteen bones are those the poses of the game are made of. The
 others are helpers that the game puts halfway between two of them: a joint
 that is shared out over three bones keeps its thickness when it bends, which
-two bones alone cannot do. `PlayerMesh` in the game lists the same bones in
+two bones alone cannot do. A hand that turns over takes the forearm along,
+halfway in its middle (TWIST) and all the way at the wrist (WRIST), as the two
+bones in there do. `PlayerMesh` in the game lists the same bones in
 the same order.
 """
 import numpy as np
@@ -15,7 +17,7 @@ from fields import smoothstep
 BONES = ['HIPS', 'CHEST', 'HEAD', 'ARM_L', 'FOREARM_L', 'ARM_R', 'FOREARM_R', 'THIGH_L', 'SHIN_L',
          'FOOT_L', 'THIGH_R', 'SHIN_R', 'FOOT_R', 'WAIST', 'NECK', 'SHOULDER_L', 'SHOULDER_R',
          'ELBOW_L', 'ELBOW_R', 'HAND_L', 'HAND_R', 'GROIN_L', 'GROIN_R', 'KNEE_L', 'KNEE_R',
-         'TOES_L', 'TOES_R']
+         'TOES_L', 'TOES_R', 'TWIST_L', 'TWIST_R', 'WRIST_L', 'WRIST_R']
 INDEX = {name: i for i, name in enumerate(BONES)}
 
 
@@ -27,14 +29,16 @@ def bind_pose(name):
     at = {'HIPS': A.HIPS, 'CHEST': A.CHEST, 'WAIST': A.CHEST, 'HEAD': A.HEAD, 'NECK': A.HEAD,
           'SHOULDER': A.SHOULDER, 'ARM': A.SHOULDER,
           'FOREARM': A.arm_out(down * A.UPPER_ARM), 'ELBOW': A.arm_out(down * A.UPPER_ARM),
+          'TWIST': A.arm_out(down * A.UPPER_ARM),
           'HAND': A.arm_out(down * (A.UPPER_ARM + A.FOREARM)),
+          'WRIST': A.arm_out(down * (A.UPPER_ARM + A.FOREARM)),
           'THIGH': A.HIP, 'GROIN': A.HIP, 'SHIN': A.HIP + down * A.THIGH,
           'KNEE': A.HIP + down * A.THIGH, 'FOOT': A.HIP + down * (A.THIGH + A.SHIN),
           'TOES': A.TOE_AT}[limb]
     at = A.to_game(at) * ([1, 1, 1] if side == 'L' else [-1, 1, 1])
     m = np.eye(4)
     m[:3, 3] = at
-    if limb in ('ARM', 'FOREARM', 'ELBOW', 'HAND'):
+    if limb in ('ARM', 'FOREARM', 'ELBOW', 'HAND', 'TWIST', 'WRIST'):
         # The left arm points to -x in the game.
         a = -A.ARM if side == 'L' else A.ARM
         m[:2, :2] = [[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]]
@@ -97,12 +101,16 @@ def _legs(out, share, p, left, follow=1.0, middle=.050):
 
 def _arm(out, share, along, left):
     """Upper arm, forearm and hand by the distance from the shoulder."""
-    elbow = smoothstep(A.UPPER_ARM - .058, A.UPPER_ARM + .058, along)
+    elbow = smoothstep(A.UPPER_ARM - .062, A.UPPER_ARM + .062, along)
     on_forearm = np.maximum(0, 2 * elbow - 1)
     hand = smoothstep(-A.WRIST - .030, -A.WRIST + .012, along)
     out.take(_pair('ARM', left), share * np.maximum(0, 1 - 2 * elbow))
     out.take(_pair('ELBOW', left), share * (1 - np.maximum(0, 1 - 2 * elbow) - on_forearm))
-    out.take(_pair('FOREARM', left), share * on_forearm * (1 - hand))
+    rest = share * on_forearm * (1 - hand)
+    turn = np.clip((along - A.UPPER_ARM - .045) / (A.FOREARM - .075), 0, 1)
+    out.take(_pair('FOREARM', left), rest * np.maximum(0, 1 - 2 * turn))
+    out.take(_pair('TWIST', left), rest * (1 - np.abs(1 - 2 * turn)))
+    out.take(_pair('WRIST', left), rest * np.maximum(0, 2 * turn - 1))
     out.take(_pair('HAND', left), share * on_forearm * hand)
 
 
@@ -126,7 +134,7 @@ def weights(part, rest):
         legs = np.maximum(0, 1 - 2 * up)
         out.take('WAIST', begin * (1 - legs - np.maximum(0, 2 * up - 1)))
         out.take('CHEST', begin * np.maximum(0, 2 * up - 1))
-        _legs(out, begin * legs, p, left, .85 - .30 * smoothstep(.0, -.07, z), .110)
+        _legs(out, begin * legs, p, left, .88 - .33 * smoothstep(.0, -.07, z), .100)
     elif part == 'collar':
         out.take('CHEST', one)
     elif part == 'arm':
@@ -134,7 +142,7 @@ def weights(part, rest):
     elif part == 'glove':
         # The cuff turns with the hand, but bends with the sleeve inside it.
         hand = smoothstep(-A.WRIST - .050, -A.WRIST + .004, -A.arm_in(p)[:, 1])
-        out.take(_pair('FOREARM', left), 1 - hand)
+        out.take(_pair('WRIST', left), 1 - hand)
         out.take(_pair('HAND', left), hand)
     elif part in ('shorts', 'leg', 'sock'):
         _legs(out, one, p, left)
@@ -145,7 +153,7 @@ def weights(part, rest):
     elif part == 'neck':
         # What the collar hides stays with the shirt, or it comes through it
         # when the player leans over.
-        up = smoothstep(1.470, 1.575, y + .42 * (z + .020))
+        up = smoothstep(-.004, .110, A.collar_height(y, z) - A.COLLAR)
         out.take('CHEST', np.maximum(0, 1 - 2 * up))
         out.take('NECK', 1 - np.maximum(0, 1 - 2 * up) - np.maximum(0, 2 * up - 1))
         out.take('HEAD', np.maximum(0, 2 * up - 1))

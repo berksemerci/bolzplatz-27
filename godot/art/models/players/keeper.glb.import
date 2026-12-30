@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://5ad2kftyi5y4"
-path="res://.godot/imported/keeper_man.glb-ce979c3c0a0d813a2763419b72068aa5.scn"
+uid="uid://cqeufx8lieitp"
+path="res://.godot/imported/keeper.glb-fafc1edbce8f343b1793b4b1134c52e0.scn"
 
 [deps]
 
-source_file="res://art/models/players/keeper_man.glb"
-dest_files=["res://.godot/imported/keeper_man.glb-ce979c3c0a0d813a2763419b72068aa5.scn"]
+source_file="res://art/models/players/keeper.glb"
+dest_files=["res://.godot/imported/keeper.glb-fafc1edbce8f343b1793b4b1134c52e0.scn"]
 
 [params]
 

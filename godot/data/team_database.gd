@@ -320,7 +320,7 @@ static func make_player(rng: RandomNumberGenerator, role: PlayerSim.Role,
 	var player := PlayerData.new()
 	player.name = make_name(rng)
 	player.role = role
-	player.look = rng.randi_range(0, 99)
+	player.look = PlayerLook.drawn(rng.randi_range(0, 99), hash(rng.state))
 	var a := player.attributes
 	for rating in PlayerAttributes.NAMES:
 		a.set(rating, strength + rng.randf_range(-0.09, 0.09))

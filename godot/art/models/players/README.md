@@ -13,14 +13,17 @@ game, through the shaders `match/shaders/player*.gdshader`.
 
 | File | What it is |
 |---|---|
-| `player_man.glb`, `player_woman.glb` | the figure from the neck down in short sleeves |
-| `keeper_man.glb`, `keeper_woman.glb` | the same in long sleeves and gloves |
+| `player.glb` | the figure from the neck down in short sleeves |
+| `keeper.glb` | the same in long sleeves and gloves |
 | `body_shape.webp` | its normals (red, green) and the shade of nearby things (blue) |
 | `body_mask.webp` | what is trim, seam, sole, laces, nail or reddened skin; the table is in `blender/players/kit.py` |
-| `head_0.glb`, `head_1.glb`, `head_2.glb`, `head_3.glb`, `head_4.glb` | five people: skin, eyes and lashes |
-| `head_0_skin.webp`, `head_1_skin.webp`, `head_2_skin.webp`, `head_3_skin.webp`, `head_4_skin.webp` | their colours relative to the tone of the skin; in the alpha channel brows and beard |
-| `head_0_shape.webp`, `head_1_shape.webp`, `head_2_shape.webp`, `head_3_shape.webp`, `head_4_shape.webp` | their normals and the shade of nearby things |
-| `hair_short.glb`, `hair_cropped.glb`, `hair_curls.glb`, `hair_bun.glb`, `hair_long.glb` | hair that fits every head |
+| `head.glb` | the head all faces are made from: skin, eyes and lashes, with one shape for each trait of a face |
+| `head_skin.webp` | its colours relative to the tone of the skin |
+| `head_shape.webp` | its normals and the shade of nearby things |
+| `head_old.webp` | the normals and the shade of the same head with the lines of age |
+| `head_hairs.webp` | where there are single hairs, stubble and freckles |
+| `head_areas.webp` | where moustache, chin beard and sideburns grow (red, green, blue) and how thick the brows can get (alpha) |
+| `hair_short.glb`, `hair_cropped.glb`, `hair_curls.glb`, `hair_bun.glb`, `hair_long.glb` | hair, with the shapes of the head that it has to go along with |
 | `hair_short.webp`, `hair_cropped.webp`, `hair_curls.webp`, `hair_bun.webp`, `hair_long.webp` | its normals and how light each lock is |
 | `detail.webp` | a tile with the knit of the shirts (red, green) and the pores of skin (blue, alpha) |
 | `digits.webp` | the digits of the shirt numbers as distances to their edges |

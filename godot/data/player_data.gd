@@ -10,7 +10,7 @@ var number := 1
 ## The position he is at home in.
 var role := PlayerSim.Role.KEEPER
 var attributes := PlayerAttributes.new()
-## Picks his skin tone and hair in the match view.
+## Picks his face, his skin and his hair: see PlayerLook.
 var look := 0
 
 

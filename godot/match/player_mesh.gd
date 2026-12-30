@@ -5,7 +5,8 @@ extends RefCounted
 ##
 ## The meshes and textures in res://art/models/players are made by the scripts
 ## in blender/players. They are shared by everybody on the pitch; what makes a
-## player his own is his head, his hair and the colours the shader gives him.
+## player his own is his face (see FaceMaker), his hair and the colours the
+## shaders give him.
 ##
 ## The figure stands at the origin, is 1.8 m tall and looks along negative z;
 ## its right hand is on positive x. Every bone rests without a rotation, so a
@@ -17,10 +18,12 @@ enum Bone {
 	THIGH_L, SHIN_L, FOOT_L, THIGH_R, SHIN_R, FOOT_R, COUNT }
 
 ## More bones that follow them. Most sit in a joint and turn half as far as
-## the part beyond it, which keeps the joint round when it bends.
+## the part beyond it, which keeps the joint round when it bends. Twist and
+## wrist turn the forearm along with the hand, as the two bones in it do.
 enum Helper {
 	WAIST = Bone.COUNT, NECK, SHOULDER_L, SHOULDER_R, ELBOW_L, ELBOW_R, HAND_L, HAND_R,
-	GROIN_L, GROIN_R, KNEE_L, KNEE_R, TOES_L, TOES_R, END }
+	GROIN_L, GROIN_R, KNEE_L, KNEE_R, TOES_L, TOES_R,
+	TWIST_L, TWIST_R, WRIST_L, WRIST_R, END }
 
 enum Hair { SHORT, CROPPED, CURLS, BUN, LONG, BALD, COUNT }
 
@@ -29,10 +32,10 @@ enum Hair { SHORT, CROPPED, CURLS, BUN, LONG, BALD, COUNT }
 const HIPS_AT := Vector3(0.0, 0.96, 0.0)
 const CHEST_AT := Vector3(0.0, 1.12, 0.0)
 const HEAD_AT := Vector3(0.0, 1.5, 0.012)
-const SHOULDER_AT := Vector3(0.174, 1.388, 0.012)
+const SHOULDER_AT := Vector3(0.176, 1.405, 0.012)
 const HIP_AT := Vector3(0.095, 0.92, 0.0)
-const UPPER_ARM := 0.285
-const FOREARM := 0.25
+const UPPER_ARM := 0.295
+const FOREARM := 0.257
 ## From the wrist to the middle of the hand.
 const HAND := 0.08
 const THIGH := 0.425
@@ -63,9 +66,10 @@ static func joint(bone: int) -> Vector3:
 			return HEAD_AT
 		Bone.ARM_L, Bone.ARM_R, Helper.SHOULDER_L, Helper.SHOULDER_R:
 			return _side(SHOULDER_AT, bone)
-		Bone.FOREARM_L, Bone.FOREARM_R, Helper.ELBOW_L, Helper.ELBOW_R:
+		Bone.FOREARM_L, Bone.FOREARM_R, Helper.ELBOW_L, Helper.ELBOW_R, \
+				Helper.TWIST_L, Helper.TWIST_R:
 			return _side(SHOULDER_AT, bone) - Vector3(0.0, UPPER_ARM, 0.0)
-		Helper.HAND_L, Helper.HAND_R:
+		Helper.HAND_L, Helper.HAND_R, Helper.WRIST_L, Helper.WRIST_R:
 			return _side(SHOULDER_AT, bone) - Vector3(0.0, UPPER_ARM + FOREARM, 0.0)
 		Bone.THIGH_L, Bone.THIGH_R, Helper.GROIN_L, Helper.GROIN_R:
 			return _side(HIP_AT, bone)
@@ -80,7 +84,7 @@ static func joint(bone: int) -> Vector3:
 static func is_right(bone: int) -> bool:
 	return bone in [Bone.ARM_R, Bone.FOREARM_R, Bone.THIGH_R, Bone.SHIN_R, Bone.FOOT_R,
 			Helper.SHOULDER_R, Helper.ELBOW_R, Helper.HAND_R, Helper.GROIN_R, Helper.KNEE_R,
-			Helper.TOES_R]
+			Helper.TOES_R, Helper.TWIST_R, Helper.WRIST_R]
 
 
 ## Name of any bone, as the mesh files have it.
@@ -101,7 +105,8 @@ static func bind_pose(bone: int) -> Transform3D:
 	var shoulder := joint(Bone.ARM_R if is_right(bone) else Bone.ARM_L)
 	match bone:
 		Bone.ARM_L, Bone.ARM_R, Bone.FOREARM_L, Bone.FOREARM_R, Helper.ELBOW_L, Helper.ELBOW_R, \
-				Helper.HAND_L, Helper.HAND_R:
+				Helper.HAND_L, Helper.HAND_R, Helper.TWIST_L, Helper.TWIST_R, \
+				Helper.WRIST_L, Helper.WRIST_R:
 			return Transform3D(arm, shoulder + arm * (joint(bone) - shoulder))
 	return Transform3D(Basis.IDENTITY, joint(bone))
 
@@ -116,18 +121,18 @@ static func skin() -> Skin:
 
 
 ## The figure from the neck down.
-static func body(woman: bool, keeper: bool) -> Mesh:
-	return _mesh(("keeper_" if keeper else "player_") + ("woman" if woman else "man"))
+static func body(keeper: bool) -> Mesh:
+	return _mesh("keeper" if keeper else "player")
 
 
-## One of the five heads, with its neck.
-static func head(person: int) -> Mesh:
-	return _mesh("head_%d" % person)
+## The file of a hair style without its ending, or "" for a bald head.
+static func hair_file(style: int) -> String:
+	return "" if style == Hair.BALD else "hair_" + _style_name(style)
 
 
-## A hair style, for any head; nothing for a bald one.
-static func hair(style: int) -> Mesh:
-	return null if style == Hair.BALD else _mesh("hair_" + _style_name(style))
+## The mesh in one of the files as it is there, with all its shapes.
+static func file_mesh(file: String) -> Mesh:
+	return _mesh(file)
 
 
 ## A new material for the body of one player: the shader and the textures are
@@ -137,9 +142,10 @@ static func body_material() -> ShaderMaterial:
 			"detail_map": "detail", "digits_map": "digits"})
 
 
-static func head_material(person: int) -> ShaderMaterial:
-	return _material("player_head", {"skin_map": "head_%d_skin" % person,
-			"shape_map": "head_%d_shape" % person, "detail_map": "detail"})
+static func head_material() -> ShaderMaterial:
+	return _material("player_head", {"skin_map": "head_skin", "shape_map": "head_shape",
+			"old_map": "head_old", "hairs_map": "head_hairs", "areas_map": "head_areas",
+			"detail_map": "detail"})
 
 
 static func hair_material(style: int) -> ShaderMaterial:

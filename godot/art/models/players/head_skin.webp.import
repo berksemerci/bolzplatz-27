@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://duxggdyrt322d"
-path.bptc="res://.godot/imported/head_2_skin.webp-29678207582a196b5a1bba5cc4468dd8.bptc.ctex"
+uid="uid://b6nftywb2owuo"
+path.bptc="res://.godot/imported/head_skin.webp-26f2883ca18d74f4b44e3b5acb00b783.bptc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://art/models/players/head_2_skin.webp"
-dest_files=["res://.godot/imported/head_2_skin.webp-29678207582a196b5a1bba5cc4468dd8.bptc.ctex"]
+source_file="res://art/models/players/head_skin.webp"
+dest_files=["res://.godot/imported/head_skin.webp-26f2883ca18d74f4b44e3b5acb00b783.bptc.ctex"]
 
 [params]
 
@@ -40,5 +40,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=512
+process/size_limit=0
 detect_3d/compress_to=0

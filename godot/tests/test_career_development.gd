@@ -230,7 +230,8 @@ func test_a_newcomer_is_young_and_good_at_one_thing() -> void:
 		if not ages.has(person.age) or int(person.data.role) != i % 5 \
 				or absf(person.potential - promise) > 0.0006 or words.size() != 2 \
 				or not TeamDatabase.FIRST_NAMES.has(words[0]) or person.data.look < 0 \
-				or person.data.look > 99 or not person.changes.is_empty() or person.matches != 0:
+				or person.data.look > PlayerLook.LAST or not person.changes.is_empty() \
+				or person.matches != 0:
 			sound = false
 			said = "%s, %d" % [person.data.name, person.age]
 			continue

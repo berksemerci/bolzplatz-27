@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b32wbtidfig45"
-path.bptc="res://.godot/imported/head_1_shape.webp-70bd75172a697d375cc58a3995217c92.bptc.ctex"
+uid="uid://bg6nol0ravk2x"
+path.bptc="res://.godot/imported/head_old.webp-b532f3f42d6b597734bdeb69526770d8.bptc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://art/models/players/head_1_shape.webp"
-dest_files=["res://.godot/imported/head_1_shape.webp-70bd75172a697d375cc58a3995217c92.bptc.ctex"]
+source_file="res://art/models/players/head_old.webp"
+dest_files=["res://.godot/imported/head_old.webp-b532f3f42d6b597734bdeb69526770d8.bptc.ctex"]
 
 [params]
 
@@ -40,5 +40,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=512
+process/size_limit=0
 detect_3d/compress_to=0

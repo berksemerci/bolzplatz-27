@@ -371,17 +371,23 @@ func test_a_look_is_a_complexion_and_a_hair_style() -> void:
 	for look in PlayerLook.COUNT:
 		seen[[PlayerLook.complexion(look), PlayerLook.hair_style(look)]] = true
 	check(seen.size() == PlayerLook.COUNT, "every complexion goes with every hair style once")
-	for look in [0, 7, 29, 30, 99]:
-		check(PlayerLook.of(PlayerLook.complexion(look), PlayerLook.hair_style(look))
-				== look % PlayerLook.COUNT, "look %d is found again from its two parts" % look)
+	for look in [0, 7, 29, 30, 99, 123456789]:
+		check(PlayerLook.of(PlayerLook.complexion(look), PlayerLook.hair_style(look),
+				PlayerLook.face(look)) == look, "look %d is found again from its parts" % look)
 		var other := PlayerLook.with_hair_style(look, PlayerLook.hair_style(look) + 1)
 		check(PlayerLook.complexion(other) == PlayerLook.complexion(look)
-				and PlayerLook.hair_style(other) != PlayerLook.hair_style(look),
-				"other hair leaves the complexion of look %d alone" % look)
+				and PlayerLook.hair_style(other) != PlayerLook.hair_style(look)
+				and PlayerLook.face(other) == PlayerLook.face(look),
+				"other hair leaves the complexion and the face of look %d alone" % look)
 		other = PlayerLook.with_complexion(look, PlayerLook.complexion(look) + 1)
 		check(PlayerLook.hair_style(other) == PlayerLook.hair_style(look)
-				and PlayerLook.complexion(other) != PlayerLook.complexion(look),
-				"another complexion leaves the hair of look %d alone" % look)
+				and PlayerLook.complexion(other) != PlayerLook.complexion(look)
+				and PlayerLook.face(other) == PlayerLook.face(look),
+				"another complexion leaves hair and face of look %d alone" % look)
+		other = PlayerLook.with_face(look, 41)
+		check(PlayerLook.face(other) == 41 and PlayerLook.complexion(other)
+				== PlayerLook.complexion(look) and PlayerLook.hair_style(other)
+				== PlayerLook.hair_style(look), "another face leaves the rest of look %d alone" % look)
 
 
 func test_random_players_fit_the_budget() -> void:
@@ -998,6 +1004,12 @@ func test_a_player_is_changed_on_his_own_screen() -> void:
 	check(PlayerLook.hair_style(player.look) != PlayerLook.hair_style(look)
 			and PlayerLook.complexion(player.look) == PlayerLook.complexion(look),
 			"the hair style changes and the rest stays")
+	look = player.look
+	screen.face.step(1)
+	check(PlayerLook.face(player.look) == 1 and PlayerLook.with_face(player.look,
+			PlayerLook.face(look)) == look, "he gets another face, and nothing else changes")
+	screen.face.step(-1)
+	check(player.look == look, "and can have his own back")
 	check(screen.figure.figure != null, "the figure of the match stands beside him")
 	var figure := screen.figure.figure
 	screen.name_field.take("Same Look")

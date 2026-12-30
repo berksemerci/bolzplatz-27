@@ -26,6 +26,8 @@ code nor data.
 - Movements of the players for everything they do: running, braking and
   turning, shots, passes, headers, challenges, falls to every side, getting
   up, dives to the ball, joy and disappointment.
+- Players built like people, in shirts and shorts that fall like cloth, and
+  each with a face of his own: no two look alike.
 - A computer opponent that plays as a team, at five levels, and plays both
   teams if nobody takes part.
 - Up to four people on one machine, together or against each other, on the
