@@ -24,7 +24,7 @@ const vec4 METRES = vec4(3.0, 2.6, 1.8, 2.6);
 
 // On the pitch the shade of an evening is warmer than the sky makes it.
 const vec3 EVENING = vec3(1.14, 0.96, 0.74);
-// The pitch comes out paler by day in the renderer for browsers, redder in the
+// The pitch comes out paler by day in the Compatibility renderer, redder in the
 // evening and darker at night. The ground around it follows.
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 const vec3 LIKE_THE_PITCH[3] = {

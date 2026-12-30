@@ -25,8 +25,8 @@ var entries: Array[Array] = [
 ## at once, also with a large interface.
 const ONE_COLUMN := 5
 
-## False where the game cannot reach another machine, as in the Web build:
-## the entry that leads to a network match is left out there.
+## False where the game cannot reach another machine: the entry that leads to
+## a network match is left out there.
 var network := EnetTransport.available()
 
 var _buttons: Array[Control] = []
@@ -64,8 +64,6 @@ func build() -> void:
 	var lists := Ui.row(24)
 	scroll.add_child(lists)
 	for entry in entries:
-		if entry[1] is Callable and entry[1] == quit and OS.has_feature("web"):
-			continue
 		if entry[1] is String and entry[1] == NetMenuScreen.SCENE and not network:
 			continue
 		var button := Ui.button(entry[0], _choose.bind(entry[1]), UiTheme.MENU_ENTRY)

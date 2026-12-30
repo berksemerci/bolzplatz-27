@@ -2,7 +2,7 @@
 # Builds the packages of a version and puts them into the draft of a release.
 #
 # Pushing a tag "v" + the version in godot/project.godot, for example v0.1.0,
-# starts it. It builds the four packages as build.yml does, adds their
+# starts it. It builds the three packages as build.yml does, adds their
 # checksums and drafts a release with the notes of that version from
 # CHANGELOG.md. A person reads the draft and publishes it by hand: this
 # workflow never publishes anything.
@@ -99,14 +99,14 @@ jobs:
           cd release
           ls -l
           for file in "bolzplatz-27-${VERSION}-windows.zip" "bolzplatz-27-${VERSION}-linux.tar.gz" \
-              "bolzplatz-27-${VERSION}-macos.zip" "bolzplatz-27-${VERSION}-web.zip"; do
+              "bolzplatz-27-${VERSION}-macos.zip"; do
             if [[ ! -s "${file}" ]]; then
               echo "::error::${file} is missing or empty."
               exit 1
             fi
           done
-          if [[ "$(ls | wc -l)" -ne 4 ]]; then
-            echo "::error::There are other files than the four packages."
+          if [[ "$(ls | wc -l)" -ne 3 ]]; then
+            echo "::error::There are other files than the three packages."
             exit 1
           fi
           sha256sum bolzplatz-27-* > SHA256SUMS.txt

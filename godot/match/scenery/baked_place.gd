@@ -128,7 +128,7 @@ func _copies(part: String, places: Array[Transform3D], material: Material,
 	var many := MultiMesh.new()
 	many.transform_format = MultiMesh.TRANSFORM_3D
 	many.use_custom_data = true
-	# The renderer for browsers takes a colour from every copy, whether it has
+	# The Compatibility renderer takes a colour from every copy, whether it has
 	# one or not; without white ones all paint turns black there.
 	many.use_colors = true
 	many.mesh = _extras[part]

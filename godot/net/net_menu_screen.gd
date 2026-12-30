@@ -12,8 +12,8 @@ const SCENE := "res://net/net_menu.tscn"
 const ABOUT := "A network match takes two machines that can reach each other: both in " \
 		+ "the same network, or the host with its port forwarded to it by the router. " \
 		+ "One machine hosts the match, the other one joins it at the address of the " \
-		+ "host. One person plays at each machine. The game talks to that one machine " \
-		+ "only, and the Web build cannot do it at all."
+		+ "host. One person plays at each machine. The game talks to nobody but " \
+		+ "that one machine."
 const NO_NETWORK := "This build of the game cannot open a connection, so it cannot " \
 		+ "play a network match."
 const BAD_PORT := "A port is a number from 1024 to 65535."

@@ -5,9 +5,9 @@ extends SubViewportContainer
 ## figure in the same kit, standing on the spot and turning slowly, so that
 ## his face, his boots and the number on his back all come past.
 
-## The shaders of the figure expect the lights of the renderer for browsers to
+## The shaders of the figure expect the lights of the Compatibility renderer to
 ## be as much weaker as MatchLighting makes them; see colour_space.gdshaderinc.
-const BROWSER_ENERGY := 0.36
+const COMPATIBILITY_ENERGY := 0.36
 ## Seconds for one turn.
 const TURN_SECONDS := 9.0
 
@@ -53,8 +53,8 @@ func _init(width := 190.0, height := 280.0) -> void:
 	fill.light_color = Color(0.75, 0.85, 1.0)
 	fill.light_energy = 0.3
 	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
-		key.light_energy *= BROWSER_ENERGY
-		fill.light_energy *= BROWSER_ENERGY
+		key.light_energy *= COMPATIBILITY_ENERGY
+		fill.light_energy *= COMPATIBILITY_ENERGY
 	fill.light_specular = 0.0
 	fill.rotation_degrees = Vector3(-25.0, 150.0, 0.0)
 	_stage.add_child(fill)

@@ -136,8 +136,8 @@ static func close() -> void:
 		_shared = null
 
 
-## Begins to make the sounds. Without threads, as on the Web, they are here
-## when this returns.
+## Begins to make the sounds. Without threads they are here when this
+## returns.
 func _init() -> void:
 	if OS.has_feature("threads"):
 		_thread = Thread.new()

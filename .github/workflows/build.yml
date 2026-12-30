@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Exports the game for Windows, Linux, macOS and the Web and keeps every build
-# as an artifact of the run, and starts each package where it belongs.
+# Exports the game for Windows, Linux and macOS and keeps every build as an
+# artifact of the run, and starts each package where it belongs.
 # docs/building.md describes the builds.
 # release.yml calls this workflow to build the packages of a release.
 name: Build
@@ -59,11 +59,6 @@ jobs:
             preset: macOS
             template: macos.zip
             files: Bolzplatz27.zip
-          - name: Web
-            platform: web
-            preset: Web
-            template: web_nothreads_release.zip
-            files: index.html index.js index.wasm index.pck
     env:
       PLATFORM: ${{ matrix.platform }}
       PRESET: ${{ matrix.preset }}
@@ -185,17 +180,6 @@ jobs:
             fi
           done
 
-      # A build with threads would need a host that sends cross-origin
-      # isolation headers.
-      - name: Check that the Web build runs without threads
-        if: matrix.platform == 'web'
-        run: |
-          set -euo pipefail
-          if ! grep -q -E 'GODOT_THREADS_ENABLED *= *false' build/web/index.html; then
-            echo "::error::build/web/index.html does not turn threads off."
-            exit 1
-          fi
-
       # Every package carries a README.txt and, under licences/, the licences
       # of the program and of the artwork, where the game comes from, and the
       # notices of the engine, written by the engine that exported the game.
@@ -216,8 +200,7 @@ jobs:
           fi
 
       # One file per platform. The tar archive keeps the Linux game executable,
-      # the macOS zip is the one Godot wrote, the Web zip has index.html at its
-      # top.
+      # the macOS zip is the one Godot wrote.
       - name: Pack the build
         run: |
           set -euo pipefail
@@ -281,9 +264,6 @@ jobs:
           - name: macOS
             system: macos-latest
             platform: macos
-          - name: the Web
-            system: ubuntu-latest
-            platform: web
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -309,7 +289,6 @@ jobs:
           ls -l game
 
       - name: Play ten seconds of a match
-        if: matrix.platform != 'web'
         env:
           PROGRAM: ${{ matrix.platform == 'windows' && 'game/Bolzplatz27.exe' || 'game/Bolzplatz 27.app/Contents/MacOS/Bolzplatz 27' }}
         run: |
@@ -324,16 +303,3 @@ jobs:
             echo "::error::The exported game logged errors."
             exit 1
           fi
-
-      - name: Open it in a browser
-        if: matrix.platform == 'web'
-        run: node packaging/try-web.mjs game web.png
-
-      - name: Keep the picture of the page
-        if: always() && matrix.platform == 'web'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          path: web.png
-          archive: false
-          if-no-files-found: warn
-          retention-days: 14

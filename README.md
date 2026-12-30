@@ -32,7 +32,7 @@ throw-ins, a referee who does not see everything.
 - **Your own teams and grounds**: an editor for teams, their kits and players,
   and one for the place they play at.
 - **Keyboard, gamepad and mouse** throughout; every key can be changed.
-- Windows, Linux, macOS and the browser.
+- Windows, Linux and macOS.
 
 How to play is in [docs/playing.md](docs/playing.md).
 
@@ -79,7 +79,7 @@ and the game around it. What came when is in the [changelog](CHANGELOG.md).
 | `docs/` | Project documentation, starting with the [legacy analysis](docs/legacy-analysis.md) |
 | `docs/playing.md` | [How to play](docs/playing.md): controls, tips, rules, ways to play, and what to do if something is wrong |
 | `docs/screenshots/` | The pictures above, taken by `godot/tools/take_pictures.gd` |
-| `docs/building.md` | [How the game is exported](docs/building.md) for Windows, Linux, macOS and the Web, what goes into a package and how a release is made |
+| `docs/building.md` | [How the game is exported](docs/building.md) for Windows, Linux and macOS, what goes into a package and how a release is made |
 | `packaging/` | What every package carries besides the game: the notes for players and the scripts that add them and the licences |
 | `CHANGELOG.md` | [What changed](CHANGELOG.md) in each version |
 | `godot/` | The new game: a Godot 4 project — see its [README](godot/README.md) for how to run it |

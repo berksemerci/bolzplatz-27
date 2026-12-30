@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 extends TestCase
 ## The masts of the floodlights that are drawn: where Seating has them, with
-## their lamps as high as the light comes from, and cheap enough for a browser.
+## their lamps as high as the light comes from, and cheap enough for old computers.
 
 const FOLDER := "res://art/models/lights"
 ## What the masts of a complete ground may cost.

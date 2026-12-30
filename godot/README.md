@@ -1127,8 +1127,7 @@ computer. "Network match" in the main menu leads there. It needs two
 machines that can reach each other: both in the same network, or the host
 with its port forwarded to it. There is no server, no account and no
 matchmaking, nothing is sent to anybody but the other machine, and nobody is
-asked for a name. The Web build cannot open such a connection and has no
-such entry.
+asked for a name.
 
 **To host and to join.** One person hosts: he leaves the port as it is
 (27270, UDP) or types another one and chooses "Host a match". The next
@@ -1370,8 +1369,9 @@ into one mesh, and the other views use it for everything they draw.
   sheets that turn to the camera; their light is made by `match_lighting.gd`.
 - **Light** (`match_lighting.gd`). One sun, or at night the floodlights, is
   the only light that casts shadows. At an empty lot every mast is a light of
-  its own, and each throws a shadow at night, but not in a browser, where the
-  moon does it for them. Ball and players also have a soft spot
+  its own, and each throws a shadow at night, but not in the
+  Compatibility renderer that Godot falls back to on old graphics cards, where
+  the moon does it for them. Ball and players also have a soft spot
   on the ground under them, which shows how high the ball is.
 - **Camera** (`camera_rig.gd`). From the side, as on television. It follows
   the ball with a delay, looks a little ahead of it, and draws back when the

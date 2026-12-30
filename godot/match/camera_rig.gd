@@ -45,7 +45,7 @@ func _init() -> void:
 	fov = 36.0
 	near = 0.5
 	far = 600.0
-	if MatchLighting.in_browser_renderer():
+	if MatchLighting.in_compatibility_renderer():
 		return
 	var lens := CameraAttributesPractical.new()
 	lens.dof_blur_far_enabled = true

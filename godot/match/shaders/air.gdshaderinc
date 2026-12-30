@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Haze between a thing and the camera, for things that are far away.
 //
-// The renderer for browsers draws what a light with shadows adds in a second
+// The Compatibility renderer draws what a light with shadows adds in a second
 // go, and puts the haze of the scene on each: far things came out pale. So
 // the shaders of whole places turn the haze of the scene off there (their
 // render_mode) and mix it in here, once. BakedPlace passes on what air the

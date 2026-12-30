@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 extends TestCase
 ## The stands, benches, kiosks and boards that are drawn: they have to be
-## where Seating says that people sit, and cheap enough for a browser.
+## where Seating says that people sit, and cheap enough for old computers.
 
 const FOLDER := "res://art/models/stands"
 ## What a complete ground may cost.

@@ -40,12 +40,11 @@ cat <<NOTES
 | \`bolzplatz-27-${version}-windows.zip\` | Windows, x86_64 |
 | \`bolzplatz-27-${version}-linux.tar.gz\` | Linux, x86_64 |
 | \`bolzplatz-27-${version}-macos.zip\` | macOS, Intel and Apple silicon |
-| \`bolzplatz-27-${version}-web.zip\` | A web server: the game in the browser |
 
 Nothing is signed with a certificate, so Windows and macOS ask before they
 start the game the first time. \`README.txt\` in each package says what to do,
 and [docs/building.md](https://github.com/berksemerci/bolzplatz-27/blob/v${version}/docs/building.md)
-has the details. \`SHA256SUMS.txt\` holds the checksums of the four files.
+has the details. \`SHA256SUMS.txt\` holds the checksums of the three files.
 
 The source code of this version is attached below. The game is free software
 under the GNU GPL, version 2 or later; its artwork is under CC BY-SA 4.0.

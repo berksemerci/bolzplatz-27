@@ -69,4 +69,4 @@ code nor data.
 
 ### Packages
 
-- Windows, Linux, macOS and the Web, built by a workflow from the source.
+- Windows, Linux and macOS, built by a workflow from the source.

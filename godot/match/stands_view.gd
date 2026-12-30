@@ -377,7 +377,7 @@ func _show_seats(part: String, places: Array[Seating.Place], ground: GroundData,
 		rng: RandomNumberGenerator) -> MultiMeshInstance3D:
 	var copies := MultiMesh.new()
 	copies.transform_format = MultiMesh.TRANSFORM_3D
-	# The renderer for browsers takes the colours of the mesh for black without
+	# The Compatibility renderer takes the colours of the mesh for black without
 	# colours for its copies.
 	copies.use_colors = true
 	copies.use_custom_data = true

@@ -24,10 +24,10 @@ const SKIES: Array[Texture2D] = [
 	preload("res://art/sky/night.webp"),
 ]
 
-## The renderer for browsers adds light up in written colours, where twice
+## The Compatibility renderer adds light up in written colours, where twice
 ## the light is far less than twice the number. So much of the energy of a
 ## light looks about the same there.
-const BROWSER_ENERGY := 0.36
+const COMPATIBILITY_ENERGY := 0.36
 
 ## For each step of the floodlights of a lot: how bright a mast makes the middle
 ## of the pitch, and its colour.
@@ -43,9 +43,9 @@ const AT_DUSK := 0.4
 ## A lamp loses less on its way than the real ones do, or the corners under
 ## it would be glaring.
 const MAST_DECAY := 0.7
-## A browser adds the lights up in written colours, where four of them come to
-## less than they do elsewhere.
-const BROWSER_MASTS := 1.3
+## That renderer adds the lights up in written colours, where four of them come
+## to less than they do elsewhere.
+const COMPATIBILITY_MASTS := 1.3
 const MAST_RANGE := 75.0
 
 var time_of_day := TimeOfDay.DAY
@@ -128,9 +128,9 @@ func _init() -> void:
 	set_time_of_day(TimeOfDay.DAY)
 
 
-## True if the game is drawn by the renderer for browsers and old computers,
-## which has no blur and fewer lights.
-static func in_browser_renderer() -> bool:
+## True if the game is drawn by the Compatibility renderer, which Godot falls
+## back to on old computers and which has no blur and fewer lights.
+static func in_compatibility_renderer() -> bool:
 	return RenderingServer.get_current_rendering_method() == "gl_compatibility"
 
 
@@ -196,9 +196,9 @@ func show_ground(ground: GroundData, time := -1) -> void:
 func set_time_of_day(time: TimeOfDay) -> void:
 	time_of_day = time
 	# By day nothing is bright enough to glow, and the pass is not free. But
-	# the renderer of the browser keeps light brighter than white only while
+	# the Compatibility renderer keeps light brighter than white only while
 	# there is glow; without it a sunny floor would burn out.
-	environment.glow_enabled = time != TimeOfDay.DAY or in_browser_renderer()
+	environment.glow_enabled = time != TimeOfDay.DAY or in_compatibility_renderer()
 	environment.glow_intensity = 0.05 if time == TimeOfDay.DAY else 0.55
 	key.light_cull_mask = 0xFFFFF
 	key.shadow_caster_mask = 0xFFFFFFFF
@@ -242,14 +242,14 @@ func _light_lot() -> void:
 	for spot in spots:
 		spot.light_color = SMALL_LAMP if small else STRONG_LAMP if lights == 5 else STADIUM_LAMP
 		spot.light_energy = MAST_POWER[lights] * masts_on() * pow(26.0, MAST_DECAY) \
-				* (BROWSER_ENERGY * BROWSER_MASTS if in_browser_renderer() else 1.0)
-		# In a browser every shadow would draw the whole ground once more.
-		spot.shadow_enabled = not in_browser_renderer() and time_of_day == TimeOfDay.NIGHT
+				* (COMPATIBILITY_ENERGY * COMPATIBILITY_MASTS if in_compatibility_renderer() else 1.0)
+		# In the Compatibility renderer every shadow would draw the whole ground once more.
+		spot.shadow_enabled = not in_compatibility_renderer() and time_of_day == TimeOfDay.NIGHT
 	if time_of_day == TimeOfDay.NIGHT:
 		# Where there is much light the moon is not seen, and the shadows of the
 		# masts are.
 		# That of the moon would be lost among them.
-		key.shadow_enabled = in_browser_renderer() or lights < 2
+		key.shadow_enabled = in_compatibility_renderer() or lights < 2
 		var moonlight := lerpf(1.0, 0.3, FLOOD_OF[lights])
 		_light(key, MOONLIGHT, 0.5 * moonlight, 56.0, -32.0)
 		_light(fill, MOONLIGHT, 0.2 * moonlight, 48.0, 150.0)
@@ -258,7 +258,7 @@ func _light_lot() -> void:
 func _light(light: DirectionalLight3D, colour: Color, energy: float, elevation: float,
 		bearing: float) -> void:
 	light.light_color = colour
-	light.light_energy = energy * (BROWSER_ENERGY if in_browser_renderer() else 1.0)
+	light.light_energy = energy * (COMPATIBILITY_ENERGY if in_compatibility_renderer() else 1.0)
 	_aim(light, elevation, bearing)
 
 

@@ -92,7 +92,7 @@ Otherwise the router of the host has to forward the port (27270, UDP) to his
 machine, and the other one needs the address of that router. The game is
 built to play the same on Windows, Linux and macOS, but nobody has tried two
 different systems against each other yet; if the two machines disagree, the
-match stops and says so. The version in the browser has no network match.
+match stops and says so.
 
 **Career.** One team over as many seasons as you like, from the Third Division
 up. Each season is played like the one described below, with a target from the

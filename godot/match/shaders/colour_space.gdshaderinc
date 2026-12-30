@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// The renderer for browsers hands colours to a shader as they are written,
+// The Compatibility renderer hands colours to a shader as they are written,
 // lights them like that and takes them back the same way; the others count
 // in light. A shader that mixes or multiplies colours turns them into light
 // first (`as_light`) and back at the end (`as_colour`).
