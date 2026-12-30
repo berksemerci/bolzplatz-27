@@ -8,21 +8,21 @@ const Report := preload("res://tools/quick_match_report.gd")
 ## Quick matches per measurement.
 const MATCHES := 4000
 ## What the real simulation made of the pairs of tools/quick_match_report.gd
-## in 300 matches per gap, as it stands in competition/quick_match.gd: the
+## in 252 matches per gap, as it stands in competition/quick_match.gd: the
 ## gap in rating, then for the stronger team the share of matches it won,
 ## drew and lost, its goals per match and the goals against it.
 const REAL: Array[Array] = [
-	[0.00, 0.37, 0.26, 0.37, 1.40, 1.40],
-	[0.05, 0.45, 0.28, 0.27, 1.61, 1.23],
-	[0.10, 0.50, 0.24, 0.26, 1.75, 1.12],
-	[0.15, 0.63, 0.21, 0.15, 1.94, 0.91],
-	[0.20, 0.69, 0.19, 0.13, 2.02, 0.80],
-	[0.30, 0.79, 0.14, 0.07, 2.62, 0.65],
-	[0.40, 0.89, 0.08, 0.03, 3.05, 0.49],
+	[0.00, 0.38, 0.21, 0.40, 1.56, 1.60],
+	[0.05, 0.47, 0.19, 0.34, 1.75, 1.45],
+	[0.10, 0.47, 0.27, 0.26, 1.84, 1.26],
+	[0.15, 0.61, 0.23, 0.16, 2.21, 1.12],
+	[0.20, 0.67, 0.19, 0.14, 2.30, 0.99],
+	[0.30, 0.75, 0.16, 0.09, 2.62, 0.92],
+	[0.40, 0.93, 0.04, 0.02, 3.34, 0.54],
 ]
 ## How far quick results may be from the real ones. The real figures
-## themselves are only known to about 0.03 and 0.1: they are means of 300
-## matches. Measured: 0.03 and 0.12 at most.
+## themselves are only known to about 0.03 and 0.1: they are means of 252
+## matches. Measured: 0.06 and 0.15 at most.
 const SHARE_TOLERANCE := 0.07
 const GOALS_TOLERANCE := 0.25
 
