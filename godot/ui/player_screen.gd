@@ -140,6 +140,10 @@ func build() -> void:
 	face = UiChooser.new(_face_names, 0, 150.0)
 	face.changed.connect(_on_face_changed)
 	who.add_child(EditorParts.row("Face", face, CAPTION_WIDTH))
+	# The camera is near his face while something about it can be changed.
+	for control: Control in [complexion, hair, face]:
+		control.focus_entered.connect(func() -> void: figure.close_up = true)
+		control.focus_exited.connect(func() -> void: figure.close_up = false)
 
 	var marks := Ui.column(4)
 	marks.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -165,7 +169,8 @@ func build() -> void:
 	leave = add_footer_button("Back", back)
 	random = add_footer_button("Random player", roll)
 	if read_only:
-		var locked: Array[Control] = [name_field, name_dice, number, kind, complexion, hair, random]
+		var locked: Array[Control] = [name_field, name_dice, number, kind, complexion, hair, face,
+				random]
 		locked.append_array(sliders)
 		for control in locked:
 			EditorParts.lock(control)

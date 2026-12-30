@@ -1010,6 +1010,10 @@ func test_a_player_is_changed_on_his_own_screen() -> void:
 			PlayerLook.face(look)) == look, "he gets another face, and nothing else changes")
 	screen.face.step(-1)
 	check(player.look == look, "and can have his own back")
+	screen.face.focus_entered.emit()
+	check(screen.figure.close_up, "the camera goes up to a face that is being chosen")
+	screen.face.focus_exited.emit()
+	check(not screen.figure.close_up, "and back again")
 	check(screen.figure.figure != null, "the figure of the match stands beside him")
 	var figure := screen.figure.figure
 	screen.name_field.take("Same Look")
