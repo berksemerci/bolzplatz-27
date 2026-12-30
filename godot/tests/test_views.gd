@@ -696,15 +696,16 @@ func test_feet_do_not_slide_while_running() -> void:
 			p.position += p.velocity * DT
 			view.show_player(p.position, p.heading, p, DT)
 			for side in 2:
-				var foot := view.foot_position(side)
-				var planted := view.is_foot_planted(side)
+				var foot := view.ball_of_foot(side)
+				# Walking, the heel is there first.
+				var planted := view.is_foot_planted(side) and foot.y < 0.04
 				if planted and not was_planted[side]:
 					planted_at[side] = foot
 				elif planted and i > 60:
 					worst = maxf(worst, Vector2(foot.x - planted_at[side].x,
 							foot.z - planted_at[side].z).length())
 				elif not planted:
-					highest = maxf(highest, foot.y - PlayerMesh.ANKLE)
+					highest = maxf(highest, view.foot_position(side).y - PlayerMesh.ANKLE)
 				was_planted[side] = planted
 		check(worst < 0.012, "a foot on the ground stays where it is at %.1f m/s (moved %.3f m)"
 				% [speed, worst])

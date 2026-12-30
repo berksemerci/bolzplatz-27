@@ -39,11 +39,33 @@ const STAND_HIP := 0.914
 const PELVIS_RISE := 0.04
 ## Half the distance between the feet of a player who stands.
 const STANCE := 0.105
-## Furthest a planted foot travels under the body in one step.
+## How people walk and run, at these speeds in metres per second: the steps
+## they take in a second, the share of a stride a foot is on the ground, how
+## much of the way it goes there is in front of the hips, and how far the knee
+## bends (in degrees) while it carries them.
+const GAIT_SPEEDS: Array[float] = [0.0, 1.4, 3.0, 5.0, 7.5, 9.0]
+const GAIT_STEPS: Array[float] = [1.5, 2.05, 2.7, 3.1, 3.9, 4.3]
+const GAIT_ON_GROUND: Array[float] = [0.64, 0.61, 0.36, 0.28, 0.22, 0.2]
+const GAIT_IN_FRONT: Array[float] = [0.45, 0.4, 0.31, 0.27, 0.27, 0.27]
+const GAIT_KNEE: Array[float] = [9.0, 17.0, 45.0, 49.0, 47.0, 45.0]
+## Furthest a foot on the ground travels under the body, walking and running.
 const MAX_TRAVEL := 0.8
-## How far the heel comes off the ground before the foot leaves it.
-const HEEL_RAISE := 0.09
-const TOE_OFF := 0.55
+const MAX_TRAVEL_RUNNING := 0.68
+## How far the foot has rolled over the ball of the toes when it leaves the
+## ground, walking and running, in radians.
+const TOE_OFF := 0.8
+const TOE_OFF_RUNNING := 0.98
+## The ball of the foot in front of the ankle and below it, and the heel
+## behind it.
+const BALL_AHEAD := 0.105
+const BALL_BELOW := 0.055
+const HEEL_BEHIND := 0.045
+## Toes bend no further, and a foot in the air comes up no further.
+const TOES_BEND := 0.95
+const FOOT_UP := 0.2
+## A shin leans no further over a foot that is flat on the ground: then the
+## heel comes up.
+const SHIN_OVER_FOOT := 0.55
 ## Seconds a movement takes to come up and to fade away again.
 const FADE_IN := 0.07
 const FADE_OUT := 0.16
@@ -132,10 +154,15 @@ var _hurt := false
 var _fall_time := 0.0
 var _last_down := 0.0
 var _up := PlayerPose.new()
+## The pose that is seen: it follows the one that is wanted.
+var _seen := PlayerPose.new()
+var _is_seen := false
+var _was_down := 0.0
 var _down := PlayerPose.new()
 var _rising := PlayerPose.new()
 ## Where the joints ended up, in the figure's own space.
 var _ankle: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _ball_of_foot: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _hand: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _planted: Array[bool] = [true, true]
 var _path_along := 0.0
@@ -362,6 +389,12 @@ func foot_position(side: int) -> Vector3:
 	return transform * _ankle[side]
 
 
+## Where the ball of a foot is, which it stands on and pushes off from, in the
+## space this view stands in.
+func ball_of_foot(side: int) -> Vector3:
+	return transform * _ball_of_foot[side]
+
+
 ## True while that foot stands on the ground and carries the player.
 func is_foot_planted(side: int) -> bool:
 	return _planted[side]
@@ -401,7 +434,16 @@ func show_player(at: Vector3, heading: Vector3, p: PlayerSim, delta: float) -> v
 	if _before_left > 0.0:
 		_up.blend(_before, smoothstep(0.0, 1.0, _before_left))
 		_before_left = maxf(0.0, _before_left - delta / FADE_IN)
-	_apply(_up)
+	if _is_seen:
+		_seen.follow(_up, delta)
+		# He may still be on his way up when he is wanted on his feet.
+		_was_down = 0.3 if down > 0.0 else maxf(0.0, _was_down - delta)
+		if _was_down > 0.0:
+			_seen.keep_above_ground()
+	else:
+		_seen.copy_from(_up)
+		_is_seen = true
+	_apply(_seen)
 	if _has_tail:
 		_swing_tail(p, delta)
 	_shadow.position = Vector3(_up.hips.x, 0.012, _up.hips.z)
@@ -548,6 +590,8 @@ func _pose_upright(p: PlayerSim, heading: Vector3, delta: float) -> void:
 	var moving := smoothstep(0.15, 1.0, speed)
 	var run := smoothstep(2.2, 5.5, speed)
 	var sprint := smoothstep(5.0, 7.5, speed)
+	# Whoever runs at all bends his arms, however slowly.
+	var jog := smoothstep(1.9, 3.3, speed)
 	var still := 1.0 - smoothstep(0.3, 1.4, speed)
 	var cheer := _cheer_weight()
 	var alert := (1.0 - smoothstep(0.6, 2.6, speed)) * (1.0 - _hold) \
@@ -561,27 +605,37 @@ func _pose_upright(p: PlayerSim, heading: Vector3, delta: float) -> void:
 
 	# The faster he goes, the quicker and the longer the steps. A foot on the
 	# ground travels back under the body exactly as fast as he moves forward.
-	var period := clampf(0.98 - 0.07 * speed, 0.42, 0.95)
-	var duty := clampf(0.62 - 0.045 * speed, 0.3, 0.62)
+	var period := 2.0 / _gait(GAIT_STEPS, speed)
+	var duty := _gait(GAIT_ON_GROUND, speed)
 	var travel := speed * period * duty
-	if travel > MAX_TRAVEL:
-		duty = MAX_TRAVEL / (speed * period)
-		travel = MAX_TRAVEL
+	var longest := lerpf(MAX_TRAVEL, MAX_TRAVEL_RUNNING, jog)
+	if travel > longest:
+		duty = longest / (speed * period)
+		travel = longest
 	stride_phase = fposmod(stride_phase + delta / period, 1.0)
 	stride_duty = duty
-	var front := travel * 0.45
-	var back := travel * 0.55
-	var heel := HEEL_RAISE * minf(1.0, travel / 0.5)
-	var lift := (lerpf(0.06, 0.3, run) + 0.09 * sprint) * moving
-	var land := lerpf(0.25, -0.08, run) * moving
+	var front := travel * _gait(GAIT_IN_FRONT, speed)
+	var back := travel - front
+	var toe := lerpf(TOE_OFF, TOE_OFF_RUNNING, jog) * minf(1.0, travel / 0.5)
+	var lift := (lerpf(0.085, 0.19, jog) + 0.12 * run + 0.08 * sprint) * moving
+	var land := lerpf(0.3, -0.05, jog) * moving
 
-	# The hips ride as high as the legs can reach, and bob with every step.
-	var reach := (PlayerMesh.THIGH + PlayerMesh.SHIN) * 0.992
-	var hip_y := minf(STAND_HIP, PlayerMesh.ANKLE + sqrt(maxf(reach * reach - front * front, 0.01)))
-	hip_y = minf(hip_y,
-			PlayerMesh.ANKLE + heel + sqrt(maxf(reach * reach - back * back, 0.01)))
-	var highest := lerpf(duty * 0.5, (duty + 0.5) * 0.5, run)
-	hip_y += lerpf(0.012, 0.036, run) * moving * cos(2.0 * TAU * (stride_phase - highest))
+	# Walking he goes over a leg that is nearly straight and is highest there.
+	# Running he sinks into it and is highest in the air.
+	var bend := deg_to_rad(_gait(GAIT_KNEE, speed))
+	var over := PlayerMesh.ANKLE + _leg_length(bend)
+	var bob := lerpf(0.02, lerpf(0.03, 0.036, run) - 0.007 * sprint, jog)
+	var hip_y := lerpf(STAND_HIP, over + lerpf(-bob, bob, jog), moving)
+	var highest := lerpf(duty * 0.5, (duty + 0.5) * 0.5, jog)
+	hip_y += bob * moving * cos(2.0 * TAU * (stride_phase - highest))
+	# No higher than the legs on the ground can reach.
+	for side in 2:
+		var phi := fposmod(stride_phase + 0.5 * side, 1.0)
+		if phi < duty:
+			_foot_path(phi, duty, front, back, toe, lift, land)
+			var straight := _leg_length(0.12)
+			hip_y = minf(hip_y, PlayerMesh.ANKLE + _path_height
+					+ sqrt(maxf(straight * straight - _path_along * _path_along, 0.01)))
 	hip_y -= 0.09 * alert + 0.05 * spent + 0.045 * poised + 0.05 * braking * moving
 	hip_y -= 0.12 * absf(_lean.x) * moving
 	# On his toes: a goalkeeper never quite stands still.
@@ -597,8 +651,14 @@ func _pose_upright(p: PlayerSim, heading: Vector3, delta: float) -> void:
 	# the one he stands on.
 	var drop := lerpf(0.035, 0.07, run) * moving * stance
 	var shift := -lerpf(0.022, 0.008, run) * moving * stance
-	_up.hips = Vector3(0.5 * hip_y * sin(_lean.x) + shift
-			+ (0.012 * sin(_time * 0.7 + _offset)) * still, hip_y + PELVIS_RISE, 0.0)
+	# Nobody stands on both legs alike: he rests on one of them, with that hip
+	# up and the other knee loose, and changes over now and then.
+	var rest := clampf(2.2 * sin(_time * 0.45 + _offset), -1.0, 1.0) * still \
+			* (1.0 - poised) * (1.0 - alert) * (1.0 - spent) * (1.0 - act)
+	shift += 0.034 * rest
+	drop -= 0.07 * rest
+	hip_y -= 0.006 * absf(rest)
+	_up.hips = Vector3(0.5 * hip_y * sin(_lean.x) + shift, hip_y + PELVIS_RISE, 0.0)
 	_up.hips_turn = Quaternion.from_euler(Vector3(-lean * 0.35, -twist, -_lean.x * 0.6 - drop))
 	_up.chest = Quaternion.from_euler(
 			Vector3(-lean * 0.65 - breath, twist * 2.0, _lean.x * 0.25 + drop * 1.3))
@@ -610,12 +670,13 @@ func _pose_upright(p: PlayerSim, heading: Vector3, delta: float) -> void:
 		# The arm swings against the leg on the other side: in front across the
 		# body with the elbow closed, behind it away from the body.
 		var swing := -beat if side == 0 else beat
-		var pump := (lerpf(0.34, 0.8, run) + 0.2 * sprint) * moving * (1.0 - 0.45 * _tired)
+		var pump := (lerpf(0.34, 0.55, jog) + 0.25 * run + 0.2 * sprint) * moving \
+				* (1.0 - 0.45 * _tired)
 		_up.arm[side] = PlayerPose.arm_turn(side, swing * pump - 0.14 * run,
 				0.13 + 0.05 * run - 0.1 * swing * run + 0.34 * poised + 0.4 * absf(_lean.x)
 				+ 0.2 * braking, 0.35 * run * maxf(swing, 0.0))
-		_up.elbow[side] = 0.26 + lerpf(0.1, 1.3, run) * moving + swing * 0.32 * run \
-				+ 0.35 * poised
+		_up.elbow[side] = 0.26 + lerpf(0.12, 1.2, jog) * moving + 0.1 * run \
+				+ swing * lerpf(0.2, 0.32, jog) * moving + 0.35 * poised
 		# Loose wrists: they hang in a little and trail behind the swing.
 		var trail := sin(TAU * stride_phase) * (-1.0 if side == 0 else 1.0)
 		_up.hand[side] = Quaternion.from_euler(Vector3(0.12 + 0.16 * trail * moving, 0.0,
@@ -647,7 +708,7 @@ func _pose_upright(p: PlayerSim, heading: Vector3, delta: float) -> void:
 	for side in 2:
 		var outward := PlayerPose.outward(side)
 		var phi := fposmod(stride_phase + 0.5 * side, 1.0)
-		_foot_path(phi, duty, front, back, heel, lift, land)
+		_foot_path(phi, duty, front, back, toe, lift, land)
 		_planted[side] = (phi < duty or speed < 0.05) and jump < 0.02
 		var apart := lerpf(STANCE, 0.06, run) + 0.1 * alert + 0.03 * spent + 0.05 * poised
 		var target := Vector3(outward * apart, PlayerMesh.ANKLE + _path_height, 0.0) \
@@ -656,6 +717,8 @@ func _pose_upright(p: PlayerSim, heading: Vector3, delta: float) -> void:
 		var sole := Basis(Vector3.UP, -outward * lerpf(0.24, 0.06, moving)) \
 				* Basis(Vector3.RIGHT, _path_pitch - minf(jump * 2.5, 0.8))
 		_up.reach_leg(side, target, Vector3(outward * 0.18, 0.0, -1.0) + stride * 0.4, sole)
+		if phi >= duty and speed >= 0.05:
+			_up.loosen_foot(side, FOOT_UP, smoothstep(duty, duty + 0.05, phi))
 	if cheer > 0.0 and jump > 0.0:
 		_cheer.lay_legs(_up, fposmod(_cheer_time, _cheer.ends), _kicking_side,
 				smoothstep(0.02, 0.15, jump))
@@ -673,6 +736,8 @@ func _pose_upright(p: PlayerSim, heading: Vector3, delta: float) -> void:
 				_planted[side] = false
 	if act > 0.0 or _wind_up > 0.0 or (cheer > 0.0 and jump > 0.0):
 		_keep_feet_up()
+	for side in 2:
+		_raise_heel(side)
 
 	for side in 2:
 		var outward := PlayerPose.outward(side)
@@ -715,27 +780,72 @@ func _keep_feet_up() -> void:
 			_up.reach_leg(side, ankle, knee, sole)
 
 
+## Rolls a foot over the ball of its toes as soon as the ankle would have to
+## bend further than one does.
+func _raise_heel(side: int) -> void:
+	var over := _up.foot_lift(side) - SHIN_OVER_FOOT
+	if over <= 0.0:
+		_up.loosen_foot(side, SHIN_OVER_FOOT)
+		return
+	var ankle := _up.ankle_at(side)
+	if ankle.y > PlayerMesh.ANKLE + 0.06:
+		_up.loosen_foot(side, SHIN_OVER_FOOT)
+		return
+	for i in 2:
+		var sole := Basis(_up.hips_turn) * Basis(_up.leg[side]) \
+				* Basis(Vector3.RIGHT, _up.knee[side]) * Basis(_up.foot[side])
+		var ball := Vector3(0.0, -BALL_BELOW, -BALL_AHEAD)
+		var rolled := sole * Basis(Vector3.RIGHT, -maxf(0.0, over))
+		var knee := _up.knee_at(side) - _up.hip_at(side)
+		_up.reach_leg(side, _up.ankle_at(side) + sole * ball - rolled * ball, knee, rolled)
+		over = _up.foot_lift(side) - SHIN_OVER_FOOT
+
+
 ## Where the ankle is at one point of a step, measured along the stride from
 ## under the hips, with its height above standing and the tilt of the foot.
-func _foot_path(phi: float, duty: float, front: float, back: float, heel: float,
+## The foot comes down on its heel, or flat, and rolls off over the ball of
+## the toes, which stays where it is.
+func _foot_path(phi: float, duty: float, front: float, back: float, toe: float,
 		lift: float, land: float) -> void:
-	var toe := TOE_OFF * heel / HEEL_RAISE
+	var left := BALL_AHEAD * (1.0 - cos(toe)) + BALL_BELOW * sin(toe)
+	var heel := BALL_AHEAD * sin(toe) - BALL_BELOW * (1.0 - cos(toe))
 	if phi < duty:
 		var s := phi / duty
-		var leaving := smoothstep(0.5, 1.0, s)
-		_path_along = lerpf(front, -back, s)
-		_path_height = heel * leaving
-		_path_pitch = land * (1.0 - smoothstep(0.0, 0.3, s)) - toe * leaving
+		var rolled := toe * smoothstep(0.42, 1.0, s)
+		var heel_first := maxf(land, 0.0) * (1.0 - smoothstep(0.0, 0.28, s))
+		_path_along = lerpf(front, -back, s) + BALL_AHEAD * (1.0 - cos(rolled)) \
+				+ BALL_BELOW * sin(rolled) - PlayerMesh.ANKLE * sin(heel_first)
+		_path_height = BALL_AHEAD * sin(rolled) - BALL_BELOW * (1.0 - cos(rolled)) \
+				+ HEEL_BEHIND * sin(heel_first)
+		_path_pitch = heel_first - rolled + minf(land, 0.0) * (1.0 - smoothstep(0.0, 0.2, s))
 		return
+	var landing := front - PlayerMesh.ANKLE * sin(maxf(land, 0.0))
 	var u := (phi - duty) / (1.0 - duty)
-	var slope := -(front + back) * (1.0 - duty) / duty * 0.6
+	var slope := -(front + back) * (1.0 - duty) / duty * 0.4
 	var u2 := u * u
 	var u3 := u2 * u
-	_path_along = (2.0 * u3 - 3.0 * u2 + 1.0) * -back + (u3 - 2.0 * u2 + u) * slope \
-			+ (3.0 * u2 - 2.0 * u3) * front + (u3 - u2) * slope
-	_path_height = heel * (1.0 - smoothstep(0.0, 0.3, u)) + lift * sin(PI * pow(u, 0.72))
+	_path_along = (2.0 * u3 - 3.0 * u2 + 1.0) * (left - back) + (u3 - 2.0 * u2 + u) * slope \
+			+ (3.0 * u2 - 2.0 * u3) * landing + (u3 - u2) * slope
+	_path_height = heel * (1.0 - smoothstep(0.0, 0.4, u)) \
+			+ lift * 4.9 * pow(u, 0.9) * pow(1.0 - u, 1.5) + HEEL_BEHIND * sin(maxf(land, 0.0)) \
+			* smoothstep(0.7, 1.0, u)
 	_path_pitch = -toe * (1.0 - smoothstep(0.0, 0.45, u)) - 1.7 * lift * sin(PI * u) * (1.0 - u) \
 			+ land * smoothstep(0.75, 1.0, u)
+
+
+## A value of one of the tables of how people run, for a speed.
+static func _gait(table: Array[float], speed: float) -> float:
+	for i in range(1, GAIT_SPEEDS.size()):
+		if speed < GAIT_SPEEDS[i]:
+			return lerpf(table[i - 1], table[i], inverse_lerp(GAIT_SPEEDS[i - 1], GAIT_SPEEDS[i],
+					speed))
+	return table[-1]
+
+
+## From the hip to the ankle of a leg whose knee is bent this far.
+static func _leg_length(bend: float) -> float:
+	return sqrt(PlayerMesh.THIGH * PlayerMesh.THIGH + PlayerMesh.SHIN * PlayerMesh.SHIN
+			+ 2.0 * PlayerMesh.THIGH * PlayerMesh.SHIN * cos(bend))
 
 
 ## How much of a movement there is, from 0 to 1.
@@ -837,8 +947,7 @@ func _apply(pose: PlayerPose) -> void:
 	for side in 2:
 		var outward := -1.0 if side == 0 else 1.0
 		var arm_bone: int = B.ARM_L + side * 2
-		var arm := chest * Transform3D(Basis(pose.arm[side]),
-				PlayerMesh.joint(arm_bone) - PlayerMesh.CHEST_AT)
+		var arm := chest * Transform3D(Basis(pose.arm[side]), pose.shoulder_on_chest(side))
 		var forearm := arm * Transform3D(Basis(Vector3.RIGHT, pose.elbow[side]),
 				Vector3(0.0, -PlayerMesh.UPPER_ARM, 0.0))
 		_skeleton.set_bone_pose(arm_bone, arm)
@@ -866,12 +975,13 @@ func _apply(pose: PlayerPose) -> void:
 		_skeleton.set_bone_pose(H.GROIN_L + side, _halfway(hips.basis, thigh))
 		_skeleton.set_bone_pose(H.KNEE_L + side, _halfway(thigh.basis, shin))
 		# With the heel off the ground the toes stay flat on it.
-		var toe_bend := clampf(asin(clampf(foot.basis.z.y, -1.0, 1.0)), -0.1, 0.75)
-		toe_bend *= smoothstep(0.34, 0.2, foot.origin.y) * maxf(foot.basis.y.y, 0.0)
+		var toe_bend := clampf(asin(clampf(foot.basis.z.y, -1.0, 1.0)), -0.1, TOES_BEND)
+		toe_bend *= smoothstep(0.34, 0.24, foot.origin.y) * maxf(foot.basis.y.y, 0.0)
 		_skeleton.set_bone_pose(H.TOES_L + side, foot * Transform3D(
 				Basis(Vector3.RIGHT, toe_bend),
 				PlayerMesh.TOES * Vector3(outward, 1.0, 1.0)))
 		_ankle[side] = foot.origin
+		_ball_of_foot[side] = foot * (PlayerMesh.TOES * Vector3(outward, 1.0, 1.0))
 
 
 ## A part in the joint of `part`, turned half the way from `from` to it.

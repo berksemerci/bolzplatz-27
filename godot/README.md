@@ -1349,9 +1349,14 @@ mesh for them. One place after the other is rebuilt in Blender.
   turn half as far and keep them round. There are no recorded animations:
   every frame the view works out a pose from what the player in the simulation
   is doing. Legs are placed by where the feet have to be, so a foot on the
-  ground stays where it is while the body moves over it, and steps get longer
-  and quicker with speed. He leans into turns and against his speed when he
-  brakes, and keeps his eyes on the ball.
+  ground stays where it is while the body moves over it and rolls off over its
+  toes. How many steps he takes, how long a foot is on the ground and how far
+  the knee gives way are tables of what is measured on people who walk, run and
+  sprint. No joint turns further or faster than a human one: a pose that is
+  wanted is followed at the speed of a trunk, an arm or a knee. Shoulders come
+  up with the arms. He leans into turns and against his speed when he brakes,
+  stands on one leg more than on the other, and keeps his eyes on the ball.
+  `tests/test_moves.gd` holds him to all that.
 - **Movements** (`player_moves.gd`). Everything that is not running is a
   handful of key poses written down as angles, with a smooth curve through
   them: shot, pass, header, challenge, push, pull, slide, three ways to fall

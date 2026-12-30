@@ -256,6 +256,98 @@ func test_nothing_stands_on_the_way_behind_the_fence() -> void:
 		view.free()
 
 
+func test_he_walks_and_runs_like_a_human() -> void:
+	# Speed, then steps in a second, how far the knee closes in the air and is
+	# bent while it carries him, and how far the hips go up and down, from the
+	# least to the most, as they are measured on people.
+	for case: Array in [[1.4, 1.7, 2.2, 45, 68, 5, 28, 0.02, 0.055],
+			[3.0, 2.4, 3.0, 78, 108, 32, 52, 0.045, 0.1],
+			[5.0, 2.7, 3.4, 95, 125, 35, 55, 0.045, 0.1],
+			[7.5, 3.4, 4.6, 108, 138, 32, 55, 0.035, 0.09]]:
+		var view := _figure(2)
+		var p := PlayerSim.new()
+		p.velocity = p.heading * float(case[0])
+		_run(view, p, 1.0)
+		var steps := 0
+		var closed := 0.0
+		var carrying := 0.0
+		var nearest := INF
+		var low := INF
+		var high := -INF
+		var lifted := 0.0
+		var stood := [view.is_foot_planted(0), view.is_foot_planted(1)]
+		for i in 360:
+			_run(view, p, DT)
+			var bend := _knee_bend(view, 0)
+			closed = maxf(closed, bend)
+			var ahead := absf((view.foot_position(0) - view.joint_position(B.THIGH_L)).dot(p.heading))
+			if view.is_foot_planted(0):
+				if ahead < nearest:
+					nearest = ahead
+					carrying = bend
+				lifted = maxf(lifted, _foot_lift(view, 0))
+			low = minf(low, view.joint_position(B.HIPS).y)
+			high = maxf(high, view.joint_position(B.HIPS).y)
+			for side in 2:
+				var stands := view.is_foot_planted(side)
+				steps += int(stands and not stood[side])
+				stood[side] = stands
+		var what := "at %.1f m/s: " % case[0]
+		check_between(steps / 6.0, case[1], case[2], what + "steps in a second")
+		check_between(closed, case[3], case[4], what + "knee in the air")
+		check_between(carrying, case[5], case[6], what + "knee that carries him")
+		check_between(high - low, case[7], case[8], what + "up and down")
+		check(lifted < 40.0, what + "no ankle bends further than one does (%.0f)" % lifted)
+		view.free()
+
+
+func test_no_joint_goes_further_or_faster_than_one_can() -> void:
+	for what: StringName in MOVES + ([&"slide", &"fall", &"dive"] as Array[StringName]):
+		for speed: float in [0.0, 5.0]:
+			var view := _figure(2)
+			var p := PlayerSim.new()
+			p.velocity = p.heading * speed
+			_run(view, p, 0.4)
+			match what:
+				&"slide":
+					p.start_slide(p.heading)
+				&"fall":
+					p.knock_down(Vector3(1.0, 0.0, 0.2), 1.0)
+				&"dive":
+					p.start_dive(Vector3(4.0, 0.0, 0.0))
+				_:
+					view.play(what)
+			var bent := 0.0
+			var fastest := 0.0
+			var before := _knee_bend(view, 1)
+			for i in 100:
+				_run(view, p, DT)
+				var knee := _knee_bend(view, 1)
+				fastest = maxf(fastest, absf(knee - before) / DT)
+				before = knee
+				bent = maxf(bent, maxf(knee, _elbow_bend(view, 1)))
+			check(bent < 151.0, "%s at %.0f m/s: bent by %.0f degrees" % [what, speed, bent])
+			check(fastest < 2050.0, "%s at %.0f m/s: a knee turns at %.0f degrees a second"
+					% [what, speed, fastest])
+			view.free()
+
+
+func test_a_shoulder_comes_up_with_the_arm() -> void:
+	var pose := PlayerPose.new()
+	var hanging := pose.shoulder_at(1).y
+	pose.arm[1] = PlayerPose.arm_turn(1, 0.0, 2.9)
+	check_between(pose.shoulder_at(1).y - hanging, 0.03, 0.08, "raised arm")
+	pose.arm[1] = Quaternion.IDENTITY
+	for target: Vector3 in [Vector3(0.3, 1.8, -0.2), Vector3(0.4, 1.3, -0.35)]:
+		pose.reach_arm(1, target, Vector3(1.0, -0.5, 0.5))
+		var upper := pose.chest_basis() * Basis(pose.arm[1])
+		var hand := pose.shoulder_at(1) - upper.y * PlayerMesh.UPPER_ARM \
+				- (upper * Basis(Vector3.RIGHT, pose.elbow[1])).y \
+				* (PlayerMesh.FOREARM + PlayerMesh.HAND)
+		check(hand.distance_to(target) < 0.01, "and the hand still gets where it should (%.3f m)"
+				% hand.distance_to(target))
+
+
 # --- helpers ----------------------------------------------------------------------
 
 var _lowest := INF
@@ -265,6 +357,28 @@ func _figure(look: int, keeper := false) -> PlayerView:
 	var view := PlayerView.new()
 	view.setup(Color(0.8, 0.1, 0.1), Color.WHITE, look, 10, keeper)
 	return view
+
+
+func _angle(view: PlayerView, a: int, b: int, c: int) -> float:
+	return rad_to_deg((view.joint_position(b) - view.joint_position(a)).angle_to(
+			view.joint_position(c) - view.joint_position(b)))
+
+
+func _knee_bend(view: PlayerView, side: int) -> float:
+	return _angle(view, B.THIGH_L + side * 3, B.SHIN_L + side * 3, B.FOOT_L + side * 3)
+
+
+func _elbow_bend(view: PlayerView, side: int) -> float:
+	var skeleton := view.get_child(0) as Skeleton3D
+	return rad_to_deg(skeleton.get_bone_pose_rotation(B.ARM_L + side * 2).angle_to(
+			skeleton.get_bone_pose_rotation(B.FOREARM_L + side * 2)))
+
+
+func _foot_lift(view: PlayerView, side: int) -> float:
+	var skeleton := view.get_child(0) as Skeleton3D
+	var foot := Basis(skeleton.get_bone_pose_rotation(B.SHIN_L + side * 3).inverse()
+			* skeleton.get_bone_pose_rotation(B.FOOT_L + side * 3))
+	return rad_to_deg(asin(clampf(-foot.z.y, -1.0, 1.0)))
 
 
 func _referee(sim: MatchSim) -> RefereeView:

@@ -24,6 +24,25 @@ const TRUNK_CLEARANCE := 0.12
 ## a knee.
 const HALF_TURN := Basis(Vector3(-1.0, 0.0, 0.0), Vector3(0.0, 1.0, 0.0), Vector3(0.0, 0.0, -1.0))
 
+## No knee and no elbow closes further than this.
+const MOST_BENT := 2.55
+## Toes point no further down than this.
+const FOOT_DOWN := 0.9
+## How far a shoulder comes up with a raised arm and forward with one that
+## reaches, in metres: the shoulder blade goes along with the arm.
+const SHOULDER_RISE := 0.055
+const SHOULDER_REACH := 0.028
+## How fast the parts of a body can turn, in radians per second. The knee of
+## somebody who shoots is the fastest of them.
+const TRUNK_SPEED := 11.0
+const HEAD_SPEED := 12.0
+const ARM_SPEED := 21.0
+const ELBOW_SPEED := 27.0
+const HAND_SPEED := 18.0
+const LEG_SPEED := 21.0
+const KNEE_SPEED := 31.0
+const FOOT_SPEED := 24.0
+
 var hips := PlayerMesh.HIPS_AT
 var hips_turn := Quaternion.IDENTITY
 var chest := Quaternion.IDENTITY
@@ -81,6 +100,28 @@ func blend(to: PlayerPose, weight: float) -> void:
 		foot[side] = foot[side].slerp(to.foot[side], weight)
 
 
+## Turns every part towards another pose, no faster than a body can.
+func follow(to: PlayerPose, delta: float) -> void:
+	hips = to.hips
+	hips_turn = _turned(hips_turn, to.hips_turn, TRUNK_SPEED * delta)
+	chest = _turned(chest, to.chest, TRUNK_SPEED * delta)
+	head = _turned(head, to.head, HEAD_SPEED * delta)
+	for side in 2:
+		arm[side] = _turned(arm[side], to.arm[side], ARM_SPEED * delta)
+		elbow[side] = move_toward(elbow[side], clampf(to.elbow[side], 0.0, MOST_BENT),
+				ELBOW_SPEED * delta)
+		hand[side] = _turned(hand[side], to.hand[side], HAND_SPEED * delta)
+		leg[side] = _turned(leg[side], to.leg[side], LEG_SPEED * delta)
+		knee[side] = move_toward(knee[side], clampf(to.knee[side], -MOST_BENT, 0.0),
+				KNEE_SPEED * delta)
+		foot[side] = _turned(foot[side], to.foot[side], FOOT_SPEED * delta)
+
+
+static func _turned(from: Quaternion, to: Quaternion, most: float) -> Quaternion:
+	var angle := from.angle_to(to)
+	return to if angle <= most else from.slerp(to, most / angle).normalized()
+
+
 func chest_basis() -> Basis:
 	return Basis(hips_turn) * Basis(chest)
 
@@ -94,8 +135,15 @@ func head_at() -> Vector3:
 
 
 func shoulder_at(side: int) -> Vector3:
-	return chest_at() + chest_basis() \
-			* (PlayerMesh.joint(B.ARM_L + side * 2) - PlayerMesh.CHEST_AT)
+	return chest_at() + chest_basis() * shoulder_on_chest(side)
+
+
+## Where a shoulder is as the chest sees it: it comes up with the arm.
+func shoulder_on_chest(side: int) -> Vector3:
+	var along := -Basis(arm[side]).y
+	var raised := smoothstep(0.5, 2.9, acos(clampf(-along.y, -1.0, 1.0)))
+	return PlayerMesh.joint(B.ARM_L + side * 2) - PlayerMesh.CHEST_AT + Vector3(
+			-outward(side) * 0.018 * raised, SHOULDER_RISE * raised, SHOULDER_REACH * along.z)
 
 
 func hip_at(side: int) -> Vector3:
@@ -123,13 +171,33 @@ func reach_leg(side: int, target: Vector3, knee_towards: Vector3, sole: Basis) -
 	foot[side] = (shin.inverse() * sole).get_rotation_quaternion()
 
 
+## A foot in the air hangs from its ankle: it is not lifted against the shin by
+## more than `most` radians.
+func loosen_foot(side: int, most: float, weight := 1.0) -> void:
+	var up := foot_lift(side)
+	var wanted := clampf(up, -FOOT_DOWN, most)
+	if wanted != up:
+		foot[side] = foot[side] * Quaternion(Vector3.RIGHT, (wanted - up) * weight)
+
+
+## How far a foot is lifted against the shin; less than nothing if its toes
+## point down.
+func foot_lift(side: int) -> float:
+	return asin(clampf(-Basis(foot[side]).z.y, -1.0, 1.0))
+
+
 ## Puts the middle of a hand at `target`, given in the figure's space, as far
 ## as `weight` goes.
 func reach_arm(side: int, target: Vector3, elbow_towards: Vector3, weight := 1.0) -> void:
-	solve(shoulder_at(side), target, elbow_towards, PlayerMesh.UPPER_ARM,
-			PlayerMesh.FOREARM + PlayerMesh.HAND)
-	arm[side] = arm[side].slerp(
-			(chest_basis().inverse() * solved_upper * HALF_TURN).get_rotation_quaternion(), weight)
+	var before := arm[side]
+	var reaching := before
+	# The shoulder moves with the arm, which changes what is left to reach.
+	for i in 2:
+		solve(shoulder_at(side), target, elbow_towards, PlayerMesh.UPPER_ARM,
+				PlayerMesh.FOREARM + PlayerMesh.HAND)
+		reaching = (chest_basis().inverse() * solved_upper * HALF_TURN).get_rotation_quaternion()
+		arm[side] = reaching
+	arm[side] = before.slerp(reaching, weight)
 	elbow[side] = lerpf(elbow[side], -solved_bend, weight)
 
 
@@ -163,6 +231,7 @@ func keep_above_ground() -> void:
 	var trunk := Basis(hips_turn)
 	var upper := chest_basis()
 	var sunk := maxf(TRUNK_CLEARANCE - hips.y, TRUNK_CLEARANCE - chest_at().y)
+	sunk = maxf(sunk, SHOULDER_CLEARANCE - head_at().y)
 	for side in 2:
 		var shoulder := shoulder_at(side)
 		var turned := upper * Basis(arm[side])
@@ -187,6 +256,8 @@ func keep_above_ground() -> void:
 			leg[side] = (trunk.inverse() * solved_upper).get_rotation_quaternion()
 			knee[side] = solved_bend
 			knee_place = solved_joint
+			# A knee that is as bent as it goes lifts the foot no further.
+			sunk = maxf(sunk, FOOT_CLEARANCE - ankle_at(side).y)
 		sunk = maxf(sunk, KNEE_CLEARANCE - knee_place.y)
 	if sunk > 0.0:
 		hips.y += sunk
@@ -199,7 +270,8 @@ func solve(root: Vector3, target: Vector3, bend_towards: Vector3, upper: float,
 	var to := target - root
 	var length := to.length()
 	var along := to / length if length > 1e-5 else Vector3.DOWN
-	var distance := clampf(length, absf(upper - lower) + 0.01, (upper + lower) * 0.999)
+	var nearest := sqrt(upper * upper + lower * lower + 2.0 * upper * lower * cos(MOST_BENT))
+	var distance := clampf(length, nearest, (upper + lower) * 0.999)
 	var bend := bend_towards - along * bend_towards.dot(along)
 	if bend.length_squared() < 1e-6:
 		bend = Vector3.FORWARD - along * Vector3.FORWARD.dot(along)
