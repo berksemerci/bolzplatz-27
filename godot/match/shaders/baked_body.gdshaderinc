@@ -11,6 +11,7 @@ void vertex() {
 	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	look = COLOR;
 	light_at = pick_light(UV2, CUSTOM0);
+	day_at = UV2;
 #ifdef COPIES
 	if (int(COLOR.a * 255.0 + 0.5) / 16 == COPY) {
 		look.rgb *= INSTANCE_CUSTOM.rgb;
@@ -37,7 +38,7 @@ void fragment() {
 	vec3 smooth_normal = normalize(NORMAL);
 	vec3 normal = bend(smooth_normal, VERTEX, UV, surface.ag);
 	float roughness = surface.r;
-	vec4 light_here = read_light(light_at);
+	vec4 light_here = cloud_over(read_light(light_at));
 	baked = light_here.rgb;
 	seen_sun = light_here.a;
 	float open = clamp(dull(baked) * 4.0, 0.0, 1.0);
@@ -47,6 +48,9 @@ void fragment() {
 		seen = by == LAMP ? paint * 0.8 : vec3(0.02, 0.025, 0.028);
 		roughness = by == LAMP ? 0.4 : 0.06;
 	}
+	float lies = weather_here(seen, roughness, place, smooth_normal, INV_VIEW_MATRIX,
+			by >= GLASS ? 0.0 : mix(0.35, 1.0, surface.r));
+	normal = normalize(mix(normal, smooth_normal, lies * 0.85));
 	// Baked light comes from all around; let a bend in the surface show in it.
 	vec3 up = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
 	baked *= 1.0 + 0.45 * dot(normal - smooth_normal, up);

@@ -16,6 +16,11 @@ var rolling_resistance := 0.1
 ## How far the ground leans at most where it is bumpy, as height per metre. 0
 ## is a level floor.
 var bumps := 0.0
+## How well the players stand on it: what is left of how hard they can start,
+## stop and turn.
+var footing := 1.0
+## True for earth, which turns to mud in the rain.
+var is_soft := false
 
 
 ## Which way the ground points up at a place. Bumps are where they are: the
@@ -49,21 +54,33 @@ static func grass() -> Surface:
 	return Surface.new()
 
 
-static func wet_grass() -> Surface:
+## This surface in some weather; in fine weather it is this one. On a wet floor
+## the ball skids and runs further, but mud holds it and takes the bounce out
+## of it. Snow does both, and more of it.
+func in_weather(weather: Weather.Kind) -> Surface:
+	if weather == Weather.Kind.CLEAR:
+		return self
 	var s := Surface.new()
-	s.name = "wet_grass"
-	s.restitution = 0.5
-	s.friction = 0.35
-	s.rolling_resistance = 0.07
-	return s
-
-
-static func hard_court() -> Surface:
-	var s := Surface.new()
-	s.name = "hard_court"
-	s.restitution = 0.78
-	s.friction = 0.5
-	s.rolling_resistance = 0.03
+	s.bumps = bumps
+	s.is_soft = is_soft
+	if weather == Weather.Kind.SNOW:
+		s.name = "snow_on_" + name
+		s.restitution = restitution * 0.75
+		s.friction = friction * 0.7
+		s.rolling_resistance = rolling_resistance * 1.45
+		s.footing = 0.85
+	elif is_soft:
+		s.name = "wet_" + name
+		s.restitution = restitution * 0.82
+		s.friction = friction * 0.8
+		s.rolling_resistance = rolling_resistance * 1.25
+		s.footing = 0.88
+	else:
+		s.name = "wet_" + name
+		s.restitution = restitution * 0.92
+		s.friction = friction * 0.65
+		s.rolling_resistance = rolling_resistance * 0.85
+		s.footing = 0.92
 	return s
 
 
@@ -72,6 +89,7 @@ static func hard_court() -> Surface:
 static func earth() -> Surface:
 	var s := Surface.new()
 	s.name = "earth"
+	s.is_soft = true
 	s.restitution = 0.62
 	s.friction = 0.6
 	s.rolling_resistance = 0.08

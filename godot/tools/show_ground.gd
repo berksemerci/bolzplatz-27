@@ -3,7 +3,7 @@ extends SceneTree
 ## Takes pictures of a ground, for judging how it looks. Needs a window:
 ##
 ##     godot --path godot --resolution 1280x720 --script res://tools/show_ground.gd -- \
-##         [ground=old-harbour] [time=day] [to=user://] [views=match,eye]
+##         [ground=old-harbour] [time=day] [weather=snow] [to=user://] [views=match,eye]
 ##         [bare] [hide=Fence,FenceWire] [set=trees:1.0,cars:1.0]
 ##
 ## `views` picks from the groups below, or single pictures by name. `bare`
@@ -46,8 +46,8 @@ const SETTLE := 6
 ## Frames the time a picture takes is the mean of.
 const MEASURED := 20
 
-var _wanted := {"ground": "old-harbour", "time": "", "to": "user://", "views": "match,eye",
-		"set": "", "hide": ""}
+var _wanted := {"ground": "old-harbour", "time": "", "weather": "", "to": "user://",
+		"views": "match,eye", "set": "", "hide": ""}
 var _flags := PackedStringArray()
 
 
@@ -77,14 +77,20 @@ func _run() -> void:
 	if _wanted["time"] != "":
 		time = int(MatchLighting.time_from_name(_wanted["time"]))
 	var pitch := Pitch.new()
-	ground.lay_out(pitch)
+	var weather := Weather.from_name(_wanted["weather"])
+	ground.lay_out(pitch, weather)
 	var lighting := MatchLighting.new()
+	lighting.weather = weather
 	root.add_child(lighting)
 	lighting.show_ground(ground, time)
 	var stadium := StadiumView.new()
 	root.add_child(stadium)
 	var began := Time.get_ticks_msec()
 	stadium.build(pitch, ground)
+	stadium.set_weather(weather)
+	var weather_view := WeatherView.new()
+	root.add_child(weather_view)
+	weather_view.show_weather(weather, ground, lighting.cloud_light(), stadium.shelter)
 	print("built in %d ms" % (Time.get_ticks_msec() - began))
 	stadium.set_lights(lighting.lamps(), lighting.floodlights())
 	if not _flags.has("bare"):

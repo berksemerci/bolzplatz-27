@@ -13,6 +13,7 @@ extends Node3D
 ##   --seed=N    start the match from this random seed
 ##   --cup       the match may not end level: extra time and penalties follow
 ##   --half=N    a half lasts N seconds
+##   --weather=W rain or snow; without it, that of the match
 ##   --time=T    day, evening or night; without it, the time the ground is
 ##               usually played at
 ##   --ground=ID the ground to play at; without it, the home team's
@@ -80,6 +81,7 @@ var _hud := MatchHud.new()
 var _lighting := MatchLighting.new()
 var _stadium := StadiumView.new()
 var _pitch_view := PitchView.new()
+var _weather_view := WeatherView.new()
 var _stands := StandsView.new()
 var _spectators := SpectatorsView.new()
 var _floodlights := FloodlightsView.new()
@@ -87,8 +89,10 @@ var _scoreboard := ScoreboardView.new()
 var _time_of_day := MatchLighting.TimeOfDay.DAY
 ## The ground the match is played at.
 var _ground: GroundData
-## What the command line asks for: a time of day, or -1, and a ground.
+## What the command line asks for: a time of day and a weather, or -1, and a
+## ground.
 var _wanted_time := -1
+var _wanted_weather := -1
 var _wanted_ground := ""
 var _audio := MatchAudio.new()
 var _last_ball := Vector3.ZERO
@@ -121,6 +125,8 @@ func _ready() -> void:
 			_half_seconds = argument.trim_prefix("--half=").to_float()
 		elif argument.begins_with("--time="):
 			_wanted_time = MatchLighting.time_from_name(argument.trim_prefix("--time="))
+		elif argument.begins_with("--weather="):
+			_wanted_weather = Weather.from_name(argument.trim_prefix("--weather="))
 		elif argument.begins_with("--ground="):
 			_wanted_ground = argument.trim_prefix("--ground=")
 		elif argument.begins_with("--level="):
@@ -145,6 +151,8 @@ func _ready() -> void:
 		setup.ground = grounds.find(_wanted_ground)
 	if _wanted_time >= 0:
 		setup.time_of_day = _wanted_time
+	if _wanted_weather >= 0:
+		setup.weather = _wanted_weather as Weather.Kind
 	_ground = setup.place(grounds)
 	_time_of_day = setup.time_at(_ground) as MatchLighting.TimeOfDay
 	_read_occasion()
@@ -325,8 +333,10 @@ func _build_world() -> void:
 	add_child(_scoreboard)
 	_scoreboard.build(_ground, [setup.teams[0].short_name, setup.teams[1].short_name])
 	_lighting.take_masts(_ground)
-	set_time_of_day(_time_of_day)
+	add_child(_weather_view)
 	add_child(_ball_view)
+	_take_weather()
+	set_time_of_day(_time_of_day)
 	_prepare_faces()
 	for team in 2:
 		var five := setup.teams[team].line_up()
@@ -357,6 +367,14 @@ func _build_world() -> void:
 		_audio.set_crowd(setup.crowd if setup.crowd >= 0 else Seating.capacity(_ground))
 
 
+## Tells whatever looks or sounds different in rain or snow what the weather
+## is. The rest learns it from the shaders, see set_time_of_day.
+func _take_weather() -> void:
+	for part: Object in [_stadium, _ball_view, _audio]:
+		part.call(&"set_weather", setup.weather)
+	_lighting.weather = setup.weather
+
+
 ## Picks the light of the match: day, evening, or night under floodlights.
 func set_time_of_day(time: MatchLighting.TimeOfDay) -> void:
 	_time_of_day = time
@@ -366,13 +384,15 @@ func set_time_of_day(time: MatchLighting.TimeOfDay) -> void:
 	_floodlights.set_lights(_lighting.lamps(), _lighting.masts_on())
 	# Without reflections water would only be a stain.
 	_pitch_view.set_damp(0.0 if MatchLighting.in_compatibility_renderer() else DAMP[time])
+	_weather_view.show_weather(setup.weather, _ground, _lighting.cloud_light(),
+			_stadium.shelter)
 	# The birds are heard while there is daylight.
 	_audio.daytime = time != MatchLighting.TimeOfDay.NIGHT
 
 
 func _start_match() -> void:
 	sim = setup.create_sim()
-	_ground.lay_out(sim.pitch)
+	_ground.lay_out(sim.pitch, setup.weather)
 	sim.set_human(1, _second_player)
 	_leaving.clear()
 	for view in _player_views:
@@ -388,7 +408,8 @@ func _start_entrance() -> void:
 		_start_tour()
 		return
 	_entrance = MatchEntrance.new(_ground, sim.players)
-	_entrance.announce(setup.title, "%s against %s" % [_names[0], _names[1]], setup.news_outside)
+	_entrance.announce(setup.title, "%s against %s" % [_names[0], _names[1]], setup.news_outside,
+			_weather_text())
 	add_child(_entrance)
 	_entrance.came_out.connect(_welcome)
 	_entrance.finished.connect(_end_entrance)
@@ -452,7 +473,13 @@ func _show_all_stands(all: bool) -> void:
 
 
 func _say_who_plays() -> void:
-	_hud.show_message(setup.title, "%s against %s" % [_names[0], _names[1]], 2.5)
+	_hud.show_message(setup.title, "%s against %s\n%s" % [_names[0], _names[1], _weather_text()],
+			2.5)
+
+
+## "Rain, night match".
+func _weather_text() -> String:
+	return Weather.describe(setup.weather, _time_of_day)
 
 
 ## Adds what stops the match when somebody asks for a pause.

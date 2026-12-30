@@ -43,6 +43,8 @@ uniform sampler2D court_normal : hint_normal, repeat_enable, filter_linear_mipma
 uniform float damp = 0.0;
 uniform sampler2D court_marks : repeat_disable, filter_linear_mipmap_anisotropic;
 
+#include "weather_floor.gdshaderinc"
+
 varying vec2 ground;
 
 // Stripes of `stripe_width` along one axis: 0 on one, 1 on the next, with
@@ -185,6 +187,26 @@ void fragment() {
 		ROUGHNESS = mix(ROUGHNESS, 0.03, film);
 		SPECULAR = mix(SPECULAR, 0.75, max(film, damp * 0.6));
 		NORMAL_MAP_DEPTH = mix(1.0, 0.03, film);
+	}
+	if (wetness > 0.0 || snow > 0.0) {
+		vec3 near = surface == COURT ? direction(texture(court_normal, p / court_tile).rg)
+				: vec3(0.0, 0.0, 1.0);
+		float low = surface == COURT ? 1.0 - stuff.b + 0.5 * marks.b : grain;
+		if (wetness > 0.0) {
+			// A meadow drinks the rain; red ash turns to mud, and a court holds it.
+			float full = surface == COURT ? 0.62 : (surface == MEADOW ? 0.76 : 0.65);
+			float shore = surface == MEADOW ? 0.16 : 0.035;
+			vec4 mud = surface == COURT ? vec4(0.0) : vec4(bare * 0.3, surface == MEADOW ? 0.3 : 0.55);
+			low += surface == COURT ? 0.0 : busy(p) * 1.2 + wear;
+			rain_on_floor(p, pixel, low, full, surface == MEADOW ? 1.0 : 0.85, mud, shore,
+					TIME, colour, ROUGHNESS, SPECULAR, near);
+		}
+		if (snow > 0.0) {
+			snow_over_floor(p, surface == COURT ? low : 1.0 - low, colour, ROUGHNESS, SPECULAR,
+					near);
+		}
+		NORMAL_MAP = near * 0.5 + 0.5;
+		NORMAL_MAP_DEPTH = 1.0;
 	}
 	if (line_kind == ROPED) {
 		colour = under_rope(colour, rope, as_light(rope_colour));

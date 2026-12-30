@@ -46,6 +46,7 @@ const WHISTLE_DOUBLE := &"whistle_double"
 const WHISTLE_TRIPLE := &"whistle_triple"
 const TRAFFIC_LOOP := &"traffic_loop"
 const WIND_LOOP := &"wind_loop"
+const RAIN_LOOP := &"rain_loop"
 const CROWD_LOOP := &"crowd_loop"
 const CROWD_CHEER := &"crowd_cheer"
 const CROWD_OOH := &"crowd_ooh"
@@ -62,10 +63,10 @@ const SOUNDS: Array[StringName] = [
 	KICK_SOFT, KICK_MEDIUM, KICK_HARD, BOUNCE, BALL_BODY, POST, BIN, TIMBER, FENCE, NET, CATCH,
 	PARRY,
 	TACKLE, SLIDE, FALL, WHISTLE_SHORT, WHISTLE_LONG, WHISTLE_DOUBLE, WHISTLE_TRIPLE,
-	TRAFFIC_LOOP, WIND_LOOP, CROWD_LOOP, CROWD_CHEER, CROWD_OOH, CROWD_APPLAUSE,
+	TRAFFIC_LOOP, WIND_LOOP, RAIN_LOOP, CROWD_LOOP, CROWD_CHEER, CROWD_OOH, CROWD_APPLAUSE,
 	BIRD_CHIRP, BIRD_TRILL, BIRD_CALL, UI_MOVE, UI_CONFIRM, UI_BACK]
 ## Those that run on and on without a seam.
-const LOOPS: Array[StringName] = [TRAFFIC_LOOP, WIND_LOOP, CROWD_LOOP]
+const LOOPS: Array[StringName] = [TRAFFIC_LOOP, WIND_LOOP, RAIN_LOOP, CROWD_LOOP]
 const BIRDS: Array[StringName] = [BIRD_CHIRP, BIRD_TRILL, BIRD_CALL]
 
 ## Bending modes of a steel tube that is free at both ends, as (frequency
@@ -227,6 +228,7 @@ static func _make(sound: StringName) -> AudioStreamWAV:
 		WHISTLE_TRIPLE: wav = _wav(_whistle(rng, [0.26, 0.26, 1.0]), RATE, 0.45)
 		TRAFFIC_LOOP: wav = _wav(_traffic(rng), AMBIENCE_RATE, 0.4, true)
 		WIND_LOOP: wav = _wav(_wind(rng), AMBIENCE_RATE, 0.4, true)
+		RAIN_LOOP: wav = _wav(_rain(rng), VOICE_RATE, 0.4, true)
 		CROWD_LOOP: wav = _wav(_murmur(rng), VOICE_RATE, 0.5, true)
 		CROWD_CHEER: wav = _wav(_cheer(rng), VOICE_RATE, 0.8)
 		CROWD_OOH: wav = _wav(_ooh(rng), VOICE_RATE, 0.6)
@@ -655,6 +657,31 @@ static func _wind(rng: RandomNumberGenerator) -> PackedFloat32Array:
 	_roughen(leaves, 1.2, 0.85, AMBIENCE_RATE, rng)
 	_layer(buf, leaves, 0.15)
 	return _loop(buf, int(seconds * AMBIENCE_RATE))
+
+
+## Steady rain, as a loop of four and a half seconds:
+## - rush: noise between 700 Hz and 5 kHz that hardly changes, the drops that
+##   nobody can tell apart;
+## - patter: 260 single drops near by, each a sine of 1 to 4 kHz that is gone
+##   within a few thousandths of a second, most of them quiet.
+static func _rain(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var seconds := 4.5
+	var overlap := 0.4
+	var buf := _silence(seconds + overlap, VOICE_RATE)
+	var rush := _noise(seconds + overlap, VOICE_RATE, rng)
+	_high_pass(rush, 700.0, VOICE_RATE)
+	_low_pass(rush, 3200.0, VOICE_RATE)
+	_low_pass(rush, 5000.0, VOICE_RATE)
+	_roughen(rush, 1.5, 0.2, VOICE_RATE, rng)
+	_layer(buf, rush, 1.0)
+	var loop := _loop(buf, int(seconds * VOICE_RATE), false)
+	var drop := _silence(0.03, VOICE_RATE)
+	_add_mode(drop, 0, 2000.0, 1.0, 0.003, VOICE_RATE)
+	for i in 260:
+		var near := rng.randf()
+		_mix_stretched(loop, drop, 0.06 + 0.34 * near * near * near, rng.randi() % loop.size(),
+				rng.randf_range(0.5, 2.0), true)
+	return _rotate_to_quiet_point(loop)
 
 
 ## A few dozen people standing around the cage and talking, as a loop of six

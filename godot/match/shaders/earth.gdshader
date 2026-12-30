@@ -52,6 +52,8 @@ uniform sampler2D earth_marks : repeat_disable, filter_linear_mipmap_anisotropic
 uniform sampler2D made_surface : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D made_normal : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 
+#include "weather_floor.gdshaderinc"
+
 varying vec2 ground;
 
 // The earth under a rake that was pulled beside itself again and again.
@@ -221,13 +223,22 @@ void fragment() {
 		near.xy += broad.xy * 1.1;
 	}
 	near = normalize(vec3(near.xy, max(near.z, 0.2)));
+	ROUGHNESS = 1.0 - 0.15 * wet * (1.0 - grown) - 0.5 * polish * (1.0 - roped);
+	SPECULAR = 0.4 * polish * (1.0 - roped);
+	if (wetness > 0.0) {
+		// Mud: water runs together in the ruts, and is as brown as they are.
+		float sunk = clamp(1.0 - stuff.b + marks.b * 1.6 + busy(p) - grown, 0.0, 2.5);
+		rain_on_floor(p, pixel, sunk, surface == PACKED ? 0.64 : 0.6, 1.0,
+				vec4(damp * 0.42, 0.6), 0.035, TIME, colour, ROUGHNESS, SPECULAR, near);
+	}
+	if (snow > 0.0) {
+		snow_over_floor(p, 1.0 - stuff.b, colour, ROUGHNESS, SPECULAR, near);
+	}
 	if (line_kind == ROPED) {
 		near = bent_by_rope(near, rope);
 	}
 	NORMAL_MAP = near * 0.5 + 0.5;
 	ALBEDO = as_colour(colour);
-	ROUGHNESS = 1.0 - 0.15 * wet * (1.0 - grown) - 0.5 * polish * (1.0 - roped);
-	SPECULAR = 0.4 * polish * (1.0 - roped);
 	AO = texture(floor_light, on_floor).r * (0.8 + 0.2 * smoothstep(0.1, 0.5, stuff.b));
 	AO_LIGHT_AFFECT = 0.2;
 }

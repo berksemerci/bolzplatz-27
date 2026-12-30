@@ -38,6 +38,7 @@ varying vec3 place;
 void vertex() {
 	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	light_at = pick_light(UV2, CUSTOM0);
+	day_at = UV2;
 }
 
 // How much of a layer shows where its share is `amount`: first where it
@@ -80,8 +81,12 @@ void fragment() {
 	seen *= mix(vec3(0.6, 0.56, 0.52), vec3(1.0), here.a);
 	seen *= LIKE_THE_PITCH[light_time];
 	float roughness = surface.r;
-	float damp = smoothstep(0.08, 0.5, here.g);
-	float water = smoothstep(0.56, 0.7, here.g + (1.0 - surface.b) * 0.12);
+	// Rain soaks all of it and stands wherever it is low.
+	float rained = wetness * (0.36 + 0.3 * weather_noise(place.xz * 0.31)
+			+ 0.14 * weather_noise(place.xz * 1.1) - 0.2 * green);
+	float damp = smoothstep(0.08, 0.5, max(here.g, rained)) * (1.0 - 0.4 * green * wetness);
+	float water = smoothstep(0.56, 0.7, max(here.g * (1.0 + 0.4 * wetness), rained)
+			+ (1.0 - surface.b) * 0.12);
 	seen *= mix(vec3(1.0), vec3(0.5, 0.47, 0.44), damp);
 	seen *= mix(1.0, 0.72, water);
 	roughness = mix(roughness, 0.55, damp * 0.7);
@@ -90,8 +95,23 @@ void fragment() {
 
 	vec3 flat_normal = normalize(NORMAL);
 	vec3 normal = bend(flat_normal, VERTEX, uv, slopes);
-	vec4 light_here = read_light(light_at);
-	baked = light_here.rgb * (light_time == 1 ? EVENING : vec3(1.0));
+	if (water * wetness > 0.0) {
+		vec2 ring = rings(place.xz, length(fwidth(place.xz)), TIME) * water;
+		normal = normalize(normal + (VIEW_MATRIX * vec4(ring.x, 0.0, ring.y, 0.0)).xyz);
+	}
+	if (snow > 0.0) {
+		// Blades and clods look out of it, and the paths are trodden.
+		float lies = snow_on(place, normalize((INV_VIEW_MATRIX * vec4(flat_normal, 0.0)).xyz),
+				under_sky());
+		lies *= mix(0.55, 1.0, smoothstep(0.25, 0.55, weather_noise(place.xz * 0.27)
+				+ 0.35 * (0.5 - surface.b) + 0.25 * green));
+		seen = mix(seen, snow_colour(place) * LIKE_THE_PITCH[light_time], lies);
+		roughness = mix(roughness, 0.92, lies);
+		normal = normalize(mix(normal, flat_normal, lies * 0.7));
+		green *= 1.0 - lies;
+	}
+	vec4 light_here = cloud_over(read_light(light_at));
+	baked = light_here.rgb * (light_time == 1 && wetness + snow <= 0.0 ? EVENING : vec3(1.0));
 	seen_sun = light_here.a;
 	float open = clamp(dull(baked) * 4.0, 0.0, 1.0);
 	vec3 up = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;

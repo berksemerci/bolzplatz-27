@@ -35,6 +35,7 @@ The game opens in its main menu. Arguments after `--` change that:
 | `--half=N` | With `--match` or `--demo`: a half lasts `N` seconds instead of 150 |
 | `--ground=ID` | With `--match` or `--demo`: the ground the match is played at, by its id, such as `old-harbour` (the default is the home team's; see [Grounds](#grounds)) |
 | `--time=T` | With `--match` or `--demo`: the time of day, `day`, `evening`, or `night` under floodlights (the default is the time that is usual at the ground) |
+| `--weather=W` | With `--match` or `--demo`: `rain` or `snow` instead of fine weather |
 | `--level=N` | With `--match` or `--demo`: how well the computer plays, from `0` (beginner) to `4` (expert); `2` is normal and the default |
 
 ## Controls
@@ -138,6 +139,10 @@ match those are the people at this machine.
   sliding and rolling on grass, goal frame, nets and fence.
 - Players with limited acceleration and turning, sprint and stamina, who tire
   over a match.
+- Fine weather, rain and snow. On a wet floor the ball skids and runs further,
+  wet earth turns to mud and holds it, and snow slows it down and takes the
+  bounce out of it. The players need longer to start, to stop and to turn. See
+  [the weather of a season](#the-weather-of-a-season).
 - Dribbling by touches: the ball is free between two touches and can be lost.
 - Passes that are weighted for the distance, shots with an error that grows
   with power, with the shooter's speed and with an opponent close by.
@@ -166,7 +171,8 @@ match those are the people at this machine.
   goal.
 - A look of its own: figures that run, kick, slide, dive, fall and cheer, a
   cage with turf, goals and a chain-link fence, thirteen kinds of places
-  around it, and three times of day. See [How it looks](#how-it-looks).
+  around it, three times of day, rain and snow. See
+  [How it looks](#how-it-looks).
 
 Not in yet: handball, substitutions, and music. There is no offside, as in the original.
 
@@ -196,7 +202,17 @@ godot --headless --path . --script res://tools/balance_report.gd -- 24
 ```
 
 The arguments are the number of matches, the seconds per half and the number
-of penalties to try; all three can be left out.
+of penalties to try; all three can be left out. `--weather=rain` or
+`--weather=snow` plays them in that weather, and `--ground=ID` at a ground.
+
+Weather changes how a match is played more than how it ends. Over forty-eight
+matches on grass there are:
+
+| Per match | Fine | Rain | Snow |
+|---|---|---|---|
+| Goals | 3.6 | 3.7 | 3.5 |
+| Shots | 21 | 21 | 19 |
+| Fouls | 5.6 | 5.6 | 4.9 |
 
 Neither end of the pitch is the better one to play towards. Whatever is left
 to chance on the pitch is rolled the way a team plays, so a match with the
@@ -411,9 +427,10 @@ opens, and they come out the same on every run.
   out and before a kick-off, a free kick or a penalty; a long one for a goal
   and for a penalty given; two for half-time and three for full time.
 - **Surroundings:** traffic far away and wind, each a loop without a seam,
-  and birds now and then. The few dozen people around the cage murmur,
-  louder as the ball comes near a goal; they cheer a goal, go "ooh" at a near
-  miss or a great save, and applaud.
+  and birds now and then. In the rain the birds keep quiet, and a third loop is
+  the rain itself; under snow the streets and the wind are duller. The few
+  dozen people around the cage murmur, louder as the ball comes near a goal;
+  they cheer a goal, go "ooh" at a near miss or a great save, and applaud.
 - **Interface:** move, confirm and back.
 
 `match/match_audio.gd` plays them during a match, from the events of the
@@ -692,6 +709,29 @@ place. From there the season is played from one screen with four sheets:
 - **Cup.** The Town Cup as a tree, with the way of your team through it.
 - **Calendar.** The nineteen matchdays of the season and how yours went.
 
+### The weather of a season
+
+Every season goes from summer to winter and back. The fourteen rounds of the
+leagues have their weather from one table in `competition/season.gd`:
+
+| Rounds | Weather |
+|---|---|
+| 1 to 4 | Fine |
+| 5 to 7 | Rain |
+| 8 and 9 | Snow |
+| 10 | Rain |
+| 11 to 14 | Fine |
+
+A day of the cup has the weather of the round that comes next. Each of these
+spells has matches by day and late ones, in the evening or at night; what is by
+day in one season is late in the next. A ground without floodlights is played
+at by day only. All of this follows from the matchday and the number of the
+season, so nothing about it is saved. The overview says what the next match
+will be like, the calendar when it rains and snows. Matches outside a season
+have fine weather.
+
+### From one matchday to the next
+
 Your match of a matchday is played on the pitch, or it gets a quick result
 like every other match. The pause menu of such a match has no restart, and
 giving the match up counts as a 0:3 defeat, or as the score stands if that is
@@ -812,8 +852,9 @@ the career:
   the kiosk is behind it and vendors with trays stand in front of the stands.
 - **Light.** Floodlights come one at a time, up to four, one in each corner;
   then all four get strong lamps and at last those of a stadium. Two are
-  enough to play at home in the evening too, and four to play at night: the
-  matches at home are then played at one after the other of these times. A
+  enough to play at home in the evening too, and four to play at night. Until
+  then every match at home is by day (see
+  [the weather of a season](#the-weather-of-a-season)). A
   scoreboard is a chalkboard at first, then has numbers to flip, then lamps.
   Those are the last 9 of the 60 steps, for 4,640 of 38,550 coins, and like
   everything else at the ground they bring more people.
@@ -1426,6 +1467,16 @@ mesh for them. One place after the other is rebuilt in Blender.
   Compatibility renderer that Godot falls back to on old graphics cards, where
   the moon does it for them. Ball and players also have a soft spot
   on the ground under them, which shows how high the ball is.
+- **Weather** (`weather_view.gd`, `match/shaders/weather.gdshaderinc`). How wet
+  it is and how much snow lies are two numbers that every shader of the pitch,
+  the stands and the surroundings can read; a third says how much of the light
+  comes from the clouded sky. `WeatherView` sets them for a match and sets them
+  back when it ends, so there is one of each material, and menus and previews
+  stay dry. Rain makes floors dark and glossy and stands in their hollows. Snow
+  lies on what faces the sky, and on the pitch it is trodden down and swept off
+  the lines. What falls is moved by its shader around the camera, without any
+  particles to keep track of, and leaves out what is under a roof. The skies with
+  clouds come from `tools/paint_clouds.gd`. In snow the ball is orange.
 - **Camera** (`camera_rig.gd`). From the side, as on television. It follows
   the ball with a delay, looks a little ahead of it, and draws back when the
   ball is fast or high.

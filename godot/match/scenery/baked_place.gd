@@ -11,7 +11,6 @@ extends Node3D
 ## as cars, lie in the folder of the harbour and serve all places.
 
 const SHARED := "res://art/models/harbour/"
-const SKIES := "res://art/sky/"
 const BAKED_SHADER := "res://match/shaders/baked.gdshader"
 const COPIES_SHADER := "res://match/shaders/baked_copies.gdshader"
 const LEAVES_SHADER := "res://match/shaders/leaves.gdshader"
@@ -38,6 +37,7 @@ var _baked: Array[ShaderMaterial] = []
 var _sky_materials: Array[ShaderMaterial] = []
 var _paints := PackedColorArray()
 var _time := 0
+var _weather := Weather.Kind.CLEAR
 var _extras := {}
 var _standing: Array[PackedVector3Array] = []
 ## Where the copies of a MultiMesh stand: without a screen it forgets.
@@ -234,6 +234,11 @@ func _copies(part: String, places: Array[Transform3D], material: Material,
 	_places[node] = places
 
 
+## As StadiumView.set_weather.
+func set_weather(weather: Weather.Kind) -> void:
+	_weather = weather
+
+
 ## As StadiumView.set_lights. Which of the baked lights is shown follows from
 ## the lamps: they are off by day, half on in the evening.
 func set_lights(lamps: float, flood: float) -> void:
@@ -248,16 +253,20 @@ func set_lights(lamps: float, flood: float) -> void:
 			material.set_shader_parameter("air_colour", air.fog_light_color)
 			material.set_shader_parameter("air_density", air.fog_density)
 	_show_light()
+	var above := MatchLighting.SKIES if _weather == Weather.Kind.CLEAR else MatchLighting.CLOUDS
 	for material in _sky_materials:
-		material.set_shader_parameter("sky", load(SKIES + TIMES[time] + ".webp"))
+		material.set_shader_parameter("sky", above[time])
 
 
 ## Hands out the light map of this time of day.
 func _show_light() -> void:
 	var map: Texture2D = load(folder + "%s_%s.webp" % [light_set, TIMES[_time]])
+	var by_day: Texture2D = load(folder + "%s_%s.webp" % [light_set, TIMES[0]])
 	for material in _baked:
 		material.set_shader_parameter("light_time", _time)
 		material.set_shader_parameter("light_map", map)
+		if _weather != Weather.Kind.CLEAR:
+			material.set_shader_parameter("day_map", by_day)
 
 
 ## The corners of everything that stands here: all but what is `flat`.
