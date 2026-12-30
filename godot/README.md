@@ -787,7 +787,7 @@ the career:
 - **Those who watch.** Benches come in three steps, and then a stand of up to
   three tiers on each side. A corner stand joins the two stands beside it: it
   needs both and can be no higher than either. A stand takes the place of the
-  benches that were there. All of that is 27 steps for 18,320 coins, and
+  benches that were there. All of that is 27 steps for 25,300 coins, and
   makes room for 1,732 people instead of the dozen who come to an empty lot.
   They pay at the gate. The kiosk and the advertising boards are not for sale:
   they come with a good reputation and go with a bad one
@@ -798,10 +798,8 @@ the career:
   enough to play at home in the evening too, and four to play at night: the
   matches at home are then played at one after the other of these times. A
   scoreboard is a chalkboard at first, then has numbers to flip, then lamps.
-  Those are the last 9 of the 60 steps, for 4,640 of 31,570 coins, and like
-  everything else at the ground they bring more people. A team that wins
-  every match has built it all after four seasons, a good one after six to
-  eight, and one that is as good as its ratings after about ten.
+  Those are the last 9 of the 60 steps, for 4,640 of 38,550 coins, and like
+  everything else at the ground they bring more people.
 
 How good the youngsters who come to a team can become depends on its division,
 and a little on how good the team is within the town. A team that goes up is
@@ -856,6 +854,28 @@ godot --headless --path . --script res://tools/career_report.gd -- 50 20
 
 With `--own` one team is somebody's own, `--better=0.15` makes it play better
 than it is, and `--swaps` lets it ask for a swap every summer.
+
+How fast the ground is built up depends on that as well. In 24 careers each, in
+which every coin is spent at once on whatever costs least next:
+
+| Plays better by | Steps built after season 1 | 2 | 4 | 6 | 8 | Ground complete in season | Longest wait |
+|---|---|---|---|---|---|---|---|
+| 0.40 (wins nearly always) | 18 | 31 | 55 | 60 | 60 | 5 to 6 | 3 matches |
+| 0.15 | 15 | 23 | 42 | 57 | 60 | 6 to 8 | 3 matches |
+| 0.07 | 13 | 20 | 34 | 48 | 58 | 7 to 10 | 5 matches |
+| 0.00 | 11 | 17 | 25 | 38 | 49 | 9 to 13 | 5 matches |
+| -0.10 | 10 | 14 | 21 | 28 | 38 | 13 to 15 | 7 matches |
+
+"Longest wait" is the most matches in a row after which nothing at all could
+be built, in the middle of the careers. Those who watch bring in 6 % of the
+income of a first season and 80 to 90 % once there are stands; the kiosk and
+the advertisers bring a third of all income to a team that wins, and next to
+nothing to one that loses. Whoever builds the stands before anything else is
+not done sooner. `tools/ground_report.gd` plays such careers in a few seconds:
+
+```
+godot --headless --path . --script res://tools/ground_report.gd -- 16 24 --better=0.15
+```
 
 A career can be written to JSON and read again at any point, also in the
 middle of a matchday or of a summer. `CareerStore` keeps careers by name in

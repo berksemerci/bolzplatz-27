@@ -42,21 +42,21 @@ const PARTS: Array[Dictionary] = [
 	{"key": "benches", "name": "Benches", "start": "None", "steps": [
 			["On one side", 50], ["On both sides", 90], ["In every corner", 180]]},
 	{"key": "stand_north", "name": "North stand", "start": "None", "steps": [
-			["One tier", 600], ["Two tiers", 1100], ["Three tiers", 1800]]},
+			["One tier", 480], ["Two tiers", 1400], ["Three tiers", 2800]]},
 	{"key": "stand_east", "name": "East stand", "start": "None", "steps": [
-			["One tier", 350], ["Two tiers", 650], ["Three tiers", 1000]]},
+			["One tier", 280], ["Two tiers", 850], ["Three tiers", 1600]]},
 	{"key": "stand_south", "name": "South stand", "start": "None", "steps": [
-			["One tier", 600], ["Two tiers", 1100], ["Three tiers", 1800]]},
+			["One tier", 480], ["Two tiers", 1400], ["Three tiers", 2800]]},
 	{"key": "stand_west", "name": "West stand", "start": "None", "steps": [
-			["One tier", 350], ["Two tiers", 650], ["Three tiers", 1000]]},
+			["One tier", 280], ["Two tiers", 850], ["Three tiers", 1600]]},
 	{"key": "corner_north_east", "name": "North-east corner", "start": "None", "steps": [
-			["One tier", 300], ["Two tiers", 550], ["Three tiers", 900]]},
+			["One tier", 240], ["Two tiers", 800], ["Three tiers", 1500]]},
 	{"key": "corner_south_east", "name": "South-east corner", "start": "None", "steps": [
-			["One tier", 300], ["Two tiers", 550], ["Three tiers", 900]]},
+			["One tier", 240], ["Two tiers", 800], ["Three tiers", 1500]]},
 	{"key": "corner_south_west", "name": "South-west corner", "start": "None", "steps": [
-			["One tier", 300], ["Two tiers", 550], ["Three tiers", 900]]},
+			["One tier", 240], ["Two tiers", 800], ["Three tiers", 1500]]},
 	{"key": "corner_north_west", "name": "North-west corner", "start": "None", "steps": [
-			["One tier", 300], ["Two tiers", 550], ["Three tiers", 900]]},
+			["One tier", 240], ["Two tiers", 800], ["Three tiers", 1500]]},
 	{"key": "floodlights", "name": "Floodlights", "start": "None", "steps": [
 			["One light", 250], ["Two lights", 350], ["Three lights", 450], ["Four lights", 550],
 			["Strong lamps", 600], ["Stadium lamps", 900]]},

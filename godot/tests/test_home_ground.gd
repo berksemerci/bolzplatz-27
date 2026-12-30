@@ -65,7 +65,7 @@ func test_a_career_starts_on_an_empty_lot() -> void:
 	var cost := career.home.cost([9, 6, 3, 3, 3])
 	check(cost == 8610, "those of the pitch cost 8,610 (%d)" % cost)
 	cost = career.home.cost(FULL)
-	check(cost == 31570, "and all of them 31,570 (%d)" % cost)
+	check(cost == 38550, "and all of them 38,550 (%d)" % cost)
 	check(career.home.capacity() == Seating.STANDING and career.usual_crowd() > 0,
 			"and a few people come all the same")
 
@@ -135,7 +135,7 @@ func test_the_floor_is_chosen_once() -> void:
 
 func test_a_corner_needs_its_neighbours_and_one_shape() -> void:
 	var career := _career()
-	career.money = 35000
+	career.money = 45000
 	var wanted: Array[int] = [0, 0, 0, 0, 0, 3, 1, 0, 0, 0, 1, 0]
 	check(career.home.problem(wanted) == HomeGround.NEEDS_NEIGHBOURS
 			and not career.build(wanted), "the east stand is missing")
@@ -179,7 +179,7 @@ func test_matches_bring_in_money() -> void:
 
 func test_those_who_watch_pay_at_home() -> void:
 	var career := _career(7)
-	career.money = 35000
+	career.money = 45000
 	check(career.build(FULL), "everything is built")
 	var room := career.home.capacity()
 	check(room == 1732 and career.home.is_complete(), "with room for 1732")
@@ -322,3 +322,14 @@ func test_lights_let_matches_be_played_later() -> void:
 	check(HomeGround.from_dict(home.to_dict()).steps == home.steps, "both are saved")
 	home.steps.assign(FULL)
 	check_between(home.appeal(), 0.95, 1.0, "a complete ground is nearly full")
+
+
+func test_a_corner_costs_a_little_less_than_a_stand() -> void:
+	for step in range(1, Seating.TIERS + 1):
+		for corner in HomeGround.CORNERS:
+			for stand in HomeGround.STANDS:
+				var less := HomeGround.price(corner, step)
+				var more := HomeGround.price(stand, step)
+				check(less < more and less > more * 0.45, "%s, tier %d: %d, %s: %d" % [
+						HomeGround.PARTS[corner]["name"], step, less,
+						HomeGround.PARTS[stand]["name"], more])
