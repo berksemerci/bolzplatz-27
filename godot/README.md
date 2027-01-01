@@ -566,10 +566,11 @@ it is played. What a ground has of its own is
 - what stands around it: one of thirteen kinds of surroundings (blocks of
   flats, terraced houses, a park, a harbour, a canal, a works yard, a tram
   depot, a schoolyard, allotment gardens, an underpass, a rooftop, a market
-  square, an empty lot between houses), what the houses are built of, a colour of paint, a landmark on
-  the skyline (chimneys, a gas holder, a windmill, a crane, a water tower, a
-  clock tower, or none), the kind of trees, how many trees, cars and benches
-  there are, and whether the cage has floodlight masts;
+  square, an empty lot between houses), what the houses are built of, a colour
+  of paint, a landmark on the skyline (chimneys, a gas holder, a windmill, a
+  crane, a water tower, a clock tower, or none), the kind of trees, how many
+  trees, cars and benches there are, and whether the cage has floodlight
+  masts;
 - the time of day it is usually played at, and a number the details are
   drawn from: the same number makes the same place on every machine.
 
@@ -600,18 +601,22 @@ the game cannot be changed or deleted, and a file with the id of one of them
 is passed over as well; they can be copied, and the copy changed.
 
 `GroundData.FIELDS` lists what a ground is made of. Files, checks and the
-editor all go by that list, so a property that is added there is saved,
-checked and offered in the editor without more work. The views take a
-`GroundData`: `PitchView` for the pitch and the cage, `MatchLighting` for
-the time of day, and `StadiumView` for the surroundings, which it leaves to
-one script for each kind in `match/scenery/`. Such a script lays the place
-out with the building blocks of `StadiumView` (rows of houses, trees, lamps,
-benches, cars, patches of other ground) and with those of the other
-sceneries; `match/scenery/ground_scenery.gd` says what it has to keep to.
-Whatever stands around a ground is merged into the same five meshes, so a
-frame takes about 60 draw calls at every ground, and from 75 000 to 145 000
-triangles depending on how much there is to see (most at Parkside, with all
-its trees).
+editor all go by that list, so a property that is added there is saved, checked
+and offered in the editor without more work. The views take a `GroundData`:
+`PitchView` for the pitch and the cage, `MatchLighting` for the time of day,
+and `StadiumView` for the surroundings. Those it leaves to two small scripts
+for each kind in `match/scenery/`: `harbour_scenery.gd` says how high the
+ground lies and which models to put up (`ground_scenery.gd` is what all of them
+have in common), and `harbour_models.gd` where the trees, cars and benches go
+of which a ground can have more or fewer, and what else differs from one ground
+to the next.
+
+By day a frame takes between 39 and 71 draw calls at the grounds of the game,
+and from 370 000 to 620 000 triangles, shadows included but without the
+players; at night, when nothing around the pitch casts shadows, it is less. The
+most a ground can have, with everything turned up in the editor, is 420 000
+triangles of surroundings, which `tests/test_views.gd` checks for every kind of
+place.
 
 ## Competitions
 
@@ -1467,10 +1472,10 @@ match. `--lag=6` holds every packet back for six frames each way, and with
 
 ## How it looks
 
-Players, stands, balls and the places that were made in Blender come from
-files, with materials and baked light. The other places are low-poly and
-plain, with flat colours: `MeshBuilder` puts coloured shapes together into one
-mesh for them. One place after the other is rebuilt in Blender.
+Players, stands, balls and every place around the pitch were made in Blender
+and come from files, with materials and baked light. Only a few simple shapes
+are put together in the game: the chain-link of the cage, the masts of its
+floodlights and the strip of ground it stands on, by `MeshBuilder`.
 
 - **Figures** (`player_mesh.gd`, `player_view.gd`). Each player is three
   meshes, body, head and hair, on one skeleton. They are sculpted by the
@@ -1522,17 +1527,21 @@ mesh for them. One place after the other is rebuilt in Blender.
   dimensions as their colliders. Nets and chain-link are flat panels with a
   grid drawn by a shader. The fence on the camera's side is cut down to its
   kerb.
-- **Surroundings** (`stadium_view.gd` and `scenery/`). One script for each of
-  the thirteen kinds of places, from the harbour to the rooftop, puts together
-  what stands there, merged into five meshes. Nothing tall stands between the
-  camera and the pitch. The harbour, the canal, the terraced houses and the
-  empty lot were made in Blender, by the scripts in
-  [`blender/harbour`](../blender/harbour), [`blender/canal`](../blender/canal),
-  [`blender/terraces`](../blender/terraces) and [`blender/lot`](../blender/lot);
-  they lie in `art/models`. `baked_place.gd` puts such a place up: a few large meshes
-  with a light map for the day, the evening and the night, copies of trees,
-  cars and benches, and water, under which everything it reflects stands a
-  second time upside down.
+- **Surroundings** (`stadium_view.gd` and `scenery/`). Thirteen kinds of
+  places, from the harbour to the rooftop, and the landmarks that can stand on
+  their skyline. Each has a folder of scripts in [`blender/`](../blender) that
+  models it, computes its light and writes what lies in the folder of the same
+  name in `art/models`; the README there says how. All of them build on the
+  kit, the materials and the trees of [`blender/harbour`](../blender/harbour).
+
+  `baked_place.gd` puts such a place up: a few large meshes with a light map
+  for the day, the evening and the night, copies of trees, cars, benches, grass
+  and flowers, and water, under which everything it reflects stands a second
+  time upside down. The sun and its shadows are computed in the game, so that
+  players and surroundings are lit alike; at night the lamps of a place are
+  baked, and nothing around the pitch casts shadows. Rain and snow know from
+  the light of the day what lies under a roof. Nothing tall stands between the
+  camera and the pitch.
 - **Stands** (`stands_view.gd`). Benches, a stand with one to three tiers on
   each side and in each corner, a kiosk and advertising boards at an empty lot
   that is built up.

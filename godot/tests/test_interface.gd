@@ -667,7 +667,7 @@ func test_a_control_of_the_ground_editor_changes_the_ground() -> void:
 	check(editor.ground.name == before.name and editor.ground.id == before.id, "the name stays")
 	editor.preview.refresh_now()
 	check(editor.preview.stadium.place.looks_like(editor.ground)
-			and editor.preview.stadium.houses != null and editor.preview.pitch_view.turf != null,
+			and editor.preview.stadium.models != null and editor.preview.pitch_view.turf != null,
 			"and the view is built from the ground as it stands")
 
 	var usual := editor.ground.time_of_day
@@ -805,7 +805,7 @@ func test_the_view_of_a_ground_builds_only_what_changed() -> void:
 	check(preview.builds == 0, "nothing is built before it is needed")
 	preview.refresh_now()
 	check(preview.builds == 2 and preview.stadium.place.looks_like(ground)
-			and preview.stadium.houses != null and preview.pitch_view.turf != null,
+			and preview.stadium.models != null and preview.pitch_view.turf != null,
 			"then the cage and what stands around it are built")
 	check(preview.camera.get_parent() == preview.viewport and preview.camera.current,
 			"and a camera looks at them")
@@ -813,7 +813,7 @@ func test_the_view_of_a_ground_builds_only_what_changed() -> void:
 	preview.show_ground(ground)
 	preview.refresh_now()
 	check(preview.builds == 2 and preview.lighting.time_of_day == MatchLighting.TimeOfDay.NIGHT
-			and preview.stadium.pools.visible, "another time of day is only another light")
+			and preview.stadium.halos.visible, "another time of day is only another light")
 	ground.colour = Color("3366cc")
 	preview.show_ground(ground)
 	preview.refresh_now()

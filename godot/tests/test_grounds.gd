@@ -220,28 +220,15 @@ func test_every_ground_is_built_without_a_window() -> void:
 	var stadium := StadiumView.new()
 	var cage := PitchView.new()
 	var lighting := MatchLighting.new()
-	var built := {}
-	var others := 0
 	for ground in GroundDatabase.built_in_grounds():
 		ground.lay_out(pitch)
 		stadium.build(pitch, ground)
 		cage.build(pitch, ground)
 		lighting.show_ground(ground)
-		var sizes: Array[int] = [_vertices(stadium.houses), _vertices(stadium.props),
-				_vertices(stadium.leaves), _vertices(stadium.pools)]
-		var made := stadium.models != null
-		# What was made in Blender is not in these meshes.
-		if not made:
-			built[str(sizes)] = true
-			others += 1
-		check(made == [GroundData.Setting.HARBOUR, GroundData.Setting.CANAL,
-				GroundData.Setting.TERRACES, GroundData.Setting.LOT].has(ground.setting),
-				"%s has models made in Blender if it is a harbour, a canal, terraced houses"
-				% ground.name + " or an empty lot")
-		check(made or (sizes[0] > 2000 and sizes[1] > 2000),
-				"%s has houses and things around it (%s vertices)" % [ground.name, sizes])
-		check(stadium.get_child_count() == 5 + int(made) + int(ground.masts),
-				"%s is drawn with five meshes around the cage, and one for the glow of its masts"
+		check(stadium.models != null and stadium.models.triangles() > 100000,
+				"%s has a place around it" % ground.name)
+		check(stadium.get_child_count() == 2 + 2 * int(ground.masts),
+				"%s is drawn with its models, the ground under the cage, and its masts that glow"
 				% ground.name)
 		var netted := pitch.netted and not pitch.bins and ground.has_nets()
 		var wired := pitch.fenced and pitch.fence_height > PitchView.BOARD_HEIGHT + 0.1
@@ -251,15 +238,8 @@ func test_every_ground_is_built_without_a_window() -> void:
 		check(cage.get_child_count() == parts and (cage.nets != null) == netted
 				and (cage.fence == null) != pitch.fenced,
 				"and what is on its pitch with %d" % parts)
-		var triangles := _triangles(stadium.houses) + _triangles(stadium.props) \
-				+ _triangles(stadium.leaves) + _triangles(stadium.pools)
-		check(triangles <= 36000, "%s is not heavy (%d triangles)" % [ground.name, triangles])
-		check(stadium.patch_count() <= StadiumView.MAX_PATCHES,
-				"%s has no more patches of ground than there is room for" % ground.name)
 		check(int(lighting.time_of_day) == int(ground.time_of_day) and lighting.masts == ground.masts,
 				"%s is lit as it usually is" % ground.name)
-	check(others == 13 and built.size() == others,
-			"no two of the grounds built in code are alike (%d of %d)" % [built.size(), others])
 	stadium.free()
 	cage.free()
 	lighting.free()
@@ -267,35 +247,20 @@ func test_every_ground_is_built_without_a_window() -> void:
 
 func test_a_ground_is_built_the_same_every_time() -> void:
 	var pitch := Pitch.new()
-	var ground := GroundDatabase.new().find("parkside")
+	var ground := GroundDatabase.new().find("canalside")
 	var first := StadiumView.new()
 	first.build(pitch, ground)
 	var second := StadiumView.new()
 	second.build(pitch, GroundDatabase.new().find("old-market"))
 	second.build(pitch, ground.copy())
-	var same := true
-	for part: String in ["houses", "props", "leaves", "pools"]:
-		var one := (first.get(part) as MeshInstance3D).mesh.surface_get_arrays(0)
-		var other := (second.get(part) as MeshInstance3D).mesh.surface_get_arrays(0)
-		if one[Mesh.ARRAY_VERTEX] != other[Mesh.ARRAY_VERTEX] \
-				or one[Mesh.ARRAY_COLOR] != other[Mesh.ARRAY_COLOR]:
-			same = false
-	check(same, "the same ground makes the same place, whatever stood there before")
+	# Where its trees, cars and benches stand.
+	check(first.models.standing() == second.models.standing(),
+			"the same ground makes the same place, whatever stood there before")
 	var other_details := ground.copy()
 	other_details.details += 1
 	second.build(pitch, other_details)
-	check((first.props.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array)
-			!= (second.props.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array),
+	check(first.models.standing() != second.models.standing(),
 			"other details make another place of the same kind")
-	# A place made in Blender: its trees, cars and benches.
-	var canal := GroundDatabase.new().find("canalside")
-	first.build(pitch, canal)
-	second.build(pitch, canal.copy())
-	check(first.models.standing() == second.models.standing(), "and so does one made in Blender")
-	other_details = canal.copy()
-	other_details.details += 1
-	second.build(pitch, other_details)
-	check(first.models.standing() != second.models.standing(), "where other details change it too")
 	first.free()
 	second.free()
 
@@ -307,21 +272,13 @@ func test_the_usual_ground_is_built_as_the_game_always_built_it() -> void:
 	for ground in grounds:
 		var stadium := StadiumView.new()
 		stadium.build(pitch, ground)
-		var sizes: Array[int] = [_vertices(stadium.houses), _vertices(stadium.props),
-				_vertices(stadium.leaves), _vertices(stadium.pools)]
-		check(sizes == [25780, 10572, 7248, 64], "the neighbourhood has its vertices (%s)" % [sizes])
-		_check_box(stadium.houses, Vector3(-130.15, 0.0, -78.713), Vector3(130.15, 27.4, 60.15),
-				"the houses")
-		_check_box(stadium.props, Vector3(-60.15, -0.0212, -29.26), Vector3(52.15, 7.4095, 14.6998),
-				"the things in the street")
-		_check_box(stadium.leaves, Vector3(-53.677, 0.0, -31.1508), Vector3(45.4099, 5.4013, 18.2),
-				"the leaves")
-		check(stadium.patch_count() == 8 and stadium.streets == [true, true, true, true]
-				and stadium.ground_drop == 0.0, "eight lawns, and a street on every side")
+		check(stadium.models is FlatsModels and stadium.ground_drop == 0.0
+				and stadium.masts != null,
+				"it lies between blocks of flats, and has masts")
 		var cage := PitchView.new()
 		cage.build(pitch, ground)
-		sizes = [_triangles(cage.goals), _triangles(cage.nets), _triangles(cage.fence),
-				_triangles(cage.fence_wire)]
+		var sizes: Array[int] = [_triangles(cage.goals), _triangles(cage.nets),
+				_triangles(cage.fence), _triangles(cage.fence_wire)]
 		check(sizes[0] > 4000 and sizes[1] > 4000 and sizes[2] > 20000 and sizes[3] == 6
 				and sizes[0] + sizes[1] + sizes[2] < 80000, "the cage is all there (%s)" % [sizes])
 		_check_box(cage.fence, Vector3(-23.2, -0.02, -13.2), Vector3(23.2, 4.056, 13.2), "the fence")
@@ -540,9 +497,7 @@ func test_a_place_made_by_chance_can_be_played_at() -> void:
 				"draw %d is a ground, and still the same one (%s)" % [i, ground.problem()])
 		if i % 5 == 0:
 			stadium.build(pitch, ground)
-			var triangles := _triangles(stadium.houses) + _triangles(stadium.props) \
-					+ _triangles(stadium.leaves) + _triangles(stadium.pools)
-			check((triangles > 3000 or stadium.models != null) and triangles <= 40000,
-					"draw %d is built (%d triangles)" % [i, triangles])
+			check(stadium.models.triangles() > 100000 and stadium.models.triangles() <= 400000,
+					"draw %d is built (%d triangles)" % [i, stadium.models.triangles()])
 	check(settings.size() >= 9, "chance gets around (%d kinds of surroundings)" % settings.size())
 	stadium.free()

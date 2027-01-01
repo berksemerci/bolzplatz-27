@@ -75,10 +75,8 @@ code nor data.
 ### Look and sound
 
 - Players, pitch, cage and thirteen kinds of places around it, from a harbour
-  to a rooftop, by day, in the evening and at night under floodlights. The
-  players, the stands, those who sit in them, the harbour, the canal, the
-  terraced streets, the lots and what is built on them are modelled in Blender,
-  by scripts that are part of the source.
+  to a rooftop, by day, in the evening and at night under floodlights. All of
+  it is modelled in Blender, by scripts that are part of the source.
 - Spectators who sit, stand, cheer and greet the teams, and before a match in
   a career the way into the ground, through the tunnel with both teams.
 - A scoreboard at the ground that shows how the match stands.

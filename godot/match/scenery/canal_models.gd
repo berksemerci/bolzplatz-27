@@ -6,7 +6,6 @@ extends BakedPlace
 ## baked. What a ground may have more or less of is placed here.
 
 const FOLDER := "res://art/models/canal/"
-const PAVING_SHADER := "res://match/shaders/quay.gdshader"
 ## The height of the water, its banks, and what the maps of the ground and of
 ## the shores cover, as in blender/canal/spots.py.
 const WATER := -0.95
@@ -48,44 +47,10 @@ const FADE := 0.12
 
 func _build() -> void:
 	folder = FOLDER
-	flat = ["Paving"]
-	var view := _view
-	var fronts := view.plaster()
-	var first := view.rng.randi_range(0, fronts.size() - 1)
-	var second := (first + view.rng.randi_range(1, fronts.size() - 1)) % fronts.size()
-	var air := Color(0.8, 0.78, 0.74)
-	_paints = PackedColorArray([view.place.accent, (fronts[first] as Color).lerp(air, FADE),
-			(fronts[second] as Color).lerp(air, FADE), Color(0.86, 0.82, 0.72),
-			Color(0.3, 0.42, 0.46), Color(0.62, 0.3, 0.24)])
-	var things := _material(BAKED_SHADER, "things")
-	var walls := _material(BAKED_SHADER, "ground")
-	var ground := _material(PAVING_SHADER, "ground")
-	ground.set_shader_parameter("wear", load(FOLDER + "wear.webp"))
-	ground.set_shader_parameter("wear_place", WEAR)
-	for part: Array in _meshes(FOLDER + "canal.glb"):
-		var material := things
-		if part[0] == "Paving":
-			material = ground
-		elif String(part[0]).ends_with("Walls"):
-			material = walls
-		_show(part[0], part[1], material)
-		if REFLECTED.has(part[0]):
-			_mirror(part[0], part[1], material, WATER)
-	for file: String in [SHARED + "extras.glb", LotModels.FOLDER + "extras.glb"]:
-		for part: Array in _meshes(file):
-			_extras[part[0]] = part[1]
+	_choose_paints(FADE, Color(0.8, 0.78, 0.74))
+	_put_up("canal.glb", WEAR, REFLECTED, WATER)
+	_fetch_extras()
 	_pour(FAR_EDGE, EDGE, WATER).set_shader_parameter("shore_place", BASIN)
-	_place_extras()
+	_place_usual(_material(COPIES_SHADER, "things"), TREES, FAR_TREES, CARS, BENCHES)
+	_raise_landmark(LANDMARK)
 	_sow(FOLDER + "places.json")
-
-
-## What a ground can have more or less of: trees, cars, benches, a landmark.
-func _place_extras() -> void:
-	var copies := _material(COPIES_SHADER, "things")
-	var place := _view.place
-	var firs := place.tree_kind == GroundData.Trees.FIRS
-	_grow("Fir" if firs else "Tree", _some_trees(_view.some(place.trees, TREES)), copies)
-	_grow("Fir" if firs else "FarTree", _tall_trees(FAR_TREES, 7.4 if firs else 8.0), copies, "Far")
-	_park(_view.some(place.cars, CARS), copies, -0.1, _view.cage.x + 5.0)
-	_put_benches(_view.some(place.benches, BENCHES), copies)
-	Landmarks.build(_view, LANDMARK, 18.0)

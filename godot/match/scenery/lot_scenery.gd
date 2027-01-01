@@ -9,5 +9,4 @@ extends GroundScenery
 func build(view: StadiumView) -> void:
 	# The models bring the ground, also what lies under the pitch.
 	view.painted_ground = Rect2(-0.5, -0.5, 1.0, 1.0)
-	view.streets = [false, false, false, false]
 	view.add_models(LotModels.new())

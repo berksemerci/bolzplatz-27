@@ -4,8 +4,8 @@
     blender -b --factory-startup -P blender/harbour/build.py -- textures
 
 There are two sets. `ground` holds what covers large areas (setts, masonry,
-brick, asphalt, gravel, grass), `things` holds paint, rust, wood, rope and whatever else
-boats and cargo are made of. Each set is one picture for the colours and one
+brick, asphalt, concrete, earth, grass), `things` holds paint, rust, wood,
+rope and whatever else boats and cargo are made of. Each set is one picture for the colours and one
 for the surface, with its materials as square tiles that the game loads as
 the layers of a texture array:
 
@@ -31,7 +31,8 @@ THINGS_SIZE = 512
 ## The layers of both sets, in their order: the name and how many metres of
 ## the world one tile covers.
 GROUND = [("setts", 3.0), ("granite", 3.0), ("brick", 2.25), ("asphalt", 4.0),
-          ("flags", 3.0), ("clinker", 2.4), ("gravel", 2.5), ("lawn", 2.5)]
+          ("flags", 3.0), ("clinker", 2.4), ("gravel", 2.5), ("lawn", 2.5),
+          ("earth", 2.0), ("felt", 4.0), ("cast", 6.0), ("ballast", 2.0)]
 THINGS = [
     ("steel", 2.0), ("iron", 1.2), ("deck", 1.6), ("carvel", 1.6),
     ("timber", 1.0), ("rope", 0.24), ("canvas", 1.0), ("netting", 0.7),
@@ -281,6 +282,100 @@ def lawn(size, metres):
     green = n.cover(green, c(0.24, 0.38, 0.17) * (0.7 + 0.5 * light)[..., None], clover * 0.7)
     return _finish(green, height, np.full((size, size), 0.9), np.full((size, size), 0.6), metres,
                    n.hollows(height, 5) * 90.0)
+
+
+def earth(size, metres):
+    """Dug earth, dark and crumbly, as in a bed or on a building site."""
+    fine = n.fractal(size, 111, 50, None, 0.3)
+    middle = n.fractal(size, 112, 8, 90, 0.7)
+    wide = n.fractal(size, 113, 2, 10, 1.0)
+    f1, _, tone = n.cells(size, 70, 70, 114, jitter=1.0)
+    g1, _, small = n.cells(size, 190, 190, 115, jitter=1.0)
+    crumb = n.step(0.75, 0.25, f1 + 0.12 * middle)
+    height = crumb * (0.004 + 0.007 * tone) + n.step(0.7, 0.2, g1) * 0.002 + middle * 0.0018 + wide * 0.002 \
+        + fine * 0.0003
+    value = np.clip(0.42 + 0.1 * wide + 0.08 * middle + 0.05 * fine + crumb * (0.42 * tone - 0.12), 0.0, 1.0)
+    albedo = n.paint(value, [(0.0, c(0.25, 0.185, 0.135)), (0.4, c(0.36, 0.275, 0.2)),
+                             (0.7, c(0.45, 0.355, 0.265)), (1.0, c(0.56, 0.46, 0.35))])
+    stone = n.step(0.46, 0.36, f1 + (tone < 0.965) * 1.0)
+    albedo = n.cover(albedo, c(0.55, 0.5, 0.42), stone * 0.75)
+    return _finish(albedo, height, 0.95 + 0.03 * fine, np.full((size, size), 0.55), metres,
+                   n.hollows(height, 6) * 60.0)
+
+
+def felt(size, metres):
+    """Sheets of roofing felt under slate grit, their laps sealed with tar."""
+    fine = n.fractal(size, 121, 60, None, 0.3)
+    middle = n.fractal(size, 122, 6, 90, 0.8)
+    wide = n.fractal(size, 123, 2, 10, 1.0)
+    f1, _, tone = n.cells(size, 260, 260, 124)
+    y = (np.mgrid[0:size, 0:size][0] + 0.5) / size
+    # Four sheets across a tile, each lying a little over the next.
+    v = ((y + 0.0022 * n.fractal(size, 125, 2, 20, 1.0)) * 4.0) % 1.0
+    over = n.step(0.0, 0.012, v) * n.step(0.16, 0.1, v)
+    seam = n.step(0.02, 0.006, np.abs(v - 0.012) + 0.004 * middle)
+    ooze = n.step(0.05, 0.02, np.abs(v - 0.012) + 0.012 * middle)
+    # Blisters, and hollows where water stood and left its dust.
+    blister = n.step(1.7, 2.6, n.fractal(size, 126, 6, 22, 0.8))
+    dust = n.step(0.4, 2.0, 0.8 * wide + 0.6 * middle)
+    height = over * 0.003 + blister * 0.006 + middle * 0.0008 + n.step(0.7, 0.2, f1) * 0.0006 - seam * 0.002
+    base = n.paint(tone, [(0.0, c(0.36, 0.365, 0.375)), (0.6, c(0.45, 0.455, 0.46)), (1.0, c(0.57, 0.57, 0.56))])
+    albedo = base * (1.0 + 0.07 * wide + 0.05 * middle + 0.03 * fine)[..., None]
+    albedo = n.cover(albedo, c(0.6, 0.57, 0.5), dust * 0.4)
+    albedo = n.cover(albedo, c(0.13, 0.13, 0.135), ooze * 0.8)
+    return _finish(albedo, height, n.mix(0.92 + 0.03 * fine, 0.45, ooze), 0.85 * (1.0 - ooze), metres,
+                   n.hollows(height, 5) * 60.0 + seam * 0.3)
+
+
+def cast(size, metres):
+    """Concrete cast in place in large bays: brushed, with a joint of tar
+    around each bay, cracks at some corners, rust and the marks of tyres."""
+    edge, u, v, own = _courses(size, 2, 2, 131, wave=0.0004, spread=0.0, bond=0.0, corner=0.004)
+    fine = n.fractal(size, 132, 60, None, 0.3)
+    middle = n.fractal(size, 133, 6, 90, 0.8)
+    wide = n.fractal(size, 134, 2, 10, 1.0)
+    brushed = n.fractal(size, 135, 60, 400, 0.4, stretch=(1.0, 14.0))
+    bay = n.step(0.006, 0.013, edge + 0.001 * middle)
+    rim = n.step(0.045, 0.014, edge + 0.004 * middle)
+    height = bay * (0.004 + own[..., 0] * 0.003 + wide * 0.001 + brushed * 0.00025 + fine * 0.0002)
+    tone = np.clip(0.5 + 0.09 * wide + 0.07 * middle + 0.03 * fine + 0.025 * brushed + 0.24 * (own[..., 1] - 0.5),
+                   0.0, 1.0)
+    albedo = n.paint(tone, [(0.0, c(0.5, 0.485, 0.455)), (0.5, c(0.645, 0.63, 0.595)), (1.0, c(0.77, 0.75, 0.71))])
+    albedo = n.cover(albedo, albedo * 0.72, rim * 0.6)
+    pits = n.step(2.1, 2.8, n.fractal(size, 136, 40, 200, 0.4))
+    height -= pits * 0.0015
+    albedo = n.cover(albedo, albedo * 0.55, pits)
+    dx, dy = n.fractal(size, 137, 4, 60, 0.7) * 14, n.fractal(size, 138, 4, 60, 0.7) * 14
+    g1, g2, _ = n.cells(size, 3, 3, 139, jitter=0.95)
+    crack = n.step(0.012, 0.003, n.shift(g2 - g1, dx, dy)) * n.step(0.2, 1.0, n.fractal(size, 140, 2, 6, 1.0)) * bay
+    height -= crack * 0.004
+    albedo = n.cover(albedo, c(0.24, 0.225, 0.2), crack * 0.8)
+    stain = n.step(0.2, 2.6, n.fractal(size, 141, 3, 200, 0.7))
+    albedo = n.cover(albedo, albedo * c(0.74, 0.7, 0.64), stain * 0.55)
+    albedo = n.cover(albedo, c(0.15, 0.145, 0.14), 1.0 - bay)
+    return _finish(albedo, height, 0.88 + 0.04 * fine - 0.2 * (1.0 - bay), bay * 0.85, metres,
+                   n.hollows(height, 5) * 80.0 + (1.0 - bay) * 0.3)
+
+
+def ballast(size, metres):
+    """Broken stone: under rails, and as pebbles on flat roofs."""
+    fine = n.fractal(size, 151, 60, None, 0.3)
+    wide = n.fractal(size, 152, 2, 12, 1.0)
+    f1, f2, tone = n.cells(size, 44, 44, 153, jitter=0.95)
+    g1, g2, small = n.cells(size, 78, 78, 154, jitter=0.95)
+    upper = tone > 0.42
+    lump = np.where(upper, n.step(0.02, 0.34, f2 - f1), 0.0)
+    under = n.step(0.02, 0.34, g2 - g1)
+    high = lump > 0.05
+    lean = n.fractal(size, 155, 20, 60, 0.4)
+    height = np.where(high, 0.012 + lump * 0.012 + 0.008 * tone, under * 0.011) + lean * 0.0012 + fine * 0.0003
+    own = np.where(high, tone, small)
+    grey = n.paint(own, [(0.0, c(0.42, 0.41, 0.4)), (0.4, c(0.55, 0.535, 0.51)), (0.7, c(0.5, 0.45, 0.4)),
+                         (1.0, c(0.72, 0.7, 0.665))])
+    body = np.where(high, 0.55 + 0.45 * lump, 0.36 + 0.4 * under)
+    albedo = grey * (body * (1.0 + 0.06 * wide + 0.05 * fine))[..., None]
+    return _finish(albedo, height, 0.92 + 0.03 * fine, np.full((size, size), 0.9), metres,
+                   n.hollows(height, 6) * 40.0)
 
 
 # --- things ------------------------------------------------------------------------------
