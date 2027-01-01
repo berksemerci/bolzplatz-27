@@ -136,6 +136,14 @@ func team(id: String) -> TeamData:
 	return null
 
 
+## Makes a team play in another formation from now on, in its division and in
+## the cup.
+func take_formation(id: String, kind: Formation.Kind) -> void:
+	for league in divisions:
+		league.take_formation(id, kind)
+	cup.take_formation(id, kind)
+
+
 func team_name(id: String) -> String:
 	var found := team(id)
 	return found.name if found != null else ""

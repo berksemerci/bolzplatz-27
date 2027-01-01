@@ -15,9 +15,9 @@ enum Restart { KICK_OFF, KICK_IN, CORNER, GOAL_KICK, FREE_KICK, PENALTY }
 
 const TICK_RATE := 60
 const DT := 1.0 / TICK_RATE
-const TEAM_SIZE := 5
-## A team has a seat for this many people: one for each outfield player.
-const MAX_PEOPLE := TEAM_SIZE - 1
+const TEAM_SIZE := 6
+## A team has a seat for this many people: one for each set of controls.
+const MAX_PEOPLE := 4
 ## Opponents keep this far away from a dead ball.
 const RESTART_DISTANCE := 3.0
 ## Opponents keep this far away from a free kick.
@@ -116,20 +116,9 @@ const HEADER_FASTEST_BALL := 17.0
 const CROSS_SHORTEST := 5.0
 const CROSS_HEIGHT := 1.75
 const CROSS_SPEED := 9.5
-## Who takes the kick-off, in order of preference.
-const KICK_OFF_TAKERS: Array[int] = [
-	PlayerSim.Role.FORWARD_LEFT, PlayerSim.Role.FORWARD_RIGHT,
-	PlayerSim.Role.DEFENDER_RIGHT, PlayerSim.Role.DEFENDER_LEFT]
-
-## Kick-off positions by role as (towards the opponent's goal, to the right),
-## for the team that kicks off and for the other team. The taker's own
-## position is set from the ball.
-const KICK_OFF_OWN: Array[Vector2] = [
-	Vector2(-19.0, 0.0), Vector2(-9.0, -4.5), Vector2(-9.0, 4.5),
-	Vector2(-0.5, 0.0), Vector2(-1.5, 2.5)]
-const KICK_OFF_OTHER: Array[Vector2] = [
-	Vector2(-19.0, 0.0), Vector2(-10.0, -4.5), Vector2(-10.0, 4.5),
-	Vector2(-5.0, -3.5), Vector2(-5.0, 3.5)]
+## The slots of those who take the kick-off, in order of preference: the
+## forwards, the fifth man, the defenders (see Formation).
+const KICK_OFF_TAKERS: Array[int] = [4, 5, 3, 2, 1]
 
 var pitch := Pitch.new()
 var ball := Ball.new()
@@ -141,6 +130,9 @@ var rng := RandomNumberGenerator.new()
 var score: Array[int] = [0, 0]
 ## 1.0 if the team attacks towards positive x, else -1.0.
 var attack_dir: Array[float] = [1.0, -1.0]
+## The formation each team plays in, see set_formation().
+var formations: Array[Formation.Kind] = [
+	Formation.Kind.TWO_ONE_TWO, Formation.Kind.TWO_ONE_TWO]
 var human_team: Array[bool] = [false, false]
 ## Id of the player the human of that team controls, or -1.
 var human_player: Array[int] = [-1, -1]
@@ -257,11 +249,12 @@ var _last_played_by := -1
 func _init(seed_value := 1) -> void:
 	rng.seed = seed_value
 	for team in 2:
-		for role in TEAM_SIZE:
+		for slot in TEAM_SIZE:
 			var p := PlayerSim.new()
-			p.id = team * TEAM_SIZE + role
+			p.id = team * TEAM_SIZE + slot
 			p.team = team
-			p.role = role as PlayerSim.Role
+			p.slot = slot
+			p.role = Formation.role_at(formations[team], slot)
 			_roll_attributes(p)
 			players.append(p)
 			_body_colliders.append(SimCollider.capsule(
@@ -296,6 +289,17 @@ func keeper_of(team: int) -> PlayerSim:
 
 func own_goal_x(team: int) -> float:
 	return -attack_dir[team] * pitch.half_length
+
+
+## Makes a team play in this formation. It is chosen before the match starts:
+## everybody goes to his place for the first kick-off at once.
+func set_formation(team: int, kind: Formation.Kind) -> void:
+	formations[team] = kind
+	for slot in TEAM_SIZE:
+		players[team * TEAM_SIZE + slot].role = Formation.role_at(kind, slot)
+	if tick_count == 0:
+		_start_restart(Restart.KICK_OFF, _kick_off_team_first_half, Vector3.ZERO)
+		_snap_to_auto_targets()
 
 
 ## Converts "towards the opponent's goal, to the right" into pitch coordinates.
@@ -357,8 +361,8 @@ func set_person(team: int, seat: int, enabled: bool) -> void:
 			and not players[restart_taker].is_keeper() and seat_of(restart_taker) < 0:
 		id = restart_taker
 	else:
-		for role in KICK_OFF_TAKERS:
-			var p := players[team * TEAM_SIZE + role]
+		for slot in KICK_OFF_TAKERS:
+			var p := players[team * TEAM_SIZE + slot]
 			if not p.sent_off and seat_of(p.id) < 0:
 				id = p.id
 				break
@@ -606,8 +610,8 @@ func _start_slide(p: PlayerSim) -> void:
 
 ## The first player of the list of kick-off takers who is still on the pitch.
 func _kick_off_taker(team: int) -> PlayerSim:
-	for role in KICK_OFF_TAKERS:
-		var p := players[team * TEAM_SIZE + role]
+	for slot in KICK_OFF_TAKERS:
+		var p := players[team * TEAM_SIZE + slot]
 		if not p.sent_off:
 			return p
 	return keeper_of(team)
@@ -645,8 +649,9 @@ func _start_restart(type: Restart, team: int, spot: Vector3) -> void:
 			for p in players:
 				if p.sent_off:
 					continue
-				var table := KICK_OFF_OWN if p.team == team else KICK_OFF_OTHER
-				var spot_2d := table[p.role]
+				var table := Formation.KICK_OFF_OWN if p.team == team \
+						else Formation.KICK_OFF_OTHER
+				var spot_2d: Vector2 = table[formations[p.team]][p.slot]
 				p.auto_move = true
 				p.auto_target = to_pitch(p.team, spot_2d.x, spot_2d.y)
 		Restart.GOAL_KICK:
@@ -1920,7 +1925,7 @@ func _roll_attributes(p: PlayerSim) -> void:
 	a.shooting = 0.6 + rng.randf_range(-0.12, 0.12)
 	a.stamina = 0.6 + rng.randf_range(-0.12, 0.12)
 	a.handling = 0.6 + rng.randf_range(-0.12, 0.12)
-	if p.role == PlayerSim.Role.FORWARD_LEFT or p.role == PlayerSim.Role.FORWARD_RIGHT:
+	if Formation.is_forward(p.role):
 		a.shooting += 0.1
 		a.pace += 0.05
 	# These follow from what has been rolled.

@@ -22,6 +22,14 @@ func team(id: String) -> TeamData:
 	return null
 
 
+## Makes a team play in another formation for the rest of this competition.
+## The team it came from, which other matches use as well, stays as it is.
+func take_formation(id: String, kind: Formation.Kind) -> void:
+	for i in teams.size():
+		if teams[i].id == id:
+			teams[i] = teams[i].in_formation(kind)
+
+
 func has_team(id: String) -> bool:
 	return team(id) != null
 

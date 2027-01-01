@@ -24,7 +24,7 @@ extends SceneTree
 ## them in an hour, and --load prints the report for all of them.
 ##
 ## The two teams of a match for a rating are alike to the last player: every
-## rating of everybody is MIDDLE, except the one of the row, which all five of
+## rating of everybody is MIDDLE, except the one of the row, which all six of
 ## the team in question have at LOW or at HIGH. That team is team 0 in its
 ## even matches and team 1 in the odd ones. Every match has a seed of its own,
 ## and the simulation is deterministic: two runs print the same report unless

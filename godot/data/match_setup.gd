@@ -116,7 +116,7 @@ func free_slot(team: int) -> String:
 
 
 ## The match, ready for its first tick: the players have the ratings of the
-## five who play for each team.
+## six who play for each team.
 func create_sim() -> MatchSim:
 	var sim := MatchSim.new(seed_value if seed_value >= 0 else randi())
 	if ground != null:
@@ -127,9 +127,10 @@ func create_sim() -> MatchSim:
 	sim.needs_winner = needs_winner
 	sim.extra_half_seconds = half_seconds / 3.0
 	for team in 2:
-		var five := teams[team].line_up()
-		for role in mini(five.size(), MatchSim.TEAM_SIZE):
-			sim.players[team * MatchSim.TEAM_SIZE + role].attributes = five[role].attributes.copy()
+		sim.set_formation(team, teams[team].formation)
+		var six := teams[team].line_up()
+		for slot in mini(six.size(), MatchSim.TEAM_SIZE):
+			sim.players[team * MatchSim.TEAM_SIZE + slot].attributes = six[slot].attributes.copy()
 		sim.set_human(team, is_human(team))
 		sim.brains[team].set_level(
 				clampi(levels[team], 0, TeamBrain.Level.size() - 1) as TeamBrain.Level)

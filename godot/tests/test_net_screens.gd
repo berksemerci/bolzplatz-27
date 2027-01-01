@@ -42,6 +42,19 @@ func _pump(lobbies: Array[NetLobbyScreen], done: Callable, frames := 3000) -> bo
 	return false
 
 
+## What is said in the line of this name, out of all lines of a match.
+func _said(lines: PackedStringArray, line: String) -> String:
+	return lines[NetLobbyScreen.LINES.find(line)]
+
+
+## What the other side, which only looks on, reads in all its lines.
+func _shown(lobby: NetLobbyScreen) -> PackedStringArray:
+	var shown := PackedStringArray()
+	for value in lobby.values:
+		shown.append(value.text)
+	return shown
+
+
 ## Two screens on which a match is agreed, the host's first, joined by a way
 ## inside the program.
 func _lobbies() -> Array[NetLobbyScreen]:
@@ -227,8 +240,9 @@ func test_one_hosts_and_the_other_joins() -> void:
 	check(_pump(lobbies, _met(lobbies)), "the two meet over 127.0.0.1")
 	check(_words(host).contains("The other side is here") and _words(host).contains(" ms"),
 			"both are told so, and how long the line is: %s" % host.status.text)
-	check(other.values[0].text == host.database.teams[host.home.index].name
-			and other.values[1].text == host.database.teams[host.away.index].name,
+	var read := _shown(other)
+	check(_said(read, "Home team") == host.database.teams[host.home.index].name
+			and _said(read, "Away team") == host.database.teams[host.away.index].name,
 			"the other one sees the teams the host picked")
 	host.toggle_ready()
 	other.toggle_ready()
@@ -315,11 +329,10 @@ func test_the_host_picks_the_match_and_the_other_side_sees_it() -> void:
 	check(_pump(lobbies, _met(lobbies), 200), "the two meet")
 	check(other.values.size() == NetLobbyScreen.LINES.size(), "the other side has every line")
 	var first := NetLobbyScreen.describe(host.session.offer, 1)
-	var shown := PackedStringArray()
-	for value in other.values:
-		shown.append(value.text)
-	check(shown == first and shown[3] == "The away team" and shown[4] == "Against you"
-			and shown[5] == NetLobbyScreen.NO_COMPUTER,
+	var shown := _shown(other)
+	check(shown == first and _said(shown, "You play") == "The away team"
+			and _said(shown, "Other side") == "Against you"
+			and _said(shown, "Computer") == NetLobbyScreen.NO_COMPUTER,
 			"and reads the match from them: %s" % [shown])
 	check(not Ui.focusable(host).has(host.level),
 			"with a person in each team there is no computer to set")
@@ -341,16 +354,18 @@ func test_the_host_picks_the_match_and_the_other_side_sees_it() -> void:
 			"two who play together set how well the computer plays")
 	host.level.step(1)
 	var seen := func() -> bool:
-		return other.values[0].text == host.database.teams[host.home.index].name \
-				and other.values[6].text == host.half.text() and not other.session.ready
+		var now := _shown(other)
+		return _said(now, "Home team") == host.database.teams[host.home.index].name \
+				and _said(now, "Half length") == host.half.text() and not other.session.ready
 	_pump(lobbies, seen, 200)
-	shown.clear()
-	for value in other.values:
-		shown.append(value.text)
-	check(shown[0] == host.database.teams[host.home.index].name and shown[3] == "The away team"
-			and shown[2] == host.ground.text() and shown[4] == "With you"
-			and shown[5] == host.level.text() and shown[6] == host.half.text()
-			and shown[7] == host.decider.text(),
+	shown = _shown(other)
+	check(_said(shown, "Home team") == host.database.teams[host.home.index].name
+			and _said(shown, "You play") == "The away team"
+			and _said(shown, "Ground") == host.ground.text()
+			and _said(shown, "Other side") == "With you"
+			and _said(shown, "Computer") == host.level.text()
+			and _said(shown, "Half length") == host.half.text()
+			and _said(shown, "If it is level") == host.decider.text(),
 			"what the host changes, the other side sees: %s" % [shown])
 	check(not other.session.ready and not host.session.other_ready
 			and other.ready_button.text == "Ready",
@@ -370,6 +385,79 @@ func test_the_host_picks_the_match_and_the_other_side_sees_it() -> void:
 			"at the ground the host picked")
 	check(play != null and play.sim.people_count(1) == 2 and play.sim.people_count(0) == 0
 			and play.setup.title == "Network match", "and is the match that was agreed")
+	_tidy(lobbies)
+
+
+func test_the_host_picks_the_formations_as_well() -> void:
+	var lobbies := _lobbies()
+	var host := lobbies[0]
+	var other := lobbies[1]
+	check(_pump(lobbies, _met(lobbies), 200), "the two meet")
+	var teams := host.database.teams
+	var before := teams.map(func(team: TeamData) -> Dictionary: return team.to_dict())
+	var choosers: Array[UiChooser] = [host.home_formation, host.away_formation]
+	for side in 2:
+		var usual := Formation.NAMES[teams[[host.home, host.away][side].index].formation]
+		check(choosers[side].text() == usual and Ui.reachable(host.home).has(choosers[side]),
+				"side %d starts in the formation its team is known for, %s" % [side, usual])
+	other.toggle_ready()
+	_pump(lobbies, func() -> bool: return host.session.other_ready, 200)
+	for side in 2:
+		choosers[side].step(1 + side)
+	var seen := func() -> bool:
+		return _said(_shown(other), "Home formation") == choosers[0].text() \
+				and _said(_shown(other), "Away formation") == choosers[1].text()
+	check(_pump(lobbies, seen, 200),
+			"the other side sees what the host picks: %s" % [_shown(other)])
+	check(not other.session.ready and not host.session.other_ready,
+			"and is asked again, because it is another match")
+	check(NetLobbyScreen.remembered.get("home_formation") == choosers[0].index
+			and NetLobbyScreen.remembered.get("away_formation") == choosers[1].index,
+			"the formations are remembered")
+	var again := NetLobbyScreen.new()
+	again.session = NetSession.new(MemoryTransport.pair()[0], true, VERSION)
+	again.ensure_built()
+	check(again.home_formation.index == choosers[0].index
+			and again.away_formation.index == choosers[1].index, "and offered the next time")
+	again.free()
+
+	host.toggle_ready()
+	other.toggle_ready()
+	var started := {}
+	var both_started := func() -> bool:
+		for lobby in lobbies:
+			if lobby.started and not started.has(lobby):
+				started[lobby] = NetPlay.current
+		return started.size() == 2
+	check(_pump(lobbies, both_started, 300), "both ready: the match starts")
+	for side in 2:
+		var wanted := teams[[host.home, host.away][side].index].in_formation(
+				choosers[side].index as Formation.Kind)
+		for lobby in lobbies:
+			var team := lobby.session.offer.teams[side]
+			check(team.formation == wanted.formation and range(MatchSim.TEAM_SIZE).all(
+					func(slot: int) -> bool:
+						return team.players[slot].name == wanted.players[slot].name),
+					"side %d: both play the six of %s" % [side, choosers[side].text()])
+	for i in teams.size():
+		check(teams[i].to_dict() == before[i], "%s themselves are as they were" % teams[i].name)
+	_tidy(lobbies)
+
+	lobbies = _lobbies()
+	host = lobbies[0]
+	teams = host.database.teams
+	host.home_formation.step(1)
+	host.away_formation.step(1)
+	var away := host.away_formation.index
+	host.home.step(-1)
+	check(host.home_formation.index == teams[host.home.index].formation
+			and host.away_formation.index == away,
+			"another team plays as it always does, and the other side as it was told")
+	host.home.step(1)
+	host.home.step(1)
+	check(host.home.index != host.away.index
+			and host.away_formation.index == teams[host.away.index].formation,
+			"so does the team that makes way because nobody plays himself")
 	_tidy(lobbies)
 
 
@@ -413,23 +501,32 @@ func test_a_match_is_described_as_each_side_sees_it() -> void:
 	offer.sides = PackedInt32Array([1, 0])
 	var host := NetLobbyScreen.describe(offer, 0)
 	var other := NetLobbyScreen.describe(offer, 1)
-	check(host.size() == NetLobbyScreen.LINES.size() and host[0] == database.teams[2].name
-			and host[1] == database.teams[3].name, "the teams are named")
-	check(host[3] == "The away team" and other[3] == "The home team",
+	check(host.size() == NetLobbyScreen.LINES.size()
+			and _said(host, "Home team") == database.teams[2].name
+			and _said(host, "Away team") == database.teams[3].name, "the teams are named")
+	check(_said(host, "Home formation") == Formation.NAMES[database.teams[2].formation]
+			and _said(host, "Away formation") == Formation.NAMES[database.teams[3].formation]
+			and database.teams[2].formation != database.teams[3].formation,
+			"each with the formation it plays in")
+	check(_said(host, "You play") == "The away team"
+			and _said(other, "You play") == "The home team",
 			"each side reads which team is its own")
-	check(host[4] == "Against you" and other[4] == "Against you" and host[5] == "Does not play",
+	check(_said(host, "Other side") == "Against you"
+			and _said(other, "Other side") == "Against you"
+			and _said(host, "Computer") == "Does not play",
 			"and that the other one plays against it")
-	check(host[6] == "0:45" and host[7] == QuickMatchScreen.DECIDER_NAMES[0],
+	check(_said(host, "Half length") == "0:45"
+			and _said(host, "If it is level") == QuickMatchScreen.DECIDER_NAMES[0],
 			"a length without a name is given in minutes and seconds")
 	offer.sides = PackedInt32Array([0, 0])
 	offer.levels = [2, 4]
 	offer.half_seconds = QuickMatchScreen.HALF_SECONDS[0]
 	offer.needs_winner = true
 	other = NetLobbyScreen.describe(offer, 1)
-	check(other[3] == "The home team" and other[4] == "With you"
-			and other[5] == QuickMatchScreen.LEVEL_NAMES[4]
-			and other[6] == QuickMatchScreen.HALF_NAMES[0]
-			and other[7] == QuickMatchScreen.DECIDER_NAMES[1],
+	check(_said(other, "You play") == "The home team" and _said(other, "Other side") == "With you"
+			and _said(other, "Computer") == QuickMatchScreen.LEVEL_NAMES[4]
+			and _said(other, "Half length") == QuickMatchScreen.HALF_NAMES[0]
+			and _said(other, "If it is level") == QuickMatchScreen.DECIDER_NAMES[1],
 			"two who play together read how well the computer plays: %s" % [other])
 	var own := NetLobbyScreen.own_addresses()
 	var plain := own.size() <= NetLobbyScreen.MOST_ADDRESSES

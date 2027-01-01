@@ -24,15 +24,12 @@ extends RefCounted
 ## match was tuned with.
 enum Level { BEGINNER, EASY, NORMAL, HARD, EXPERT }
 
-## Positions by role as (towards the opponent's goal, to the right) when the
-## ball is on the centre spot.
-const DEFEND: Array[Vector2] = [
-	Vector2(-19.0, 0.0), Vector2(-11.0, -4.0), Vector2(-11.0, 4.0),
-	Vector2(-3.0, -5.0), Vector2(-3.0, 5.0)]
-const ATTACK: Array[Vector2] = [
-	Vector2(-19.0, 0.0), Vector2(-5.0, -4.5), Vector2(-5.0, 4.5),
-	Vector2(8.0, -5.5), Vector2(9.0, 4.5)]
-
+## How far the places of a formation move with the ball, as shares of its way
+## from the centre spot, up the pitch and across it. A midfielder goes further
+## along with it than the others, and so does the one of three defenders who
+## steps up while his team has the ball.
+const FOLLOWS := Vector2(0.45, 0.3)
+const MIDDLE_FOLLOWS := Vector2(0.5, 0.35)
 ## A goalkeeper who goes the right way gets to a soft penalty in the corner,
 ## but not to a hard one.
 const PENALTY_DIVE_SPEED := 2.6
@@ -730,13 +727,17 @@ func _move_to(p: PlayerSim, target: Vector3, sprint: bool, slow_down := true) ->
 
 ## Where the player should be when he is not involved with the ball.
 func _anchor(sim: MatchSim, p: PlayerSim, attacking: bool) -> Vector3:
-	var base := ATTACK[p.role] if attacking else DEFEND[p.role]
+	var places: Array = (Formation.ATTACK if attacking else Formation.DEFEND)[sim.formations[team]]
+	var base: Vector2 = places[p.slot]
 	var dir := sim.attack_dir[team]
-	var forward := base.x + sim.ball.position.x * dir * 0.45
-	var right := base.y + sim.ball.position.z * dir * 0.3
-	var is_forward := p.role == PlayerSim.Role.FORWARD_LEFT \
-			or p.role == PlayerSim.Role.FORWARD_RIGHT
-	if attacking and is_forward and sim.controller >= 0 and sim.controller != p.id:
+	var follows := FOLLOWS
+	if p.role == PlayerSim.Role.MIDFIELDER \
+			or (attacking and p.role == PlayerSim.Role.DEFENDER_MIDDLE):
+		follows = MIDDLE_FOLLOWS
+	var forward := base.x + sim.ball.position.x * dir * follows.x
+	var right := base.y + sim.ball.position.z * dir * follows.y
+	if attacking and Formation.is_forward(p.role) and sim.controller >= 0 \
+			and sim.controller != p.id:
 		# Offer a pass ahead of the player on the ball, and away from him.
 		var carrier := sim.players[sim.controller]
 		var carrier_right := carrier.position.z * dir

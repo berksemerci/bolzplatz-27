@@ -27,21 +27,25 @@ const RUN_FIELD := 34.0
 ## Where the other one is, as seen from him.
 const CHASER := Vector3(1.9, 0.0, -3.1)
 ## Where a team stands, from the left, and the camera in front of it.
-const LINE: Array[Vector3] = [Vector3(-1.5, 0.0, 2.62), Vector3(-0.75, 0.0, 2.8),
-	Vector3(0.0, 0.0, 3.0), Vector3(0.75, 0.0, 2.8), Vector3(1.5, 0.0, 2.62)]
+const LINE: Array[Vector3] = [Vector3(-2.09, 0.0, 2.55), Vector3(-1.22, 0.0, 2.8),
+	Vector3(-0.4, 0.0, 2.95), Vector3(0.4, 0.0, 2.95), Vector3(1.22, 0.0, 2.8),
+	Vector3(2.09, 0.0, 2.55)]
 const LINE_EYE := Vector3(0.0, 1.45, 11.2)
-const LINE_AIM := Vector3(0.0, 0.33, 2.0)
-const LINE_FIELD := 23.5
+const LINE_AIM := Vector3(0.0, 0.16, 2.0)
+const LINE_FIELD := 26.0
 ## The same for two captains, who stand in the right half of the picture.
 const PAIR: Array[Vector3] = [Vector3(0.08, 0.0, 2.9), Vector3(1.6, 0.0, 2.9)]
 const PAIR_BALL := Vector3(0.84, 0.0, 3.2)
 const PAIR_EYE := Vector3(-0.3, 1.25, 10.2)
-const PAIR_AIM := Vector3(-0.1, 0.48, 2.0)
+const PAIR_AIM := Vector3(-0.1, 0.37, 2.0)
 const PAIR_FIELD := 24.0
 ## In a window lower than this, in units of the interface, those who stand are
 ## drawn smaller and further up: what is written below them needs more of it.
 const ROOMY_HEIGHT := 680.0
 const SMALLEST_SHARE := 0.78
+## What stays where it is then, as a share of the way from the middle of the
+## picture to its upper edge: the heads, close below the name of the screen.
+const HEADS := 0.78
 ## The camera over an empty ground.
 const EMPTY_EYE := Vector3(-11.0, 1.7, 8.0)
 const EMPTY_AIM := Vector3(8.0, 2.4, -14.0)
@@ -314,14 +318,14 @@ func _look(from: Vector3, at: Vector3, field: float, distance: float) -> void:
 	_lens.dof_blur_far_distance = distance + BLUR_BEHIND
 
 
-## Shrinks the picture towards its upper edge, by turning the camera down with
-## a wider field.
+## Shrinks the picture towards the heads, by turning the camera down with a
+## wider field.
 func _make_room_below() -> void:
 	if _share >= 1.0:
 		return
 	var half := tan(deg_to_rad(camera.fov) * 0.5) / _share
 	camera.fov = rad_to_deg(atan(half)) * 2.0
-	camera.rotate_object_local(Vector3.RIGHT, -atan((1.0 - _share) * half))
+	camera.rotate_object_local(Vector3.RIGHT, -atan((1.0 - _share) * half * HEADS))
 
 
 ## Gives the picture as many pixels as the window has.

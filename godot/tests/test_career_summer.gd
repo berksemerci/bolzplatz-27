@@ -63,7 +63,7 @@ func _everybody(career: Career) -> Array[CareerPlayer]:
 	return result
 
 
-## Checks that every team has eight players it can play with: a goalkeeper
+## Checks that every team has nine players it can play with: a goalkeeper
 ## first, and no two with one number or one name.
 func _check_squads(career: Career, when: String) -> void:
 	var sound := true
@@ -74,11 +74,12 @@ func _check_squads(career: Career, when: String) -> void:
 		for member in career.squad(team.id):
 			names[member.data.name] = true
 			numbers[member.data.number] = true
-		if team.players.size() != 8 or team.problem() != "" or names.size() != 8 \
-				or numbers.size() != 8 or not team.players[0].is_keeper():
+		var size := TeamDatabase.SQUAD_SIZE
+		if team.players.size() != size or team.problem() != "" or names.size() != size \
+				or numbers.size() != size or not team.players[0].is_keeper():
 			sound = false
 			said = "%s: %s" % [team.name, team.problem()]
-	check(sound, "%s every team has eight players with a goalkeeper first (%s)" % [when, said])
+	check(sound, "%s every team has nine players with a goalkeeper first (%s)" % [when, said])
 
 
 ## The first of these who plays this position, or null.
@@ -130,11 +131,11 @@ func test_a_summer_is_walked_step_by_step() -> void:
 		stopping += 1 if last else 0
 		changed += 1 if member.rating_change() != 0.0 else 0
 	check(older, "everybody is a year older but those who stop")
-	check(written and changed == 256 - stopping,
+	check(written and changed == Career.TEAM_COUNT * TeamDatabase.SQUAD_SIZE - stopping,
 			"and how he changed is written down (%d changed, %d stop)" % [changed, stopping])
 	var report := career.development_report()
-	check(report.size() == 8 and report[0].rating_change() > 0.0
-			and report[7].rating_change() < 0.0, "the squad has those who grew and those who lost")
+	check(report.size() == TeamDatabase.SQUAD_SIZE and report[0].rating_change() > 0.0
+			and report[-1].rating_change() < 0.0, "the squad has those who grew and those who lost")
 	for i in range(1, report.size()):
 		check(report[i - 1].rating_change() >= report[i].rating_change(),
 				"who gained most comes first (%+.3f)" % report[i].rating_change())
@@ -298,7 +299,7 @@ func test_who_is_thirty_five_stops_and_a_youngster_of_the_same_position_follows(
 	check_between(float(stopped), 20.0, 80.0, "in ten summers some in every part of the town stop")
 
 
-func test_squads_stay_at_eight_with_a_goalkeeper() -> void:
+func test_squads_stay_at_nine_with_a_goalkeeper() -> void:
 	var career := _career(7)
 	for year in 12:
 		_play_on(career)
@@ -310,7 +311,7 @@ func test_squads_stay_at_eight_with_a_goalkeeper() -> void:
 		var said := ""
 		for team in career.teams:
 			var squad := career.squad(team.id)
-			var kinds: Array[int] = [0, 0, 0]
+			var kinds: Array[int] = [0, 0, 0, 0]
 			for member in squad:
 				kinds[member.group()] += 1
 			if team.id == OWN:
@@ -318,20 +319,24 @@ func test_squads_stay_at_eight_with_a_goalkeeper() -> void:
 					lined_up = false
 					said = team.name
 				continue
-			if kinds != Development.SQUAD or squad != Development.best_order(squad) \
-					or squad[1].group() != CareerPlayer.Group.DEFENDER \
-					or squad[2].group() != CareerPlayer.Group.DEFENDER \
-					or squad[3].group() != CareerPlayer.Group.FORWARD \
-					or squad[4].group() != CareerPlayer.Group.FORWARD:
+			if kinds != Development.SQUAD \
+					or squad != Development.best_order(squad, team.formation) \
+					or team.formation != TeamDatabase.usual_formation(team.id):
 				lined_up = false
 				said = "%s %s" % [team.name, kinds]
-		check(lined_up, "season %d: every other team has two goalkeepers, three defenders and "
-				% career.season.number + "three forwards, and its best five start (%s)" % said)
+			for slot in MatchSim.TEAM_SIZE:
+				if squad[slot].group() != CareerPlayer.group_of(team.role_at(slot)):
+					lined_up = false
+					said = "%s, place %d" % [team.name, slot]
+		check(lined_up, "season %d: every other team has two goalkeepers, three defenders, a "
+				% career.season.number + "midfielder and three forwards, and its best six start in "
+				+ "the formation it is known for (%s)" % said)
 	_check_squads(career, "after twelve summers")
 	var keys := {}
 	for member in _everybody(career):
 		keys[member.id] = true
-	check(keys.size() == 256, "and everybody has a key of his own")
+	check(keys.size() == Career.TEAM_COUNT * TeamDatabase.SQUAD_SIZE,
+			"and everybody has a key of his own")
 
 
 func test_a_newcomer_has_to_be_given_a_place() -> void:
@@ -376,6 +381,26 @@ func test_a_newcomer_has_to_be_given_a_place() -> void:
 	check(cautious.advance(false) == Career.Stage.OFFERS and _keys(cautious.squad()) == before
 			and cautious.newcomers().is_empty(),
 			"and if the person takes nobody, everybody keeps his place")
+
+
+func test_a_newcomer_starts_only_if_nobody_fits_better() -> void:
+	var career := _career(2)
+	_to_stage(career, Career.Stage.NEWCOMERS)
+	for formation: Formation.Kind in Formation.Kind.values():
+		for slot in range(1, MatchSim.TEAM_SIZE):
+			var one := _copy(career)
+			one.set_formation(formation)
+			var newcomer := one.newcomers()[0]
+			var kind := CareerPlayer.group_of(one.own_team().role_at(slot))
+			var fitting := _of_kind(one.squad().slice(MatchSim.TEAM_SIZE), kind)
+			if newcomer.group() == kind:
+				fitting.append(newcomer)
+			fitting.sort_custom(Development.is_better)
+			check(one.sign(newcomer, one.squad()[slot]), "somebody who starts is let go")
+			var starts := one.squad()[slot]
+			check(starts == (fitting[0] if not fitting.is_empty() else newcomer)
+					and one.squad().has(newcomer), "%s, place %d: the best who fits has his place"
+					% [Formation.NAMES[formation], slot])
 
 
 func test_the_squad_keeps_a_goalkeeper() -> void:
@@ -427,12 +452,15 @@ func test_the_career_takes_the_newcomers_who_are_worth_it() -> void:
 	var summers := 0
 	var taken := 0
 	var passed_over := 0
+	var positions := {}
 	for year in 14:
 		_to_stage(career, Career.Stage.NEWCOMERS)
 		summers += 1
 		var squad := career.squad()
 		var before := _keys(squad)
 		var arrivals := career.newcomers()
+		for newcomer in arrivals:
+			positions[int(newcomer.data.role)] = true
 		var plan := career.suggested_signings()
 		var cautious := _copy(career)
 		check(cautious.advance(false) == Career.Stage.OFFERS
@@ -454,18 +482,22 @@ func test_the_career_takes_the_newcomers_who_are_worth_it() -> void:
 				if member.group() == leaves.group() and Development.is_better(member, leaves):
 					better += 1
 			if newcomer.group() != leaves.group() or newcomer.value() <= leaves.value() \
-					or better < Development.PLAYING[leaves.group()]:
+					or better < Development.playing(career.own_team().formation)[leaves.group()]:
 				sound = false
 				said = "%s (%.3f) for %s (%.3f), %d better" % [newcomer.data.name,
 						newcomer.value(), leaves.data.name, leaves.value(), better]
 		for newcomer in arrivals:
 			if not after.has(newcomer):
 				passed_over += 1
-		check(sound and after.size() == 8, "summer %d: a newcomer is taken for somebody of his "
-				% summers + "kind who is worth less and does not play (%s)" % said)
+		check(sound and after.size() == TeamDatabase.SQUAD_SIZE,
+				"summer %d: a newcomer is taken for somebody of his " % summers
+				+ "kind who is worth less and does not play (%s)" % said)
 		career.finish_summer()
 	check(taken >= 3 and passed_over >= 5, "in fourteen summers %d were taken for somebody "
 			% taken + "who stayed, and %d went home" % passed_over)
+	check(positions.size() == PlayerSim.Role.MIDFIELDER + 1
+			and positions.keys().max() == PlayerSim.Role.MIDFIELDER,
+			"and there was somebody for every position (%s)" % [positions.keys()])
 	_check_squads(career, "after fourteen summers of defaults")
 
 
@@ -558,7 +590,7 @@ func test_an_offer_that_is_accepted_is_a_swap() -> void:
 			came = entry
 		if entry["id"] == offer.yours.id:
 			went = entry
-	check((here >= 5 and came.is_empty()) or (came.get("first") == 2
+	check((here >= MatchSim.TEAM_SIZE and came.is_empty()) or (came.get("first") == 2
 			and came.get("matches") == offer.theirs.season_matches),
 			"who came counts for his new team from the second season on")
 	check(went.is_empty() or (went.get("last") == 1 and went.get("matches") == matches),

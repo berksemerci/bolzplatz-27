@@ -18,7 +18,7 @@ var passes: Array[int] = [0, 0]
 var fouls: Array[int] = [0, 0]
 var yellow_cards: Array[int] = [0, 0]
 var red_cards: Array[int] = [0, 0]
-## For each team how often each of the five who started won the ball off the
+## For each team how often each of the six who started won the ball off the
 ## other one, in the order in which they lined up. Empty in a result that was
 ## saved before anybody counted it.
 var balls_won: Array[PackedInt32Array] = [PackedInt32Array(), PackedInt32Array()]
@@ -96,9 +96,9 @@ static func from_sim(sim: MatchSim, setup: MatchSetup) -> MatchResult:
 		var scorer := ""
 		var id: int = goal["player"]
 		if id >= 0:
-			var five := setup.teams[id / MatchSim.TEAM_SIZE].line_up()
-			if id % MatchSim.TEAM_SIZE < five.size():
-				scorer = five[id % MatchSim.TEAM_SIZE].name
+			var six := setup.teams[id / MatchSim.TEAM_SIZE].line_up()
+			if id % MatchSim.TEAM_SIZE < six.size():
+				scorer = six[id % MatchSim.TEAM_SIZE].name
 		result.goals.append({"minute": goal["minute"], "team": goal["team"],
 				"scorer": scorer, "own_goal": goal["own_goal"]})
 	return result

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 class_name BudgetMeter
 extends HBoxContainer
-## Shows what a team has left of its budget (see TeamBudget): for the five who
+## Shows what a team has left of its budget (see TeamBudget): for the six who
 ## start and for the bench a bar that fills as points are spent, and the
 ## points that are left. What is overdrawn is red. A team without a limit
 ## says so instead.
@@ -20,7 +20,7 @@ var _blocks: Array[Control] = []
 func _init() -> void:
 	add_theme_constant_override(&"separation", 22)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for title: String in ["Five who start", "Bench"]:
+	for title: String in ["Six who start", "Bench"]:
 		var block := Ui.column(1)
 		add_child(block)
 		_blocks.append(block)

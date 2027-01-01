@@ -145,14 +145,14 @@ func test_level_extra_time_is_followed_by_a_shootout() -> void:
 func test_the_best_shot_takes_the_first_penalty() -> void:
 	var sim := _short_match(4, true)
 	sim.players[2].attributes.shooting = 0.95
-	sim.players[8].attributes.shooting = 0.95
+	sim.players[10].attributes.shooting = 0.95
 	var events := _play_until(sim, func() -> bool:
 		return sim.shootout_taken[0] + sim.shootout_taken[1] >= 2)
 	var first := {}
 	for event in events:
 		if event["type"] == &"shootout_kick" and not first.has(event["team"]):
 			first[event["team"]] = event["player"]
-	check(first.get(0, -1) == 2 and first.get(1, -1) == 8,
+	check(first.get(0, -1) == 2 and first.get(1, -1) == 10,
 			"each team's best shot goes first (%s)" % [first])
 
 

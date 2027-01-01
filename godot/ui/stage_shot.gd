@@ -8,6 +8,9 @@ extends RefCounted
 ## stands side by side; the captains of two teams wait for the match.
 enum Act { EMPTY, RUN, LINE_UP, DUEL }
 
+## The place of the one who stands for his team: a forward.
+const CAPTAIN := 5
+
 var act := Act.EMPTY
 var ground: GroundData
 ## As GroundData.Daytime counts, or -1 for the usual time of the ground.
@@ -27,16 +30,16 @@ func _init(what := Act.EMPTY, where: GroundData = null, when := -1) -> void:
 static func run(home: TeamData, away: TeamData, where: GroundData, when := -1) -> StageShot:
 	var shot := StageShot.new(Act.RUN, where, when)
 	var kits := MatchSetup.new(home, away).kits()
-	shot._add(kits[0], home, 4)
+	shot._add(kits[0], home, CAPTAIN)
 	shot._add(kits[1], away, 2)
 	return shot
 
 
-## The five of a team who play, with the keeper at the end of the line.
+## The six of a team who play, with the keeper at the end of the line.
 static func line_up(team: TeamData, where: GroundData, when := -1) -> StageShot:
 	var shot := StageShot.new(Act.LINE_UP, where, when)
 	var kit: Dictionary = MatchSetup.new(team, team).kits()[0]
-	for place: int in [1, 3, 4, 2, 0]:
+	for place: int in [1, 4, 3, 5, 2, 0]:
 		shot._add(kit, team, place)
 	return shot
 
@@ -46,7 +49,7 @@ static func duel(setup: MatchSetup, where: GroundData, when := -1) -> StageShot:
 	var shot := StageShot.new(Act.DUEL, where, when)
 	var kits := setup.kits()
 	for side in 2:
-		shot._add(kits[side], setup.teams[side], 4)
+		shot._add(kits[side], setup.teams[side], CAPTAIN)
 	return shot
 
 
@@ -67,10 +70,10 @@ func has_cast_of(other: StageShot) -> bool:
 
 
 func _add(kit: Dictionary, team: TeamData, place: int) -> void:
-	var five := team.line_up()
-	if not five.is_empty():
-		var at := mini(place, five.size() - 1)
-		people.append([kit, five[at], at == 0])
+	var six := team.line_up()
+	if not six.is_empty():
+		var at := mini(place, six.size() - 1)
+		people.append([kit, six[at], at == 0])
 
 
 ## What can be seen of somebody.

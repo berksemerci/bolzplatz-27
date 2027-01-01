@@ -48,7 +48,7 @@ func _init(at := 0) -> void:
 
 
 ## Shows a player. `as_role` is the position of the place he has among the
-## five who start, or -1 for the bench. Whoever joined the team for the
+## six who start, or -1 for the bench. Whoever joined the team for the
 ## season with this number is called new, unless it is the first one.
 func show_member(shown: CareerPlayer, as_role := -1, season_number := 0) -> void:
 	member = shown

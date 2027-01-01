@@ -4,7 +4,7 @@ This folder holds the new game. It is a [Godot 4](https://godotengine.org/)
 project written from scratch for Bolzplatz 27; it contains no code and no data
 from the 2006 game.
 
-> **Status:** complete for a first release, version 0.1.0. Five-a-side matches
+> **Status:** complete for a first release, version 0.1.0. Six-a-side matches
 > in a cage against the computer, with up to four people on one machine, or
 > over the network; a season, a cup, a career in which a ground is built up
 > from an empty lot, and editors for teams and grounds. The sound is made in
@@ -165,6 +165,7 @@ match those are the people at this machine.
   turn at the same goal by the outfield players from the best shot down and
   then the goalkeeper, until one team cannot be caught; after five each, the
   first pair of which only one goes in decides it.
+- Six in a team, in one of three formations, see [Formations](#formations).
 - A team AI for both teams and for the team-mates of a human player. It
   keeps the ball and passes it, shoots when a corner of the goal is open,
   and defends with one player on the ball and a second one between ball and
@@ -176,6 +177,50 @@ match those are the people at this machine.
 
 Not in yet: handball, substitutions, and music. There is no offside, as in the original.
 
+## Formations
+
+Two defenders and two forwards stand in front of every goalkeeper. What the
+fifth man does is what tells the three formations apart:
+
+| Formation | The fifth man | How it plays |
+|---|---|---|
+| 2-1-2 | a midfielder | He goes along with the ball further than the others and wins it most often. The usual one. |
+| 3-2 | a third defender | He stands behind the other two without the ball and steps up with it. The team has the ball longer, but only two in front to pass it to. |
+| 2-3 | a third forward | Always somebody free up front, and room behind for the other team. |
+
+Every formation has two small tables in `sim/formation.gd`: where the six stand
+while they have the ball and where while the others do, as if it lay on the
+centre spot. All places move along with the ball, and two more tables are for
+a kick-off. The team AI works the same with all of them: one man goes to the
+ball, one gets between it and the goal, and the others hold their places.
+
+They are not quite level with each other. The report plays each against each
+other, 103 matches a pairing, between teams that are equally good. Goals per
+match by which the first one won, with the standard error:
+
+| | Won | Drawn | Lost | Goals per match | Difference |
+|---|---|---|---|---|---|
+| 2-1-2 – 3-2 | 57 % | 18 % | 24 % | 1.69 : 1.16 | +0.53 ± 0.14 |
+| 2-1-2 – 2-3 | 48 % | 24 % | 28 % | 1.63 : 1.33 | +0.30 ± 0.14 |
+| 3-2 – 2-3 | 39 % | 27 % | 34 % | 1.50 : 1.23 | +0.27 ± 0.16 |
+
+So 2-1-2 is the safest choice when the computer leads the team, by about as
+much as a rating that is 0.05 to 0.1 higher is worth. How that is for somebody
+who plays himself has not been measured.
+
+Each of the thirty-two teams has a formation it usually plays. You pick yours
+before a quick match, when you set up your own team, and before every match of
+a season, a cup or a career; over the network each side picks its own. Nine are
+in a squad, and one of them at least is at home where the fifth man of another
+formation plays, so a change of formation is a change of that man: see
+[Teams](#teams).
+
+`tools/formation_report.gd` plays these matches and prints what came of them:
+
+```
+godot --headless --path . --script res://tools/formation_report.gd -- 24
+```
+
 ## Balance
 
 Attack and defence are tuned on matches the computer plays against itself.
@@ -186,12 +231,12 @@ that are as good as each other to within 0.05, a match has on average:
 |---|---|
 | Goals | 3.1 |
 | Shots | 20, of which 15 % are goals |
-| Passes | 182 |
+| Passes | 195 |
 | Fouls | 5.7 |
 | Yellow cards | 1.4 |
-| Red cards | 0.08, one in twelve matches |
+| Red cards | 0.12, one in nine matches |
 
-Three out of four penalties are scored (74 % of 300).
+Of 300 penalties 71 % are scored.
 
 `tools/balance_report.gd` plays such matches and prints these figures and
 more:
@@ -209,9 +254,9 @@ matches on grass there are:
 
 | Per match | Fine | Rain | Snow |
 |---|---|---|---|
-| Goals | 3.6 | 3.7 | 3.5 |
-| Shots | 21 | 21 | 19 |
-| Fouls | 5.6 | 5.6 | 4.9 |
+| Goals | 3.3 | 3.2 | 3.5 |
+| Shots | 20 | 19 | 20 |
+| Fouls | 6.0 | 5.2 | 5.3 |
 
 Neither end of the pitch is the better one to play towards. Whatever is left
 to chance on the pitch is rolled the way a team plays, so a match with the
@@ -275,13 +320,15 @@ came later:
 
 The goals are only known to within about 0.15 either way (the standard error;
 0.2 in the last three rows), so the order of the ratings in this table means
-little; that each of them helps is plain from both columns.
+little; that each of them helps is plain from both columns. The table is from
+the time when five were in a team and not six. What a rating does to a player
+has not changed since, but the figures of a match have a little.
 
 All together they are meant to tell a good team from a poor one without
-settling the match beforehand. The best team of the game, rated 0.22 above
-the worst, was to beat it in 65 to 75 % of their matches: over 600 of them
-it won 72 %, drew 18 % and lost 10 %, with 2.2 goals to 0.8. Two neighbours
-in the ranking are as good as level.
+settling the match beforehand. A team rated 0.2 above another was to beat it in
+65 to 75 % of their matches: over 120 of them it won 68 %, drew 25 % and lost
+7 %, with 2.1 goals to 0.7. Two neighbours in the ranking are as good as level.
+[Quick results](#quick-results) has the same for other gaps.
 
 `tools/ratings_report.gd` plays such matches and prints these figures and
 more; `tests/test_ratings.gd` puts each rating to the test in the situation it
@@ -331,40 +378,40 @@ level in the row, minus those of the level in the column:
 
 | | Beginner | Easy | Normal | Hard | Expert |
 |---|---|---|---|---|---|
-| **Beginner** | | −2.30 | −4.08 | −5.38 | −8.26 |
-| **Easy** | +2.30 | | −1.60 | −2.50 | −4.39 |
-| **Normal** | +4.08 | +1.60 | | −1.04 | −2.15 |
-| **Hard** | +5.38 | +2.50 | +1.04 | | −0.89 |
-| **Expert** | +8.26 | +4.39 | +2.15 | +0.89 | |
+| **Beginner** | | −1.18 | −2.01 | −3.95 | −4.72 |
+| **Easy** | +1.18 | | −1.16 | −2.80 | −2.74 |
+| **Normal** | +2.01 | +1.16 | | −0.85 | −2.14 |
+| **Hard** | +3.95 | +2.80 | +0.85 | | −0.90 |
+| **Expert** | +4.72 | +2.74 | +2.14 | +0.90 | |
 
 The same matches for the higher level of each pairing, with the standard
 error of the difference:
 
 | Pairing | Won | Drawn | Lost | Goals per match | Difference | Shots per match |
 |---|---|---|---|---|---|---|
-| Easy – Beginner | 70 | 6 | 4 | 3.74 : 1.44 | +2.30 ± 0.19 | 16.6 : 8.7 |
-| Normal – Beginner | 78 | 1 | 1 | 4.76 : 0.69 | +4.08 ± 0.24 | 21.0 : 6.1 |
-| Hard – Beginner | 80 | 0 | 0 | 5.80 : 0.42 | +5.38 ± 0.22 | 24.1 : 4.7 |
-| Expert – Beginner | 80 | 0 | 0 | 8.41 : 0.15 | +8.26 ± 0.27 | 37.7 : 2.3 |
-| Normal – Easy | 57 | 13 | 10 | 2.74 : 1.14 | +1.60 ± 0.21 | 12.5 : 7.0 |
-| Hard – Easy | 75 | 5 | 0 | 3.11 : 0.61 | +2.50 ± 0.16 | 15.7 : 5.5 |
-| Expert – Easy | 78 | 2 | 0 | 4.66 : 0.28 | +4.39 ± 0.23 | 21.6 : 3.7 |
-| Hard – Normal | 50 | 15 | 15 | 2.04 : 1.00 | +1.04 ± 0.20 | 13.8 : 7.5 |
-| Expert – Normal | 70 | 5 | 5 | 2.64 : 0.49 | +2.15 ± 0.20 | 18.1 : 4.9 |
-| Expert – Hard | 47 | 15 | 18 | 1.55 : 0.66 | +0.89 ± 0.18 | 14.0 : 6.5 |
+| Easy – Beginner | 56 | 14 | 10 | 2.20 : 1.02 | +1.18 ± 0.19 | 13.0 : 6.0 |
+| Normal – Beginner | 64 | 11 | 5 | 2.70 : 0.69 | +2.01 ± 0.18 | 17.3 : 4.8 |
+| Hard – Beginner | 77 | 2 | 1 | 4.21 : 0.26 | +3.95 ± 0.24 | 24.4 : 2.4 |
+| Expert – Beginner | 80 | 0 | 0 | 4.90 : 0.17 | +4.72 ± 0.24 | 26.9 : 2.9 |
+| Normal – Easy | 49 | 18 | 13 | 2.17 : 1.01 | +1.16 ± 0.20 | 12.4 : 7.3 |
+| Hard – Easy | 75 | 5 | 0 | 3.20 : 0.40 | +2.80 ± 0.16 | 18.1 : 4.4 |
+| Expert – Easy | 71 | 7 | 2 | 3.09 : 0.35 | +2.74 ± 0.20 | 19.8 : 4.2 |
+| Hard – Normal | 48 | 21 | 11 | 1.79 : 0.94 | +0.85 ± 0.16 | 12.3 : 7.1 |
+| Expert – Normal | 68 | 11 | 1 | 2.59 : 0.45 | +2.14 ± 0.17 | 15.4 : 6.6 |
+| Expert – Hard | 49 | 19 | 12 | 1.64 : 0.74 | +0.90 ± 0.16 | 13.9 : 8.7 |
 
 And how each level played, per match, over its matches against the four
 others:
 
 | | Beginner | Easy | Normal | Hard | Expert |
 |---|---|---|---|---|---|
-| Goals scored | 0.7 | 1.4 | 2.2 | 2.9 | 4.3 |
-| Goals conceded | 5.7 | 3.0 | 1.6 | 0.9 | 0.4 |
-| Shots | 5 | 8 | 11 | 15 | 23 |
-| Passes | 71 | 75 | 91 | 81 | 65 |
-| Passes that arrive | 82 % | 87 % | 88 % | 92 % | 95 % |
-| Share of the ball | 41 % | 43 % | 50 % | 54 % | 61 % |
-| Kick-ins given away | 3.0 | 3.1 | 2.6 | 2.5 | 2.7 |
+| Goals scored | 0.5 | 1.0 | 1.6 | 2.5 | 3.1 |
+| Goals conceded | 3.5 | 2.4 | 1.5 | 0.8 | 0.4 |
+| Shots | 4 | 7 | 11 | 16 | 19 |
+| Passes | 77 | 82 | 97 | 87 | 78 |
+| Passes that arrive | 82 % | 87 % | 90 % | 93 % | 96 % |
+| Share of the ball | 41 % | 44 % | 49 % | 55 % | 61 % |
+| Kick-ins given away | 2.7 | 2.7 | 2.1 | 2.3 | 2.8 |
 
 `tools/difficulty_report.gd` plays these matches and prints the tables:
 
@@ -415,7 +462,7 @@ his feet the other one.
   a **promising attack** is a yellow card. A second yellow card is a red one.
 - A player who is sent off walks off through the gate and watches from behind
   the fence, and his team plays on with one player less.
-- A team that has three of its five players sent off **forfeits the match**.
+- A team that has three of its six players sent off **forfeits the match**.
   It is over at once and lost by 3 : 0. If the other team had scored more
   than three goals, those stand; the goals of the team that forfeits do not
   count.
@@ -478,13 +525,14 @@ The game comes with thirty-two teams from the same invented town, from the
 Harbour Herons, rated 73, down to the weakest of the lowest division, rated 37.
 The teams, their colours and
 their players are made up for this game; none stands for a real club or a
-real person. Each has a squad of eight: five who play and three on the bench.
-A player has a position and ten ratings from 0 to 1: pace, acceleration,
-stamina, strength and jumping, and control, passing, shooting, heading and, for
-goalkeepers, handling. The match is played with the ratings of the five who
-start. A file from before there were strength, jumping and heading is read as
-it is: each of the three is made up from the ratings the player has, so that he
-is as good as he was.
+real person. Each has a formation and a squad of nine: six who play and three
+on the bench. A player has a position and ten ratings from 0 to 1: pace,
+acceleration, stamina, strength and jumping, and control, passing, shooting,
+heading and, for goalkeepers, handling. The match is played with the ratings of
+the six who start. A file from before there were strength, jumping and heading
+is read as it is: each of the three is made up from the ratings the player has,
+so that he is as good as he was. A file from the time of five in a team gets a
+midfielder who is as good as the others are on average.
 
 A team is a small JSON file. Teams that people make themselves are kept in
 the `teams` folder of the game's user data, one file for each team, and are
@@ -510,10 +558,11 @@ scoreboard (suggested from the name until they are set by hand) and the ground
 the team is at home at. "Kits" has shirt, shorts and socks of both kits, from a
 palette of thirty-two colours or mixed from hue, saturation and brightness. The
 kits are drawn as they are chosen, and a warning says when the two shirts look
-so much alike that there would be no kit to change into. "Squad" has the eight
-players. The first five start, in the order goalkeeper, two defenders, two
-forwards: a player has the position of his place, and two players change places
-with the arrows beside them, or with X on a gamepad. Each player has a screen
+so much alike that there would be no kit to change into. "Squad" has the nine
+players and the formation the team usually plays. The first six start, in the
+order goalkeeper, two defenders, the fifth man of the formation, two forwards: a
+player has the position of his place, and two players change places with the
+arrows beside them, or with X on a gamepad. Each player has a screen
 of his own for his name, his number (no number twice), the position of a
 substitute, his look (five complexions, eight hair styles and his own face or
 one of sixty others, shown on the figure of the match) and his ten ratings.
@@ -529,15 +578,15 @@ saved team can be chosen for a quick match at once.
 Names are typed on the keyboard. On a gamepad, A on a line of text opens a
 keyboard on the screen, and X draws a name at random.
 
-**The budget.** Ratings are not free. A player costs his rating, in points
-from 0 to 100, in the position that suits him best: a forward with the hands
-of a goalkeeper costs what the goalkeeper costs. The five who start may cost
-370 points together and the three on the bench 215, and a single rating goes
-from 20 to 95. That is what the best team of the game costs, rounded up (its
-five cost 368 points and its bench 210), so a team that spends everything has
-a rating of 74, a point above the Harbour Herons; the teams of the game go
-from 37 to 73. A new team starts at about 64 and has points left to give. The
-rule is in `data/team_budget.gd`.
+**The budget.** Ratings are not free. A player costs his rating, in points from
+0 to 100, in the position that suits him best: a forward with the hands of a
+goalkeeper costs what the goalkeeper costs. The six who start may cost 444
+points together and the three on the bench 215, and a single rating goes from
+20 to 95. That is a little more than the best team of the game costs (its six
+cost 439 points and its bench 209), so a team that spends everything has a
+rating of 74, a point above the Harbour Herons; the teams of the game go from
+37 to 73. A new team starts at about 64 and has points left to give. The rule
+is in `data/team_budget.gd`.
 
 "No limit on ratings" lifts the budget for a team, and its ratings then go
 from 1 to 99. Such a team is marked (`unlimited` in its file) and plays quick
@@ -659,16 +708,17 @@ makes a result from the ratings of the two teams instead, drawn so that it
 looks like one the simulation would have given them:
 
 - Each team gets fifteen chances, each a goal with the same probability. On
-  average a team scores `1.56 * exp(2.44 * lead - 1.17 * lead * lead)` goals, where
-  `lead` is its rating minus the rating of its opponent.
-- Every goal has a minute and a scorer from the five who play: nearly
-  always a forward, and of two forwards the better shot a little more often.
+  average a team scores `1.28 * exp(2.54 * lead - 0.93 * lead * lead)` goals,
+  where `lead` is its rating minus the rating of its opponent.
+- Every goal has a minute and a scorer from the six who play: nine times out of
+  ten a forward, now and then the midfielder, and of two forwards the better
+  shot a little more often.
 - Shots, passes, fouls, cards, the share of the ball and how often each of the
-  five wins it are drawn around what the simulation gives two teams that far
+  six wins it are drawn around what the simulation gives two teams that far
   apart.
 - Being at home helps as little as it does in the simulation: not at all.
-- In a shoot-out every penalty is scored three times out of four, as a
-  penalty is in a match.
+- In a shoot-out every penalty is scored three times out of four, about as
+  often as one in a match.
 
 The constants were fitted to 840 real matches the computer played against
 itself: 120 for each of seven gaps in rating, between the teams of the game
@@ -679,20 +729,20 @@ of the goal difference.
 
 | Gap in rating | | Goals | Won | Drawn | Lost | Spread |
 |---|---|---|---|---|---|---|
-| 0.00 | real | 1.52 : 1.62 | 33 % | 33 % | 34 % | 1.57 |
-| | quick | 1.59 : 1.54 | 39 % | 25 % | 36 % | 1.66 |
-| 0.05 | real | 1.82 : 1.27 | 49 % | 27 % | 24 % | 1.58 |
-| | quick | 1.75 : 1.37 | 47 % | 24 % | 29 % | 1.67 |
-| 0.10 | real | 1.99 : 1.18 | 55 % | 23 % | 22 % | 1.66 |
-| | quick | 1.96 : 1.21 | 56 % | 22 % | 22 % | 1.67 |
-| 0.15 | real | 2.22 : 1.07 | 66 % | 19 % | 15 % | 1.62 |
-| | quick | 2.21 : 1.04 | 65 % | 20 % | 15 % | 1.69 |
-| 0.20 | real | 2.17 : 0.95 | 64 % | 26 % | 10 % | 1.53 |
-| | quick | 2.42 : 0.91 | 72 % | 17 % | 11 % | 1.69 |
-| 0.30 | real | 3.15 : 0.70 | 91 % | 5 % | 4 % | 1.84 |
-| | quick | 2.91 : 0.68 | 85 % | 10 % | 5 % | 1.72 |
-| 0.40 | real | 3.34 : 0.46 | 94 % | 5 % | 1 % | 1.62 |
-| | quick | 3.44 : 0.48 | 93 % | 6 % | 2 % | 1.77 |
+| 0.00 | real | 1.29 : 1.21 | 39 % | 28 % | 33 % | 1.52 |
+| | quick | 1.30 : 1.26 | 37 % | 27 % | 35 % | 1.54 |
+| 0.05 | real | 1.50 : 1.17 | 45 % | 25 % | 30 % | 1.53 |
+| | quick | 1.44 : 1.12 | 45 % | 27 % | 29 % | 1.53 |
+| 0.10 | real | 1.73 : 0.98 | 57 % | 24 % | 19 % | 1.49 |
+| | quick | 1.63 : 0.98 | 53 % | 25 % | 22 % | 1.53 |
+| 0.15 | real | 1.67 : 0.93 | 52 % | 27 % | 22 % | 1.46 |
+| | quick | 1.85 : 0.84 | 62 % | 22 % | 16 % | 1.56 |
+| 0.20 | real | 2.06 : 0.68 | 68 % | 25 % | 7 % | 1.56 |
+| | quick | 2.06 : 0.74 | 70 % | 19 % | 11 % | 1.58 |
+| 0.30 | real | 2.54 : 0.63 | 87 % | 8 % | 5 % | 1.57 |
+| | quick | 2.51 : 0.55 | 82 % | 12 % | 5 % | 1.62 |
+| 0.40 | real | 3.08 : 0.34 | 96 % | 4 % | 0 % | 1.47 |
+| | quick | 3.05 : 0.40 | 91 % | 7 % | 2 % | 1.69 |
 
 The teams of the game are rated from 0.37 to 0.73: in the first season two
 teams of one division are at most 0.12 apart, the best and the worst of the
@@ -725,9 +775,10 @@ a season is saved, it offers to continue it or to start a new one in its
 place. From there the season is played from one screen with five sheets, whose
 names stand beside that of your team:
 
-- **Overview.** Your five at their ground, and below them whom they play next,
+- **Overview.** Your team at its ground, and below it whom you play next,
   where, when, in what weather and how good the two teams are, with the
-  buttons to play it. Beside that the top of the table and your place in it.
+  buttons to play it and the formation you play it in. Beside that the top of
+  the table and your place in it.
 - **Matchday.** The results of the matchday that was played last and the
   fixtures of the next one.
 - **League.** The table of your division, with your team and the places that
@@ -819,9 +870,9 @@ good as before. The age belongs to the career and not to the team file: outside
 a career no time passes. Whichever team you pick begins in the Third Division:
 its players keep their names, faces, positions and who is better than whom, but
 all their ratings are moved until the team is as good as the seven others there
-are on average, about 0.40. Between matches you decide which five start and
-where; a match counts for the five who start it, and goals are counted for the
-player and not for his name.
+are on average, about 0.40. Between matches you decide which six start, where,
+and in which formation; a match counts for the six who start it, and goals are
+counted for the player and not for his name.
 
 After the last matchday the summer comes in steps, and each can be left to
 the career:
@@ -830,7 +881,7 @@ the career:
   rated among the eight of its division: finish in the top two, in the top
   half or stay up. Below the Champions Division the first of these is to win
   promotion, and in the Third the last is to stay off the bottom. It is rated
-  by the best five it has, whoever is lined up. Now it hears whether it met
+  by the best six it has, whoever is lined up. Now it hears whether it met
   it.
 - **Development.** Everybody is a year older. Up to the age of 28 a player gets
   better in everything, the younger the faster: the first summer brings three
@@ -915,23 +966,23 @@ teams as a season starts:
 
 | Season | Mean | Spread | Lowest | Highest | Champions | First | Second | Third |
 |---|---|---|---|---|---|---|---|---|
-| 1 | 0.527 | 0.107 | 0.370 | 0.729 | 0.671 | 0.569 | 0.467 | 0.399 |
-| 10 | 0.522 | 0.110 | 0.328 | 0.737 | 0.663 | 0.561 | 0.467 | 0.397 |
-| 20 | 0.522 | 0.109 | 0.330 | 0.746 | 0.654 | 0.567 | 0.473 | 0.394 |
-| 30 | 0.527 | 0.110 | 0.326 | 0.738 | 0.667 | 0.563 | 0.478 | 0.398 |
-| 50 | 0.525 | 0.113 | 0.315 | 0.746 | 0.667 | 0.567 | 0.476 | 0.393 |
+| 1 | 0.525 | 0.107 | 0.372 | 0.729 | 0.670 | 0.567 | 0.466 | 0.398 |
+| 10 | 0.516 | 0.115 | 0.318 | 0.745 | 0.662 | 0.559 | 0.456 | 0.387 |
+| 20 | 0.515 | 0.109 | 0.329 | 0.726 | 0.652 | 0.555 | 0.466 | 0.386 |
+| 30 | 0.516 | 0.112 | 0.312 | 0.727 | 0.656 | 0.557 | 0.460 | 0.388 |
+| 50 | 0.517 | 0.109 | 0.316 | 0.730 | 0.653 | 0.556 | 0.468 | 0.391 |
 
 "Spread" is the standard deviation, and the last four columns are the means of
-the divisions. In no season of any career was a team rated below 0.21 or above
-0.86, and the best and the worst were between 0.306 and 0.531 apart. In the
-fifty seasons of a career 10.9 different teams win the Champions Division (8 to
-15), the most successful 14.7 times (10 to 23), and 24.1 of the thirty-two play
-in it (21 to 26). A team that comes up goes straight down again in 36 % of the
-cases. The team that rises most gains 0.25 within ten seasons, the one that
-falls most loses 0.27. Ratings ten seasons apart go together with r = 0.73,
-those of the first and the fiftieth season with r = 0.39. The five who start
-are 24.7 years old on average and the bench 22.1. Of each team 0.15 players
-stop in a summer; 0.84 youngsters come, and 0.60 players from another team. The
+the divisions. In no season of any career was a team rated below 0.22 or above
+0.84, and the best and the worst were between 0.289 and 0.536 apart. In the
+fifty seasons of a career 10.4 different teams win the Champions Division (7 to
+14), the most successful 14.9 times (10 to 22), and 23.9 of the thirty-two play
+in it (21 to 27). A team that comes up goes straight down again in 37 % of the
+cases. The team that rises most gains 0.24 within ten seasons, the one that
+falls most loses 0.29. Ratings ten seasons apart go together with r = 0.75,
+those of the first and the fiftieth season with r = 0.45. The six who start
+are 24.4 years old on average and the bench 22.2. Of each team 0.16 players
+stop in a summer; 0.95 youngsters come, and 0.62 players from another team. The
 best player of all careers was rated 0.94.
 
 The ages in the divisions stay what they are at the start. The share of the
@@ -941,25 +992,25 @@ many of the teams have none, one, two, three or more who are older:
 | Division | Season | Usual | Mean | None | One | Two | Three | More |
 |---|---|---|---|---|---|---|---|---|
 | Champions, 18 to 35 | 1 | 100 % | 26.4 | | | | | |
-| | 2 | 100 % | 27.0 | | | | | |
-| | 6 | 100 % | 27.6 | | | | | |
-| | 11 | 100 % | 27.8 | | | | | |
-| | 21 | 100 % | 27.4 | | | | | |
-| First, 18 to 29 | 1 | 80 % | 25.2 | 22 % | 24 % | 26 % | 28 % | 0 % |
-| | 2 | 91 % | 24.3 | 51 % | 31 % | 13 % | 5 % | 0 % |
-| | 6 | 93 % | 24.4 | 61 % | 25 % | 11 % | 3 % | 0 % |
-| | 11 | 92 % | 24.6 | 55 % | 29 % | 12 % | 4 % | 0 % |
-| | 21 | 93 % | 24.4 | 61 % | 26 % | 11 % | 3 % | 0 % |
-| Second, 18 to 25 | 1 | 83 % | 22.7 | 32 % | 19 % | 31 % | 18 % | 0 % |
-| | 2 | 86 % | 22.3 | 31 % | 37 % | 19 % | 13 % | 0 % |
-| | 6 | 89 % | 22.5 | 40 % | 37 % | 19 % | 4 % | 0 % |
-| | 11 | 87 % | 22.3 | 33 % | 38 % | 21 % | 7 % | 1 % |
-| | 21 | 89 % | 22.2 | 41 % | 35 % | 18 % | 6 % | 0 % |
-| Third, 18 to 21 | 1 | 82 % | 20.7 | 26 % | 29 % | 18 % | 28 % | 0 % |
-| | 2 | 80 % | 20.8 | 19 % | 29 % | 26 % | 22 % | 4 % |
-| | 6 | 78 % | 20.6 | 11 % | 26 % | 41 % | 20 % | 2 % |
-| | 11 | 78 % | 20.7 | 15 % | 27 % | 28 % | 26 % | 4 % |
-| | 21 | 79 % | 20.5 | 16 % | 31 % | 29 % | 20 % | 4 % |
+| | 2 | 100 % | 27.1 | | | | | |
+| | 6 | 100 % | 27.5 | | | | | |
+| | 11 | 100 % | 27.5 | | | | | |
+| | 21 | 100 % | 27.3 | | | | | |
+| First, 18 to 29 | 1 | 81 % | 25.1 | 19 % | 24 % | 28 % | 29 % | 0 % |
+| | 2 | 91 % | 24.1 | 45 % | 32 % | 19 % | 4 % | 0 % |
+| | 6 | 93 % | 24.4 | 60 % | 24 % | 13 % | 4 % | 0 % |
+| | 11 | 93 % | 24.4 | 55 % | 31 % | 12 % | 3 % | 0 % |
+| | 21 | 92 % | 24.5 | 47 % | 33 % | 18 % | 3 % | 0 % |
+| Second, 18 to 25 | 1 | 82 % | 22.7 | 17 % | 28 % | 28 % | 27 % | 0 % |
+| | 2 | 87 % | 22.2 | 32 % | 31 % | 24 % | 12 % | 1 % |
+| | 6 | 89 % | 22.2 | 39 % | 34 % | 19 % | 7 % | 1 % |
+| | 11 | 89 % | 22.2 | 38 % | 35 % | 18 % | 10 % | 0 % |
+| | 21 | 86 % | 22.3 | 26 % | 33 % | 29 % | 11 % | 1 % |
+| Third, 18 to 21 | 1 | 83 % | 20.6 | 26 % | 21 % | 26 % | 26 % | 0 % |
+| | 2 | 79 % | 20.9 | 14 % | 28 % | 30 % | 19 % | 9 % |
+| | 6 | 78 % | 20.8 | 10 % | 26 % | 34 % | 23 % | 8 % |
+| | 11 | 78 % | 20.6 | 11 % | 21 % | 38 % | 26 % | 4 % |
+| | 21 | 79 % | 20.6 | 19 % | 22 % | 21 % | 31 % | 8 % |
 
 What becomes of a forward who is rated 0.42 at 18, always plays and has
 nothing but ordinary seasons (1), good ones (1.2) or poor ones (0.8), or who
@@ -980,21 +1031,21 @@ above 1.2, and the same player seldom has all of one kind.
 
 How far a team of your own climbs depends on how well you play. The report can
 let a team play its matches as if all its ratings were higher than they are,
-while its youngsters, its best five every summer and one swap a summer are
+while its youngsters, its best six every summer and one swap a summer are
 those anybody gets. Over twenty seasons, in 24 careers each:
 
 | Plays better by | Second | First | Champions | Seasons there | Relegated |
 |---|---|---|---|---|---|
-| 0.15 (wins 65 % against equals) | season 2 | season 3 | season 4, all | 80 % | 1 % |
-| 0.07 | season 2 | season 3 | season 6, all | 65 % | 8 % |
-| 0.00 | season 3 | season 6, 96 % | season 12, 71 % | 18 % | 16 % |
+| 0.15 (wins 62 % against equals) | season 2 | season 3 | season 5, all | 77 % | 3 % |
+| 0.07 | season 2 | season 3 | season 7, all | 59 % | 8 % |
+| 0.00 | season 4 | season 7, 96 % | season 12, 67 % | 19 % | 16 % |
 
 The seasons are those in which the division is reached for the first time, in
 the middle of the careers that reach it, with how many of them do. "Relegated"
 is the share of seasons that end with going down.
 
 `tools/career_report.gd` plays such careers and prints these figures and
-more. It takes a minute or two:
+more. It takes about six minutes:
 
 ```
 godot --headless --path . --script res://tools/career_report.gd -- 50 20
@@ -1008,14 +1059,14 @@ which every coin is spent at once on whatever costs least next:
 
 | Plays better by | Steps built after season 1 | 2 | 4 | 6 | 8 | Ground complete in season | Longest wait |
 |---|---|---|---|---|---|---|---|
-| 0.40 (wins nearly always) | 19 | 31 | 56 | 60 | 60 | 5 | 3 matches |
-| 0.15 | 15 | 24 | 46 | 60 | 60 | 6 | 3 matches |
-| 0.07 | 14 | 21 | 40 | 56 | 60 | 6 to 8 | 4 matches |
-| 0.00 | 12 | 18 | 30 | 45 | 58 | 7 to 10 | 4 matches |
-| -0.10 | 10 | 15 | 23 | 34 | 46 | 10 to 12 | 6 matches |
+| 0.40 (wins nearly always) | 19 | 31 | 56 | 60 | 60 | 5 | 2 matches |
+| 0.15 | 15 | 24 | 45 | 60 | 60 | 6 | 3 matches |
+| 0.07 | 13 | 20 | 39 | 55 | 60 | 6 to 8 | 4 matches |
+| 0.00 | 11 | 17 | 30 | 46 | 59 | 7 to 10 | 4 matches |
+| -0.10 | 9 | 14 | 22 | 31 | 44 | 9 to 13 | 6 matches |
 
 "Longest wait" is the most matches in a row after which nothing at all could be
-built, in the middle of the careers. Those who watch bring in 6 % of the income
+built, in the middle of the careers. Those who watch bring in 7 % of the income
 of a first season and 80 to 90 % once there are stands; the kiosk and the
 advertisers bring a third of all income to a team that wins, and hardly
 anything in its first seasons to one that loses. Whoever builds the stands
@@ -1064,12 +1115,13 @@ A career is played from the same screen as a season, with the target of the
 season below the table, its money at the end of the line with the names of the
 sheets, and three sheets more:
 
-- **Squad.** The five who start and the three on the bench: position, age,
+- **Squad.** The six who start and the three on the bench: position, age,
   rating, matches and goals of the season and of the career, and how each
   changed last summer. Two players change places with the arrows beside them,
-  or with X on a gamepad; only a goalkeeper gets into the goal. "Best five"
-  lines up the strongest, and a line below it says how much better they are
-  than the five who are lined up. A small pitch shows who plays where, and
+  or with X on a gamepad; only a goalkeeper gets into the goal. "Best six"
+  lines up the strongest for the formation that is picked above them, and a
+  line below it says how much better they are than the six who are lined up. A
+  small pitch shows who plays where, and
   Enter on a player opens a page about him with all ten ratings, those of
   the body apart from those of the skill, and what each gained or lost.
 - **Club.** The target and how it stands, what the team has won since the
@@ -1142,7 +1194,7 @@ match draws it, from a camera that circles slowly, at any time of day;
 draws it, with players on it. The main menu shows somebody running at one of
 the grounds, another one each time the game is started, the quick match the two
 captains where they will meet, and the overview of a season or a career the
-five who start, at home. A screen says what it would like to see with a
+six who start, at home. A screen says what it would like to see with a
 `StageShot` (`ui/stage_shot.gd`) in `scene_behind()`; the `MenuStage`
 (`ui/menu_stage.gd`), of which `UiHost` has one for the whole run, builds it and
 keeps what is there already. `UiBackdrop` draws the picture and lays a shade
@@ -1251,7 +1303,8 @@ AI plays them as it always did, and leaves an opponent on the ball or a
 loose ball to the person who can get there first, when one can.
 
 - Whoever sits down gets the first player nobody steers in this order: left
-  forward, right forward, right defender, left defender. If his team is
+  forward, right forward, the fifth man of the formation, right defender, left
+  defender. If his team is
   about to take a restart and nobody steers its taker, he gets the taker.
 - A pass to a player a team-mate steers stays with that team-mate: both keep
   their players.
@@ -1263,8 +1316,8 @@ loose ball to the person who can get there first, when one can.
   at that moment comes first; of two who are equally near, the one with the
   lower seat.
 - The switch key gives a person the player who can reach the ball first
-  among those nobody steers. It never takes a team-mate's player: with a
-  person for each outfield player it does nothing.
+  among those nobody steers. It never takes a team-mate's player: when
+  nobody else is free it does nothing.
 - While his own team has the ball, the pass button of a person without it
   asks his player for a kick and does not switch, as with one person in a
   team; the switch key always switches.
@@ -1326,8 +1379,8 @@ match starts on both machines; if the host changes something, both are asked
 again. One person plays at each machine, with the controls of player 1. When
 they share a team the host has its first seat, and the rules of "Who steers
 whom" above hold as they do at one machine. Teams and grounds somebody made
-himself can be played: the host sends the five who play of each team and the
-looks of the ground.
+himself can be played: the host sends the six who play of each team, their
+formation and the looks of the ground.
 
 **How it works.** Both machines run the same simulation and send each other
 only what their people hold down: three bytes for each person and tick. A

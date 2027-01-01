@@ -26,8 +26,9 @@ const BRAKE := 5.0
 ## Two by two, this far apart: beside and behind each other.
 const BESIDE := 0.92
 const BEHIND := 1.35
-## How far from the end of the way in the first of them are at the start.
-const LEAD := 13.5
+## How far from the end of the way in the first of them are at the start: the
+## last of six pairs still have to be on their places in time.
+const LEAD := 12.15
 ## The middle of the way in, and where the pitch begins there.
 const GATE := Vector3(-21.8, 0.0, -13.2)
 ## The ways in: from far away to the gate, through the tunnel or past where it

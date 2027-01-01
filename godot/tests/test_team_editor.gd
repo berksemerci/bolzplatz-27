@@ -5,6 +5,13 @@ extends TestCase
 ## to a folder of its own, never to the teams of the person who runs this.
 
 const FOLDER := "user://test_team_editor"
+## The positions of the six who start in the usual formation, by their places.
+const ORDER: Array[int] = [
+	PlayerSim.Role.KEEPER, PlayerSim.Role.DEFENDER_LEFT, PlayerSim.Role.DEFENDER_RIGHT,
+	PlayerSim.Role.MIDFIELDER, PlayerSim.Role.FORWARD_LEFT, PlayerSim.Role.FORWARD_RIGHT]
+## The place of a forward who starts, and of the defender on the bench.
+const FORWARD := 4
+const SUBSTITUTE := 7
 
 
 ## A database that keeps its teams in the folder of these tests, which is
@@ -91,6 +98,13 @@ func _roles(team: TeamData) -> Array[int]:
 	return roles
 
 
+func _names(players: Array[PlayerData]) -> PackedStringArray:
+	var names := PackedStringArray()
+	for player in players:
+		names.append(player.name)
+	return names
+
+
 func _has_repeat(values: Array[int]) -> bool:
 	for i in values.size():
 		if values.find(values[i]) != i:
@@ -126,7 +140,7 @@ func test_the_teams_of_the_game_keep_to_the_budget() -> void:
 		check(TeamBudget.keeps_to(team), "%s is within the budget (%s)"
 				% [team.name, TeamBudget.problem(team)])
 		dearest = maxf(dearest, TeamBudget.spent(team))
-	check_between(dearest, TeamBudget.FIVE - 10.0, TeamBudget.FIVE,
+	check_between(dearest, TeamBudget.SIX - 10.0, TeamBudget.SIX,
 			"the budget is what the best of them costs, rounded up")
 	check(TeamBudget.points(0.2) == "1 point" and TeamBudget.points(11.5) == "12 points",
 			"points are rounded up when they are said")
@@ -137,8 +151,8 @@ func test_a_team_over_the_budget_is_told_where() -> void:
 	for player in team.line_up():
 		for rating in PlayerAttributes.NAMES:
 			player.attributes.set(rating, 0.9)
-	check(TeamBudget.problem(team).contains("five who start"),
-			"too many points among the five are said to be there")
+	check(TeamBudget.problem(team).contains("six who start"),
+			"too many points among the six are said to be there")
 	check(not TeamBudget.keeps_to(team), "such a team does not keep to the budget")
 	team = TeamDatabase.built_in_teams()[0]
 	for player in team.bench():
@@ -209,8 +223,8 @@ func test_a_new_team_is_valid_and_within_the_budget() -> void:
 		check(TeamBudget.keeps_to(team), "new team %d keeps to the budget" % seed_value)
 		check(draft.left() >= 20.0 and draft.left(true) >= 10.0,
 				"new team %d has points left to give" % seed_value)
-		check(team.players.size() == TeamDatabase.SQUAD_SIZE, "it has a squad of eight")
-		check(_roles(team) == [0, 1, 2, 3, 4], "its five are in the order of the positions")
+		check(team.players.size() == TeamDatabase.SQUAD_SIZE, "it has a squad of nine")
+		check(_roles(team) == ORDER, "its six are in the order of the positions")
 		check(not _has_repeat(_numbers(team)), "no number is worn twice")
 		check(team.short_name.length() == 3 and not database.has_name(team.name),
 				"it has three letters and a name nobody else has")
@@ -251,22 +265,22 @@ func test_the_name_and_the_three_letters_go_together() -> void:
 func test_the_budget_is_kept() -> void:
 	var draft := TeamDraft.fresh(_database(), 2)
 	draft.roll_squad()
-	check_between(draft.left(), 0.0, 1.0, "a random squad spends the budget of the five")
+	check_between(draft.left(), 0.0, 1.0, "a random squad spends the budget of the six")
 	check_between(draft.left(true), 0.0, 1.0, "and that of the bench")
 	check(draft.problem() == "", "and is valid (%s)" % draft.problem())
-	var before := draft.points(3, &"shooting")
-	var after := draft.set_points(3, &"shooting", before + 8)
+	var before := draft.points(FORWARD, &"shooting")
+	var after := draft.set_points(FORWARD, &"shooting", before + 8)
 	check(after <= before + 1 and draft.left() >= -0.0005,
 			"with nothing left a rating does not go up (%d to %d)" % [before, after])
-	var passing := draft.points(3, &"passing")
-	draft.set_points(3, &"passing", passing - 10)
-	check(draft.points(3, &"passing") == passing - 10, "a rating can always go down")
-	after = draft.set_points(3, &"shooting", before + 8)
+	var passing := draft.points(FORWARD, &"passing")
+	draft.set_points(FORWARD, &"passing", passing - 10)
+	check(draft.points(FORWARD, &"passing") == passing - 10, "a rating can always go down")
+	after = draft.set_points(FORWARD, &"shooting", before + 8)
 	check(after > before and draft.left() >= -0.0005,
 			"what was saved on one rating can be spent on another")
-	check(draft.set_points(6, &"pace", 99) <= roundi(TeamBudget.HIGHEST * 100.0),
+	check(draft.set_points(SUBSTITUTE, &"pace", 99) <= roundi(TeamBudget.HIGHEST * 100.0),
 			"no rating goes above the range")
-	check(draft.set_points(6, &"pace", 0) == roundi(TeamBudget.LOWEST * 100.0),
+	check(draft.set_points(SUBSTITUTE, &"pace", 0) == roundi(TeamBudget.LOWEST * 100.0),
 			"and none below it")
 	check(draft.left(true) >= -0.0005, "the bench has a budget of its own")
 	check(TeamBudget.keeps_to(draft.team), "the team still keeps to the budget")
@@ -278,7 +292,7 @@ func test_the_limit_can_be_lifted() -> void:
 	draft.set_unlimited(true)
 	for rating in PlayerAttributes.NAMES:
 		check(draft.set_points(0, rating, 99) == 99, "without the limit %s goes to 99" % rating)
-		draft.set_points(4, rating, 99)
+		draft.set_points(FORWARD, rating, 99)
 	check(draft.problem() == "", "a team without a limit is not over any budget")
 	check(draft.save() == "", "and can be saved")
 	var saved := database.find(draft.team.id)
@@ -287,7 +301,7 @@ func test_the_limit_can_be_lifted() -> void:
 	draft.set_unlimited(false)
 	check(draft.points(0, &"pace") == roundi(TeamBudget.HIGHEST * 100.0),
 			"with the limit back, every rating is back in its range")
-	check(draft.problem_at(TeamDraft.AT_FIVE) != "", "and the team is over the budget")
+	check(draft.problem_at(TeamDraft.AT_SIX) != "", "and the team is over the budget")
 	check(draft.save() != "", "and cannot be saved like that")
 	check(database.find(draft.team.id).unlimited, "what was saved before is still there")
 	draft.roll_squad()
@@ -298,19 +312,22 @@ func test_the_limit_can_be_lifted() -> void:
 func test_numbers_cannot_repeat() -> void:
 	var draft := TeamDraft.fresh(_database(), 4)
 	var taken := draft.player(2).number
-	var own := draft.player(5).number
-	check(not draft.set_number(5, taken), "a number somebody wears is refused")
-	check(draft.player(5).number == own, "and the player keeps his own")
-	check(not draft.free_numbers(5).has(taken) and draft.free_numbers(5).has(own),
+	var place := SUBSTITUTE
+	var own := draft.player(place).number
+	check(not draft.set_number(place, taken), "a number somebody wears is refused")
+	check(draft.player(place).number == own, "and the player keeps his own")
+	check(not draft.free_numbers(place).has(taken) and draft.free_numbers(place).has(own),
 			"the numbers on offer are his own and the free ones")
-	check(draft.free_numbers(5).size() == 99 - 7, "which is all but those of the seven others")
-	check(draft.set_number(5, 99) and draft.player(5).number == 99, "a free number is taken")
-	check(not draft.set_number(5, 0) and not draft.set_number(5, 100),
+	check(draft.free_numbers(place).size() == 99 - (TeamDatabase.SQUAD_SIZE - 1),
+			"which is all but those of the eight others")
+	check(draft.set_number(place, 99) and draft.player(place).number == 99,
+			"a free number is taken")
+	check(not draft.set_number(place, 0) and not draft.set_number(place, 100),
 			"numbers go from 1 to 99")
 	for seed_value in 40:
 		var other := TeamDraft.fresh(_database(), seed_value)
 		other.roll_squad()
-		other.roll_player(seed_value % 8)
+		other.roll_player(seed_value % TeamDatabase.SQUAD_SIZE)
 		check(not _has_repeat(_numbers(other.team)), "squad %d has no number twice" % seed_value)
 	draft.team.players[1].number = draft.team.players[0].number
 	check(draft.problem_at(TeamDraft.at_number(1)).contains(str(draft.player(0).number)),
@@ -321,46 +338,83 @@ func test_numbers_cannot_repeat() -> void:
 func test_swapping_keeps_the_order_of_positions() -> void:
 	var draft := TeamDraft.fresh(_database(), 5)
 	var keeper := draft.player(0)
-	var forward := draft.player(3)
-	var substitute := draft.player(6)
+	var forward := draft.player(FORWARD)
+	var substitute := draft.player(SUBSTITUTE)
 	var substitute_role := substitute.role
-	draft.swap(0, 3)
-	check(draft.player(0) == forward and draft.player(3) == keeper, "two starters change places")
-	check(_roles(draft.team) == [0, 1, 2, 3, 4], "and the five are still in order")
+	draft.swap(0, FORWARD)
+	check(draft.player(0) == forward and draft.player(FORWARD) == keeper,
+			"two starters change places")
+	check(_roles(draft.team) == ORDER, "and the six are still in order")
 	check(forward.is_keeper() and not keeper.is_keeper(), "each has the position of his place")
-	draft.swap(3, 6)
-	check(draft.player(3) == substitute and draft.player(6) == keeper,
+	draft.swap(FORWARD, SUBSTITUTE)
+	check(draft.player(FORWARD) == substitute and draft.player(SUBSTITUTE) == keeper,
 			"a starter and a substitute change places")
-	check(_roles(draft.team) == [0, 1, 2, 3, 4], "the five are in order again")
+	check(_roles(draft.team) == ORDER, "the six are in order again")
 	check(keeper.role == substitute_role, "the one who went to the bench took its position")
 	check(draft.team.bench().has(keeper) and draft.team.line_up().has(substitute),
-			"and who starts is who is among the first five")
-	draft.swap(6, 3)
-	draft.swap(3, 0)
+			"and who starts is who is among the first six")
+	draft.swap(SUBSTITUTE, FORWARD)
+	draft.swap(FORWARD, 0)
 	check(draft.player(0) == keeper and keeper.is_keeper() and substitute.role == substitute_role,
 			"swapping back puts everything where it was")
 	draft.swap(2, 2)
-	check(_roles(draft.team) == [0, 1, 2, 3, 4], "a player swapped with himself stays")
+	check(_roles(draft.team) == ORDER, "a player swapped with himself stays")
 	for seed_value in 20:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = seed_value
 		for i in 12:
-			draft.swap(rng.randi_range(0, 7), rng.randi_range(0, 7))
+			draft.swap(rng.randi_range(0, TeamDatabase.SQUAD_SIZE - 1),
+					rng.randi_range(0, TeamDatabase.SQUAD_SIZE - 1))
 		draft.team.id = "probe"
-		check(_roles(draft.team) == [0, 1, 2, 3, 4] and draft.team.problem() == "",
+		check(_roles(draft.team) == ORDER and draft.team.problem() == "",
 				"after any swaps the match can still play the team (%s)" % draft.team.problem())
 		draft.team.id = ""
 
 
 func test_a_substitute_can_be_given_a_position() -> void:
 	var draft := TeamDraft.fresh(_database(), 6)
-	check(draft.set_kind(6, 0) and draft.player(6).is_keeper(),
+	var kinds := TeamDraft.KIND_NAMES
+	check(draft.set_kind(SUBSTITUTE, 0) and draft.player(SUBSTITUTE).is_keeper(),
 			"a substitute can be made a goalkeeper")
-	check(draft.set_kind(6, 2) and TeamDraft.kind_of(draft.player(6).role) == 2,
-			"or a forward")
-	check(not draft.set_kind(1, 2) and draft.player(1).role == PlayerSim.Role.DEFENDER_LEFT,
+	for kind in range(1, kinds.size()):
+		check(draft.set_kind(SUBSTITUTE, kind)
+				and TeamDraft.kind_of(draft.player(SUBSTITUTE).role) == kind,
+				"or a %s" % kinds[kind].to_lower())
+	check(not draft.set_kind(1, kinds.find("Forward"))
+			and draft.player(1).role == PlayerSim.Role.DEFENDER_LEFT,
 			"a starter has the position of his place")
-	check(not draft.set_kind(6, 3), "and there are three kinds of position")
+	check(not draft.set_kind(SUBSTITUTE, kinds.size()) and kinds.size() == 4,
+			"and there are four kinds of position")
+
+
+func test_the_formation_decides_who_starts() -> void:
+	var draft := TeamDraft.fresh(_database(), 18)
+	check(draft.team.formation == Formation.Kind.TWO_ONE_TWO, "a new team plays 2-1-2")
+	var midfielder := draft.player(Formation.FIFTH)
+	for kind: Formation.Kind in [Formation.Kind.THREE_TWO, Formation.Kind.TWO_THREE]:
+		var others := draft.team.line_up()
+		others.erase(midfielder)
+		var wanted := draft.team.bench().filter(func(one: PlayerData) -> bool:
+				return Formation.are_alike(one.role, Formation.role_at(kind, Formation.FIFTH)))
+		draft.set_formation(kind)
+		check(draft.team.formation == kind and wanted.has(draft.player(Formation.FIFTH)),
+				"%s: the fifth man comes from the bench" % Formation.NAMES[kind])
+		check(draft.team.bench().has(midfielder) and midfielder.role == PlayerSim.Role.MIDFIELDER,
+				"the midfielder sits there and stays one")
+		check(others.all(func(one: PlayerData) -> bool: return draft.team.line_up().has(one)),
+				"and the other five start as before")
+		for place in MatchSim.TEAM_SIZE:
+			check(Formation.are_alike(draft.player(place).role, draft.team.role_at(place)),
+					"%d is at home where he plays" % place)
+		draft.set_formation(Formation.Kind.TWO_ONE_TWO)
+		check(draft.player(Formation.FIFTH) == midfielder and not draft.is_changed(),
+				"going back brings him back, and nothing has changed")
+	# Nobody on the bench is a defender: the midfielder has to become one.
+	draft.set_kind(SUBSTITUTE, TeamDraft.KIND_NAMES.find("Forward"))
+	draft.set_formation(Formation.Kind.THREE_TWO)
+	check(draft.player(Formation.FIFTH) == midfielder
+			and Formation.is_defender(midfielder.role),
+			"without somebody for it on the bench the fifth man plays there himself")
 
 
 func test_a_look_is_a_complexion_and_a_hair_style() -> void:
@@ -417,7 +471,7 @@ func test_random_players_fit_the_budget() -> void:
 	var database := _database()
 	for seed_value in 25:
 		var draft := TeamDraft.fresh(database, seed_value)
-		var place := seed_value % 8
+		var place := seed_value % TeamDatabase.SQUAD_SIZE
 		var before := draft.player(place).to_dict()
 		draft.roll_player(place)
 		check(draft.problem() == "", "a random player leaves the team valid (%s)" % draft.problem())
@@ -426,7 +480,7 @@ func test_random_players_fit_the_budget() -> void:
 		check(TeamBudget.in_range(draft.player(place)), "his ratings are in the range")
 		draft.roll_squad()
 		for turn in 6:
-			draft.roll_player((place + turn) % 8)
+			draft.roll_player((place + turn) % TeamDatabase.SQUAD_SIZE)
 		check(TeamBudget.keeps_to(draft.team),
 				"random players in a full team stay within the budget (%s)"
 				% TeamBudget.problem(draft.team))
@@ -510,8 +564,8 @@ func test_a_saved_team_reads_back_the_same() -> void:
 	draft.set_colour(4, Color.from_hsv(0.31, 0.62, 0.8))
 	draft.set_player_name(2, "Łukasz Ostberg-Öz")
 	draft.set_look(2, 17)
-	draft.set_kind(7, 1)
-	draft.swap(1, 6)
+	draft.set_kind(8, 1)
+	draft.swap(1, SUBSTITUTE)
 	draft.set_points(0, &"handling", 77)
 	check(draft.save() == "", "the team is saved (%s)" % draft.problem())
 	var again := TeamDatabase.new()
@@ -560,6 +614,15 @@ func test_older_files_without_the_new_fields_are_read() -> void:
 			"an older file is read as a team with a limit")
 	var draft := TeamDraft.of(database, read) if read != null else TeamDraft.fresh(database, 1)
 	check(draft.problem() == "" and draft.save() == "", "and can be opened and saved again")
+	var of_five := TeamDatabase.built_in_teams()[5].to_dict()
+	of_five.erase("formation")
+	of_five["players"].remove_at(Formation.FIFTH)
+	draft = TeamDraft.of(database, TeamData.from_dict(of_five))
+	check(draft.team.players.size() == TeamDatabase.SQUAD_SIZE and _roles(draft.team) == ORDER
+			and not draft.is_changed(),
+			"a file from when five played is opened with a midfielder, in order")
+	check(TeamBudget.keeps_to(draft.team) and not _has_repeat(_numbers(draft.team)),
+			"who keeps to the budget and has a number of his own")
 	check(database.find("too-good") != null and database.find("too-good").unlimited,
 			"a file that breaks the budget is a team without a limit, whatever it says")
 	_remove_folder()
@@ -598,7 +661,7 @@ func test_the_screens_can_be_built_and_walked_through() -> void:
 	var player := editor.open_player(2)
 	player.ensure_built()
 	_check_keyboard(player, "the player, a starter")
-	player.show_place(6)
+	player.show_place(SUBSTITUTE)
 	_check_keyboard(player, "the player, a substitute")
 	var keyboard := player.name_field.open_keyboard()
 	keyboard.ensure_built()
@@ -868,6 +931,52 @@ func test_the_first_tab_changes_the_names() -> void:
 	editor.free()
 
 
+func test_the_first_tab_changes_the_formation() -> void:
+	var database := _database()
+	var editor := _editor(TeamDraft.fresh(database, 19))
+	var draft := editor.draft
+	editor.name_field.take("Viaduct Moths")
+	check(editor.formation.text() == "2-1-2" and editor.card.lines[3][2].text == "MF",
+			"the line shows how the team plays, and the card who plays where")
+	check(Ui.reachable(editor.name_field).has(editor.formation),
+			"the keyboard gets to the line")
+	for kind: Formation.Kind in [Formation.Kind.THREE_TWO, Formation.Kind.TWO_THREE]:
+		var before := draft.player(Formation.FIFTH)
+		editor.formation.step(1)
+		var fifth := draft.player(Formation.FIFTH)
+		var short := "DF" if kind == Formation.Kind.THREE_TWO else "FW"
+		check(draft.team.formation == kind and editor.formation.index == kind and fifth != before,
+				"%s is taken, and somebody else starts" % Formation.NAMES[kind])
+		check(editor.card.lines[3][1].text == fifth.name and editor.card.lines[3][2].text == short
+				and editor.card.rating.text == str(roundi(draft.team.rating() * 100.0)),
+				"the card shows him, where he plays and how good the team is now")
+		check(editor.rows[3].title.text == fifth.name and editor.rows[3].spot.text == short,
+				"and so does the squad on its tab")
+	check(draft.is_changed() and editor.save(), "the team can be saved (%s)" % draft.problem())
+	var six := _names(draft.team.line_up())
+	editor.free()
+	var again := TeamDatabase.new()
+	again.user_folder = FOLDER
+	again.load_user_teams()
+	var read := again.find("viaduct-moths")
+	check(read != null and read.formation == Formation.Kind.TWO_THREE
+			and _names(read.line_up()) == six, "and plays like that from then on")
+	var reopened := TeamDraft.of(again, read)
+	check(not reopened.is_changed(), "opening it changes nothing")
+
+	for id: String in ["parkside-hedgehogs", "gasworks-comets"]:
+		var team := again.find(id)
+		var look := _editor(TeamDraft.of(again, team), true)
+		check(look.formation.text() == Formation.NAMES[team.formation]
+				and look.card.lines[3][1].text == team.players[3].name,
+				"%s: a team of the game shows how it plays" % team.name)
+		check(not Ui.focusable(look).has(look.formation)
+				and look.formation.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+				"%s: and that cannot be changed" % team.name)
+		look.free()
+	_remove_folder()
+
+
 func test_the_second_tab_changes_the_kits() -> void:
 	var editor := _editor(TeamDraft.fresh(_database(), 14))
 	var draft := editor.draft
@@ -934,8 +1043,8 @@ func test_the_third_tab_changes_the_squad() -> void:
 	var editor := _editor(TeamDraft.fresh(_database(), 15))
 	var draft := editor.draft
 	Ui.show_tab(editor.tabs, TeamEditorScreen.SQUAD)
-	check(editor.rows.size() == 8, "every player has a row")
-	for place in 8:
+	check(editor.rows.size() == TeamDatabase.SQUAD_SIZE, "every player has a row")
+	for place in editor.rows.size():
 		check(editor.rows[place].title.text == draft.player(place).name
 				and editor.rows[place].number.text == str(draft.player(place).number),
 				"row %d shows its player" % place)
@@ -945,15 +1054,15 @@ func test_the_third_tab_changes_the_squad() -> void:
 	Ui.show_tab(editor.tabs, TeamEditorScreen.SQUAD)
 
 	var first := draft.player(1)
-	var sixth := draft.player(6)
+	var substitute := draft.player(SUBSTITUTE)
 	editor.swaps[1].pressed.emit()
 	check(editor.picked() == 1 and editor.rows[1].picked, "the arrows pick a player")
 	check(editor.hint.text.contains(first.name), "and the small print says who waits")
-	editor.rows[6].pressed.emit()
-	check(draft.player(1) == sixth and draft.player(6) == first and editor.picked() == -1,
-			"pressing another player lets the two change places")
-	check(editor.rows[1].title.text == sixth.name and editor.rows[1].spot.text == "DF"
-			and _roles(draft.team) == [0, 1, 2, 3, 4], "and the rows show it, in order")
+	editor.rows[SUBSTITUTE].pressed.emit()
+	check(draft.player(1) == substitute and draft.player(SUBSTITUTE) == first
+			and editor.picked() == -1, "pressing another player lets the two change places")
+	check(editor.rows[1].title.text == substitute.name and editor.rows[1].spot.text == "DF"
+			and _roles(draft.team) == ORDER, "and the rows show it, in order")
 	check(editor.above() == null, "without opening the player")
 	editor.pick(2)
 	editor.pick(2)
@@ -971,35 +1080,36 @@ func test_the_third_tab_changes_the_squad() -> void:
 		names.append(player.name)
 	editor.random_squad.pressed.emit()
 	var changed := 0
-	for place in 8:
+	for place in names.size():
 		if draft.player(place).name != names[place]:
 			changed += 1
 		check(editor.rows[place].title.text == draft.player(place).name,
 				"row %d shows the new player" % place)
-	check(changed >= 7 and draft.problem() == "" and draft.left() < 1.0,
+	check(changed >= names.size() - 1 and draft.problem() == "" and draft.left() < 1.0,
 			"the squad is drawn anew in one press, within the budget")
 
-	editor.rows[5].pressed.emit()
+	editor.rows[SUBSTITUTE].pressed.emit()
 	var player := editor.above() as PlayerScreen
-	check(player != null and player.place == 5, "pressing a row opens its player")
+	check(player != null and player.place == SUBSTITUTE, "pressing a row opens its player")
 	player.ensure_built()
 	player.name_field.take("Somebody Else")
 	player.close()
-	check(editor.above() == null and editor.rows[5].title.text == "Somebody Else",
+	check(editor.above() == null and editor.rows[SUBSTITUTE].title.text == "Somebody Else",
 			"and what was changed there shows in the row afterwards")
 	editor.free()
 
 
 func test_a_player_is_changed_on_his_own_screen() -> void:
 	var draft := TeamDraft.fresh(_database(), 16)
-	var screen := PlayerScreen.new(draft, 6)
+	var screen := PlayerScreen.new(draft, SUBSTITUTE)
 	screen.ensure_built()
-	var player := draft.player(6)
+	var player := draft.player(SUBSTITUTE)
 	check(screen.name_field.text == player.name and screen.number.text() == str(player.number)
 			and screen.kind.text() == TeamDraft.KIND_NAMES[TeamDraft.kind_of(player.role)],
 			"the screen shows the player")
 	for i in screen.sliders.size():
-		check(roundi(screen.sliders[i].value) == draft.points(6, PlayerAttributes.NAMES[i]),
+		check(roundi(screen.sliders[i].value)
+				== draft.points(SUBSTITUTE, PlayerAttributes.NAMES[i]),
 				"and his %s as it is" % PlayerAttributes.NAMES[i])
 	screen.name_field.take("Ferdinand Example")
 	check(player.name == "Ferdinand Example", "the name field sets his name")
@@ -1011,12 +1121,13 @@ func test_a_player_is_changed_on_his_own_screen() -> void:
 	check(player.number != number and not _has_repeat(_numbers(draft.team)),
 			"the number goes on to the next one nobody wears")
 	for label in screen.number.labels:
-		for other in 8:
-			check(other == 6 or int(label) != draft.player(other).number,
+		for other in TeamDatabase.SQUAD_SIZE:
+			check(other == SUBSTITUTE or int(label) != draft.player(other).number,
 					"a number somebody else wears is not on offer")
 	var kind := TeamDraft.kind_of(player.role)
 	screen.kind.step(1)
-	check(TeamDraft.kind_of(player.role) == (kind + 1) % 3, "a substitute gets another position")
+	check(TeamDraft.kind_of(player.role) == (kind + 1) % TeamDraft.KIND_NAMES.size(),
+			"a substitute gets another position")
 	var look := player.look
 	screen.complexion.step(1)
 	check(PlayerLook.complexion(player.look) != PlayerLook.complexion(look)
@@ -1045,10 +1156,10 @@ func test_a_player_is_changed_on_his_own_screen() -> void:
 	for i in screen.sliders.size():
 		var before: Array[int] = []
 		for rating in PlayerAttributes.NAMES:
-			before.append(draft.points(6, rating))
+			before.append(draft.points(SUBSTITUTE, rating))
 		_slide(screen.sliders[i], before[i] - 3.0)
 		for other in before.size():
-			check(draft.points(6, PlayerAttributes.NAMES[other])
+			check(draft.points(SUBSTITUTE, PlayerAttributes.NAMES[other])
 					== before[other] - (3 if other == i else 0),
 					"slider %d changes %s and nothing else" % [i, PlayerAttributes.NAMES[i]])
 		check(screen.values[i].text == str(before[i] - 3), "and its figure follows")
@@ -1056,9 +1167,10 @@ func test_a_player_is_changed_on_his_own_screen() -> void:
 			"his overall rating is shown")
 
 	draft.roll_squad()
-	var pace := draft.points(6, &"pace")
+	var pace := draft.points(SUBSTITUTE, &"pace")
 	_slide(screen.sliders[0], pace + 12.0)
-	check(draft.points(6, &"pace") <= pace + 1 and roundi(screen.sliders[0].value) <= pace + 1,
+	check(draft.points(SUBSTITUTE, &"pace") <= pace + 1
+			and roundi(screen.sliders[0].value) <= pace + 1,
 			"with no points left the slider goes back")
 	check(screen.budget_note.visible and screen.budget_note.text == PlayerScreen.NO_POINTS,
 			"and the screen says why")
@@ -1067,10 +1179,11 @@ func test_a_player_is_changed_on_his_own_screen() -> void:
 
 	var name := player.name
 	screen.random.pressed.emit()
-	check(draft.player(6).name != name and draft.problem() == "",
+	check(draft.player(SUBSTITUTE).name != name and draft.problem() == "",
 			"a random player is drawn in one press (%s)" % draft.problem())
 	screen.which.step(1)
-	check(screen.place == 7 and screen.name_field.text == draft.player(7).name,
+	check(screen.place == SUBSTITUTE + 1
+			and screen.name_field.text == draft.player(SUBSTITUTE + 1).name,
 			"the chooser below the figure goes to the next player")
 	screen.step(1)
 	check(screen.place == 0 and screen.which.index == 0, "and after the last comes the first")
@@ -1114,26 +1227,26 @@ func test_a_team_with_a_problem_cannot_be_saved_and_says_why() -> void:
 	player.close()
 
 	draft.roll_squad()
-	check(editor.five_note.text == TeamEditorScreen.FIVE,
+	check(editor.six_note.text == TeamEditorScreen.SIX,
 			"a squad that fits is not marked")
 	draft.set_unlimited(true)
 	for rating in PlayerAttributes.NAMES:
 		draft.set_points(2, rating, 99)
 	draft.set_unlimited(false)
-	check(editor.five_note.text.contains("more than the budget allows"),
-			"too many points are said above the five who cost them")
+	check(editor.six_note.text.contains("more than the budget allows"),
+			"too many points are said above the six who cost them")
 	check(editor.meter.figures[0].text.ends_with("over"), "and the budget shows how many")
-	check(not editor.save() and _files().is_empty() and editor.hint.text == editor.five_note.text,
+	check(not editor.save() and _files().is_empty() and editor.hint.text == editor.six_note.text,
 			"such a team is not saved either")
 	player = editor.open_player(2)
 	player.ensure_built()
-	check(player.budget_note.visible and player.budget_note.text == editor.five_note.text,
+	check(player.budget_note.visible and player.budget_note.text == editor.six_note.text,
 			"the player's screen says it below his ratings")
 	for i in player.sliders.size():
 		_slide(player.sliders[i], 60.0)
 	check(not player.budget_note.visible, "until the ratings are low enough")
 	player.close()
-	check(editor.five_note.text == TeamEditorScreen.FIVE, "then the mark goes")
+	check(editor.six_note.text == TeamEditorScreen.SIX, "then the mark goes")
 	check(editor.save() and _files().size() == 1, "and the team can be saved")
 	check(editor.hint.text.begins_with("Saved"), "which the editor says")
 	editor.free()

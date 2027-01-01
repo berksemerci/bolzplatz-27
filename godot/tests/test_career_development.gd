@@ -6,6 +6,9 @@ extends TestCase
 
 const BODY: Array[StringName] = [&"pace", &"acceleration", &"stamina", &"strength", &"jumping"]
 const SKILL: Array[StringName] = [&"control", &"passing", &"shooting", &"heading"]
+## How many positions there are to be at home in; the first is in goal.
+const POSITIONS := PlayerSim.Role.MIDFIELDER + 1
+const OUTFIELD := POSITIONS - 1
 
 
 func _rng(seed_value: int) -> RandomNumberGenerator:
@@ -31,7 +34,7 @@ func _mean_change(rng: RandomNumberGenerator, age: int, gap: float, share: float
 		form := 1.0, count := 400) -> float:
 	var sum := 0.0
 	for i in count:
-		var person := _player(rng, i % 5, age, 0.55, 0.55 + gap)
+		var person := _player(rng, i % POSITIONS, age, 0.55, 0.55 + gap)
 		var before := person.rating()
 		Development.develop(person, share, form, rng)
 		sum += person.rating() - before
@@ -44,7 +47,7 @@ func _mean_change_of(rng: RandomNumberGenerator, age: int, rating: StringName, k
 		level := 0.6, count := 400) -> float:
 	var sum := 0.0
 	for i in count:
-		var person := _player(rng, 0 if keepers else 1 + i % 4, age, level, level)
+		var person := _player(rng, 0 if keepers else 1 + i % OUTFIELD, age, level, level)
 		var before: float = person.data.attributes.get(rating)
 		Development.develop(person, 1.0, 1.0, rng)
 		sum += person.data.attributes.get(rating) - before
@@ -60,7 +63,8 @@ func _career_of(share: float, form: float, keepers := false, count := 200) -> Ar
 	for age in range(Development.YOUNGEST, Development.LAST_AGE + 1):
 		sums.append([0.0, 0.0, 0.0])
 	for i in count:
-		var person := Development.newcomer(rng, (0 if keepers else 1 + i % 4) as PlayerSim.Role,
+		var role := 0 if keepers else 1 + i % OUTFIELD
+		var person := Development.newcomer(rng, role as PlayerSim.Role,
 				0.45 + Development.START_GAP)
 		for sum in sums:
 			sum[0] += person.rating() / count
@@ -145,7 +149,7 @@ func test_the_young_grow_and_most_of_all_those_who_play() -> void:
 	var count := 500
 	for i in count:
 		for share: float in [1.0, 0.0]:
-			var person := _player(rng, i % 5, 18, 0.5, 0.7)
+			var person := _player(rng, i % POSITIONS, 18, 0.5, 0.7)
 			var before := person.rating()
 			Development.develop(person, share, 1.0, rng)
 			var rise := person.rating() - before
@@ -246,7 +250,7 @@ func test_a_summer_is_written_down_and_stays_within_bounds() -> void:
 	var sound := true
 	var said := ""
 	for i in 300:
-		var person := _player(rng, i % 5, 18 + i % 17, 0.3 + 0.002 * i, 0.5 + 0.0015 * i)
+		var person := _player(rng, i % POSITIONS, 18 + i % 17, 0.3 + 0.002 * i, 0.5 + 0.0015 * i)
 		var before := person.data.attributes.copy()
 		var rating_before := person.rating()
 		Development.develop(person, rng.randf(), rng.randf_range(0.7, 1.4), rng)
@@ -289,7 +293,7 @@ func test_a_summer_is_written_down_and_stays_within_bounds() -> void:
 
 func test_the_season_at_thirty_five_is_the_last() -> void:
 	var rng := _rng(6)
-	for role: int in [0, 1, 4]:
+	for role: int in [0, 1, 4, 5]:
 		var person := _player(rng, role, 34, 0.6, 0.6)
 		check(not Development.is_last_season(person), "at 34 there is another season")
 		Development.develop(person, 1.0, 1.0, rng)
@@ -311,10 +315,10 @@ func test_a_newcomer_is_eighteen_and_good_at_one_thing() -> void:
 	var count := 600
 	for i in count:
 		var promise := 0.5 + 0.25 * rng.randf()
-		var person := Development.newcomer(rng, (i % 5) as PlayerSim.Role, promise)
+		var person := Development.newcomer(rng, (i % POSITIONS) as PlayerSim.Role, promise)
 		var words := person.data.name.split(" ")
 		var gap := person.potential - person.rating()
-		if person.age != 18 or int(person.data.role) != i % 5 \
+		if person.age != 18 or int(person.data.role) != i % POSITIONS \
 				or absf(person.potential - promise) > 0.0006 or words.size() != 2 \
 				or not TeamDatabase.FIRST_NAMES.has(words[0]) or person.data.look < 0 \
 				or person.data.look > PlayerLook.LAST or not person.changes.is_empty() \
@@ -324,8 +328,8 @@ func test_a_newcomer_is_eighteen_and_good_at_one_thing() -> void:
 			said = "%s, %d, %.3f below what he can become" % [person.data.name, person.age, gap]
 			continue
 		standing_out += _standing_out(person.data) / count
-		usual += _standing_out(TeamDatabase.make_player(rng, (i % 5) as PlayerSim.Role,
-				0.5)) / count
+		usual += _standing_out(TeamDatabase.make_player(rng,
+				(i % POSITIONS) as PlayerSim.Role, 0.5)) / count
 	check(sound, "a newcomer has a name, a look, is 18 and has 20 points ahead of him (%s)"
 			% said)
 	check(standing_out > 0.13 and standing_out > usual + 0.03,
@@ -368,10 +372,10 @@ func test_the_ages_at_the_start_are_those_of_the_division() -> void:
 	var rng := _rng(8)
 	for division in Season.DIVISION_NAMES.size():
 		var oldest := Development.USUAL_UP_TO[division]
-		var teams_with: Array[int] = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+		var teams_with: Array[int] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 		var seen := {}
 		for i in 400:
-			var ages := Development.starting_ages(division, 8, rng)
+			var ages := Development.starting_ages(division, TeamDatabase.SQUAD_SIZE, rng)
 			var older := 0
 			for age in ages:
 				seen[age] = true
@@ -392,8 +396,9 @@ func test_the_ages_at_the_start_are_those_of_the_division() -> void:
 
 func test_ratings_follow_from_the_ages_of_a_squad() -> void:
 	var rng := _rng(9)
-	var squad := _squad(rng, [0, 1, 2, 3, 4, 0, 1, 4], [0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6])
-	var ages: Array[int] = [18, 20, 22, 25, 28, 30, 32, 35]
+	var squad := _squad(rng, [0, 1, 2, 5, 3, 4, 0, 1, 4],
+			[0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6])
+	var ages: Array[int] = [18, 20, 22, 24, 25, 28, 30, 32, 35]
 	for i in squad.size():
 		squad[i].age = ages[i]
 	var bodies: Array[float] = []
@@ -417,11 +422,11 @@ func test_ratings_follow_from_the_ages_of_a_squad() -> void:
 		bodies[i] = body - bodies[i]
 		skills[i] = skill - skills[i]
 	check_near(mean, 0.6, 0.01, "together they are as good as before")
-	check(squad[0].rating() < squad[2].rating() and squad[2].rating() < squad[4].rating(),
+	check(squad[0].rating() < squad[2].rating() and squad[2].rating() < squad[5].rating(),
 			"the young are not as good yet")
-	check(bodies[7] < bodies[5] - 0.12 and skills[7] > skills[5],
+	check(bodies[8] < bodies[6] - 0.12 and skills[8] > skills[6],
 			"and the old have less of a body and more skill")
-	check(squad[3].data.attributes.handling == 0.3, "the hands of a forward stay as they are")
+	check(squad[4].data.attributes.handling == 0.3, "the hands of a forward stay as they are")
 
 
 func test_a_whole_team_is_brought_to_a_level() -> void:
@@ -458,7 +463,7 @@ func test_who_is_there_at_the_start_has_what_his_age_leaves_him() -> void:
 	var count := 300
 	var sound := true
 	for i in count:
-		var player := TeamDatabase.make_player(rng, (i % 5) as PlayerSim.Role, 0.55)
+		var player := TeamDatabase.make_player(rng, (i % POSITIONS) as PlayerSim.Role, 0.55)
 		for age: int in ahead:
 			var potential := Development.starting_potential(player, age, rng)
 			ahead[age] += (potential - player.rating()) / count
@@ -515,39 +520,79 @@ func test_a_player_is_worth_his_rating_and_his_years() -> void:
 			and Development.is_worth_more(person, twin), "of two equals the one with the lower key")
 
 
-func test_the_best_five_are_chosen_by_position() -> void:
-	var rng := _rng(8)
-	var roles: Array[int] = [0, 1, 2, 3, 4, 0, 1, 4]
-	var squad := _squad(rng, roles, [0.5, 0.6, 0.48, 0.6, 0.46, 0.7, 0.65, 0.7])
-	var order := Development.best_order(squad)
+## The keys of these, in their order.
+func _keys(people: Array[CareerPlayer]) -> Array[int]:
 	var keys: Array[int] = []
-	for person in order:
+	for person in people:
 		keys.append(person.id)
-	check(keys == [6, 7, 2, 4, 8, 1, 3, 5], "the best of each position play, each on his side, "
+	return keys
+
+
+func test_the_best_six_are_chosen_by_position() -> void:
+	var rng := _rng(8)
+	var roles: Array[int] = [0, 1, 2, 5, 3, 4, 0, 1, 4]
+	var squad := _squad(rng, roles, [0.5, 0.6, 0.48, 0.4, 0.6, 0.46, 0.7, 0.65, 0.7])
+	var keys := _keys(Development.best_order(squad))
+	check(keys == [7, 8, 2, 4, 5, 9, 1, 3, 6], "the best of each position play, each on his side, "
 			+ "and the bench follows by rating: %s" % [keys])
-	check(squad[0].id == 1 and squad.size() == 8, "the squad that was handed in is as it was")
-	var sides := _squad(rng, roles, [0.5, 0.5, 0.7, 0.5, 0.7, 0.4, 0.6, 0.4])
-	order = Development.best_order(sides)
-	check(order[1].id == 7 and order[2].id == 3 and order[3].id == 4 and order[4].id == 5,
+	check(squad[0].id == 1 and squad.size() == 9, "the squad that was handed in is as it was")
+	keys = _keys(Development.best_order(squad, Formation.Kind.THREE_TWO))
+	check(keys == [7, 8, 2, 3, 5, 9, 1, 6, 4], "with three defenders the third best of them is "
+			+ "between the two others, and the midfielder on the bench: %s" % [keys])
+	keys = _keys(Development.best_order(squad, Formation.Kind.TWO_THREE))
+	check(keys == [7, 8, 2, 6, 5, 9, 1, 3, 4], "and with three forwards it is the third best of "
+			+ "those: %s" % [keys])
+	var sides := _squad(rng, roles, [0.5, 0.5, 0.7, 0.5, 0.5, 0.7, 0.4, 0.6, 0.4])
+	var order := Development.best_order(sides)
+	check(order[1].id == 8 and order[2].id == 3 and order[4].id == 5 and order[5].id == 6,
 			"a left one plays on the left even if the right one is better")
-	var forwards_only: Array[int] = [0, 3, 4, 3, 4, 3, 4, 3]
-	order = Development.best_order(_squad(rng, forwards_only,
-			[0.5, 0.52, 0.54, 0.56, 0.58, 0.6, 0.62, 0.64]))
-	check(order[0].id == 1 and order.size() == 8 and order[1].group()
+	var two_midfielders: Array[int] = [0, 1, 2, 5, 3, 4, 0, 5, 1]
+	keys = _keys(Development.best_order(_squad(rng, two_midfielders,
+			[0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.4, 0.6, 0.4])))
+	check(keys[Formation.FIFTH] == 8 and keys[6] == 4, "of two midfielders the better one plays")
+
+
+func test_a_squad_that_is_short_of_a_kind_lines_up_as_well() -> void:
+	var rng := _rng(8)
+	var ratings: Array[float] = [0.5, 0.52, 0.54, 0.56, 0.58, 0.6, 0.62, 0.64, 0.66]
+	var forwards_only: Array[int] = [0, 3, 4, 3, 4, 3, 4, 3, 4]
+	var order := Development.best_order(_squad(rng, forwards_only, ratings))
+	check(order[0].id == 1 and order.size() == 9 and order[1].group()
 			== CareerPlayer.Group.FORWARD, "without defenders the best who are left defend")
-	var best_four := 0
-	for person in order.slice(1, 5):
-		best_four += person.id
-	check(best_four == 5 + 6 + 7 + 8, "and they are the best four")
-	var no_keeper: Array[int] = [1, 2, 3, 4, 1, 2, 3, 4]
-	order = Development.best_order(_squad(rng, no_keeper,
-			[0.5, 0.52, 0.54, 0.56, 0.58, 0.6, 0.62, 0.64]))
-	check(order[0].id == 8 and order.size() == 8, "without a goalkeeper the best goes in goal")
-	var keepers_only: Array[int] = [0, 0, 0, 0, 0, 0, 0, 0]
-	order = Development.best_order(_squad(rng, keepers_only,
-			[0.5, 0.52, 0.54, 0.56, 0.58, 0.6, 0.62, 0.64]))
-	var seen := {}
-	for person in order:
-		seen[person.id] = true
-	check(order[0].id == 8 and seen.size() == 8, "and a squad of goalkeepers still lines up")
-	check(Development.best_order([]).is_empty(), "nobody lines up as nobody")
+	var best_five := 0
+	for person in order.slice(1, MatchSim.TEAM_SIZE):
+		best_five += person.id
+	check(best_five == 5 + 6 + 7 + 8 + 9, "and they are the best five")
+	var no_keeper: Array[int] = [1, 2, 3, 4, 5, 1, 2, 3, 4]
+	order = Development.best_order(_squad(rng, no_keeper, ratings))
+	check(order[0].id == 9 and order.size() == 9, "without a goalkeeper the best goes in goal")
+	var no_midfielder: Array[int] = [0, 1, 2, 3, 4, 0, 1, 4, 3]
+	order = Development.best_order(_squad(rng, no_midfielder, ratings))
+	check(order[Formation.FIFTH].id == 9 and order[0].id == 6 and not order[6].data.is_keeper(),
+			"without a midfielder the best who is left stands in")
+	var keepers_only: Array[int] = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+	order = Development.best_order(_squad(rng, keepers_only, ratings))
+	check(order[0].id == 9 and order.size() == 9, "and a squad of goalkeepers still lines up")
+	for formation: Formation.Kind in Formation.Kind.values():
+		for count in range(0, 10):
+			var few := _squad(rng, no_midfielder.slice(0, count), ratings.slice(0, count))
+			var lined_up := _keys(Development.best_order(few, formation))
+			lined_up.sort()
+			check(lined_up == _keys(few), "in %s nobody of a squad of %d is lost or there twice"
+					% [Formation.NAMES[formation], count])
+
+
+func test_a_squad_has_enough_for_every_formation() -> void:
+	var sum := 0
+	for count in Development.SQUAD:
+		sum += count
+	check(sum == TeamDatabase.SQUAD_SIZE, "a full squad has as many as it should")
+	for formation: Formation.Kind in Formation.Kind.values():
+		var needed := Development.playing(formation)
+		var playing := 0
+		for kind in needed.size():
+			playing += needed[kind]
+			check(needed[kind] <= Development.SQUAD[kind], "%s needs %d of kind %d" % [
+					Formation.NAMES[formation], needed[kind], kind])
+		check(playing == MatchSim.TEAM_SIZE and needed[CareerPlayer.Group.KEEPER] == 1,
+				"and six play, one of them in goal")

@@ -128,7 +128,7 @@ func build() -> void:
 	kind.changed.connect(_on_kind_changed)
 	_kind_row = EditorParts.row("Position", kind, CAPTION_WIDTH)
 	who.add_child(_kind_row)
-	kind_note = Ui.paragraph("His place among the five who start decides it.", UiTheme.SMALL)
+	kind_note = Ui.paragraph("His place among the six who start decides it.", UiTheme.SMALL)
 	who.add_child(kind_note)
 	for shade in PlayerLook.COMPLEXIONS:
 		_chips.append([PlayerLook.skin(shade), PlayerLook.hair(shade), PlayerLook.boots(shade)])
@@ -338,7 +338,7 @@ func _show() -> void:
 	cost.text = "costs %s" % TeamBudget.points(TeamBudget.price(player))
 	EditorParts.say(name_note, draft.problem_at(TeamDraft.at_player(place)))
 	EditorParts.say(number_note, draft.problem_at(TeamDraft.at_number(place)))
-	var over := draft.problem_at(TeamDraft.AT_FIVE if starts else TeamDraft.AT_BENCH)
+	var over := draft.problem_at(TeamDraft.AT_SIX if starts else TeamDraft.AT_BENCH)
 	EditorParts.say(budget_note, over if over != "" else (NO_POINTS if _refused else ""))
 
 

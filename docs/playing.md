@@ -1,6 +1,6 @@
 # Playing Bolzplatz 27
 
-Five against five on a small pitch in a cage. The ball is kicked in, not
+Six against six on a small pitch in a cage. The ball is kicked in, not
 thrown in, nobody is ever offside, and a match takes five minutes.
 
 ## The first match
@@ -70,11 +70,29 @@ Escape or B to go back. The mouse works everywhere as well.
 - A cup match that is level goes on for two short halves, and then to
   penalties: five each, then one each until somebody misses.
 
+## Formations
+
+Five play in front of the goalkeeper: two defenders, two forwards, and one
+more. Where he plays is up to you, before every match.
+
+- **2-1-2.** He is a midfielder. He helps behind when the other team has the
+  ball and comes along when yours has it.
+- **3-2.** He is a third defender, the last man while the other team has the
+  ball, who steps up when yours has it. You have the ball longer, with less in
+  front.
+- **2-3.** He is a third forward. There is always a man to pass to up front,
+  and room behind.
+
+If you are not sure, take 2-1-2: when the computer plays itself, it does a
+little better than the other two. Which one suits your team depends on its
+players as well: a good midfielder is wasted at the back. The teams of the
+computer have a formation each, and keep to it.
+
 ## Ways to play
 
-**Quick match.** Two teams, where and at what time of day, who plays them, how
-well the computer plays (five levels), how long a half lasts, and whether
-somebody has to win.
+**Quick match.** Two teams and their formations, where and at what time of day,
+who plays them, how well the computer plays (five levels), how long a half
+lasts, and whether somebody has to win.
 
 "Pick sides" is for more than two people: up to four, in any split over the two
 teams. Players 3 and 4 need a gamepad. Everybody has a colour, and when two
@@ -101,12 +119,13 @@ match stops and says so.
 
 **Career.** One team over as many seasons as you like, from the Third Division
 up. Each season is played like the one described below, with a target from the
-club. "Squad" is where you decide who starts. Players get better until they are
-28, and faster if they play and have a good season: goals for a forward, balls
-won and few goals let in for a defender, few goals let in for a goalkeeper, and
-a high place for everybody. Until 32 their bodies hold. After that they lose
-pace, strength and spring, while their skill still grows; you can tell by their
-hair, which turns grey from 30 on. The season at 35 is a player's last, and a
+club. "Squad" is where you decide who starts, and in which formation. Players
+get better until they are 28, and faster if they play and have a good season:
+goals for a forward, goals and balls won for a midfielder, balls won and few
+goals let in for a defender, few goals let in for a goalkeeper, and a high
+place for everybody. Until 32 their bodies hold. After that they lose pace,
+strength and spring, while their skill still grows; you can tell by their hair,
+which turns grey from 30 on. The season at 35 is a player's last, and a
 youngster of 18 from your own youth has his place. In the summer newcomers
 offer themselves and other teams propose swaps. Money plays no part in that: it
 is for the ground, see below. A career is saved after every matchday and every
@@ -132,7 +151,7 @@ what stands around it, and the time of day. Most of it changes what you see and
 not how a match plays. Bare earth and asphalt do: the ball bounces and rolls
 differently there, for both teams alike.
 
-**Teams.** Make a team of your own: name, kits, eight players and their
+**Teams.** Make a team of your own: name, kits, nine players and their
 ratings. The ratings share a budget, so that your team is as good as the best
 team of the game and not better. You can lift the limit; the team is then
 marked and stays out of competitions.

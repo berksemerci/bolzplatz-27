@@ -42,7 +42,7 @@ const QUICK_SEED := 2027
 const MAX_TICKS := 400000
 ## A line of progress is printed every time each thread has played this many.
 const PROGRESS_STEP := 25
-const ROLE_NAMES: Array[String] = ["goalkeeper", "defenders", "forwards"]
+const ROLE_NAMES: Array[String] = ["goalkeeper", "defenders", "midfielders", "forwards"]
 
 
 ## One real match to play, and what came of it.
@@ -76,7 +76,11 @@ class Tally:
 	## it was away, and the goals it won them by, added up.
 	var matches_at: Array[int] = [0, 0]
 	var difference_at: Array[int] = [0, 0]
-	var by_role: Array[int] = [0, 0, 0]
+	## By kind of position: who scored, how often they won the ball, and how
+	## many played there.
+	var by_role: Array[int] = [0, 0, 0, 0]
+	var won_by_role: Array[int] = [0, 0, 0, 0]
+	var played_by_role: Array[int] = [0, 0, 0, 0]
 	var own_goals := 0
 	var by_quarter: Array[int] = [0, 0, 0, 0, 0, 0]
 
@@ -109,9 +113,22 @@ class Tally:
 				own_goals += 1
 				continue
 			var scorer := teams[0 if goal["team"] == sides[0] else 1]
-			for player in scorer.line_up():
-				if player.name == goal["scorer"]:
-					by_role[0 if player.is_keeper() else (1 if int(player.role) <= 2 else 2)] += 1
+			for slot in MatchSim.TEAM_SIZE:
+				if scorer.line_up()[slot].name == goal["scorer"]:
+					by_role[kind_of(scorer.role_at(slot))] += 1
+		for i in 2:
+			for slot in MatchSim.TEAM_SIZE:
+				var kind := kind_of(teams[i].role_at(slot))
+				played_by_role[kind] += 1
+				won_by_role[kind] += result.balls_won[sides[i]][slot]
+
+	## Which of ROLE_NAMES a position is.
+	static func kind_of(role: PlayerSim.Role) -> int:
+		if role == PlayerSim.Role.KEEPER:
+			return 0
+		if Formation.is_defender(role):
+			return 1
+		return 3 if Formation.is_forward(role) else 2
 
 	func mean_gap() -> float:
 		return gap_sum / maxi(matches, 1)
@@ -416,7 +433,8 @@ func _print_figures(real: Array[Tally], quick: Array[Tally]) -> void:
 
 ## Who scores and when, and whether it helps to be the home team, over all
 ## rows together. The home advantage is measured row by row, because the
-## stronger team is not at home equally often in all of them.
+## stronger team is not at home equally often in all of them; a row in which it
+## never played away, because there are more pairs than matches, says nothing.
 func _print_goals(real: Array[Tally], quick: Array[Tally]) -> void:
 	print("\nGOALS (all gaps together)")
 	for kind in 2:
@@ -424,26 +442,37 @@ func _print_goals(real: Array[Tally], quick: Array[Tally]) -> void:
 			continue
 		var goals := 0
 		var own_goals := 0
-		var by_role: Array[int] = [0, 0, 0]
+		var by_role: Array[int] = [0, 0, 0, 0]
+		var won: Array[int] = [0, 0, 0, 0]
+		var played: Array[int] = [0, 0, 0, 0]
 		var by_quarter: Array[int] = [0, 0, 0, 0, 0, 0]
 		var home_advantage := 0.0
+		var told := 0
 		for t in (real if kind == 0 else quick):
 			goals += t.goals[0] + t.goals[1]
 			own_goals += t.own_goals
-			home_advantage += t.home_advantage() / GAPS.size()
-			for i in 3:
+			if t.matches_at[0] > 0 and t.matches_at[1] > 0:
+				home_advantage += t.home_advantage()
+				told += 1
+			for i in ROLE_NAMES.size():
 				by_role[i] += t.by_role[i]
+				won[i] += t.won_by_role[i]
+				played[i] += t.played_by_role[i]
 			for i in 6:
 				by_quarter[i] += t.by_quarter[i]
 		goals = maxi(goals, 1)
 		var roles: Array[String] = []
-		for i in 3:
+		var winners: Array[String] = []
+		for i in ROLE_NAMES.size():
 			roles.append("%s %.1f%%" % [ROLE_NAMES[i], 100.0 * by_role[i] / goals])
+			winners.append("%s %.3f and %.2f" % [ROLE_NAMES[i],
+					float(by_role[i]) / maxi(played[i], 1), float(won[i]) / maxi(played[i], 1)])
 		var quarters: Array[String] = []
 		for i in 6:
 			quarters.append("%.0f%%" % (100.0 * by_quarter[i] / goals))
 		print("%-6s scored by: %s, own goals %.1f%%" % ["real" if kind == 0 else "quick",
 				", ".join(roles), 100.0 * own_goals / goals])
+		print("%-6s goals and balls won of one player in a match: %s" % ["", ", ".join(winners)])
 		print("%-6s by quarter of an hour: %s" % ["", " ".join(quarters)])
 		print("%-6s at home the stronger team wins by %+.2f goals more than away" % ["",
-				home_advantage])
+				home_advantage / maxi(told, 1)])

@@ -139,6 +139,13 @@ func _cup(count: int, own := "", seed_value := 11) -> CupSession:
 	return CupSession.create(entrants, own, seed_value)
 
 
+func _names(players: Array[PlayerData]) -> PackedStringArray:
+	var names := PackedStringArray()
+	for player in players:
+		names.append(player.name)
+	return names
+
+
 ## A result for the two teams of a match in which the home team scores
 ## `home_goals` and the away team `away_goals`.
 func _result(setup: MatchSetup, home_goals: int, away_goals: int) -> MatchResult:
@@ -749,6 +756,64 @@ func test_the_hub_goes_on_without_a_match_of_ones_own() -> void:
 	_clean_up()
 
 
+func test_the_formation_is_chosen_on_the_overview() -> void:
+	# A matchday of the league and one of the cup, which have teams of their own.
+	for day: int in [3, 2]:
+		var store := _store()
+		var session := _session(day)
+		session.on_changed = func(changed: Season) -> void: store.save(changed)
+		var hub := _hub(session)
+		var what := session.season.next_title()
+		check(Ui.reachable(hub.first_focus()).has(hub.formation)
+				and hub.formation.index == session.season.team(OWN).formation,
+				"%s: the overview shows how the team plays" % what)
+		for i in Formation.NAMES.size():
+			hub.formation.step(1)
+			var kind := hub.formation.index
+			var own := session.season.team(OWN)
+			what = "%s, %s" % [session.season.next_title(), Formation.NAMES[kind]]
+			var setup := session.make_setup()
+			var side := 0 if setup.teams[0].id == OWN else 1
+			check(own.formation == kind and setup.teams[side].formation == kind
+					and setup.create_sim().formations[side] == kind
+					and _names(setup.teams[side].line_up()) == _names(own.line_up()),
+					"%s: the next match is played in it" % what)
+			check(Formation.are_alike(own.players[Formation.FIFTH].role,
+					own.role_at(Formation.FIFTH)), "%s: by somebody who can" % what)
+			check(hub.scene_behind().people.all(func(one: Array) -> bool:
+					return own.line_up().has(one[1])), "%s: who plays is to be seen" % what)
+			check(hub.next_about.text.contains("you %d" % roundi(own.rating() * 100.0)),
+					"%s: the overall is theirs (%s)" % [what, hub.next_about.text])
+			var saved := store.load_season(TeamDatabase.new())
+			check(saved != null and saved.team(OWN).formation == kind
+					and _names(saved.team(OWN).line_up()) == _names(own.line_up())
+					and saved.cup.team(OWN).formation == kind, "%s: it is saved" % what)
+		for sheet in range(1, hub.sheets.size()):
+			hub.show_sheet(sheet)
+			check(not Ui.reachable(hub.first_focus()).has(hub.formation),
+					"on sheet %d there is nothing of it" % sheet)
+		hub.free()
+	_clean_up()
+	var usual := TeamDatabase.new().find(OWN).formation
+	check(_teams().all(func(team: TeamData) -> bool:
+			return team.id != OWN or team.formation == usual), "other seasons start as ever")
+
+
+func test_without_a_match_there_is_no_formation_to_choose() -> void:
+	var idle: SeasonSession = null
+	for seed_value in range(1, 60):
+		idle = _session(5, seed_value)
+		if idle.season.next_kind() == Season.Next.NO_MATCH:
+			break
+	for session: SeasonSession in [idle, _session(1000)]:
+		var hub := _hub(session)
+		check(session.make_setup() == null and not Ui.focusable(hub).has(hub.formation)
+				and not Ui.reachable(hub.first_focus()).has(hub.formation),
+				"%s: nothing to choose" % hub.next_name.text)
+		_check_walkable(hub, hub.next_name.text)
+		hub.free()
+
+
 func test_the_table_is_in_the_order_of_the_league() -> void:
 	var sessions := _sessions()
 	for what: String in sessions:
@@ -1354,6 +1419,67 @@ func test_a_tie_of_a_cup_is_played_on_the_pitch() -> void:
 			and next.result.winner() >= 0, "a tie that comes in level is decided all the same")
 	check(not session.record(next, _result(setup, 1, 0), setup), "and cannot be decided twice")
 	hub.free()
+	CupSession.current = null
+
+
+func test_the_formation_of_the_team_one_plays_lasts_for_the_cup() -> void:
+	var session := _cup(8)
+	var entrants := session.cup.teams.duplicate()
+	var before := entrants.map(func(team: TeamData) -> Dictionary: return team.to_dict())
+	var hub := _cup_hub(session)
+	var tie := hub.chosen_tie()
+	hub.go_on()
+	var screen := hub.above() as TieScreen
+	check(screen != null, "a tie asks who plays")
+	if screen == null:
+		hub.free()
+		return
+	screen.ensure_built()
+	for who: String in ["the home team", "the away team", "nobody"]:
+		for team in 2:
+			var chooser := screen.cards[team].formation
+			var own := team == screen.side()
+			check(chooser.disabled != own and Ui.focusable(screen).has(chooser) == own
+					and Ui.reachable(screen.who).has(chooser) == own,
+					"playing %s, the formation of team %d can be chosen: %s" % [who, team, own])
+			check(chooser.index == session.cup.team([tie.home, tie.away][team]).formation,
+					"and is the one it plays in")
+		_check_walkable(screen, "a tie with %s" % who)
+		screen.who.step(1)
+	var id := tie.home
+	check(screen.side() == 0, "back to the home team")
+	screen.cards[0].formation.step(1)
+	var picked := screen.cards[0].formation.index
+	var setup := session.make_setup(tie, 0)
+	var six := _names(setup.teams[0].line_up())
+	check(picked == (int(entrants[session.cup.team_ids().find(id)].formation) + 1)
+			% Formation.NAMES.size() and setup.teams[0].formation == picked
+			and setup.create_sim().formations[0] == picked, "the tie is played in the new one")
+	check(screen.cards[0].rating.text
+			== "Overall %d" % roundi(setup.teams[0].rating() * 100.0),
+			"and the card says how good the team is in it")
+	screen.close()
+	hub.free()
+
+	var rounds := 0
+	while not session.is_over():
+		for open in session.open_ties():
+			if not open.involves(id):
+				session.quick_result(open)
+				continue
+			var side := 0 if open.home == id else 1
+			setup = session.make_setup(open, side)
+			check(setup.teams[side].formation == picked
+					and _names(setup.teams[side].line_up()) == six,
+					"round %d: it still plays like that" % rounds)
+			session.record(open, _result(setup, 3 if side == 0 else 0, 3 if side == 1 else 0),
+					setup)
+		rounds += 1
+	check(rounds == 3 and session.cup.winner_id() == id, "up to the cup it wins")
+	for i in entrants.size():
+		check(entrants[i].to_dict() == before[i] and (entrants[i].id == id
+				or session.cup.teams[i] == entrants[i]),
+				"%s: outside this cup everything is as it was" % entrants[i].name)
 	CupSession.current = null
 
 

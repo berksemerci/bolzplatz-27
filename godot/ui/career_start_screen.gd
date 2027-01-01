@@ -131,12 +131,12 @@ func absent_teams(short := false) -> String:
 	return " ".join(notes)
 
 
-## With the name among the lines of the form, the card has room for the five
+## With the name among the lines of the form, the card has room for the six
 ## who start only on a high screen.
 func fit() -> void:
 	super()
 	if card != null:
-		show_squad(card, size.y >= HIGH)
+		card.squad.visible = size.y >= HIGH
 	for row in rows:
 		row.custom_minimum_size.y = 62.0 if is_roomy() else 54.0
 

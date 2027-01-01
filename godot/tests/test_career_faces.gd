@@ -115,7 +115,7 @@ func test_a_match_of_a_career_shows_the_players_at_their_ages() -> void:
 		if setup != null:
 			matches += 1
 			for team in setup.teams:
-				check(team.line_up().size() == MatchSim.TEAM_SIZE, "%s have five" % team.name)
+				check(team.line_up().size() == MatchSim.TEAM_SIZE, "%s have six" % team.name)
 				for player in team.line_up():
 					var member := career.person(player)
 					if member == null or player.age != member.age:

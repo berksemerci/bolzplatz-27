@@ -23,9 +23,11 @@ var socks := Color(0.8, 0.12, 0.12)
 var second_shirt := Color(0.94, 0.94, 0.94)
 var second_shorts := Color(0.1, 0.1, 0.12)
 var second_socks := Color(0.94, 0.94, 0.94)
-## The squad. The first five play, in the order of PlayerSim.Role; the others
-## sit on the bench.
+## The squad. The first six play, in the order of the slots of a Formation;
+## the others sit on the bench.
 var players: Array[PlayerData] = []
+## How the team plays, unless somebody picks something else for a match.
+var formation := Formation.Kind.TWO_ONE_TWO
 ## False for a team somebody made or changed in the editor.
 var built_in := true
 ## True for a team that was made without the limit on ratings (see
@@ -34,7 +36,7 @@ var built_in := true
 var unlimited := false
 
 
-## The five who play, by role.
+## The six who play, by slot.
 func line_up() -> Array[PlayerData]:
 	return players.slice(0, MatchSim.TEAM_SIZE)
 
@@ -43,15 +45,51 @@ func bench() -> Array[PlayerData]:
 	return players.slice(MatchSim.TEAM_SIZE)
 
 
-## How good the five who play are, from 0 to 1.
+## The position the formation of the team gives to a slot.
+func role_at(slot: int) -> PlayerSim.Role:
+	return Formation.role_at(formation, slot)
+
+
+## Makes the team play in another formation. The fifth man changes places with
+## the best one on the bench who is at home in the position that is wanted now.
+## Going back to the formation before brings him back, unless somebody better
+## at it sat on the bench all the while.
+func take_formation(kind: Formation.Kind) -> void:
+	formation = kind
+	if players.size() <= MatchSim.TEAM_SIZE \
+			or Formation.are_alike(players[Formation.FIFTH].role, role_at(Formation.FIFTH)):
+		return
+	var best := Formation.FIFTH
+	for place in range(MatchSim.TEAM_SIZE, players.size()):
+		if Formation.are_alike(players[place].role, role_at(Formation.FIFTH)) \
+				and (best == Formation.FIFTH
+				or players[place].rating() > players[best].rating()):
+			best = place
+	var changed := players[best]
+	players[best] = players[Formation.FIFTH]
+	players[Formation.FIFTH] = changed
+
+
+## The same team with the same players in another formation, for one match.
+func in_formation(kind: Formation.Kind) -> TeamData:
+	if kind == formation:
+		return self
+	var other := TeamData.from_dict(to_dict())
+	other.built_in = built_in
+	other.players = players.duplicate()
+	other.take_formation(kind)
+	return other
+
+
+## How good the six who play are, from 0 to 1.
 func rating() -> float:
-	var five := line_up()
-	if five.is_empty():
+	var six := line_up()
+	if six.is_empty():
 		return 0.0
 	var sum := 0.0
-	for player in five:
+	for player in six:
 		sum += player.rating()
-	return sum / five.size()
+	return sum / six.size()
 
 
 ## Shirt, shorts and socks of the first or the second kit.
@@ -96,6 +134,7 @@ func to_dict() -> Dictionary:
 		"socks": socks.to_html(false), "second_shirt": second_shirt.to_html(false),
 		"second_shorts": second_shorts.to_html(false),
 		"second_socks": second_socks.to_html(false), "unlimited": unlimited,
+		"formation": Formation.NAMES[formation],
 		"players": squad}
 
 
@@ -116,7 +155,40 @@ static func from_dict(values: Dictionary) -> TeamData:
 	team.unlimited = SavedValues.flag(values, "unlimited")
 	for entry in SavedValues.objects(values, "players"):
 		team.players.append(PlayerData.from_dict(entry))
+	if values.has("formation"):
+		team.formation = Formation.named(SavedValues.text(values, "formation"))
+	elif team.players.size() >= MatchSim.TEAM_SIZE - 1:
+		team._add_fifth_man()
 	return team
+
+
+## A team that was saved when five played gets a midfielder between its
+## defenders and its forwards, the same one every time it is read. He is as
+## good as the others who play, so the team is neither better nor worse, and he
+## never costs more than they do on average. His ratings are whole points, as
+## the editor wants them.
+func _add_fifth_man() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(id + name)
+	var level := 0.0
+	for player in players.slice(0, MatchSim.TEAM_SIZE - 1):
+		level += player.rating() / (MatchSim.TEAM_SIZE - 1)
+	var added := TeamDatabase.make_player(rng, PlayerSim.Role.MIDFIELDER, level)
+	var too_good := TeamBudget.price(added) / 100.0 - level
+	for rating in PlayerAttributes.NAMES:
+		added.attributes.set(rating, clampf(floorf((added.attributes.get(rating) - too_good)
+				* 100.0) / 100.0, TeamBudget.LOWEST, TeamBudget.HIGHEST))
+	var names := {}
+	var numbers := {}
+	for player in players:
+		names[player.name] = true
+		numbers[player.number] = true
+	while names.has(added.name):
+		added.name = TeamDatabase.make_name(rng)
+	added.number = 8
+	while numbers.has(added.number):
+		added.number += 1
+	players.insert(Formation.FIFTH, added)
 
 
 static func _colour(values: Dictionary, key: String, fallback: Color) -> Color:

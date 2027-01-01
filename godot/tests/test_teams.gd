@@ -46,6 +46,8 @@ func test_the_game_comes_with_thirty_two_complete_teams() -> void:
 	var names := {}
 	var short_names := {}
 	var player_names := {}
+	# Who plays in 3-2 or 2-3 in place of the midfielder, and is on the bench in 2-1-2.
+	var swapped: Array[int] = [Formation.FIFTH, 7, 8]
 	for team in teams:
 		ids[team.id] = true
 		names[team.name] = true
@@ -58,10 +60,15 @@ func test_the_game_comes_with_thirty_two_complete_teams() -> void:
 		check(team.players.size() == TeamDatabase.SQUAD_SIZE, "%s has a full squad" % team.name)
 		check(TeamData.colour_distance(team.shirt, team.second_shirt) > TeamData.KIT_CLASH,
 				"%s: the second shirt differs from the first" % team.name)
+		check(team.formation == TeamDatabase.usual_formation(team.id),
+				"%s plays %s" % [team.name, Formation.NAMES[team.formation]])
+		var roles: Array[int] = TeamDatabase.ROLES.duplicate()
+		roles[Formation.FIFTH] = TeamDatabase.ROLES[swapped[team.formation]]
+		roles[swapped[team.formation]] = TeamDatabase.ROLES[Formation.FIFTH]
 		for i in team.players.size():
 			var player := team.players[i]
 			player_names[player.name] = true
-			check(int(player.role) == TeamDatabase.ROLES[i],
+			check(int(player.role) == roles[i],
 					"%s: player %d has his role" % [team.name, i])
 			for rating in PlayerAttributes.NAMES:
 				var value: float = player.attributes.get(rating)
@@ -90,7 +97,7 @@ func test_the_table_orders_the_teams_by_strength() -> void:
 			teams[0].rating(), teams[31].rating()])
 	for team in teams:
 		var keeper := team.players[0]
-		var forward := team.players[3]
+		var forward := team.players[4]
 		check(keeper.attributes.handling > forward.attributes.handling,
 				"%s: the goalkeeper has the better hands" % team.name)
 		check(forward.attributes.shooting > keeper.attributes.shooting,
@@ -146,6 +153,10 @@ func _rating_before(saved: Dictionary, role: int) -> float:
 			"stamina": 0.1, "shooting": 0.25}
 	if role == PlayerSim.Role.KEEPER:
 		weights = {"handling": 0.6, "acceleration": 0.15, "passing": 0.15, "control": 0.1}
+	elif role == PlayerSim.Role.MIDFIELDER:
+		# There were none then. He is half a defender and half a forward.
+		return (_rating_before(saved, PlayerSim.Role.DEFENDER_LEFT)
+				+ _rating_before(saved, PlayerSim.Role.FORWARD_LEFT)) * 0.5
 	elif CareerPlayer.group_of(role as PlayerSim.Role) == CareerPlayer.Group.DEFENDER:
 		weights = {"pace": 0.2, "acceleration": 0.15, "control": 0.2, "passing": 0.25,
 				"stamina": 0.15, "shooting": 0.05}
@@ -155,13 +166,122 @@ func _rating_before(saved: Dictionary, role: int) -> float:
 	return sum
 
 
+## What a team looked like in a file when five played and three sat on the
+## bench: its formation is not in it, and neither is its fifth man.
+func _from_before(team: TeamData) -> Dictionary:
+	var values: Dictionary = JSON.parse_string(JSON.stringify(
+			team.in_formation(Formation.Kind.TWO_ONE_TWO).to_dict()))
+	values.erase("formation")
+	values["players"].remove_at(Formation.FIFTH)
+	return values
+
+
+func _names(values: Dictionary) -> Array:
+	return values["players"].map(func(player: Dictionary) -> String: return player["name"])
+
+
+func test_a_team_from_before_is_given_a_midfielder() -> void:
+	for team in TeamDatabase.built_in_teams():
+		var values := _from_before(team)
+		var others := _names(values)
+		var level := 0.0
+		for player: Dictionary in values["players"].slice(0, 5):
+			level += PlayerData.from_dict(player).rating() / 5.0
+		var read := TeamData.from_dict(values)
+		check(others.size() == 8 and read.players.size() == 9 and read.problem() == ""
+				and read.formation == Formation.Kind.TWO_ONE_TWO,
+				"%s: eight become nine, who play 2-1-2" % team.name)
+		var added := read.players[Formation.FIFTH]
+		check(added.role == PlayerSim.Role.MIDFIELDER and added.name != ""
+				and not others.has(added.name), "%s in midfield has a name of his own" % added.name)
+		var names := _names(read.to_dict())
+		names.remove_at(Formation.FIFTH)
+		check(names == others, "and the others keep their places")
+		var whole := true
+		for rating in PlayerAttributes.NAMES:
+			var points: float = added.attributes.get(rating) * 100.0
+			if absf(points - roundf(points)) > 0.0001:
+				whole = false
+		check(whole and TeamBudget.in_range(added), "his ratings are whole points")
+		check_between(read.rating(), level - 0.01, level + 0.0001,
+				"the team is about as good as it was and no better")
+		check(TeamBudget.keeps_to(read), "and keeps to the budget (%s)" % TeamBudget.problem(read))
+		check(TeamData.from_dict(_from_before(team)).to_dict() == read.to_dict(),
+				"the same one comes every time the file is read")
+		var saved: Dictionary = JSON.parse_string(JSON.stringify(read.to_dict()))
+		check(TeamData.from_dict(saved).to_dict() == read.to_dict(),
+				"and nobody else once the team has been saved with him")
+
+
+func test_a_midfielder_who_is_added_takes_nothing_from_anybody() -> void:
+	var values := _from_before(TeamDatabase.built_in_teams()[5])
+	var usual := TeamData.from_dict(values).players[Formation.FIFTH]
+	values["players"][6]["name"] = usual.name
+	values["players"][1]["number"] = usual.number
+	var read := TeamData.from_dict(values)
+	var added := read.players[Formation.FIFTH]
+	check(read.problem() == "" and added.number != usual.number and values["players"].all(
+			func(one: Dictionary) -> bool: return int(one["number"]) != added.number),
+			"he wears a number that is free (%d)" % added.number)
+	check(added.name != usual.name and not _names(values).has(added.name),
+			"and is called what nobody else is called (%s)" % added.name)
+	values = _from_before(TeamDatabase.built_in_teams()[5])
+	values["players"].resize(5)
+	read = TeamData.from_dict(values)
+	check(read.players.size() == 6 and read.problem() == ""
+			and read.players[Formation.FIFTH].role == PlayerSim.Role.MIDFIELDER,
+			"five without a bench become six who can play")
+	values["players"].resize(4)
+	read = TeamData.from_dict(values)
+	check(read.players.size() == 4 and read.problem() != "",
+			"but four were no team then and are none now")
+
+
+## Moves all ratings of a saved player so that he costs so many points, or a
+## trace less.
+func _make_cost(player: Dictionary, points: float) -> void:
+	var missing := (points - TeamBudget.price(PlayerData.from_dict(player))) / 100.0
+	for rating: String in player["attributes"]:
+		player["attributes"][rating] = floorf(
+				(player["attributes"][rating] + missing) * 1000.0) / 1000.0
+
+
+func test_a_team_that_had_spent_its_whole_budget_is_within_the_new_one() -> void:
+	_empty_test_folder()
+	# What the five and the three on the bench were allowed to cost.
+	var five := 370.0
+	var bench := 215.0
+	var shapes: Array[Array] = [[74, 74, 74, 74, 74], [82, 78, 66, 78, 66]]
+	var teams := TeamDatabase.built_in_teams()
+	for i in teams.size():
+		var values := _from_before(teams[i])
+		values["id"] = "all-spent-%d" % i
+		var spent: Array[float] = [0.0, 0.0]
+		for place in 8:
+			var player: Dictionary = values["players"][place]
+			_make_cost(player, shapes[i % 2][place] if place < 5 else bench / 3.0)
+			spent[0 if place < 5 else 1] += TeamBudget.price(PlayerData.from_dict(player))
+		check_between(spent[0], five - 0.5, five + 0.0001, "the five cost all there was")
+		check_between(spent[1], bench - 0.3, bench + 0.0001, "and so does the bench")
+		_write("spent %d.json" % i, JSON.stringify(values))
+	var database := _database()
+	check(database.teams.size() == teams.size() * 2 and database.refused.is_empty(),
+			"all of them can be read")
+	for i in teams.size():
+		var read := database.find("all-spent-%d" % i)
+		check(TeamBudget.keeps_to(read) and TeamBudget.spent(read) > TeamBudget.SIX - 5.0,
+				"with their sixth man %s are still within the budget (%.1f, %s)" % [read.name,
+				TeamBudget.spent(read), TeamBudget.problem(read)])
+	_empty_test_folder()
+
+
 func test_a_broken_team_file_does_no_harm() -> void:
 	var team := TeamData.from_dict({"name": "Half a team", "id": "half", "shirt": "not a colour",
 			"players": [{"name": "Only One", "role": 7, "attributes": {"pace": 5.0}}, "rubbish"]})
 	check(team.problem() != "", "a team with one player cannot play")
 	check(team.players.size() == 1, "what is not a player is left out")
 	check(team.players[0].attributes.pace <= 1.0, "ratings are kept in range")
-	check(int(team.players[0].role) < MatchSim.TEAM_SIZE, "and so are roles")
+	check(int(team.players[0].role) <= PlayerSim.Role.MIDFIELDER, "and so are roles")
 	check(team.shirt == TeamData.new().shirt, "a colour that cannot be read keeps the default")
 	check(TeamData.from_dict({}).problem() != "", "an empty file is no team")
 
@@ -266,7 +386,7 @@ func test_what_cannot_be_used_is_named_and_left_alone() -> void:
 	check(reasons.get("cut-off.json") == SavedFolder.UNREADABLE
 			and reasons.get("empty.json") == SavedFolder.UNREADABLE
 			and reasons.get("list.json") == SavedFolder.UNREADABLE, "some cannot be read")
-	check(reasons.get("few.json") == "The team needs at least 5 players."
+	check(reasons.get("few.json") == "The team needs at least 6 players."
 			and reasons.get("no-id.json") == "The team needs an id."
 			and str(reasons.get("twice.json")).contains("number"), "the others say what is wrong")
 	check(database.save_user_team(_own_team("Cut Off")) == "", "a team of that name can be made")

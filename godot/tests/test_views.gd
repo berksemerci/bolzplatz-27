@@ -664,7 +664,8 @@ func test_no_two_players_look_alike() -> void:
 	var everybody: Array[PlayerData] = []
 	for team in TeamDatabase.built_in_teams():
 		everybody.append_array(team.players)
-	check(everybody.size() == 256, "all squads are looked at")
+	check(everybody.size() == TeamDatabase.built_in_teams().size() * TeamDatabase.SQUAD_SIZE,
+			"all squads are looked at")
 	var faces: Array[PlayerFace] = []
 	for player in everybody:
 		faces.append(PlayerFace.of(player.look, PlayerFace.YOUNG))

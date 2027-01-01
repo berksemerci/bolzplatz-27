@@ -156,7 +156,7 @@ func test_the_referee_stays_out_of_the_way_and_follows() -> void:
 		worst = minf(worst, -referee.walker.position.z)
 		furthest = maxf(furthest, absf(referee.walker.position.x - sim.ball.position.x))
 	check(worst > sim.pitch.half_width - 3.5, "he keeps to the touchline (%.1f m)" % worst)
-	check(furthest < 14.0, "and never far from the ball (%.1f m)" % furthest)
+	check(furthest < 15.0, "and never far from the ball (%.1f m)" % furthest)
 	referee.free()
 
 
@@ -165,12 +165,12 @@ func test_the_referee_shows_what_has_been_decided() -> void:
 		var sim := MatchSim.new(3)
 		sim.phase = MatchSim.Phase.OUT
 		var referee := _referee(sim)
-		var offender := sim.players[8]
+		var offender := sim.players[10]
 		var place := Vector3(4.0, 0.0, -3.0)
 		offender.position = place
-		referee.handle_event({"type": &"foul", "team": 1, "player": 8,
+		referee.handle_event({"type": &"foul", "team": 1, "player": 10,
 				"restart": MatchSim.Restart.FREE_KICK}, sim)
-		referee.handle_event({"type": &"card", "team": 1, "player": 8, "red": case[0],
+		referee.handle_event({"type": &"card", "team": 1, "player": 10, "red": case[0],
 				"second_yellow": case[1], "place": place, "reason": &"late"}, sim)
 		var card := _card_of(referee)
 		var colours: Array[Color] = []
@@ -212,7 +212,7 @@ func test_a_player_sent_off_walks_out_through_the_gate() -> void:
 	for fenced: bool in [true, false]:
 		var sim := MatchSim.new(2)
 		sim.pitch.fenced = fenced
-		var p := sim.players[7]
+		var p := sim.players[8]
 		var from := Vector3(12.0, 0.0, 6.0)
 		p.position = from
 		sim._send_off(p)

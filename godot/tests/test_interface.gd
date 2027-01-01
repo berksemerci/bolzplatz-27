@@ -54,6 +54,19 @@ func _name_ground(editor: GroundEditor, text: String) -> void:
 	editor.name_edit.text_changed.emit(text)
 
 
+## Picks a value the way somebody does it by hand.
+func _choose(chooser: UiChooser, index: int) -> void:
+	chooser.index = index
+	chooser.changed.emit(index)
+
+
+func _names(team: TeamData) -> PackedStringArray:
+	var names := PackedStringArray()
+	for player in team.line_up():
+		names.append(player.name)
+	return names
+
+
 ## Every screen there is, built but not shown.
 func _screens() -> Array[UiScreen]:
 	QuickMatchScreen.remembered = {}
@@ -343,8 +356,8 @@ func test_the_quick_match_is_what_its_controls_say() -> void:
 	check(first.controls == ["p1", ""] and first.levels == [2, 2] and not first.needs_winner
 			and is_equal_approx(first.half_seconds, 150.0),
 			"one player against a normal computer, two and a half minutes a half, a draw counts")
-	screen.home.index = 5
-	screen.away.index = 11
+	_choose(screen.home, 5)
+	_choose(screen.away, 11)
 	screen.who.index = QuickMatchScreen.Who.WATCH
 	screen.level.index = 4
 	screen.half.index = 2
@@ -391,7 +404,7 @@ func test_a_team_cannot_play_itself() -> void:
 			and screen.cards[1].kit.shirt == setup.kits()[1]["shirt"],
 			"in the shirts they will wear")
 	check(screen.cards[0].lines[0][1].text == setup.teams[0].line_up()[0].name,
-			"and the five who start")
+			"and the six who start")
 	screen.free()
 
 
@@ -413,6 +426,139 @@ func test_the_quick_match_remembers_what_was_chosen() -> void:
 	lost.ensure_built()
 	check(lost.home.index != lost.away.index, "teams that are gone give way to two that exist")
 	lost.free()
+	QuickMatchScreen.remembered = {}
+
+
+func test_each_side_of_a_quick_match_has_a_formation() -> void:
+	QuickMatchScreen.remembered = {}
+	var database := TeamDatabase.new()
+	var before := database.teams.map(func(team: TeamData) -> Dictionary: return team.to_dict())
+	var screen := QuickMatchScreen.new()
+	screen.database = database
+	screen.ensure_built()
+	for i in database.teams.size():
+		_choose(screen.home, i)
+		check(screen.cards[0].formation.index == database.teams[i].formation
+				and screen.cards[1].formation.index
+				== database.teams[screen.away.index].formation,
+				"%s start in the formation they are known for" % database.teams[i].name)
+	_choose(screen.home, 0)
+	_choose(screen.away, 1)
+	for side in 2:
+		var team := database.teams[side]
+		var other := database.teams[1 - side]
+		for kind: Formation.Kind in Formation.Kind.values():
+			_choose(screen.cards[side].formation, kind)
+			var setup := screen.make_setup()
+			var wanted := TeamData.from_dict(team.to_dict())
+			wanted.take_formation(kind)
+			var what := "%s in %s" % [team.name, Formation.NAMES[kind]]
+			check(setup.teams[side].formation == kind and setup.teams[side].id == team.id
+					and _names(setup.teams[side]) == _names(wanted),
+					"%s: the match has the six in their order" % what)
+			check(setup.teams[1 - side] == other, "%s: the other side stays as it is" % what)
+			check(screen.cards[side].rating.text
+					== "Overall %d" % roundi(wanted.rating() * 100.0),
+					"%s: the card says how good those six are" % what)
+			var sim := setup.create_sim()
+			check(sim.formations[side] == kind and sim.formations[1 - side] == other.formation,
+					"%s: and so they are played" % what)
+			for slot in MatchSim.TEAM_SIZE:
+				check(sim.players[side * MatchSim.TEAM_SIZE + slot].role
+						== Formation.role_at(kind, slot),
+						"%s: man %d is in his place" % [what, slot])
+		_choose(screen.cards[side].formation, team.formation)
+
+	for side in 2:
+		screen.cards[side].formation.step(1)
+	_choose(screen.home, 3)
+	check(screen.cards[0].formation.index == database.teams[3].formation
+			and screen.cards[1].formation.index != database.teams[1].formation,
+			"another team plays as it always does, and the other side as it was told")
+	_choose(screen.home, 1)
+	check(screen.away.index == 2 and screen.cards[1].formation.index == database.teams[2].formation,
+			"so does the team that makes way because nobody plays himself")
+	for i in 10:
+		for side in 2:
+			screen.cards[side].formation.step(1)
+		screen.pick_random_teams()
+		var setup := screen.make_setup()
+		check(setup.teams[0] == database.teams[screen.home.index]
+				and setup.teams[1] == database.teams[screen.away.index],
+				"and so do two that are drawn")
+	for i in database.teams.size():
+		check(database.teams[i].to_dict() == before[i],
+				"%s themselves are as they were" % database.teams[i].name)
+	screen.free()
+	QuickMatchScreen.remembered = {}
+
+
+func test_a_formation_is_chosen_with_the_keys_and_with_a_gamepad() -> void:
+	QuickMatchScreen.remembered = {}
+	var screen := QuickMatchScreen.new()
+	screen.ensure_built()
+	var way: Array[Control] = [screen.decider, screen.cards[0].formation,
+			screen.cards[1].formation, screen.kick_off]
+	for i in way.size() - 1:
+		check(way[i].get_node(way[i].focus_neighbor_bottom) == way[i + 1]
+				and way[i + 1].get_node(way[i + 1].focus_neighbor_top) == way[i]
+				and way[i].get_node(way[i].focus_next) == way[i + 1],
+				"down and Tab lead from line to line, over both formations (%d)" % i)
+	for side in 2:
+		var chooser := screen.cards[side].formation
+		check(Ui.focusable(screen).has(chooser), "side %d: the line takes the focus" % side)
+		for steps: Array in [[KEY_RIGHT, JOY_BUTTON_DPAD_RIGHT, 1],
+				[KEY_LEFT, JOY_BUTTON_DPAD_LEFT, -1]]:
+			var key := InputEventKey.new()
+			key.keycode = steps[0]
+			key.pressed = true
+			var button := InputEventJoypadButton.new()
+			button.button_index = steps[1]
+			button.pressed = true
+			for event: InputEvent in [key, button]:
+				var wanted := posmod(chooser.index + int(steps[2]), Formation.NAMES.size())
+				chooser._gui_input(event)
+				check(chooser.index == wanted
+						and screen.make_setup().teams[side].formation == wanted
+						and chooser.text().ends_with(Formation.NAMES[wanted]),
+						"side %d: %s takes %s" % [side, event.as_text(), Formation.NAMES[wanted]])
+	screen.free()
+	QuickMatchScreen.remembered = {}
+
+
+func test_the_quick_match_remembers_the_formations() -> void:
+	QuickMatchScreen.remembered = {}
+	var database := TeamDatabase.new()
+	var open := func() -> QuickMatchScreen:
+		var screen := QuickMatchScreen.new()
+		screen.database = database
+		screen.ensure_built()
+		return screen
+	var screen: QuickMatchScreen = open.call()
+	_choose(screen.home, 9)
+	var usual := int(database.teams[9].formation)
+	var picked := (usual + 1) % Formation.NAMES.size()
+	_choose(screen.cards[0].formation, picked)
+	var other := screen.cards[1].formation.index
+	screen.free()
+	screen = open.call()
+	check(screen.home.index == 9 and screen.cards[0].formation.index == picked
+			and screen.cards[1].formation.index == other,
+			"the next visit starts from the formation that was picked")
+	_choose(screen.cards[0].formation, usual)
+	screen.free()
+	database.teams[9].take_formation(picked as Formation.Kind)
+	screen = open.call()
+	check(screen.cards[0].formation.index == picked,
+			"one that was left as it is follows the team when that changes its own")
+	screen.free()
+	QuickMatchScreen.remembered = {"home": "no-such-team", "away": database.teams[1].id,
+			"home_formation": Formation.Kind.TWO_THREE, "away_formation": Formation.Kind.THREE_TWO}
+	screen = open.call()
+	check(screen.cards[0].formation.index == database.teams[screen.home.index].formation
+			and screen.cards[1].formation.index == Formation.Kind.THREE_TWO,
+			"what was picked for a team that is gone is not for the one in its place")
+	screen.free()
 	QuickMatchScreen.remembered = {}
 
 

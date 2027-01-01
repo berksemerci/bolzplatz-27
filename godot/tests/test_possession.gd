@@ -88,7 +88,7 @@ func _event(sim: MatchSim, type: StringName) -> Dictionary:
 
 # --- first touch ----------------------------------------------------------------
 
-## Team 0's forward (player 3), steered by the test, jogs towards his own half
+## Team 0's forward (player 4), steered by the test, jogs towards his own half
 ## to meet a ball that rolls at him, and wants to take it along `touch` (zero:
 ## the way he runs). From his first touch on he runs the way he took the ball.
 ## Returns whether he got to the ball ("met"), how the ball moved right after
@@ -97,8 +97,8 @@ func _event(sim: MatchSim, type: StringName) -> Dictionary:
 ## second ("kept").
 func _first_touch(seed_value: int, touch: Vector3) -> Dictionary:
 	var sim := MatchSim.new(seed_value)
-	_open_play(sim, [3])
-	var p := sim.players[3]
+	_open_play(sim, [4])
+	var p := sim.players[4]
 	_steer(sim, p)
 	p.position = Vector3.ZERO
 	p.heading = Vector3.LEFT
@@ -172,7 +172,7 @@ func test_first_touch_takes_the_ball_to_the_side_if_he_wants_to_go_there() -> vo
 # --- the AI player on the ball ----------------------------------------------------
 
 ## Team 0 is steered by the AI. A defender (player 1) passes to a forward
-## (player 3) who stands 10 m ahead of him in midfield, and the forward comes
+## (player 4) who stands 10 m ahead of him in midfield, and the forward comes
 ## back for the ball. No opponent is anywhere near. With `with_mate` the other
 ## forward is free ahead of them. Returns whether the pass was played to the
 ## forward ("passed"), whether he was running towards his own half when he
@@ -180,17 +180,17 @@ func test_first_touch_takes_the_ball_to_the_side_if_he_wants_to_go_there() -> vo
 ## ("kept"): he himself, or a team-mate he passed it to.
 func _ai_meets_a_pass(seed_value: int, with_mate: bool) -> Dictionary:
 	var sim := MatchSim.new(seed_value)
-	var active: Array[int] = [1, 3]
+	var active: Array[int] = [1, 4]
 	if with_mate:
-		active.append(4)
+		active.append(5)
 	_open_play(sim, active)
 	var side := 1.0 if seed_value % 2 == 0 else -1.0
 	var passer := sim.players[1]
-	var receiver := sim.players[3]
+	var receiver := sim.players[4]
 	receiver.position = Vector3(2.0, 0.0, 2.0 * side)
 	receiver.heading = Vector3.LEFT
 	if with_mate:
-		sim.players[4].position = Vector3(5.0, 0.0, -5.0 * side)
+		sim.players[5].position = Vector3(5.0, 0.0, -5.0 * side)
 	_give_ball(sim, passer, Vector3(-8.0, 0.0, -3.0 * side))
 	passer.request_action(PlayerCommand.Action.PASS, 0.3, Vector3.ZERO, receiver.id)
 	sim.tick()
@@ -242,7 +242,7 @@ func test_ai_player_keeps_a_pass_he_comes_back_for() -> void:
 				% [whom, kept, RECEPTIONS])
 
 
-## Team 0's forward (player 3), steered by the AI, has had the ball for a
+## Team 0's forward (player 4), steered by the AI, has had the ball for a
 ## second ("had"), and now it lies 1.5 m from his feet, beside him or behind
 ## him (`offset`). If he is `pressed`, an opponent stands near him on the
 ## other side and a team-mate is free, so that he wants to pass at once.
@@ -253,15 +253,15 @@ func test_ai_player_keeps_a_pass_he_comes_back_for() -> void:
 ## ("waited"). "kept" says whether he was in control when the second was over.
 func _ai_ball_away_from_his_feet(seed_value: int, offset: Vector3, pressed: bool) -> Dictionary:
 	var sim := MatchSim.new(seed_value)
-	_open_play(sim, [3])
-	var p := sim.players[3]
+	_open_play(sim, [4])
+	var p := sim.players[4]
 	_give_ball(sim, p, Vector3(-2.0, 0.0, 1.0))
 	sim.tick()
 	var result := {"had": sim.controller == p.id, "nearest": INF, "waited": 0.0,
 			"played": -1.0, "passed": false, "kept": false}
 	if pressed:
-		sim.players[8].position = p.position - offset.normalized() * 2.4
-		sim.players[4].position = p.position + Vector3(6.0, 0.0, -6.0)
+		sim.players[10].position = p.position - offset.normalized() * 2.4
+		sim.players[5].position = p.position + Vector3(6.0, 0.0, -6.0)
 	sim.ball.place(p.foot_point() + offset)
 	sim.control_time = 1.0
 	var touch_tick := sim.last_touch_tick
@@ -317,7 +317,7 @@ func test_ai_player_goes_after_the_ball_while_he_waits_to_pass_it() -> void:
 
 # --- defending ------------------------------------------------------------------
 
-## Team 0's forward (player 3) stands with the ball 11 m in front of team 1's
+## Team 0's forward (player 4) stands with the ball 11 m in front of team 1's
 ## goal, on one `side` of the pitch (1 or -1). Team 1 is steered by the AI:
 ## its defenders are deep, 7 and 8 m from the ball, its forwards upfield.
 ## After 1.5 s, or when the forward loses the ball if that happens sooner,
@@ -328,20 +328,20 @@ func test_ai_player_goes_after_the_ball_while_he_waits_to_pass_it() -> void:
 ## the ball along it ("along"; the goal is "goal" away).
 func _defend_against_a_player_on_the_ball(seed_value: int, side: float) -> Dictionary:
 	var sim := MatchSim.new(seed_value)
-	_open_play(sim, [3, 5, 6, 7, 8, 9])
-	var carrier := sim.players[3]
+	_open_play(sim, [4, 6, 7, 8, 10, 11])
+	var carrier := sim.players[4]
 	_steer(sim, carrier)
 	_give_ball(sim, carrier, Vector3(8.5, 0.0, 3.0 * side))
 	var goal := Vector3(sim.pitch.half_length, 0.0, 0.0)
-	sim.players[5].position = goal + Vector3(-1.0, 0.0, 0.0)
-	sim.players[6].position = Vector3(15.0, 0.0, 6.5 * side)
-	sim.players[7].position = Vector3(16.5, 0.0, -0.5 * side)
-	sim.players[8].position = Vector3(-1.0, 0.0, 5.0 * side)
-	sim.players[9].position = Vector3(-1.0, 0.0, -5.0 * side)
-	for i in range(5, 10):
+	sim.players[6].position = goal + Vector3(-1.0, 0.0, 0.0)
+	sim.players[7].position = Vector3(15.0, 0.0, 6.5 * side)
+	sim.players[8].position = Vector3(16.5, 0.0, -0.5 * side)
+	sim.players[10].position = Vector3(-1.0, 0.0, 5.0 * side)
+	sim.players[11].position = Vector3(-1.0, 0.0, -5.0 * side)
+	for i in range(6, 12):
 		sim.players[i].heading = Vector3.LEFT
 	var start := INF
-	for i in range(6, 10):
+	for i in range(7, 12):
 		start = minf(start, MatchSim.flat_distance(sim.players[i].position, sim.ball.position))
 	sim.tick()
 	var result := {"had": sim.controller == carrier.id, "nearest": INF, "came": 0.0,
@@ -352,14 +352,14 @@ func _defend_against_a_player_on_the_ball(seed_value: int, side: float) -> Dicti
 			break
 	var ball := MatchSim.flat(sim.ball.position)
 	var chaser := -1
-	for i in range(6, 10):
+	for i in range(7, 12):
 		var distance := MatchSim.flat_distance(sim.players[i].position, ball)
 		if distance < result["nearest"]:
 			result["nearest"] = distance
 			chaser = i
 	result["came"] = start - result["nearest"]
 	result["goal"] = MatchSim.flat_distance(ball, goal)
-	for i in range(6, 10):
+	for i in range(7, 12):
 		if i == chaser:
 			continue
 		var off_line := Kicks.distance_to_segment(sim.players[i].position, ball, goal)
@@ -390,8 +390,8 @@ func test_second_defender_covers_behind_the_one_who_closes_down() -> void:
 					"%s: between the two" % where)
 
 
-## Team 0 has a human, whose player (player 3) stands still. A team-mate
-## (player 4), steered by the AI, is `mate_distance` metres from the ball in
+## Team 0 has a human, whose player (player 4) stands still. A team-mate
+## (player 5), steered by the AI, is `mate_distance` metres from the ball in
 ## midfield and the human's player `human_distance`. With `carried` an
 ## opponent stands on the ball and has it under control ("had"); otherwise it
 ## is loose. Runs 1.5 s and returns how much sooner than the human's player the
@@ -401,12 +401,12 @@ func test_second_defender_covers_behind_the_one_who_closes_down() -> void:
 func _team_mate_of_a_human(seed_value: int, human_distance: float, mate_distance: float,
 		carried: bool) -> Dictionary:
 	var sim := MatchSim.new(seed_value)
-	_open_play(sim, [3, 4])
-	var human := sim.players[3]
-	var mate := sim.players[4]
+	_open_play(sim, [4, 5])
+	var human := sim.players[4]
+	var mate := sim.players[5]
 	_steer(sim, human)
 	var ball_at := Vector3(4.0, 0.0, 1.0)
-	var carrier := sim.players[8]
+	var carrier := sim.players[10]
 	if carried:
 		_give_ball(sim, carrier, ball_at + Vector3(0.5, 0.0, 0.0), Vector3.LEFT)
 	else:
@@ -439,7 +439,7 @@ func test_ai_team_mate_of_a_human_goes_for_a_loose_ball_he_reaches_first() -> vo
 				% seed_value)
 		# Measured: he gets there after 0.9 s. A team-mate who leaves the ball
 		# to the human drops back to 4.9 m from it.
-		check(result["first_touch"] == 4,
+		check(result["first_touch"] == 5,
 				"seed %d: he goes for it and gets the first touch (player %d, he got to %.1f m)"
 				% [seed_value, result["first_touch"], result["closest"]])
 
@@ -474,22 +474,22 @@ func test_ai_team_mate_leaves_an_opponent_on_the_ball_to_a_human_who_is_as_close
 
 # --- challenges -----------------------------------------------------------------
 
-## Team 1's forward (player 8) has asked for a kick (`action` along `aim`)
-## and his foot is at the ball. Team 0's forward (player 3) has the ball under
+## Team 1's forward (player 10) has asked for a kick (`action` along `aim`)
+## and his foot is at the ball. Team 0's forward (player 4) has the ball under
 ## control `carrier_distance` metres from it, or, if that is zero, nobody has.
-## Runs 0.6 s, longer than a kick stays pending. Returns what player 8 did
+## Runs 0.6 s, longer than a kick stays pending. Returns what player 10 did
 ## first, a kick or a challenge ("first", the name of the event, empty for
 ## nothing), in which tick ("tick", from 1), and whether he ever struck the
 ## ball in a tick that began with it at the opponent's feet ("stolen").
 func _kick_at_a_ball(seed_value: int, action: PlayerCommand.Action, aim: Vector3,
 		carrier_distance: float) -> Dictionary:
 	var sim := MatchSim.new(seed_value)
-	_open_play(sim, [3, 8])
-	var carrier := sim.players[3]
-	var kicker := sim.players[8]
+	_open_play(sim, [4, 10])
+	var carrier := sim.players[4]
+	var kicker := sim.players[10]
 	_steer(sim, carrier)
 	_steer(sim, kicker)
-	sim.players[9].position = Vector3(-4.0, 0.0, 5.0)
+	sim.players[11].position = Vector3(-4.0, 0.0, 5.0)
 	var result := {"had": false, "first": &"", "tick": -1, "stolen": false}
 	if carrier_distance > 0.0:
 		_give_ball(sim, carrier, Vector3(2.0, 0.0, 1.0))
@@ -580,9 +580,9 @@ func test_switching_to_a_team_mate_drops_the_kick_the_ai_asked_of_him() -> void:
 		var sim := MatchSim.new(seed_value)
 		# Team 0 defends the goal at negative x. Everybody else waits behind
 		# the other one.
-		_open_play(sim, [2, 3], 21.0)
-		_steer(sim, sim.players[3])
-		sim.players[3].position = Vector3(2.0, 0.0, -4.0)
+		_open_play(sim, [2, 4], 21.0)
+		_steer(sim, sim.players[4])
+		sim.players[4].position = Vector3(2.0, 0.0, -4.0)
 		var mate := sim.players[2]
 		mate.position = Vector3(-16.5, 0.0, 3.0)
 		mate.heading = Vector3.RIGHT
@@ -621,17 +621,17 @@ func test_switching_to_a_team_mate_drops_the_kick_the_ai_asked_of_him() -> void:
 
 # --- whose goal -----------------------------------------------------------------
 
-## Team 0's forward (player 3) stands sideways in front of team 1's goal,
+## Team 0's forward (player 4) stands sideways in front of team 1's goal,
 ## `distance` metres from the goal line, with the ball at his feet, and has
 ## it under control. Both teams are steered by the test, and there is no
 ## goalkeeper.
 func _attacker_in_front_of_goal(seed_value: int, distance: float) -> MatchSim:
 	var sim := MatchSim.new(seed_value)
-	_open_play(sim, [3, 8])
-	_steer(sim, sim.players[3])
-	_steer(sim, sim.players[8])
+	_open_play(sim, [4, 10])
+	_steer(sim, sim.players[4])
+	_steer(sim, sim.players[10])
 	var ball_x := sim.pitch.half_length - distance
-	_give_ball(sim, sim.players[3], Vector3(ball_x, 0.0, 0.5), Vector3(0.0, 0.0, -1.0))
+	_give_ball(sim, sim.players[4], Vector3(ball_x, 0.0, 0.5), Vector3(0.0, 0.0, -1.0))
 	sim.tick()
 	return sim
 
@@ -662,11 +662,11 @@ func test_ball_tackled_into_the_own_goal_is_an_own_goal() -> void:
 	var own := 0
 	for seed_value in range(1, TACKLES + 1):
 		var sim := _attacker_in_front_of_goal(seed_value, 0.7)
-		check(sim.controller == 3, "seed %d: the forward has played the ball and has it"
+		check(sim.controller == 4, "seed %d: the forward has played the ball and has it"
 				% seed_value)
 		# The defender stands on the far side of the ball from his goal, faces
 		# it and challenges for the ball until he wins it.
-		var defender := sim.players[8]
+		var defender := sim.players[10]
 		defender.position = MatchSim.flat(sim.ball.position) + Vector3(-0.85, 0.0, 0.0)
 		defender.heading = Vector3.RIGHT
 		var result := _goal_after_winning_the_ball(sim, defender.id, &"tackle")
@@ -684,10 +684,10 @@ func test_ball_slid_into_the_own_goal_is_an_own_goal() -> void:
 	var own := 0
 	for seed_value in range(1, TACKLES + 1):
 		var sim := _attacker_in_front_of_goal(seed_value, 2.0)
-		check(sim.controller == 3, "seed %d: the forward has played the ball and has it"
+		check(sim.controller == 4, "seed %d: the forward has played the ball and has it"
 				% seed_value)
 		# The defender slides at the ball from further out, towards his goal.
-		var defender := sim.players[8]
+		var defender := sim.players[10]
 		defender.position = MatchSim.flat(sim.ball.position) + Vector3(-2.6, 0.0, 0.0)
 		defender.heading = Vector3.RIGHT
 		defender.command.action = PlayerCommand.Action.TACKLE
@@ -714,10 +714,10 @@ func test_ball_slid_into_the_own_goal_is_an_own_goal() -> void:
 ## ("out") and how far up the pitch from the goal line it got ("far").
 func _clearance(seed_value: int, end: float, side: float) -> Dictionary:
 	var sim := MatchSim.new(seed_value)
-	var defender := sim.players[6 if end > 0.0 else 1]
-	var attacker := sim.players[3 if end > 0.0 else 8]
-	var mate := sim.players[8 if end > 0.0 else 3]
-	var marker := sim.players[4 if end > 0.0 else 9]
+	var defender := sim.players[7 if end > 0.0 else 1]
+	var attacker := sim.players[4 if end > 0.0 else 10]
+	var mate := sim.players[10 if end > 0.0 else 4]
+	var marker := sim.players[5 if end > 0.0 else 11]
 	_open_play(sim, [defender.id, attacker.id], -end * 21.0)
 	var goal := Vector3(end * sim.pitch.half_length, 0.0, 0.0)
 	defender.position = goal + Vector3(-end * 2.5, 0.0, side * 2.0)
@@ -781,7 +781,7 @@ func test_ai_clearance_without_a_free_team_mate_stays_in_play() -> void:
 			% [long, cleared])
 
 
-## Team 0's forward (player 3), steered by the AI, has the ball 8 m in front
+## Team 0's forward (player 4), steered by the AI, has the ball 8 m in front
 ## of team 1's goal, at its middle. The goalkeeper stands `keeper_z` metres
 ## to one side of the middle of his goal. For each entry of `blocked` (1 or
 ## -1 for the corner at positive or negative z) a defender stands on the line
@@ -790,8 +790,8 @@ func test_ai_clearance_without_a_free_team_mate_stays_in_play() -> void:
 ## on the goal line he aimed, as metres from the middle of the goal ("aimed").
 func _ai_shot(seed_value: int, keeper_z: float, blocked: Array[float]) -> Dictionary:
 	var sim := MatchSim.new(seed_value)
-	_open_play(sim, [3])
-	var forward := sim.players[3]
+	_open_play(sim, [4])
+	var forward := sim.players[4]
 	var goal_x := sim.pitch.half_length
 	_give_ball(sim, forward, Vector3(goal_x - 8.5, 0.0, 0.0))
 	var keeper := sim.keeper_of(1)
@@ -800,7 +800,7 @@ func _ai_shot(seed_value: int, keeper_z: float, blocked: Array[float]) -> Dictio
 	var ball := MatchSim.flat(sim.ball.position)
 	for i in blocked.size():
 		var corner := Vector3(goal_x, 0.0, blocked[i] * (sim.pitch.goal_half_width - 0.6))
-		var defender := sim.players[6 + i]
+		var defender := sim.players[7 + i]
 		defender.position = ball.lerp(corner, 0.75)
 		defender.heading = Vector3.LEFT
 	var result := {"shot": false, "aimed": 0.0}

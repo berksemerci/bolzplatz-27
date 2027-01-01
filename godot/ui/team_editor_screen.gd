@@ -2,7 +2,7 @@
 class_name TeamEditorScreen
 extends UiScreen
 ## Makes or changes a team: its names on the first tab, its two kits on the
-## second and its squad of eight on the third. It works on a TeamDraft, and
+## second and its squad of nine on the third. It works on a TeamDraft, and
 ## nothing reaches the teams of the game before "Save" is pressed. Leaving
 ## with changes asks first.
 ##
@@ -27,7 +27,7 @@ const HINTS: PackedStringArray = [
 	"Enter or A: the player   ·   X: change places"]
 const LOOK_HINT := "Page up and down, or LB and RB: other tab   ·   Escape or B: back"
 const PICK_HINT := "Choose who %s changes places with"
-const FIVE := "The five who start"
+const SIX := "The six who start"
 const BENCH := "Bench"
 const CLASH := "The two shirts look too much alike. Against a team in these colours there " \
 		+ "is no kit to change into."
@@ -49,6 +49,7 @@ var name_field: TextField
 var name_dice: Button
 var short_field: TextField
 var ground_chooser: UiChooser
+var formation: UiChooser
 var unlimited: CheckButton
 var name_note: Label
 var short_note: Label
@@ -68,9 +69,9 @@ var clash_note: Label
 
 var rows: Array[SquadRow] = []
 var swaps: Array[Button] = []
-## The lines above the five who start and above the bench. They say what
+## The lines above the six who start and above the bench. They say what
 ## the players below them are, or what is wrong with them.
-var five_note: Label
+var six_note: Label
 var bench_note: Label
 var figure: FigureView
 var side_name: FitLabel
@@ -90,6 +91,7 @@ var _picked := -1
 var _shown := 0
 var _slot_colours: Array[Color] = []
 var _mix_rows: Array[UiRow] = []
+var _team_rows: Array[UiRow] = []
 ## True while the controls are being set to what the draft says.
 var _showing := false
 
@@ -130,7 +132,8 @@ func build() -> void:
 	copy_button.visible = read_only
 	save_button.visible = not read_only
 	if read_only:
-		var locked: Array[Control] = [name_field, name_dice, short_field, ground_chooser, unlimited]
+		var locked: Array[Control] = [name_field, name_dice, short_field, ground_chooser,
+				formation, unlimited]
 		locked.append_array(slots)
 		locked.append_array(swatches)
 		locked.append_array(mixers)
@@ -160,6 +163,15 @@ func fit() -> void:
 	var roomy := is_roomy()
 	for row in rows:
 		row.custom_minimum_size.y = 40.0 if roomy else 30.0
+	# Closer together, the five lines of the first tab and the words below them
+	# fit in without having to be moved.
+	_team_rows[0].get_parent().add_theme_constant_override(&"separation", 6 if roomy else 3)
+	for line in _team_rows:
+		line.custom_minimum_size.y = 50.0 if roomy else 42.0
+	for field: TextField in [name_field, short_field]:
+		field.custom_minimum_size.y = 42.0 if roomy else 36.0
+	for chooser: UiChooser in [ground_chooser, formation]:
+		chooser.custom_minimum_size.y = UiChooser.HEIGHT if roomy else 34.0
 	for swatch in swatches:
 		swatch.custom_minimum_size.y = 32.0 if roomy else 26.0
 	for line in _mix_rows:
@@ -168,13 +180,9 @@ func fit() -> void:
 		view.custom_minimum_size = Vector2(54.0, 108.0) if roomy else Vector2(44.0, 88.0)
 	for view in keeper_views:
 		view.custom_minimum_size = Vector2(34.0, 68.0) if roomy else Vector2(28.0, 56.0)
-	# The card has no room for the five who start where room is short. They
+	# The card has no room for the six who start where room is short. They
 	# are on the next tab but one.
-	for line in card.lines:
-		((line[0] as Control).get_parent() as Control).visible = roomy
-	for child in card.get_child(0).get_children():
-		if child is HSeparator:
-			(child as Control).visible = roomy
+	card.squad.visible = roomy
 	figure.custom_minimum_size = Vector2(176.0, 290.0) if roomy else Vector2(150.0, 236.0)
 
 
@@ -342,10 +350,16 @@ func _build_team(page: Control) -> void:
 		names.append(ground.name)
 	ground_chooser = UiChooser.new(names)
 	ground_chooser.changed.connect(_on_ground_changed)
-	form.add_child(EditorParts.row("Ground", ground_chooser, 72.0))
+	form.add_child(EditorParts.row("Ground", ground_chooser, 96.0))
+	formation = UiChooser.new(Formation.NAMES)
+	formation.changed.connect(
+			func(kind: int) -> void: draft.set_formation(kind as Formation.Kind))
+	form.add_child(EditorParts.row("Formation", formation, 96.0))
 	unlimited = CheckButton.new()
 	unlimited.toggled.connect(_on_unlimited_toggled)
 	form.add_child(UiRow.new("No limit on ratings", unlimited))
+	_team_rows.assign(form.get_children().filter(
+			func(line: Node) -> bool: return line is UiRow))
 	form.add_child(Ui.paragraph(NO_LIMIT, UiTheme.SMALL))
 	card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	halves.add_child(card)
@@ -432,8 +446,8 @@ func _build_squad(page: Control) -> void:
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.size_flags_stretch_ratio = 1.25
 	halves.add_child(list)
-	five_note = Ui.label("", UiTheme.CAPTION)
-	list.add_child(five_note)
+	six_note = Ui.label("", UiTheme.CAPTION)
+	list.add_child(six_note)
 	bench_note = Ui.label("", UiTheme.CAPTION)
 	for place in TeamDatabase.SQUAD_SIZE:
 		if place == MatchSim.TEAM_SIZE:
@@ -498,6 +512,7 @@ func _refresh() -> void:
 	if short_field.text != team.short_name:
 		short_field.text = team.short_name
 	ground_chooser.index = Ui.grounds().grounds.find(Ui.grounds().home_of(team))
+	formation.index = team.formation
 	unlimited.set_pressed_no_signal(team.unlimited)
 	var whose := TeamsScreen.OF_THE_GAME if read_only else TeamsScreen.OWN
 	card.show_team(team, KitPalette.kit_of(team),
@@ -514,7 +529,7 @@ func _refresh() -> void:
 		rows[place].show_player(draft.player(place), wrong.has(TeamDraft.at_player(place)),
 				wrong.has(TeamDraft.at_number(place)))
 		rows[place].picked = place == _picked
-	_caption(five_note, FIVE, wrong.get(TeamDraft.AT_FIVE, ""))
+	_caption(six_note, SIX, wrong.get(TeamDraft.AT_SIX, ""))
 	_caption(bench_note, BENCH, wrong.get(TeamDraft.AT_BENCH, ""))
 	show_player(_shown)
 	_show_hint()
@@ -595,7 +610,7 @@ func _point_at(where: String, text: String) -> void:
 		target = short_field
 	elif where == TeamDraft.AT_BENCH:
 		target = rows[MatchSim.TEAM_SIZE]
-	elif where != TeamDraft.AT_FIVE:
+	elif where != TeamDraft.AT_SIX:
 		target = rows[clampi(int(where.get_slice("/", 1)), 0, rows.size() - 1)]
 	if tabs.current_tab != tab:
 		Ui.show_tab(tabs, tab)
@@ -680,7 +695,8 @@ func _link_focus() -> void:
 	var others: Array[Control] = []
 	match tabs.current_tab:
 		TEAM:
-			chain.append_array([name_field, short_field, ground_chooser, unlimited])
+			chain.append_array([name_field, short_field, ground_chooser,
+					formation, unlimited])
 			Ui.link(name_field, SIDE_RIGHT, name_dice)
 			Ui.link(name_dice, SIDE_LEFT, name_field)
 			Ui.link(name_dice, SIDE_TOP, bar)

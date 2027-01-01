@@ -94,6 +94,11 @@ func home_scene() -> StageShot:
 	return StageShot.line_up(own, career.home_ground()) if own != null else null
 
 
+func take_formation(kind: Formation.Kind) -> void:
+	career.set_formation(kind)
+	save()
+
+
 func purse() -> String:
 	return CareerText.money(career.money) if career.own_team() != null else ""
 

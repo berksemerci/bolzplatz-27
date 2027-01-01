@@ -271,7 +271,7 @@ func test_an_offer_survives_the_way_as_text() -> void:
 		var sent := offer.teams[team].to_dict()
 		sent["players"] = (sent["players"] as Array).slice(0, MatchSim.TEAM_SIZE)
 		same = same and read.teams[team].to_dict() == sent
-	check(same, "and of its teams the five who play, to the letter")
+	check(same, "and of its teams the six who play, to the letter")
 	check(read.ground.to_dict() == offer.ground.to_dict()
 			and read.make_setup(1, ["p1"]).ground == read.ground,
 			"both play at the ground of the offer, also at one the other side does not have")
@@ -289,6 +289,34 @@ func test_an_offer_survives_the_way_as_text() -> void:
 			and b.people_count(1) == 1, "both make the same match of it")
 	check(read.people_text(1).contains("you") and read.people_text(1).contains("the other side"),
 			"who plays can be said in words: %s" % read.people_text(1))
+
+
+func test_both_machines_play_in_the_formations_of_the_offer() -> void:
+	for kind: Formation.Kind in Formation.Kind.values():
+		var offer := _offer([[0, 0], [1, 1]], 4.0)
+		offer.teams[0] = offer.teams[0].in_formation(kind)
+		offer.teams[1] = offer.teams[1].in_formation(
+				(kind + 1) % Formation.NAMES.size() as Formation.Kind)
+		var plays := _match(_sessions(), offer)
+		check(plays.size() == 2, "%s: the match starts" % Formation.NAMES[kind])
+		if plays.size() < 2:
+			continue
+		for team in 2:
+			var wanted := offer.teams[team]
+			var what := "%s in %s" % [wanted.name, Formation.NAMES[wanted.formation]]
+			for play in plays:
+				check(play.setup.teams[team].formation == wanted.formation
+						and play.sim.formations[team] == wanted.formation,
+						"%s on both machines" % what)
+				for slot in MatchSim.TEAM_SIZE:
+					check(play.setup.teams[team].players[slot].to_dict()
+							== wanted.players[slot].to_dict()
+							and play.sim.players[team * MatchSim.TEAM_SIZE + slot].role
+							== wanted.role_at(slot), "%s: man %d is the same one" % [what, slot])
+		var sums := _play(plays)
+		check(sums[0].size() > 400 and sums[0] == sums[1],
+				"%s: tick for tick the same match (%d ticks)" % [Formation.NAMES[kind],
+				sums[0].size()])
 
 
 ## Makes an offer one that cannot be played.
@@ -350,6 +378,8 @@ func test_an_offer_that_makes_no_sense_is_not_taken() -> void:
 		"a number for a name": text.replace("\"short_name\":\"", "\"short_name\":7,\"x\":\""),
 		"a rating that is a list": text.replace("\"pace\":", "\"pace\":[1],\"y\":"),
 		"a player who is a number": text.replace("\"players\":[{", "\"players\":[3,{"),
+		"a formation that is a number":
+				text.replace("\"formation\":\"", "\"formation\":3,\"x\":\""),
 		"a ground that is a number": text.replace("\"ground\":{", "\"ground\":7,\"x\":{"),
 		"no limit in words": text.replace("\"unlimited\":false", "\"unlimited\":\"no\""),
 		"a hundred lists in each other": "[".repeat(100) + "]".repeat(100),
@@ -359,6 +389,7 @@ func test_an_offer_that_makes_no_sense_is_not_taken() -> void:
 	check(text.contains("\"seed\":5") and text.contains("\"half\":10.0")
 			and text.contains("\"machines\":[0,1]") and text.contains("\"pace\":")
 			and text.contains("\"short_name\":\"") and text.contains("\"ground\":{")
+			and text.contains("\"formation\":\"")
 			and text.contains("\"unlimited\":false"), "the texts above were changed where they say")
 	var broken := good.to_bytes()
 	broken[broken.size() / 2] = 0xFF

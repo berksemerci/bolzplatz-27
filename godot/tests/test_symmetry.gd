@@ -18,15 +18,27 @@ extends TestCase
 ## positions and in metres per second for velocities.
 const ROUNDING := 1e-4
 const SEEDS: Array[int] = [101, 202, 303]
+## The formations of the two teams in the match of each seed.
+const FORMATIONS: Array[Array] = [
+	[Formation.Kind.TWO_ONE_TWO, Formation.Kind.TWO_ONE_TWO],
+	[Formation.Kind.THREE_TWO, Formation.Kind.TWO_THREE],
+	[Formation.Kind.TWO_THREE, Formation.Kind.TWO_ONE_TWO]]
 const HALF_SECONDS := 20.0
 ## A guard against a match that never ends.
 const MAX_TICKS := 20000
 
 
-## The same match as `MatchSim.new(seed_value)`, with the teams at the other
-## ends of the pitch.
-func _turned_match(seed_value: int) -> MatchSim:
+## The match of a seed, with the formations that go with it.
+func _match(seed_value: int) -> MatchSim:
 	var sim := MatchSim.new(seed_value)
+	for team in 2:
+		sim.set_formation(team, FORMATIONS[SEEDS.find(seed_value)][team])
+	return sim
+
+
+## The same match with the teams at the other ends of the pitch.
+func _turned_match(seed_value: int) -> MatchSim:
+	var sim := _match(seed_value)
 	sim.attack_dir[0] = -sim.attack_dir[0]
 	sim.attack_dir[1] = -sim.attack_dir[1]
 	sim.events.clear()
@@ -54,7 +66,7 @@ func _apart(a: MatchSim, b: MatchSim) -> float:
 func test_a_match_played_the_other_way_round_is_the_same_match() -> void:
 	var exact_seconds := 0.0
 	for seed_value in SEEDS:
-		var a := MatchSim.new(seed_value)
+		var a := _match(seed_value)
 		var b := _turned_match(seed_value)
 		a.half_seconds = HALF_SECONDS
 		b.half_seconds = HALF_SECONDS

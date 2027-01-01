@@ -30,13 +30,13 @@ func test_the_match_gets_the_players_of_the_two_teams() -> void:
 	check(sim.half_seconds == 40.0, "the halves are as long as asked for")
 	check(not sim.human_team[0] and sim.human_team[1], "the right team is played by a person")
 	for team in 2:
-		var five := setup.teams[team].line_up()
-		for role in MatchSim.TEAM_SIZE:
-			var p := sim.players[team * MatchSim.TEAM_SIZE + role]
-			check(is_equal_approx(p.attributes.pace, five[role].attributes.pace)
-					and is_equal_approx(p.attributes.handling, five[role].attributes.handling),
-					"player %d has the ratings of %s" % [p.id, five[role].name])
-			check(p.attributes != five[role].attributes, "player %d has his own copy of them" % p.id)
+		var six := setup.teams[team].line_up()
+		for slot in MatchSim.TEAM_SIZE:
+			var p := sim.players[team * MatchSim.TEAM_SIZE + slot]
+			check(is_equal_approx(p.attributes.pace, six[slot].attributes.pace)
+					and is_equal_approx(p.attributes.handling, six[slot].attributes.handling),
+					"player %d has the ratings of %s" % [p.id, six[slot].name])
+			check(p.attributes != six[slot].attributes, "player %d has his own copy of them" % p.id)
 
 
 func test_the_same_seed_gives_the_same_match() -> void:
@@ -149,7 +149,7 @@ func test_the_result_is_read_off_the_match() -> void:
 	check(is_equal_approx(result.possession[0] + result.possession[1], 1.0),
 			"the shares of possession add up")
 	var won := Array(result.balls_won[0]) + Array(result.balls_won[1])
-	check(won == Array(sim.balls_won) and won.size() == 10
+	check(won == Array(sim.balls_won) and won.size() == 2 * MatchSim.TEAM_SIZE
 			and won.reduce(func(sum: int, one: int) -> int: return sum + one, 0)
 			>= sim.tackles[0] + sim.tackles[1] and won.max() > 0,
 			"how often everybody won the ball is that of the match (%s)" % [won])

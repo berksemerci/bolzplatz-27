@@ -70,6 +70,12 @@ func make_setup() -> MatchSetup:
 	return setup
 
 
+## Makes the person's team play in another formation from now on.
+func take_formation(kind: Formation.Kind) -> void:
+	season.take_formation(season.own_id, kind)
+	save()
+
+
 ## Starts the next match of the person's team on the pitch. The game comes
 ## back to the hub, which then calls collect().
 func play() -> bool:
@@ -194,7 +200,7 @@ func opening_news() -> Array[String]:
 	return []
 
 
-## The five of the person's team on the ground they are at home at, for the live
+## The six of the person's team on the ground they are at home at, for the live
 ## page of the hub; null if nobody has a team.
 func home_scene() -> StageShot:
 	var own := season.team(season.own_id)

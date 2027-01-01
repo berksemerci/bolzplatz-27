@@ -108,16 +108,6 @@ static func name_some(names: PackedStringArray, most := MOST_NAMED) -> String:
 	return "%s and %s" % [", ".join(said.slice(0, -1)), said[-1]]
 
 
-## Shows or hides the five who start on the card of a team, and the line
-## above them: where room is short, a screen can do without them.
-static func show_squad(of: TeamCard, shown: bool) -> void:
-	for line in of.lines:
-		((line[0] as Control).get_parent() as Control).visible = shown
-	for part in of.get_child(0).get_children():
-		if part is HSeparator:
-			(part as Control).visible = shown
-
-
 ## A session for a season that is kept in a store: it is saved there
 ## whenever it changes.
 static func session_for(season: Season, kept_in: SeasonStore) -> SeasonSession:
@@ -162,11 +152,11 @@ func back() -> void:
 
 
 ## Where room is short, the column on the right is narrower and the card
-## leaves out the five who start, so that the board gets its room.
+## leaves out the six who start, so that the board gets its room.
 func fit() -> void:
 	if _side != null:
 		_side.custom_minimum_size.x = 360.0 if size.x >= 1200.0 else 336.0
-		show_squad(card, is_roomy())
+		card.squad.visible = is_roomy()
 		_absent_note.visible = _absent_note.text != "" and is_high()
 		show_hint()
 
@@ -363,12 +353,12 @@ func _build_new_view() -> void:
 	half = UiChooser.new(QuickMatchScreen.HALF_NAMES, remembered.get("half", 1), 176.0)
 	half.around = false
 	half.changed.connect(_remember.unbind(1))
-	side.add_child(UiRow.new("Half length", half))
+	side.add_child(_low_row("Half length", half))
 	level = UiChooser.new(QuickMatchScreen.LEVEL_NAMES,
 			remembered.get("level", QuickMatchScreen.NORMAL_LEVEL), 176.0)
 	level.around = false
 	level.changed.connect(_remember.unbind(1))
-	side.add_child(UiRow.new("Computer", level))
+	side.add_child(_low_row("Computer", level))
 	_replace_note = Ui.label("This replaces the saved season.", UiTheme.SMALL)
 	_replace_note.visible = saved != null
 	side.add_child(_replace_note)
@@ -386,6 +376,14 @@ func _build_new_view() -> void:
 	if start != null:
 		start.set_pressed_no_signal(true)
 	_show_chosen()
+
+
+## A line of the form that leaves the card of the team above it some room.
+func _low_row(caption: String, chooser: UiChooser) -> UiRow:
+	var row := UiRow.new(caption, chooser)
+	row.custom_minimum_size.y = 42.0
+	chooser.custom_minimum_size.y = 34.0
+	return row
 
 
 ## The teams to pick from, under the names of the divisions they start in.

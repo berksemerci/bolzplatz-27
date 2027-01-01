@@ -71,6 +71,7 @@ const GIFT := 0.14
 const GIFTS: Array[Array] = [
 	[&"handling", &"acceleration", &"passing", &"jumping"],
 	[&"pace", &"control", &"passing", &"stamina", &"strength", &"heading"],
+	[&"control", &"passing", &"stamina", &"acceleration", &"shooting"],
 	[&"pace", &"acceleration", &"control", &"shooting", &"heading"]]
 ## The promise of a youngster lies around the level of the division his team
 ## plays in, from the best one down, moved by PULL times what the team is
@@ -89,10 +90,9 @@ const HIGHEST_PROMISE := 0.93
 ## No rating leaves this range, whatever happens to a player.
 const LOWEST := 0.05
 const HIGHEST := 0.99
-## How many of each kind a full squad has: goalkeepers, defenders, forwards.
-const SQUAD: Array[int] = [2, 3, 3]
-## How many of each kind play.
-const PLAYING: Array[int] = [1, 2, 2]
+## How many of each kind a full squad has, goalkeepers, defenders, midfielders
+## and forwards: enough for every formation.
+const SQUAD: Array[int] = [2, 3, 1, 3]
 
 
 ## The share of what he still has ahead of him that a player of this age gains
@@ -308,31 +308,48 @@ static func is_worth_more(a: CareerPlayer, b: CareerPlayer) -> bool:
 	return a.value() > b.value() or (a.value() == b.value() and a.id < b.id)
 
 
-## A squad in the order in which it plays best: the best goalkeeper, the two
-## best defenders and the two best forwards, each on his side where the two
-## have different ones, and after them the bench, the best first. A squad
-## that is short of a kind fills the place with the best who are left.
-static func best_order(squad: Array[CareerPlayer]) -> Array[CareerPlayer]:
+## How many of each kind play in a formation.
+static func playing(formation: Formation.Kind) -> Array[int]:
+	var counts: Array[int] = [0, 0, 0, 0]
+	for slot in MatchSim.TEAM_SIZE:
+		counts[CareerPlayer.group_of(Formation.role_at(formation, slot))] += 1
+	return counts
+
+
+## A squad in the order in which it plays best in a formation: the best
+## goalkeeper, defenders, midfielder and forwards, each of the two best of a
+## kind on his side where they have different ones and a third one between
+## them, and after them the bench, the best first. A squad that is short of a
+## kind fills the place with the best who are left.
+static func best_order(squad: Array[CareerPlayer],
+		formation := Formation.Kind.TWO_ONE_TWO) -> Array[CareerPlayer]:
 	var left: Array[CareerPlayer] = squad.duplicate()
 	left.sort_custom(is_better)
-	var five: Array[CareerPlayer] = []
+	var counts := playing(formation)
+	var six: Array[CareerPlayer] = []
+	var fifth: CareerPlayer = null
 	for kind: CareerPlayer.Group in [CareerPlayer.Group.KEEPER, CareerPlayer.Group.DEFENDER,
-			CareerPlayer.Group.FORWARD]:
+			CareerPlayer.Group.MIDFIELDER, CareerPlayer.Group.FORWARD]:
 		var chosen: Array[CareerPlayer] = []
 		for person in left:
-			if chosen.size() < PLAYING[kind] and person.group() == kind:
+			if chosen.size() < counts[kind] and person.group() == kind:
 				chosen.append(person)
 		# Whoever is best among the others stands in: an outfield player before
 		# a goalkeeper, unless it is the goal that is empty.
 		for outfield_first: bool in [true, false]:
 			for person in left:
-				if chosen.size() < PLAYING[kind] and not chosen.has(person) \
+				if chosen.size() < counts[kind] and not chosen.has(person) \
 						and (person.data.is_keeper() != outfield_first
 						or kind == CareerPlayer.Group.KEEPER):
 					chosen.append(person)
-		if chosen.size() == 2 and int(chosen[0].data.role) > int(chosen[1].data.role):
-			chosen.reverse()
 		for person in chosen:
 			left.erase(person)
-		five.append_array(chosen)
-	return five + left
+		if kind != CareerPlayer.Group.KEEPER and chosen.size() == counts[kind] \
+				and counts[kind] % 2 == 1:
+			fifth = chosen.pop_back()
+		if chosen.size() == 2 and int(chosen[0].data.role) > int(chosen[1].data.role):
+			chosen.reverse()
+		six.append_array(chosen)
+	if fifth != null:
+		six.insert(mini(Formation.FIFTH, six.size()), fifth)
+	return six + left
