@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 class_name CupWinnerScreen
 extends UiScreen
-## Who has won a cup, and how: the winners in their kit, the ties they won on
-## the way, and a word about the person's own team.
+## Who has won a cup, and how: the winners in the live scene on their own
+## ground, the ties they won on the way, and a word about the person's own team.
 
 ## The cup that is over. Set it before the screen is built.
 var session: CupSession
@@ -16,24 +16,19 @@ var winner_text := ""
 var path_lines: Array[PackedStringArray] = []
 var own_text := ""
 
-var _kit: KitView
+var _name: FitLabel
 
 
 func _init() -> void:
 	super()
 	heading = "Cup winners"
+	shade = UiBackdrop.Shade.FRONT
 
 
 func build() -> void:
 	leave = add_footer_button("Back to the tree", back)
 	new_cup = add_footer_button("New cup", start_again, UiTheme.PRIMARY, true)
-	var buttons: Array[Control] = [leave, new_cup]
-	Ui.link_row(buttons, true)
-	leave.focus_next = leave.get_path_to(new_cup)
-	leave.focus_previous = leave.get_path_to(new_cup)
-	new_cup.focus_next = new_cup.get_path_to(leave)
-	new_cup.focus_previous = new_cup.get_path_to(leave)
-	Ui.close_sides(buttons)
+	Ui.close_sides(link_footer())
 	var cup := session.cup if session != null else null
 	var winner := cup.team(cup.winner_id()) if cup != null else null
 	if winner == null:
@@ -41,50 +36,48 @@ func build() -> void:
 		return
 	_write_texts(cup, winner)
 
-	var above := Ui.spring()
-	above.size_flags_stretch_ratio = 0.4
-	body.add_child(above)
-	var across := Ui.row(28)
-	across.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	body.add_child(across)
-	_kit = KitView.new(80.0)
-	_kit.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_kit.show_kit({"shirt": winner.shirt, "shorts": winner.shorts, "socks": winner.socks})
-	across.add_child(_kit)
-	var texts := Ui.column(6)
-	texts.custom_minimum_size.x = 620.0
-	across.add_child(texts)
-	texts.add_child(Ui.label(Ui.caps("Winners of the %s" % cup.name), UiTheme.CAPTION))
-	texts.add_child(FitLabel.new(winner_text, UiTheme.SIZE_TITLE))
-	var slab := PanelContainer.new()
-	slab.theme_type_variation = UiTheme.SLAB
-	texts.add_child(slab)
+	var live := Control.new()
+	live.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	live.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(live)
+	live.add_child(LineUpNames.new())
+	var texts := Ui.column(2)
+	texts.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	texts.anchor_right = 0.5
+	texts.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	live.add_child(texts)
+	texts.add_child(Ui.label("Winners of the %s" % cup.name, UiTheme.STRONG))
+	_name = FitLabel.new(winner_text, 62)
+	texts.add_child(_name)
+	if own_text != "":
+		texts.add_child(Ui.paragraph(own_text))
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override(&"h_separation", 20)
-	grid.add_theme_constant_override(&"v_separation", 4)
-	slab.add_child(grid)
+	grid.add_theme_constant_override(&"v_separation", 2)
+	grid.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	grid.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	grid.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	live.add_child(grid)
 	for path_line in path_lines:
-		grid.add_child(Ui.label(Ui.caps(path_line[0]), UiTheme.CAPTION))
-		var what := Ui.label(path_line[1])
-		what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		what.clip_text = true
-		grid.add_child(what)
-	if own_text != "":
-		texts.add_child(Ui.paragraph(own_text, UiTheme.DIM))
-	var below := Ui.spring()
-	below.size_flags_stretch_ratio = 0.6
-	body.add_child(below)
+		grid.add_child(Ui.label(path_line[0], UiTheme.SMALL))
+		grid.add_child(Ui.label(path_line[1], UiTheme.SMALL))
+
+
+## The winners at home.
+func scene_behind() -> StageShot:
+	var winner := session.cup.team(session.cup.winner_id()) if session != null else null
+	return StageShot.line_up(winner, Ui.grounds().home_of(winner)) if winner != null else null
 
 
 func first_focus() -> Control:
 	return new_cup
 
 
-## Where room is short, the kit is smaller.
+## Where room is short, the name is smaller.
 func fit() -> void:
-	if _kit != null:
-		_kit.custom_minimum_size = Vector2(80.0, 160.0) if is_roomy() else Vector2(60.0, 120.0)
+	if _name != null:
+		_name.font_size = 62 if is_roomy() else 44
 
 
 ## Leaves the cup for the screen that sets up a new one.

@@ -140,13 +140,7 @@ func build() -> void:
 	leave = add_footer_button("Back to menu", back)
 	play_again = add_footer_button("Play again", again, UiTheme.PRIMARY, true)
 	Ui.set_enabled(play_again, setup != null)
-	var buttons: Array[Control] = [leave, play_again]
-	Ui.link_row(buttons, true)
-	leave.focus_next = leave.get_path_to(play_again)
-	play_again.focus_next = play_again.get_path_to(leave)
-	leave.focus_previous = leave.get_path_to(play_again)
-	play_again.focus_previous = play_again.get_path_to(leave)
-	Ui.close_sides(buttons)
+	Ui.close_sides(link_footer())
 
 
 ## Where room is short, the score is set smaller and the figures closer.

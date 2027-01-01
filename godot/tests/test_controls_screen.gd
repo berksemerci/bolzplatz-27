@@ -243,7 +243,7 @@ func test_choosing_a_line_asks_for_a_key_and_the_next_key_is_it() -> void:
 	check(tab.is_asking() and tab.is_busy() and scheme.is_rebinding()
 			and scheme.rebinding_slot() == "p1" and scheme.rebinding_action() == "pass",
 			"choosing the key of a line asks player 1 for pass")
-	check(tab.prompt.is_open() and tab.prompt.title.text == "PASS"
+	check(tab.prompt.is_open() and tab.prompt.title.text == "Pass"
 			and tab.prompt.text.text.contains("Press the key")
 			and tab.prompt.note.text.contains("Escape") and tab.prompt.choices.is_empty(),
 			"the card says so and how to give up (%s)" % tab.prompt.text.text)
@@ -770,7 +770,7 @@ func test_the_pause_help_shows_changed_bindings() -> void:
 			and not _labels(help).has("J"), "a key that is changed shows at once")
 	scheme.gamepad_connected(71, "Xbox Wireless Controller", XBOX_GUID)
 	check(help.table[0].size() == 4 and help.table[0][2] == "Player 1, gamepad"
-			and _cell(help, "Pass", 2) == "A" and _labels(help).has("PLAYER 1, GAMEPAD"),
+			and _cell(help, "Pass", 2) == "A" and _labels(help).has("Player 1, gamepad"),
 			"a gamepad that is plugged in gets its column (%s)" % [help.table[0]])
 	check(_cell(help, "Pause", 2) == scheme.input_text("p1",
 			ControlInput.button(ControlScheme.MATCH_BUTTONS["match_pause"]))

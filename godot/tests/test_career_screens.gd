@@ -6,6 +6,9 @@ extends TestCase
 ## and its summer played through the screens; a match of the pitch that
 ## counts for a career; and going on after the game was closed at any step.
 
+## The sheets a career adds to those of a season.
+const SQUAD := 5
+const CLUB := 6
 const OWN := "canalside-otters"
 ## Where these tests keep careers. Those of the game are elsewhere.
 const FOLDER := "user://test_career_screens"
@@ -176,8 +179,8 @@ func _check_no_double(screen: UiScreen, what: String) -> void:
 func test_the_main_menu_leads_to_the_career() -> void:
 	var menu := MainMenu.new()
 	menu.ensure_built()
-	check(menu.entries[0][0] == "Quick match" and menu.entries[1][0] == "Career",
-			"Career stands right after Quick match")
+	check(menu.entries[0][0] == "Career" and menu.entries[1][0] == "Quick match",
+			"Career comes first, before Quick match")
 	Ui.wanted_scene = ""
 	menu.entry_button("Career").pressed.emit()
 	check(Ui.wanted_scene == Ui.CAREER, "and leads to the screen of the career")
@@ -213,7 +216,7 @@ func test_a_new_career_is_set_up_and_saved() -> void:
 			"which the screen says")
 	var tile := screen.board.tiles[9]
 	tile.button_pressed = true
-	check(screen.card.tag.text == "YOUR TEAM  ·  THIRD DIVISION" and screen.card.rating.text
+	check(screen.card.tag.text == "Your team  ·  Third Division" and screen.card.rating.text
 			== str(roundi(Career.beginner(tile.team, screen.entrants).rating() * 100.0)),
 			"the card shows the team as it will begin (%s)" % screen.card.tag.text)
 	check(screen.chosen_team() == tile.team and screen.card.title.text == tile.team.name
@@ -613,7 +616,7 @@ func test_the_squad_shows_who_can_do_what() -> void:
 		career.finish_summer()
 	_play_to(career, 5)
 	var session := _session(career)
-	var hub := _hub(session, 4)
+	var hub := _hub(session, SQUAD)
 	var sheet := hub.extras[0] as CareerSquadSheet
 	var members := career.squad()
 	check(sheet.rows.size() == 8 and members.size() == 8, "there are eight players")
@@ -646,7 +649,7 @@ func test_the_squad_shows_who_can_do_what() -> void:
 func test_the_squad_says_what_the_best_five_would_change() -> void:
 	var career := _career()
 	career.pick_best_five()
-	var hub := _hub(_session(career), 4)
+	var hub := _hub(_session(career), SQUAD)
 	var sheet := hub.extras[0] as CareerSquadSheet
 	check(sheet.best_note.text == CareerSquadSheet.BEST_ALREADY,
 			"with the best five on the pitch there is nothing to do")
@@ -699,7 +702,7 @@ func test_the_last_season_is_announced() -> void:
 	var hub := _hub(_session(career))
 	check(hub.news.plain.contains("At 35, this is the last season of %s and %s." % names),
 			"the news of a new season name who plays his last one")
-	hub.show_sheet(4)
+	hub.show_sheet(SQUAD)
 	var sheet := hub.extras[0] as CareerSquadSheet
 	for row in sheet.rows:
 		check((row.tag.text == "last season") == names.has(row.member.data.name),
@@ -714,14 +717,14 @@ func test_the_last_season_is_announced() -> void:
 	while career.due() != Career.Stage.DEVELOPMENT:
 		career.advance()
 	var session := _session(career)
-	hub = _hub(session, 4)
+	hub = _hub(session, SQUAD)
 	sheet = hub.extras[0] as CareerSquadSheet
 	for row in sheet.rows:
 		check((row.tag.text == "stops") == names.has(row.member.data.name),
 				"%s: %s" % [row.member.data.name, row.tag.text])
-	check(hub.next_note.text.ends_with("The next step of the summer: development.")
-			and not hub.next_note.text.contains("See how it ended"),
-			"and the hub says what is next, not what is over (%s)" % hub.next_note.text)
+	check(hub.next_about.text.ends_with("The next step of the summer: development.")
+			and not hub.next_about.text.contains("See how it ended"),
+			"and the hub says what is next, not what is over (%s)" % hub.next_about.text)
 	hub.free()
 	career.finish_summer()
 	var stopped := career.retirements().filter(
@@ -732,7 +735,7 @@ func test_the_last_season_is_announced() -> void:
 		check(news[i] == "%s has stopped. %s, 18, from your own youth has his place." % [
 				stopped[i]["name"], stopped[i]["follower"]], news[i])
 	hub = _hub(_session(_summer(Career.Stage.SUMMARY)))
-	check(hub.next_note.text.contains("See how it ended"), "before that, the end can be seen")
+	check(hub.next_about.text.contains("See how it ended"), "before that, the end can be seen")
 	hub.free()
 
 
@@ -741,7 +744,7 @@ func test_two_players_change_places() -> void:
 	var career := _career()
 	_play_to(career, 2)
 	var session := _session(career, store)
-	var hub := _hub(session, 4)
+	var hub := _hub(session, SQUAD)
 	var sheet := hub.extras[0] as CareerSquadSheet
 	var before := career.squad()
 	sheet.pick(3)
@@ -791,7 +794,7 @@ func test_the_club_knows_what_was_won() -> void:
 		_play_to(career)
 		career.finish_summer()
 	_play_to(career, 4)
-	var hub := _hub(_session(career), 5)
+	var hub := _hub(_session(career), CLUB)
 	var sheet := hub.extras[1] as CareerClubSheet
 	var won := career.honours()
 	check(sheet.target_title.text == career.target["text"], "the target is named")
@@ -832,7 +835,7 @@ func test_how_the_matches_are_played_can_be_changed() -> void:
 	career.level = 4
 	var session := _session(career, store)
 	session.save()
-	var hub := _hub(session, 5)
+	var hub := _hub(session, CLUB)
 	var sheet := hub.extras[1] as CareerClubSheet
 	check(sheet.half.index == 0 and sheet.level.index == 4 and session.half_seconds == 100.0,
 			"the club shows how long a half lasts and how well the computer plays")
@@ -851,7 +854,7 @@ func test_how_the_matches_are_played_can_be_changed() -> void:
 	check(session.make_setup() == null or session.make_setup().half_seconds
 			== QuickMatchScreen.HALF_SECONDS[2], "and is so in the next season")
 	hub.free()
-	var watched := _hub(_session(_career(5, "")), 5)
+	var watched := _hub(_session(_career(5, "")), CLUB)
 	check(not (watched.extras[1] as CareerClubSheet)._form.visible,
 			"whoever only watches has no match to play")
 	hub = watched
@@ -864,15 +867,17 @@ func test_how_the_matches_are_played_can_be_changed() -> void:
 ## the sign, behind the word whether it was met.
 func test_the_line_about_the_target_has_room_beside_the_sign() -> void:
 	var small := UiTheme.body_font()
+	var sign := UiTheme.heading_font().get_string_size("End of season",
+			HORIZONTAL_ALIGNMENT_LEFT, -1, UiTheme.SIZE_TITLE).x + CareerEndScreen.BESIDE_NAME
 	for division in Career.TARGETS.size():
 		for target: Array in Career.TARGETS[division]:
 			for position in range(1, Season.DIVISION_SIZE + 1):
 				var met: bool = position <= int(target[1])
-				var mark := UiTheme.heading_font().get_string_size("TARGET MET" if met
-						else "TARGET MISSED", HORIZONTAL_ALIGNMENT_LEFT, -1,
+				var mark := UiTheme.heading_font().get_string_size("Target met" if met
+						else "Target missed", HORIZONTAL_ALIGNMENT_LEFT, -1,
 						UiTheme.SIZE_HEADING).x
 				var verdict := Career._verdict(target[2], target[1], position)
-				var room := 912.0 - CareerEndScreen.BESIDE_SIGN - mark - 16.0
+				var room := 912.0 - sign - mark - 16.0
 				var height := small.get_multiline_string_size(verdict,
 						HORIZONTAL_ALIGNMENT_LEFT, room, UiTheme.SIZE_SMALL).y
 				check(height < 2.5 * small.get_height(UiTheme.SIZE_SMALL),
@@ -955,7 +960,7 @@ func test_a_season_and_its_summer_are_played_through_the_screens() -> void:
 			and session.season == career.season and session.season.day == 0
 			and session.last_result == null, "with the second season")
 	check(hub.sheet() == SeasonHubScreen.Sheet.OVERVIEW
-			and hub.next_caption.text.begins_with("SEASON 2") and hub.play.text == "Play match",
+			and hub.next_caption.text.begins_with("Season 2") and hub.play.text == "Play match",
 			"which can be played")
 	check(_text(store.load_career(NAME)) == _text(career), "and it is saved")
 	hub.play_quick()
@@ -1009,7 +1014,7 @@ func test_a_match_from_the_pitch_counts_for_the_career() -> void:
 			counted, own_goals])
 	for member in career.squad().slice(5):
 		check(member.season_matches == 0, "%s was on the bench" % member.data.name)
-	var hub := _hub(session, 4)
+	var hub := _hub(session, SQUAD)
 	check((hub.extras[0] as CareerSquadSheet).rows[0].season.text
 			== CareerSquadRow.tally(played, starters[0].season_goals), "the squad sheet says so")
 	hub.free()
@@ -1488,7 +1493,7 @@ func test_what_a_player_may_still_become_is_not_told() -> void:
 				member.potential = 0.95 if bright else 0.4
 		var texts: Array[PackedStringArray] = []
 		var session := _session(career)
-		var screens: Array[UiScreen] = [_hub(session, 4), _summer_screen(session),
+		var screens: Array[UiScreen] = [_hub(session, SQUAD), _summer_screen(session),
 				CareerPlayerScreen.new(career, career.squad(), 3), SwapScreen.new(session)]
 		for screen in screens:
 			screen.ensure_built()

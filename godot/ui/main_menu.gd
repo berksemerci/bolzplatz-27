@@ -1,19 +1,24 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 class_name MainMenu
 extends UiScreen
-## The first screen: the logo and the list of what there is to do.
+## The first screen: the logo and what there is to do, in large words on the
+## live scene, with the small things in a line below.
 ##
 ## The command line can skip it: with "--demo" or "--match" among the
 ## arguments after "--", the game goes straight into a match.
 
-## The menu from top to bottom, one line per entry: what it is called and
-## where it leads, either the path of a scene or a method of this screen.
+## The ways to play from top to bottom, one line per entry: what it is called,
+## where it leads, either the path of a scene or a method of this screen, and
+## what is said about it while it has the focus.
 var entries: Array[Array] = [
-	["Quick match", Ui.QUICK_MATCH],
-	["Career", Ui.CAREER],
-	["Network match", NetMenuScreen.SCENE],
-	["Season", Ui.SEASON],
-	["Cup", Ui.CUP],
+	["Career", Ui.CAREER, "From an empty lot to a full ground, as far as you get"],
+	["Quick match", Ui.QUICK_MATCH, "Any two teams on any ground, for up to four people"],
+	["Season", Ui.SEASON, "Four divisions and the Town Cup, without the building"],
+	["Cup", Ui.CUP, "Lose once and you are out"],
+	["Network match", NetMenuScreen.SCENE, "Against somebody at another computer"],
+]
+## The others, from left to right.
+var small_entries: Array[Array] = [
 	["Teams", "res://ui/teams.tscn"],
 	["Grounds", Ui.GROUNDS],
 	["Settings", open_settings],
@@ -21,15 +26,18 @@ var entries: Array[Array] = [
 	["Quit", quit],
 ]
 
-## More entries than this stand in two columns, so that all of them are seen
-## at once, also with a large interface.
-const ONE_COLUMN := 5
-
 ## False where the game cannot reach another machine: the entry that leads to
 ## a network match is left out there.
 var network := EnetTransport.available()
 
+## The large words and the small ones.
 var _buttons: Array[Control] = []
+var _small: Array[Control] = []
+
+
+func _init() -> void:
+	super()
+	shade = UiBackdrop.Shade.OPEN
 
 
 func _ready() -> void:
@@ -41,49 +49,76 @@ func _ready() -> void:
 
 
 func build() -> void:
-	hint.text = "Bolzplatz 27  ·  version %s" % Ui.version()
+	hint.text = _where_this_is() + "Version %s" % Ui.version()
 	var logo := TextureRect.new()
 	logo.texture = load("res://art/logo.svg") as Texture2D
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
 	logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	logo.custom_minimum_size = Vector2(400.0, 140.0) if entries.size() > ONE_COLUMN \
-			else Vector2(500.0, 175.0)
+	logo.custom_minimum_size = Vector2(300.0, 105.0)
 	logo.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	body.add_child(logo)
-	body.add_child(Ui.label(Ui.caps("Community Edition  ·  street football, five a side"),
-			UiTheme.CAPTION))
-	var gap := Control.new()
-	gap.custom_minimum_size.y = 8.0
-	body.add_child(gap)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.follow_focus = true
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_child(scroll)
-	var lists := Ui.row(24)
-	scroll.add_child(lists)
+	var list := Ui.column(0)
+	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	list.alignment = BoxContainer.ALIGNMENT_CENTER
+	body.add_child(list)
 	for entry in entries:
 		if entry[1] is String and entry[1] == NetMenuScreen.SCENE and not network:
 			continue
-		var button := Ui.button(entry[0], _choose.bind(entry[1]), UiTheme.MENU_ENTRY)
-		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.custom_minimum_size.x = 380.0
+		var about: String = entry[2] if entry.size() > 2 else ""
+		if entry[1] is String and entry[1] == Ui.CAREER:
+			about = _latest_career(about)
+		var button := MenuEntry.new(entry[0], about)
+		button.pressed.connect(_choose.bind(entry[1]))
 		_buttons.append(button)
-	var rows := _buttons.size()
-	if rows > ONE_COLUMN:
-		rows = ceili(rows / 2.0)
-	for i in _buttons.size():
-		if i % rows == 0:
-			lists.add_child(Ui.column(4))
-		lists.get_child(-1).add_child(_buttons[i])
-	Ui.link_column(_buttons)
-	for i in range(rows, _buttons.size()):
-		Ui.link(_buttons[i], SIDE_LEFT, _buttons[i - rows])
-		Ui.link(_buttons[i - rows], SIDE_RIGHT, _buttons[i])
-	if rows < _buttons.size() and _buttons.size() % 2 == 1:
-		Ui.link(_buttons[rows - 1], SIDE_RIGHT, _buttons[-1])
+		list.add_child(button)
+		if button.detail != null:
+			list.add_child(button.detail)
+	for entry in small_entries:
+		var button := Ui.button(entry[0], _choose.bind(entry[1]), UiTheme.WORD)
+		_small.append(button)
+		footer.add_child(button)
+		footer.move_child(button, hint.get_index())
+	_link_focus()
+
+
+## Up and down walk through the large words and on to the small ones, left and
+## right through the small ones.
+func _link_focus() -> void:
+	var chain: Array[Control] = _buttons.duplicate()
+	chain.append(_small[0])
+	Ui.link_column(chain)
+	Ui.link_row(_small, true)
+	for button in _small:
+		Ui.link(button, SIDE_TOP, _buttons[-1])
+		Ui.link(button, SIDE_BOTTOM, _buttons[0])
 	Ui.close_sides(_buttons)
+
+
+## The name of the ground in the live scene and the time of day there.
+func _where_this_is() -> String:
+	if Ui.host == null:
+		return ""
+	var shown := Ui.opening_shot()
+	return "%s, %s   ·   " % [shown.ground.name,
+			Weather.in_words(Weather.Kind.CLEAR, shown.time if shown.time >= 0
+			else shown.ground.time_of_day as int)]
+
+
+## What the career that was played last is, or `otherwise` if there is none.
+func _latest_career(otherwise: String) -> String:
+	if Ui.host == null:
+		return otherwise
+	var saved := CareerStore.new().list()
+	if saved.is_empty():
+		return otherwise
+	var last := saved[0]
+	var who: String = last["name"] if last["team"] == "" else last["team"]
+	return "%s, season %d" % [who, last["season"]]
+
+
+func scene_behind() -> StageShot:
+	return Ui.opening_shot() if Ui.host != null else null
 
 
 func first_focus() -> Control:
@@ -97,7 +132,7 @@ func back() -> void:
 
 ## The button of the entry with this name, or null.
 func entry_button(text: String) -> Button:
-	for button: Button in _buttons:
+	for button: Button in _buttons + _small:
 		if button.text == text:
 			return button
 	return null

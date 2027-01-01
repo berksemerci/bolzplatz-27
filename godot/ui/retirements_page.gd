@@ -29,7 +29,7 @@ func _init(of: SummerScreen = null) -> void:
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left.size_flags_stretch_ratio = 0.8
 	halves.add_child(left)
-	left.add_child(Ui.label(Ui.caps("From your team"), UiTheme.CAPTION))
+	left.add_child(Ui.label("From your team", UiTheme.CAPTION))
 	if own.is_empty():
 		left.add_child(Ui.paragraph(NOBODY, UiTheme.HEADING))
 	for entry in own:
@@ -42,7 +42,7 @@ func _init(of: SummerScreen = null) -> void:
 	halves.add_child(slab)
 	var list := Ui.column(4)
 	slab.add_child(list)
-	list.add_child(Ui.label(Ui.caps("Elsewhere in town"), UiTheme.CAPTION))
+	list.add_child(Ui.label("Elsewhere in town", UiTheme.CAPTION))
 	others = FactsTable.new()
 	list.add_child(others)
 	var lines: Array[Dictionary] = []

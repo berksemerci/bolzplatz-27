@@ -1,19 +1,24 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 class_name SeasonHubScreen
 extends UiScreen
-## Where a season is played from, and where one always comes back to: what
-## comes next and the button to play it, the table, the news, the matchday
-## that was played and the one to come, the cup as a tree, and the calendar.
+## Where a season is played from, and where one always comes back to. The first
+## page is the live one: the person's five on their ground, whom they play next,
+## the button to do it, and how they stand. The others are for reading: the
+## matchday that was played and the one to come, the table with the news, the cup
+## as a tree, and the calendar.
 ##
 ## The screen shows a SeasonSession and does everything through it. It does
 ## not know where the season is kept. A session that has more to show than a
-## season adds sheets of its own after these four (see HubSheet).
+## season adds sheets of its own after these five (see HubSheet).
 
-enum Sheet { OVERVIEW, MATCHDAY, CUP, CALENDAR }
+enum Sheet { OVERVIEW, MATCHDAY, LEAGUE, CUP, CALENDAR }
 ## What the button that leads on does.
 enum Step { PLAY, GO_ON, REVIEW }
 
-const SHEET_NAMES: PackedStringArray = ["Overview", "Matchday", "Cup", "Calendar"]
+const SHEET_NAMES: PackedStringArray = ["Overview", "Matchday", "League", "Cup", "Calendar"]
+## How much smaller the name over the page may become to leave room beside it.
+const SMALLEST_NAME := 24
+const BESIDE_NAME := 22.0
 const STEP_NAMES: PackedStringArray = ["Play match", "Go on", "End of season"]
 const HINT_WIDE := "Page up and down, or LB and RB: other page   ·   Escape or B: back"
 const HINT_NARROW := "Page up/down or LB/RB: other page"
@@ -36,23 +41,20 @@ var division: UiChooser
 var table: LeagueTableView
 ## The line below the table, for what the session has to say about it.
 var note: Label
-var strip: SeasonCalendar
 var news: ScrollText
 var played: MatchdayView
 var coming: MatchdayView
 var tree: CupTreeView
 var calendar: SeasonCalendar
-## What the card about the next match says, line by line.
+## What the live page says about the next match, from the top: when it is, whom
+## it is against, and where, in what weather and how good they are.
 var next_caption: Label
-var next_title: FitLabel
-## The weather and the time of day it is played at.
-var next_weather: Label
-var next_note: Label
-## For the home team and the away team: the line, the kit, the name and what
-## stands below it.
-var next_sides: Array[Array] = []
+var next_name: FitLabel
+var next_about: Label
+var short_table: ShortTable
+## What there is to spend, over the page on the right.
+var purse: Label
 
-var _left: Control
 var _news_caption: Label
 ## The result that came in while the screen was being built, to be shown as
 ## soon as it is there.
@@ -62,6 +64,7 @@ var _arrived: MatchResult
 func _init() -> void:
 	super()
 	heading = "Season"
+	shade = UiBackdrop.Shade.FRONT
 
 
 func build() -> void:
@@ -78,7 +81,6 @@ func build() -> void:
 	add_child(shield)
 	hold_presses()
 	_arrived = session.collect()
-	strip = SeasonCalendar.new(true)
 	played = MatchdayView.new()
 	coming = MatchdayView.new()
 	tree = CupTreeView.new()
@@ -86,6 +88,7 @@ func build() -> void:
 	_build_bar()
 	_build_overview()
 	_build_matchday()
+	_build_league()
 	for view: Control in [tree, calendar]:
 		var slab := PanelContainer.new()
 		slab.theme_type_variation = UiTheme.SLAB
@@ -118,6 +121,16 @@ func _ready() -> void:
 		go_on()
 
 
+func scene_behind() -> StageShot:
+	return session.home_scene() if session != null else null
+
+
+## The colour of the person's team.
+func accent() -> Color:
+	var own := session.season.team(session.season.own_id) if session != null else null
+	return UiTheme.accent_of(own.shirt, own.shorts) if own != null else super()
+
+
 func first_focus() -> Control:
 	return play if play != null else leave
 
@@ -127,17 +140,15 @@ func back() -> void:
 	Ui.go(session.exit_scene if session != null else Ui.SEASON)
 
 
-## Where room is short, the column on the left is narrower.
 func fit() -> void:
 	show_hint()
 	_fit_bar()
 	for extra in extras:
 		extra.fit(is_roomy())
-	if _left != null:
-		_left.custom_minimum_size.x = 420.0 if size.x >= 1200.0 else 330.0
-		for side in next_sides:
-			(side[1] as KitView).custom_minimum_size = Vector2(34.0, 68.0) if is_roomy() \
-					else Vector2(22.0, 44.0)
+	if next_name != null:
+		next_name.font_size = 62 if is_roomy() else 46
+		next_about.add_theme_font_size_override(&"font_size",
+				UiTheme.SIZE_BODY if is_roomy() else UiTheme.SIZE_SMALL + 1)
 
 
 ## What the button that leads on does as the season stands.
@@ -204,13 +215,15 @@ func sheet() -> int:
 ## Shows the season as it stands.
 func refresh() -> void:
 	var season := session.season
-	set_heading("Season %d" % season.number)
+	set_heading(season.team_name(season.own_id) if season.own_id != ""
+			else "Season %d" % season.number)
+	purse.text = session.purse()
 	_refresh_next()
 	_refresh_news()
 	var own_division := maxi(season.division_of(season.own_id), 0)
 	division.index = own_division
 	_show_table()
-	strip.show_season(season)
+	short_table.show_lines(_own_table())
 	calendar.show_season(season)
 	played.show_matchday(season, season.day - 1, "Played", "No matchday has been played yet.")
 	coming.show_matchday(season, season.day, "Next", "The season is over.")
@@ -224,6 +237,8 @@ func refresh() -> void:
 	quick.visible = what == Step.PLAY
 	Ui.set_enabled(quick, what == Step.PLAY)
 	show_hint()
+	_fit_bar()
+	update_scene()
 	_link_focus()
 	_keep_focus()
 
@@ -252,69 +267,66 @@ func _unhandled_input(event: InputEvent) -> void:
 	super(event)
 
 
-## The names of the sheets stand next to the sign, where there is room.
+## The names of the sheets stand beside that of the team, and at the end of the
+## line what there is to spend.
 func _build_bar() -> void:
 	bar = TabBar.new()
 	for title in SHEET_NAMES:
 		bar.add_tab(title)
 	bar.clip_tabs = false
 	bar.focus_mode = Control.FOCUS_ALL
-	bar.anchor_left = 1.0
-	bar.anchor_top = 1.0
-	bar.anchor_right = 1.0
-	bar.anchor_bottom = 1.0
-	bar.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	bar.anchor_top = 0.5
+	bar.anchor_bottom = 0.5
+	bar.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_sign_holder.add_child(bar)
 	bar.tab_changed.connect(_on_tab_changed)
+	purse = Ui.label("", UiTheme.HEADING)
+	EditorParts.put_beside_sign(_sign_holder, purse)
+	purse.offset_bottom = 0.0
+	_sign.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	for label: Label in [_sign, purse]:
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
 
 func _build_overview() -> void:
+	var live := Control.new()
+	live.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	live.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(live)
+	sheets.append(live)
+	live.add_child(LineUpNames.new())
+	var next := Ui.column(0)
+	next.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	next.anchor_right = 0.62
+	next.offset_right = -20.0
+	next.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	live.add_child(next)
+	next_caption = Ui.label("", UiTheme.CAPTION)
+	next_caption.clip_text = true
+	next.add_child(next_caption)
+	next_name = FitLabel.new("", 62)
+	next.add_child(next_name)
+	next_about = Ui.paragraph("")
+	next.add_child(next_about)
+	short_table = ShortTable.new()
+	short_table.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	short_table.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	short_table.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	live.add_child(short_table)
+
+
+## The news on the left, and on the right the table of any division.
+func _build_league() -> void:
 	var sheet_row := Ui.row(20)
 	sheet_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(sheet_row)
 	sheets.append(sheet_row)
-	var left := Ui.column(10)
-	_left = left
-	left.custom_minimum_size.x = 380.0
-	sheet_row.add_child(left)
-
-	var card := PanelContainer.new()
-	card.theme_type_variation = UiTheme.CARD
-	left.add_child(card)
-	var lines := Ui.column(4)
-	card.add_child(lines)
-	next_caption = Ui.label("", UiTheme.CAPTION)
-	next_caption.clip_text = true
-	lines.add_child(next_caption)
-	lines.add_child(strip)
-	next_title = FitLabel.new("", 22)
-	lines.add_child(next_title)
-	for side in 2:
-		var line := Ui.row(10)
-		var kit := KitView.new(30.0)
-		kit.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		line.add_child(kit)
-		var texts := Ui.column(0)
-		texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		texts.alignment = BoxContainer.ALIGNMENT_CENTER
-		line.add_child(texts)
-		var team_name := FitLabel.new("", 20)
-		texts.add_child(team_name)
-		var below := Ui.label("", UiTheme.SMALL)
-		texts.add_child(below)
-		lines.add_child(line)
-		next_sides.append([line, kit, team_name, below])
-	next_weather = Ui.label("", UiTheme.SMALL)
-	lines.add_child(next_weather)
-	next_note = Ui.paragraph("", UiTheme.DIM)
-	lines.add_child(next_note)
-
 	var board := PanelContainer.new()
 	board.theme_type_variation = UiTheme.SLAB
-	board.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	left.add_child(board)
-	var board_lines := Ui.column(0)
+	board.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	board.size_flags_stretch_ratio = 0.62
+	sheet_row.add_child(board)
+	var board_lines := Ui.column(6)
 	board.add_child(board_lines)
 	_news_caption = Ui.label("", UiTheme.CAPTION)
 	board_lines.add_child(_news_caption)
@@ -354,36 +366,26 @@ func _build_matchday() -> void:
 		sheet_row.add_child(slab)
 
 
-## What comes next for the person's team: the matchday, the two teams in the
-## kits they will wear, and who is at home.
+## What comes next for the person's team: the matchday, whom they play, where
+## and when, and how good the two are.
 func _refresh_next() -> void:
 	var season := session.season
 	var setup := session.make_setup()
-	if season.is_over():
-		next_caption.text = Ui.caps("Season %d  ·  all %d played" % [season.number,
-				season.matchday_count()])
-		next_title.text = "The season is over"
-	else:
-		next_caption.text = Ui.caps("Season %d  ·  matchday %d of %d" % [season.number,
-				season.day + 1, season.matchday_count()])
-		next_title.text = season.next_title()
-	for side in next_sides:
-		(side[0] as Control).visible = setup != null
-	next_weather.visible = setup != null
-	next_note.visible = setup == null
+	next_caption.text = "Season %d" % season.number
+	if not season.is_over():
+		next_caption.text += "  ·  %s" % season.next_title()
 	if setup == null:
-		next_note.text = _no_match_text()
+		next_name.text = "The season is over" if season.is_over() else "No match today"
+		next_about.text = _no_match_text()
 		return
-	next_weather.text = Weather.describe(setup.weather, setup.time_at(setup.place(Ui.grounds())))
-	var kits := setup.kits()
-	for side in 2:
-		var team := setup.teams[side]
-		var own := team.id == season.own_id
-		(next_sides[side][1] as KitView).show_kit(kits[side])
-		(next_sides[side][2] as FitLabel).text = team.name
-		(next_sides[side][3] as Label).text = "%s  ·  %s  ·  overall %d" % [
-				"Home" if side == 0 else "Away", "your team" if own else "computer",
-				roundi(team.rating() * 100.0)]
+	var own := 0 if setup.teams[0].id == season.own_id else 1
+	var ground := setup.place(Ui.grounds())
+	next_name.text = setup.teams[1 - own].name
+	next_about.text = "%s, %s. They are overall %d, you %d." % [
+			"At home" if own == 0 else "Away at %s" % ground.name,
+			Weather.in_words(setup.weather, setup.time_at(ground)),
+			roundi(setup.teams[1 - own].rating() * 100.0),
+			roundi(setup.teams[own].rating() * 100.0)]
 
 
 ## What to say on a matchday without a match of the person's team.
@@ -412,9 +414,9 @@ func _refresh_news() -> void:
 	news.plain = ""
 	var lines: Array[String] = []
 	lines.assign(season.news)
-	_news_caption.text = Ui.caps("News of matchday %d" % season.day)
+	_news_caption.text = "News of matchday %d" % season.day
 	if lines.is_empty():
-		_news_caption.text = Ui.caps("News")
+		_news_caption.text = "News"
 		lines = _opening_news()
 	for i in lines.size():
 		news.push_font_size(UiTheme.SIZE_SMALL)
@@ -472,6 +474,13 @@ func _show_table() -> void:
 			Season.going_down(shown))
 
 
+## The table of the division the person's team plays in.
+func _own_table() -> Array[Dictionary]:
+	var season := session.season
+	return LeagueTableView.lines_of(season.divisions[maxi(season.division_of(season.own_id), 0)],
+			season.own_id)
+
+
 func _on_tab_changed(_tab: int) -> void:
 	if is_inside_tree():
 		Ui.play(&"change")
@@ -482,6 +491,8 @@ func _on_tab_changed(_tab: int) -> void:
 func _show_sheet() -> void:
 	for i in sheets.size():
 		sheets[i].visible = i == bar.current_tab
+	backdrop.shade = UiBackdrop.Shade.FRONT if sheet() == Sheet.OVERVIEW \
+			else UiBackdrop.Shade.CALM
 	show_hint()
 	_link_focus()
 	_keep_focus()
@@ -511,14 +522,28 @@ func link_sheet() -> void:
 	_link_focus()
 
 
-## Many names stand closer together where there is not much room for them.
+## Puts the names of the sheets beside that of the team, closer together and
+## the name smaller where there is not much room.
 func _fit_bar() -> void:
-	if bar == null or extras.is_empty():
+	if bar == null:
 		return
-	var across := 22.0 if size.x >= 1200.0 else 11.0
+	var wide := size.x >= 1200.0
+	var across := UiTheme.TAB_ACROSS if wide else 9.0
+	bar.add_theme_font_size_override(&"font_size",
+			UiTheme.SIZE_BUTTON if wide else UiTheme.SIZE_BODY)
+	purse.add_theme_font_size_override(&"font_size",
+			UiTheme.SIZE_HEADING if wide else UiTheme.SIZE_BUTTON)
 	for state: StringName in [&"tab_unselected", &"tab_hovered", &"tab_selected"]:
 		var box := UiTheme.theme().get_stylebox(state, &"TabBar").duplicate() as StyleBoxFlat
-		bar.add_theme_stylebox_override(state, UiTheme.padded(box, across, 9.0))
+		bar.add_theme_stylebox_override(state, UiTheme.padded(box, across, 8.0))
+	var font := UiTheme.heading_font()
+	var room := size.x - 2.0 * maxf(MARGIN.x, (size.x - WIDEST) * 0.5) \
+			- bar.get_combined_minimum_size().x - purse.get_combined_minimum_size().x \
+			- BESIDE_NAME * 2.0
+	var letters := maxi(UiDraw.fitted_size(font, heading, room, UiTheme.SIZE_TITLE), SMALLEST_NAME)
+	_sign.add_theme_font_size_override(&"font_size", letters)
+	_sign_holder.custom_minimum_size.y = bar.get_combined_minimum_size().y
+	bar.offset_left = UiDraw.width_of(font, heading, letters) + BESIDE_NAME
 
 
 ## If the focus was on something that is gone, it moves to the button that
@@ -552,36 +577,25 @@ func _fit_news_focus() -> void:
 func _link_focus() -> void:
 	if bar == null or play == null:
 		return
-	var on_overview := sheet() == Sheet.OVERVIEW
+	var on_league := sheet() == Sheet.LEAGUE
 	var open_sheet := _open_extra()
 	var chain: Array[Control] = [bar]
-	if on_overview:
+	if on_league:
 		chain.append(division)
 	elif open_sheet != null:
 		chain.append_array(open_sheet.chain())
 	chain.append(play)
 	Ui.link_column(chain)
-	var buttons: Array[Control] = [leave]
-	if quick.visible:
-		buttons.append(quick)
-	buttons.append(play)
-	Ui.link_row(buttons)
 	var above_buttons := chain[chain.size() - 2]
-	for button: Control in [leave, quick]:
-		Ui.link(button, SIDE_TOP, above_buttons)
-		Ui.link(button, SIDE_BOTTOM, bar)
-	above_buttons.focus_next = above_buttons.get_path_to(leave)
-	leave.focus_previous = leave.get_path_to(above_buttons)
-	for i in buttons.size() - 1:
-		buttons[i].focus_next = buttons[i].get_path_to(buttons[i + 1])
-		buttons[i + 1].focus_previous = buttons[i + 1].get_path_to(buttons[i])
-	play.focus_next = play.get_path_to(bar)
-	bar.focus_previous = bar.get_path_to(play)
+	for button in link_footer(above_buttons, bar):
+		if button != play:
+			Ui.link(button, SIDE_TOP, above_buttons)
+			Ui.link(button, SIDE_BOTTOM, bar)
 	bar.set_focus_neighbor(SIDE_LEFT, ^".")
 	bar.set_focus_neighbor(SIDE_RIGHT, ^".")
 	if open_sheet != null:
 		open_sheet.link(bar, play)
-	if on_overview:
+	if on_league:
 		Ui.link(division, SIDE_LEFT, division)
 		Ui.link(division, SIDE_RIGHT, division)
 		if news.focus_mode == Control.FOCUS_ALL:

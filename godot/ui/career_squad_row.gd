@@ -91,7 +91,7 @@ static func tally(matches: int, goals: int) -> String:
 ## above every column. `room_after` is what stands to the right of the rows.
 static func headings(caption: String, room_after := 0.0) -> HBoxContainer:
 	var line := Ui.row(GAP)
-	var text := Ui.label(Ui.caps(caption), UiTheme.CAPTION)
+	var text := Ui.label(caption, UiTheme.CAPTION)
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.clip_text = true
 	line.add_child(text)

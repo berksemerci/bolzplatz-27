@@ -129,7 +129,7 @@ func write() -> void:
 	for line in table.size():
 		for column in columns:
 			var kind := UiTheme.DIM if column == 0 else UiTheme.STRONG
-			var cell := Ui.paragraph(Ui.caps(table[line][column]) if line == 0
+			var cell := Ui.paragraph(table[line][column] if line == 0
 					else table[line][column], UiTheme.CAPTION if line == 0 else kind)
 			# What to do stands in one line; what to press shares the rest
 			# of the width and breaks into two lines where it has to.

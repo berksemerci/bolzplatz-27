@@ -18,42 +18,41 @@ var kick_off: Button
 func _init() -> void:
 	super()
 	heading = "Cup tie"
+	shade = UiBackdrop.Shade.SIDE
 
 
 func build() -> void:
 	var cup := session.cup
 	var names: PackedStringArray = [cup.team_name(tie.home), cup.team_name(tie.away),
 			"Nobody: just watch"]
-	who = UiChooser.new(names, 0, 260.0)
-	var above := Ui.spring()
-	above.size_flags_stretch_ratio = 0.35
-	body.add_child(above)
-	var pair := Ui.row(14)
-	body.add_child(pair)
-	for team in 2:
-		cards.append(TeamCard.new())
-		pair.add_child(cards[team])
+	who = UiChooser.new(names, 0, 228.0)
+	var halves := Ui.row(28)
+	halves.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(halves)
+	var form := Ui.column(8)
+	form.custom_minimum_size.x = 372.0
+	form.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	form.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	form.size_flags_stretch_ratio = 0.72
+	halves.add_child(form)
 	var line := UiRow.new("You play", who)
-	line.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	line.custom_minimum_size.x = 560.0
-	body.add_child(line)
-	var below := Ui.spring()
-	below.size_flags_stretch_ratio = 0.65
-	body.add_child(below)
+	form.add_child(line)
+	var pair := Ui.row(14)
+	pair.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pair.size_flags_vertical = Control.SIZE_SHRINK_END
+	halves.add_child(pair)
+	for team in 2:
+		cards.append(TeamCard.new(true))
+		pair.add_child(cards[team])
 	leave = add_footer_button("Back", back)
 	kick_off = add_footer_button("Kick off", start, UiTheme.PRIMARY, true)
 	hint.text = "Left and right: change   ·   Escape or B: back"
 	who.changed.connect(_refresh.unbind(1))
 	var chain: Array[Control] = [who, kick_off]
 	Ui.link_column(chain)
-	var buttons: Array[Control] = [leave, kick_off]
-	Ui.link_row(buttons, true)
+	link_footer(who, who)
 	Ui.link(leave, SIDE_TOP, who)
 	Ui.link(leave, SIDE_BOTTOM, who)
-	who.focus_next = who.get_path_to(leave)
-	leave.focus_previous = leave.get_path_to(who)
-	leave.focus_next = leave.get_path_to(kick_off)
-	kick_off.focus_previous = kick_off.get_path_to(leave)
 	var only: Array[Control] = [who]
 	Ui.close_sides(only)
 	_refresh()
@@ -63,10 +62,11 @@ func first_focus() -> Control:
 	return kick_off
 
 
-## Where room is short, the cards leave out the five who start.
-func fit() -> void:
-	for card in cards:
-		SeasonStartScreen.show_squad(card, is_roomy())
+## The two captains where the tie is played.
+func scene_behind() -> StageShot:
+	var setup := session.make_setup(tie, side())
+	return StageShot.duel(setup, setup.place(Ui.grounds()), setup.time_of_day) if setup != null \
+			else null
 
 
 ## The side the person plays: 0 or 1, or -1 to watch.

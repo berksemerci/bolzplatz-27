@@ -22,9 +22,9 @@ const KITS := 1
 const SQUAD := 2
 const TAB_NAMES: PackedStringArray = ["Team", "Kits", "Squad"]
 const HINTS: PackedStringArray = [
-	"Page up and down, or LB and RB: other tab   ·   Gamepad: A writes, X draws a name",
+	"Page up and down, or LB and RB: other tab   ·   A: write   ·   X: draw a name",
 	"Choose a part of a kit, then a colour for it",
-	"Enter or A: the player   ·   X, or the arrows: change places"]
+	"Enter or A: the player   ·   X: change places"]
 const LOOK_HINT := "Page up and down, or LB and RB: other tab   ·   Escape or B: back"
 const PICK_HINT := "Choose who %s changes places with"
 const FIVE := "The five who start"
@@ -362,7 +362,7 @@ func _build_kits(page: Control) -> void:
 	for which in 2:
 		var block := Ui.column(5)
 		pair.add_child(block)
-		block.add_child(Ui.label(Ui.caps("First kit" if which == 0 else "Second kit"),
+		block.add_child(Ui.label("First kit" if which == 0 else "Second kit",
 				UiTheme.CAPTION))
 		var looks := Ui.row(8)
 		looks.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -408,7 +408,7 @@ func _build_kits(page: Control) -> void:
 		swatch.pressed.connect(pick_colour.bind(i))
 		grid.add_child(swatch)
 		swatches.append(swatch)
-	var caption := Ui.label(Ui.caps("Or mix one"), UiTheme.CAPTION)
+	var caption := Ui.label("Or mix one", UiTheme.CAPTION)
 	caption.custom_minimum_size.y = 24.0
 	caption.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	right.add_child(caption)
@@ -535,8 +535,8 @@ func _show_kits() -> void:
 					KitPalette.name_of(colour)]
 		slots[index].set_pressed_no_signal(index == slot and not read_only)
 	var chosen := draft.colour(slot)
-	slot_caption.text = Ui.caps("%s kit  ·  %s  ·  %s" % ["First" if slot < 3 else "Second",
-			TeamDraft.COLOUR_NAMES[slot], KitPalette.name_of(chosen)])
+	slot_caption.text = "%s kit  ·  %s  ·  %s" % ["First" if slot < 3 else "Second",
+			TeamDraft.COLOUR_NAMES[slot], KitPalette.name_of(chosen)]
 	var found := KitPalette.find(chosen)
 	for i in swatches.size():
 		swatches[i].current = i == found
@@ -554,7 +554,7 @@ func _show_kits() -> void:
 
 ## Shows what a part of the squad is called, or in red what is wrong with it.
 func _caption(label: Label, title: String, wrong: String) -> void:
-	label.text = wrong if wrong != "" else Ui.caps(title)
+	label.text = wrong if wrong != "" else title
 	label.theme_type_variation = UiTheme.SMALL if wrong != "" else UiTheme.CAPTION
 	if wrong != "":
 		label.add_theme_color_override(&"font_color", UiTheme.BRICK.lightened(0.3))
@@ -703,18 +703,13 @@ func _link_focus() -> void:
 				swap.focus_next = swap.get_path_to(rows[(place + 1) % rows.size()])
 				swap.focus_previous = swap.get_path_to(rows[place])
 				others.append(swap)
-	chain.append(leave)
+	var last: Control = mixers[-1] if tabs.current_tab == KITS else chain[-1]
+	var buttons := link_footer(last, bar)
+	chain.append(buttons[0])
 	Ui.link_column(chain)
-	var buttons: Array[Control] = [leave, random_squad, copy_button, save_button]
-	Ui.link_row(buttons, true)
-	for i in buttons.size():
-		var button := buttons[i]
+	for button in link_footer(last, bar):
 		Ui.link(button, SIDE_TOP, chain[-2])
 		Ui.link(button, SIDE_BOTTOM, bar)
-		button.focus_next = button.get_path_to(buttons[i + 1] if i + 1 < buttons.size() else bar)
-		if i > 0:
-			button.focus_previous = button.get_path_to(buttons[i - 1])
-	bar.focus_previous = bar.get_path_to(save_button)
 	others.append_array(chain.slice(1, -1))
 	Ui.close_sides(others)
 
@@ -733,7 +728,7 @@ func _link_kits(bar: Control) -> Array[Control]:
 		Ui.link(second, SIDE_LEFT, first)
 		Ui.link(second, SIDE_RIGHT, swatches[part * columns])
 		Ui.link(second, SIDE_TOP, slots[part + 2] if part > 0 else bar)
-		Ui.link(second, SIDE_BOTTOM, slots[part + 4] if part < 2 else leave)
+		Ui.link(second, SIDE_BOTTOM, slots[part + 4] if part < 2 else save_button)
 		second.focus_next = second.get_path_to(slots[part + 4] if part < 2 else swatches[0])
 		second.focus_previous = second.get_path_to(slots[part + 2] if part > 0 else slots[2])
 		linked.append(second)
@@ -753,7 +748,8 @@ func _link_kits(bar: Control) -> Array[Control]:
 		var mixer := mixers[i]
 		Ui.link(mixer, SIDE_TOP, mixers[i - 1] if i > 0 else swatches[last_row])
 		Ui.link(mixer, SIDE_BOTTOM, mixers[i + 1] if i + 1 < mixers.size() else save_button)
-		mixer.focus_next = mixer.get_path_to(mixers[i + 1] if i + 1 < mixers.size() else leave)
+		if i + 1 < mixers.size():
+			mixer.focus_next = mixer.get_path_to(mixers[i + 1])
 		mixer.focus_previous = mixer.get_path_to(mixers[i - 1] if i > 0 else swatches[-1])
 		linked.append(mixer)
 	return linked

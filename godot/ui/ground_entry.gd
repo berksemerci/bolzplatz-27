@@ -40,7 +40,7 @@ func _init(shown: GroundData, at_home := "") -> void:
 	lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(lines)
 	title = Ui.label(shown.name, UiTheme.STRONG)
-	tag = Ui.label(Ui.caps(OF_THE_GAME if GroundDatabase.is_of_the_game(shown.id) else OWN),
+	tag = Ui.label(OF_THE_GAME if GroundDatabase.is_of_the_game(shown.id) else OWN,
 			UiTheme.CAPTION)
 	summary = Ui.label(shown.summary(), UiTheme.SMALL)
 	home = Ui.label("Home of %s" % at_home if at_home != "" else "", UiTheme.SMALL)
@@ -95,5 +95,5 @@ func _on_hover(inside: bool) -> void:
 func _show_state() -> void:
 	var lit := has_focus() if is_inside_tree() else false
 	theme_type_variation = UiTheme.ROW_FOCUS if lit else UiTheme.ROW
-	title.modulate = UiTheme.SIGNAL if lit or picked else Color.WHITE
+	title.modulate = UiTheme.accent if lit or picked else Color.WHITE
 	self_modulate = Color(1.25, 1.25, 1.25) if _hovered and not lit else Color.WHITE

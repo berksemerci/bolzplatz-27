@@ -89,8 +89,8 @@ func _gui_input(event: InputEvent) -> void:
 
 func _draw() -> void:
 	var lit := has_focus() and not disabled
-	var colour := UiTheme.SIGNAL if lit else UiTheme.CHALK
-	var arrows := UiTheme.SIGNAL if lit else UiTheme.DUST
+	var colour := UiTheme.accent if lit else UiTheme.CHALK
+	var arrows := UiTheme.accent if lit else UiTheme.DUST
 	if disabled:
 		colour = UiTheme.FENCE.lightened(0.15)
 		arrows = Color(UiTheme.FENCE, 0.6)

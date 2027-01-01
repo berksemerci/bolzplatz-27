@@ -35,35 +35,29 @@ var leave: Button
 
 func _init() -> void:
 	super()
+	heading = "Paused"
 	over_a_match = true
+	shade = UiBackdrop.Shade.ASIDE
 
 
 func build() -> void:
 	hint.text = "Escape, B or Start: back to the match"
-	var centre := CenterContainer.new()
-	centre.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_child(centre)
-	var card := PanelContainer.new()
-	card.theme_type_variation = UiTheme.CARD
-	centre.add_child(card)
-	var column := Ui.column(6)
-	column.custom_minimum_size.x = 380.0
-	card.add_child(column)
-	column.add_child(Ui.label(Ui.caps("Paused"), UiTheme.HEADING))
+	var column := Ui.column(0)
+	column.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
 	if reason != "":
-		column.add_child(Ui.paragraph(reason))
-	column.add_child(HSeparator.new())
-	buttons.append(Ui.button("Back to the match", close))
+		body.add_child(Ui.paragraph(reason))
+	body.add_child(column)
+	_add_entry("Back to the match", close)
 	if restart_allowed:
-		buttons.append(Ui.button("Start again", restart_chosen.emit))
-	buttons.append(Ui.button("Controls", _open_controls))
-	buttons.append(Ui.button("Settings", _open_settings))
-	leave = Ui.button(leave_text(false), _on_leave_pressed,
-			UiTheme.DANGER if way_out == "" else &"")
+		_add_entry("Start again", restart_chosen.emit)
+	_add_entry("Controls", _open_controls)
+	_add_entry("Settings", _open_settings)
+	leave = _add_entry(leave_text(false), _on_leave_pressed)
+	if way_out == "":
+		leave.add_theme_color_override(&"font_color", UiTheme.BRICK)
 	leave.focus_exited.connect(func() -> void: leave.text = leave_text(false))
-	buttons.append(leave)
-	for button: Button in buttons:
-		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	for button in buttons:
 		column.add_child(button)
 	Ui.link_column(buttons)
 	Ui.close_sides(buttons)
@@ -71,6 +65,13 @@ func build() -> void:
 
 func first_focus() -> Control:
 	return buttons[0]
+
+
+func _add_entry(text: String, action: Callable) -> Button:
+	var entry := MenuEntry.new(text)
+	entry.pressed.connect(action)
+	buttons.append(entry)
+	return entry
 
 
 func _open_controls() -> void:

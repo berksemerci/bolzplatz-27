@@ -127,9 +127,9 @@ func refresh() -> void:
 	var home := career.home
 	# This also counts the match that was played last.
 	income.text = _income_text(career.latest_income())
-	preview.shirts = [career.own_team().shirt, GroundPreview.GUESTS]
-	_caption.text = Ui.caps("Your ground  ·  %d of %d steps built" % [home.built(),
-			HomeGround.all_steps()])
+	preview.shirts = [career.own_team().shirt, GroundWorld.GUESTS]
+	_caption.text = "Your ground  ·  %d of %d steps built" % [home.built(),
+			HomeGround.all_steps()]
 	money.text = CareerText.money(career.money)
 	if not home.is_floor_open():
 		floor.index = home.floor
@@ -146,8 +146,10 @@ func fit(roomy: bool) -> void:
 	_left.add_theme_constant_override(&"separation", 6 if roomy else 3)
 	income.visible = roomy
 	for line: UiRow in _lines + [_floor_line, _shape_line]:
-		line.control.custom_minimum_size.y = UiChooser.HEIGHT if roomy else 26.0
+		line.control.custom_minimum_size = Vector2(216.0, UiChooser.HEIGHT) if roomy \
+				else Vector2(178.0, 26.0)
 		line.custom_minimum_size.y = 46.0 if roomy else 34.0
+	preview.size_flags_stretch_ratio = 1.15 if roomy else 0.78
 
 
 func chain() -> Array[Control]:

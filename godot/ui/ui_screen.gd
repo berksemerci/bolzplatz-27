@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 class_name UiScreen
 extends Control
-## A screen of the interface: the court behind it, a sign with its name, room
-## for what it shows, and a line of buttons along the bottom.
+## A screen of the interface: the live scene behind it, its name, room for what
+## it shows, and a line of buttons along the bottom.
 ##
 ## A screen makes its controls in `build`, says in `first_focus` where the
 ## focus starts and in `back` what Escape does. It can be the root of a scene
@@ -17,10 +17,21 @@ const WIDEST := 1500.0
 ## A screen lower than this is short of room: with the interface at its
 ## largest, there are 576 units from top to bottom instead of 720.
 const ROOMY_HEIGHT := 660.0
+## The size of its name there.
+const LOW_TITLE := 38
+## The smallest a page is drawn that needs more room than there is, and how
+## often it may look for its size: lines that are broken anew can make it need
+## more and less by turns.
+const SMALLEST_PAGE := 0.7
+const MOST_TRIES := 12
 const HINT := "Enter or A: choose   ·   Escape or B: back"
 
-## The name on the sign, or "" for no sign.
+## The name over the screen, or "" for none.
 var heading := ""
+## How the shade lies over the scene; set it before the screen is built, or
+## change `backdrop.shade` later on.
+var shade := UiBackdrop.Shade.CALM
+var backdrop: UiBackdrop
 ## True for a screen that lies over a running match and lets it show through.
 var over_a_match := false
 ## Everything but the backdrop.
@@ -37,10 +48,23 @@ var hint: Label
 var shield: PressShield
 
 var _built := false
+## How many buttons that lead on there are, and the one that leads back.
+var _leading := 0
+var _last_button: Button
+var _whole: VBoxContainer
 var _sign_holder: Control
+var _sign: Label
+## True for a screen that was laid over another one.
+var _lies_over := false
 ## The screen that lies over this one, or null.
 var _above: UiScreen
 var _focus_below: Control
+## How much smaller the page is drawn than the rest, and how far it is from
+## its place while it slides in.
+var _shrink := 1.0
+var _slid := 0.0
+var _tries := 0
+var _will_fit_page := false
 
 
 func _init() -> void:
@@ -49,8 +73,10 @@ func _init() -> void:
 
 func _ready() -> void:
 	ensure_built()
+	_set_the_scene()
 	_fit_margins()
 	fit()
+	_fit_page_soon()
 	page.modulate.a = 0.0
 	var arrive := create_tween().set_parallel()
 	arrive.tween_property(page, ^"modulate:a", 1.0, 0.18)
@@ -63,6 +89,8 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED and _built:
 		_fit_margins()
 		fit()
+		_tries = 0
+		_fit_page_soon()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -96,6 +124,17 @@ func is_roomy() -> bool:
 	return size.y >= ROOMY_HEIGHT or not is_inside_tree()
 
 
+## What is to be seen behind the screen, or null for whatever is there.
+func scene_behind() -> StageShot:
+	return null
+
+
+## The colour of whatever has the focus, on the screens of a game of its own
+## and on those that are laid over them.
+func accent() -> Color:
+	return UiTheme.EMBER
+
+
 ## The control that has the focus when the screen comes up.
 func first_focus() -> Control:
 	return null
@@ -120,6 +159,8 @@ func open(screen: UiScreen) -> void:
 	if is_inside_tree():
 		_focus_below = get_viewport().gui_get_focus_owner()
 	_above = screen
+	screen._lies_over = true
+	screen.over_a_match = over_a_match
 	screen.shield = shield
 	hold_presses()
 	page.visible = false
@@ -138,24 +179,56 @@ func hold_presses() -> void:
 		shield.close()
 
 
-## Adds a button to the line along the bottom: on the left, or with `at_end`
-## on the right, where the one stands that leads on.
-func add_footer_button(text: String, action: Callable, kind := &"", at_end := false) -> Button:
+## Adds a button to the line along the bottom. From the left there come the
+## ones that lead on, then the others, and at the end the one that was added
+## first, which leads back.
+func add_footer_button(text: String, action: Callable, kind := &"", leads_on := false) -> Button:
 	var result := Ui.button(text, action, kind)
 	footer.add_child(result)
-	if not at_end:
+	if leads_on:
+		footer.move_child(result, _leading)
+		_leading += 1
+	elif _last_button == null:
+		_last_button = result
 		footer.move_child(result, hint.get_index())
+	else:
+		footer.move_child(result, _last_button.get_index())
 	return result
 
 
-## Writes another name on the sign.
+## The buttons along the bottom that are shown, from the left.
+func footer_buttons() -> Array[Control]:
+	var buttons: Array[Control] = []
+	for child in footer.get_children():
+		if child is Button and (child as Button).visible:
+			buttons.append(child)
+	return buttons
+
+
+## Makes left and right walk through the buttons along the bottom, and Tab
+## too: it comes to them from `before` and goes on to `after`, or goes round
+## among them where there is nothing else. Returns the buttons, from the left.
+func link_footer(before: Control = null, after: Control = null) -> Array[Control]:
+	var buttons := footer_buttons()
+	Ui.link_row(buttons, true)
+	for i in buttons.size():
+		var button := buttons[i]
+		var previous := buttons[i - 1] if i > 0 or before == null else before
+		var next := buttons[(i + 1) % buttons.size()]
+		if i == buttons.size() - 1 and after != null:
+			next = after
+		button.focus_previous = button.get_path_to(previous)
+		previous.focus_next = previous.get_path_to(button)
+		button.focus_next = button.get_path_to(next)
+		next.focus_previous = next.get_path_to(button)
+	return buttons
+
+
+## Gives the screen another name.
 func set_heading(text: String) -> void:
 	heading = text
-	for plate in _sign_holder.get_children():
-		for child in plate.get_children():
-			if child is Label:
-				(child as Label).text = Ui.caps(text)
-				return
+	if _sign != null:
+		_sign.text = text
 
 
 func _on_above_closed() -> void:
@@ -169,23 +242,49 @@ func _on_above_closed() -> void:
 	_focus_below = null
 
 
+## Puts on what is to be seen behind the screen. One that lies over another
+## leaves the colours alone; the first screen of the run brings a scene along
+## whatever it is.
+func _set_the_scene() -> void:
+	if over_a_match:
+		return
+	if not _lies_over and Ui.host != null:
+		Ui.host.call(&"take_accent", accent())
+	var stage := Ui.stage()
+	if stage == null:
+		return
+	var wanted := scene_behind()
+	if wanted == null and stage.shot == null:
+		wanted = Ui.opening_shot()
+	stage.show_shot(wanted)
+
+
+## Changes what is to be seen behind the screen while it is up.
+func update_scene() -> void:
+	var stage := Ui.stage()
+	if is_inside_tree() and is_node_ready() and stage != null:
+		stage.show_shot(scene_behind(), true)
+
+
 func _build_frame() -> void:
-	add_child(UiBackdrop.new(over_a_match))
+	if over_a_match and shade != UiBackdrop.Shade.ASIDE:
+		shade = UiBackdrop.Shade.VEIL
+	backdrop = UiBackdrop.new(shade)
+	add_child(backdrop)
 	page = MarginContainer.new()
 	page.set_anchors_preset(Control.PRESET_FULL_RECT)
+	page.minimum_size_changed.connect(_fit_page_soon)
 	add_child(page)
 	var whole := Ui.column(14)
+	_whole = whole
 	page.add_child(whole)
 	if heading != "":
-		var plate := PanelContainer.new()
-		plate.theme_type_variation = UiTheme.SIGN
-		plate.rotation_degrees = -1.5
-		plate.add_child(Ui.label(Ui.caps(heading), UiTheme.ON_SIGN))
+		_sign = Ui.label(heading, UiTheme.ON_SIGN)
 		_sign_holder = Control.new()
-		_sign_holder.add_child(plate)
-		_sign_holder.custom_minimum_size = Vector2(0.0, 54.0)
-		plate.minimum_size_changed.connect(_fit_sign.bind(plate))
+		_sign_holder.add_child(_sign)
+		_sign.minimum_size_changed.connect(_fit_sign)
 		whole.add_child(_sign_holder)
+		_fit_sign()
 	body = Ui.column(10)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	whole.add_child(body)
@@ -193,23 +292,50 @@ func _build_frame() -> void:
 	whole.add_child(footer)
 	# The small print takes the room the buttons leave, and is cut short
 	# where that is not enough.
-	hint = Ui.label(HINT, UiTheme.SMALL)
-	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	hint = HintLine.new(HINT)
 	footer.add_child(hint)
 
 
-## Moves the page sideways without touching its height. (Setting its
-## position would pin down the size it happens to have.)
+## Moves the page sideways. (Setting its position would pin down the size it
+## happens to have.)
 func _slide(by: float) -> void:
-	page.offset_left = by
-	page.offset_right = by
+	_slid = by
+	_place_page()
 
 
-func _fit_sign(plate: Control) -> void:
-	_sign_holder.custom_minimum_size = plate.get_combined_minimum_size() + Vector2(0.0, 6.0)
+## A page that needs more room than the screen has is drawn smaller, so that
+## nothing of it is ever cut off. How much it needs is known once everything on
+## it has found its place.
+func _fit_page_soon() -> void:
+	if not _will_fit_page and is_inside_tree():
+		_will_fit_page = true
+		_fit_page.call_deferred()
+
+
+func _fit_page() -> void:
+	_will_fit_page = false
+	if not is_inside_tree() or size.x < 1.0 or size.y < 1.0:
+		return
+	var need := page.get_combined_minimum_size()
+	var wanted := clampf(minf(size.x / maxf(need.x, 1.0), size.y / maxf(need.y, 1.0)),
+			SMALLEST_PAGE, 1.0)
+	if is_equal_approx(wanted, _shrink) or (wanted > _shrink and _tries >= MOST_TRIES):
+		return
+	_tries += 1
+	_shrink = wanted
+	_place_page()
+
+
+func _place_page() -> void:
+	var more := size / _shrink - size
+	page.scale = Vector2(_shrink, _shrink)
+	page.offset_left = _slid
+	page.offset_right = _slid + more.x
+	page.offset_bottom = more.y
+
+
+func _fit_sign() -> void:
+	_sign_holder.custom_minimum_size = Vector2(0.0, _sign.get_combined_minimum_size().y)
 
 
 ## Keeps what is shown away from the edges, and from growing without end on
@@ -217,6 +343,11 @@ func _fit_sign(plate: Control) -> void:
 func _fit_margins() -> void:
 	var side := maxf(MARGIN.x, (size.x - WIDEST) * 0.5)
 	var edge := MARGIN.y if is_roomy() else MARGIN.y - 8.0
+	_whole.add_theme_constant_override(&"separation", 14 if is_roomy() else 10)
+	body.add_theme_constant_override(&"separation", 10 if is_roomy() else 8)
+	if _sign != null:
+		_sign.add_theme_font_size_override(&"font_size",
+				UiTheme.SIZE_TITLE if is_roomy() else LOW_TITLE)
 	page.add_theme_constant_override(&"margin_left", roundi(side))
 	page.add_theme_constant_override(&"margin_right", roundi(side))
 	page.add_theme_constant_override(&"margin_top", roundi(edge))

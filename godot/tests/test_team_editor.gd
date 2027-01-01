@@ -656,7 +656,7 @@ func test_the_list_tells_the_teams_apart() -> void:
 	check(teams.rows[0].team.id == "viaduct-moths", "one's own come first")
 	check(teams.current == teams.rows[0].team and teams.rows[0].current
 			and teams.first_focus() == teams.rows[0], "and the first is chosen")
-	check(teams.card.tag.text == Ui.caps(TeamsScreen.OWN) and teams.open_button.text == "Change"
+	check(teams.card.tag.text == TeamsScreen.OWN and teams.open_button.text == "Change"
 			and Ui.focusable(teams).has(teams.delete_button),
 			"one's own team can be changed and deleted")
 	check(teams.rows[0].figure.text == str(roundi(own.team.rating() * 100.0))
@@ -665,7 +665,7 @@ func test_the_list_tells_the_teams_apart() -> void:
 	teams.rows[3].focus_entered.emit()
 	check(teams.current == teams.rows[3].team and teams.rows[3].current
 			and not teams.rows[0].current, "going to a row chooses its team")
-	check(teams.card.tag.text == Ui.caps(TeamsScreen.OF_THE_GAME)
+	check(teams.card.tag.text == TeamsScreen.OF_THE_GAME
 			and teams.card.title.text == teams.rows[3].team.name,
 			"the card shows it as a team of the game")
 	check(teams.open_button.text == "Look at" and not Ui.focusable(teams).has(teams.delete_button),
@@ -1114,7 +1114,7 @@ func test_a_team_with_a_problem_cannot_be_saved_and_says_why() -> void:
 	player.close()
 
 	draft.roll_squad()
-	check(editor.five_note.text == Ui.caps(TeamEditorScreen.FIVE),
+	check(editor.five_note.text == TeamEditorScreen.FIVE,
 			"a squad that fits is not marked")
 	draft.set_unlimited(true)
 	for rating in PlayerAttributes.NAMES:
@@ -1133,7 +1133,7 @@ func test_a_team_with_a_problem_cannot_be_saved_and_says_why() -> void:
 		_slide(player.sliders[i], 60.0)
 	check(not player.budget_note.visible, "until the ratings are low enough")
 	player.close()
-	check(editor.five_note.text == Ui.caps(TeamEditorScreen.FIVE), "then the mark goes")
+	check(editor.five_note.text == TeamEditorScreen.FIVE, "then the mark goes")
 	check(editor.save() and _files().size() == 1, "and the team can be saved")
 	check(editor.hint.text.begins_with("Saved"), "which the editor says")
 	editor.free()

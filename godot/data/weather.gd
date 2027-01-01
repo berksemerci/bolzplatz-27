@@ -23,3 +23,9 @@ static func from_name(text: String) -> Kind:
 ## Weather and time in a few words: "Rain, night match".
 static func describe(weather: Kind, time: int) -> String:
 	return "%s, %s" % [NAMES[weather], MATCH_NAMES[time]]
+
+
+## The same as a part of a sentence: "in the evening, in the rain".
+static func in_words(weather: Kind, time: int) -> String:
+	var words: String = ["by day", "in the evening", "at night"][time]
+	return words + ["", ", in the rain", ", in the snow"][weather]

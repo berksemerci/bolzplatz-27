@@ -1,127 +1,128 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 class_name UiBackdrop
-extends Control
-## What lies behind every screen: the court at night. Asphalt with its grain,
-## the chalk of the centre circle and the halfway line, the fence along the
-## top and the light of one floodlight. All of it is drawn here; there is no
-## picture file.
+extends TextureRect
+## What lies behind every screen: the live scene of MenuStage, and over it as
+## much shade as the words of the screen need. Where there is no scene, as in
+## the tests, it is the evening sky over dark ground.
 
-const MESH := 34.0
+## How the shade lies. OPEN leaves the right half of the scene clear, for a
+## list of a few words on the left; FRONT clears the middle, for a screen with
+## words above and below it; SIDE is darker for a column of controls; CALM puts
+## the whole scene out of focus and far into the dark, for tables and long
+## lists. The last two lie over a running match, which is their scene: ASIDE is
+## dark on the left and VEIL all over.
+enum Shade { OPEN, FRONT, SIDE, CALM, ASIDE, VEIL }
 
-## Draws only a dark veil, for a screen that lies over a running match.
-var veil := false
+const SHADER := preload("res://ui/backdrop.gdshader")
+## For each but the last two: how dark and how far in from the left, from below and
+## from above, how dark all over, and how far out of focus.
+const SHADES: Array[Array] = [
+	[Vector2(0.92, 0.6), Vector2(0.72, 0.3), Vector2(0.0, 0.1), 0.0, 0.0],
+	[Vector2(0.0, 0.1), Vector2(0.99, 0.56), Vector2(0.9, 0.26), 0.0, 0.0],
+	[Vector2(0.94, 0.7), Vector2(0.93, 0.42), Vector2(0.5, 0.2), 0.0, 0.0],
+	[Vector2(0.0, 0.1), Vector2(0.4, 0.4), Vector2(0.3, 0.3), 0.8, 0.022]]
+const NAMES: Array[StringName] = [&"left", &"below", &"above", &"all_over", &"blur"]
+## Seconds the shade takes to become another one.
+const CHANGE := 0.3
 
-static var _grain: ImageTexture
-static var _light: GradientTexture2D
+var shade := Shade.CALM:
+	set(value):
+		if value != shade:
+			shade = value
+			_change_shade()
+
+static var _sky: GradientTexture2D
+
+var _material := ShaderMaterial.new()
+## How the shade lies now, on its way to what it is to be.
+var _now: Array = []
+var _stage: MenuStage
 
 
-func _init(over_a_match := false) -> void:
-	veil = over_a_match
+func _init(kind := Shade.CALM) -> void:
+	shade = kind
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
-	mouse_filter = Control.MOUSE_FILTER_STOP if veil else Control.MOUSE_FILTER_IGNORE
+	expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	stretch_mode = TextureRect.STRETCH_SCALE
+	texture = _sky_texture()
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if _is_over_a_match():
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		texture = null
+		return
+	_material.shader = SHADER
+	_material.set_shader_parameter(&"ink", UiTheme.ASPHALT)
+	material = _material
+	_now = SHADES[kind].duplicate()
+	_apply()
 
 
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_RESIZED:
-		queue_redraw()
+func _enter_tree() -> void:
+	_stage = Ui.stage()
+	if _stage != null and not _is_over_a_match():
+		_stage.enter()
+		texture = _stage.viewport.get_texture()
+
+
+func _exit_tree() -> void:
+	if _stage != null and not _is_over_a_match():
+		_stage.leave()
+	_stage = null
+
+
+func _process(_delta: float) -> void:
+	if _stage != null and not _is_over_a_match():
+		_material.set_shader_parameter(&"light", _stage.light)
 
 
 func _draw() -> void:
-	var area := Rect2(Vector2.ZERO, size)
-	if veil:
-		draw_rect(area, Color(UiTheme.TAR, 0.74))
+	if shade == Shade.VEIL:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(UiTheme.ASPHALT, 0.86))
+	elif shade == Shade.ASIDE:
+		var dark := Color(UiTheme.ASPHALT, 0.95)
+		var bright := Color(UiTheme.ASPHALT, 0.25)
+		for part: Array in [[0.0, 0.3, dark, dark], [0.3, 0.75, dark, bright],
+				[0.75, 1.0, bright, bright]]:
+			var left: float = size.x * part[0]
+			var right: float = size.x * part[1]
+			draw_polygon([Vector2(left, 0.0), Vector2(right, 0.0), Vector2(right, size.y),
+					Vector2(left, size.y)], [part[2], part[3], part[3], part[2]])
+
+
+func _is_over_a_match() -> bool:
+	return shade >= Shade.ASIDE
+
+
+func _change_shade() -> void:
+	if _now.is_empty() or _is_over_a_match():
 		return
-	draw_rect(area, UiTheme.ASPHALT)
-	draw_texture_rect(_grain_texture(), area, true, Color(1.0, 1.0, 1.0, 0.5))
-	_draw_fence()
-	_draw_court()
-	var reach := maxf(size.x, size.y) * 0.9
-	draw_texture_rect(_light_texture(), Rect2(Vector2(size.x - reach * 0.62, -reach * 0.5),
-			Vector2(reach, reach)), false, Color(1.0, 0.93, 0.74, 0.2))
-	# The ground gets darker towards the bottom, where the buttons stand.
-	var shade := PackedColorArray([Color(UiTheme.TAR, 0.0), Color(UiTheme.TAR, 0.0),
-			Color(UiTheme.TAR, 0.7), Color(UiTheme.TAR, 0.7)])
-	draw_polygon([Vector2(0.0, size.y * 0.45), Vector2(size.x, size.y * 0.45),
-			Vector2(size.x, size.y), Vector2(0.0, size.y)], shade)
+	var wanted: Array = SHADES[shade]
+	if not is_inside_tree():
+		_now = wanted.duplicate()
+		_apply()
+		return
+	var from := _now.duplicate()
+	var step := func(share: float) -> void:
+		for i in wanted.size():
+			_now[i] = lerp(from[i], wanted[i], share)
+		_apply()
+	create_tween().tween_method(step, 0.0, 1.0, CHANGE).set_trans(Tween.TRANS_SINE)
 
 
-## The centre circle and the halfway line, seen from above and far too large
-## to fit, drawn as with a lump of chalk.
-func _draw_court() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 27
-	var centre := Vector2(size.x * 0.74, size.y * 0.5)
-	var radius := size.y * 0.31
-	var colour := Color(UiTheme.CHALK, 0.1)
-	_chalk([Vector2(centre.x, -10.0), Vector2(centre.x, size.y + 10.0)], colour, rng)
-	var circle := PackedVector2Array()
-	for i in 97:
-		var angle := TAU * i / 96.0
-		circle.append(centre + Vector2.from_angle(angle) * radius)
-	_chalk(circle, colour, rng)
-	draw_circle(centre, 9.0, colour)
-	var edge := size.y * 0.915
-	_chalk([Vector2(-10.0, edge), Vector2(size.x + 10.0, edge)], colour, rng)
+func _apply() -> void:
+	for i in NAMES.size():
+		_material.set_shader_parameter(NAMES[i], _now[i])
 
 
-## A line that is not quite even: two strokes that wander a little.
-func _chalk(points: PackedVector2Array, colour: Color, rng: RandomNumberGenerator) -> void:
-	for stroke in 2:
-		var line := PackedVector2Array()
-		for i in points.size():
-			var next := points[mini(i + 1, points.size() - 1)]
-			var previous := points[maxi(i - 1, 0)]
-			var across := (next - previous).orthogonal().normalized()
-			line.append(points[i] + across * rng.randf_range(-1.2, 1.2))
-			if i < points.size() - 1 and points[i].distance_to(next) > 60.0:
-				for step in range(1, 12):
-					line.append(points[i].lerp(next, step / 12.0)
-							+ across * rng.randf_range(-1.4, 1.4))
-		draw_polyline(line, colour, 6.0 - stroke * 2.5, true)
-
-
-## Chain-link along the top: two sets of wires that cross, and the rail they
-## hang from.
-func _draw_fence() -> void:
-	var height := size.y * 0.3
-	var wire := Color(UiTheme.FENCE, 0.3)
-	var count := ceili((size.x + height) / MESH) + 1
-	for i in count:
-		var x := i * MESH
-		draw_line(Vector2(x, 0.0), Vector2(x - height, height), wire, 1.5, true)
-		draw_line(Vector2(x - height, 0.0), Vector2(x, height), wire, 1.5, true)
-	var fade := PackedColorArray([Color(UiTheme.ASPHALT, 0.0), Color(UiTheme.ASPHALT, 0.0),
-			UiTheme.ASPHALT, UiTheme.ASPHALT])
-	draw_polygon([Vector2.ZERO, Vector2(size.x, 0.0), Vector2(size.x, height + 1.0),
-			Vector2(0.0, height + 1.0)], fade)
-	draw_rect(Rect2(0.0, 0.0, size.x, 5.0), Color(UiTheme.FENCE, 0.55))
-
-
-static func _grain_texture() -> ImageTexture:
-	if _grain == null:
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 2027
-		var image := Image.create(192, 192, false, Image.FORMAT_RGBA8)
-		for y in 192:
-			for x in 192:
-				var speck := rng.randf()
-				var shade := 1.0 if speck > 0.5 else 0.0
-				image.set_pixel(x, y, Color(shade, shade, shade, absf(speck - 0.5) * 0.14))
-		_grain = ImageTexture.create_from_image(image)
-	return _grain
-
-
-static func _light_texture() -> GradientTexture2D:
-	if _light == null:
+static func _sky_texture() -> GradientTexture2D:
+	if _sky == null:
 		var gradient := Gradient.new()
-		gradient.set_color(0, Color.WHITE)
-		gradient.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
-		_light = GradientTexture2D.new()
-		_light.gradient = gradient
-		_light.fill = GradientTexture2D.FILL_RADIAL
-		_light.fill_from = Vector2(0.5, 0.5)
-		_light.fill_to = Vector2(1.0, 0.5)
-		_light.width = 256
-		_light.height = 256
-	return _light
+		gradient.offsets = PackedFloat32Array([0.0, 0.52, 0.6, 1.0])
+		gradient.colors = PackedColorArray([Color("7d93ad"), Color("dfae8f"), Color("6b4b45"),
+				Color("2c2f3a")])
+		_sky = GradientTexture2D.new()
+		_sky.gradient = gradient
+		_sky.fill_to = Vector2(0.0, 1.0)
+		_sky.width = 16
+		_sky.height = 256
+	return _sky

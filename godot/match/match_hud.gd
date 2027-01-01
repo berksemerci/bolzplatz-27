@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 class_name MatchHud
 extends CanvasLayer
-## Scoreboard, messages, the stamina and power bars of each person who plays
-## at this machine, and the list of controls.
+## What is written over a match: the score and the time in the upper left
+## corner, messages, the stamina and power bars of each person who plays at
+## this machine, and the list of controls. It looks as the menus do.
 
 ## What the list of controls says below the keys and buttons of the people
 ## who play.
@@ -17,7 +18,14 @@ const HELP_CLOSED_MATCH_KEYS := "Escape or Start pauses  ·  %s shows or hides t
 ## fits between the two player panels.
 const HELP_MARGIN := 560.0
 
+## Away from the edges of the screen by as much as this.
+const EDGE := 20.0
+## How much of the match shows through the plates.
+const PLATE_DARKNESS := 0.78
+
 var _team_labels: Array[Label] = []
+## Per team: a block in the colour of its shirts.
+var _team_marks: Array[ColorRect] = []
 ## Per team: a row with one small red card for each player sent off.
 var _red_cards: Array[HBoxContainer] = []
 var _score: Label
@@ -52,9 +60,12 @@ var _controls: ControlScheme
 ## False for a match in which no second player can join or leave on the way.
 var joining := true
 
+var _root: Control
+
 
 func _ready() -> void:
 	var root := Control.new()
+	_root = root
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
@@ -62,6 +73,12 @@ func _ready() -> void:
 	_build_messages(root)
 	_build_help(root)
 	_build_people(root)
+
+
+## While the match is paused its menu has the screen to itself.
+func _notification(what: int) -> void:
+	if _root != null and (what == NOTIFICATION_PAUSED or what == NOTIFICATION_UNPAUSED):
+		_root.visible = what == NOTIFICATION_UNPAUSED
 
 
 func _process(delta: float) -> void:
@@ -81,7 +98,7 @@ func _process(delta: float) -> void:
 func set_teams(names: Array[String], colours: Array[Color]) -> void:
 	for team in 2:
 		_team_labels[team].text = names[team].to_upper()
-		_team_labels[team].add_theme_color_override("font_color", colours[team].lightened(0.35))
+		_team_marks[team].color = colours[team]
 
 
 ## `half` counts the periods as the simulation does: 3 and 4 are extra time,
@@ -90,11 +107,11 @@ func show_match(score: Array[int], minutes: float, half: int,
 		penalties: Array[int] = []) -> void:
 	_score.text = "%d : %d" % [score[0], score[1]]
 	if half >= 5 and penalties.size() == 2:
-		_clock.text = "penalties  %d : %d" % [penalties[0], penalties[1]]
+		_clock.text = "Penalties  %d : %d" % [penalties[0], penalties[1]]
 	elif half >= 3:
-		_clock.text = "%d'  ·  extra time" % floori(minutes)
+		_clock.text = "%d'  Extra time" % floori(minutes)
 	else:
-		_clock.text = "%d'  ·  %s half" % [floori(minutes), "1st" if half == 1 else "2nd"]
+		_clock.text = "%d'  %s half" % [floori(minutes), "1st" if half == 1 else "2nd"]
 
 
 ## Shows one small red card next to the team's name for each player sent off.
@@ -107,7 +124,7 @@ func show_red_cards(team: int, count: int) -> void:
 	while row.get_child_count() < count:
 		var card := ColorRect.new()
 		card.color = Color(0.9, 0.1, 0.1)
-		card.custom_minimum_size = Vector2(9.0, 13.0)
+		card.custom_minimum_size = Vector2(10.0, 15.0)
 		card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(card)
 
@@ -169,31 +186,32 @@ func set_person(person: int, colour: Color, title: String) -> void:
 
 
 func _build_scoreboard(root: Control) -> void:
-	var panel := _panel(root, Vector2(0.5, 0.0))
-	panel.offset_top = 12.0
-	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", -2)
-	panel.add_child(column)
+	var line := HBoxContainer.new()
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.add_theme_constant_override("separation", 3)
+	line.position = Vector2(EDGE, EDGE)
+	root.add_child(line)
+	var plate := _box(0.0, 0.0)
+	line.add_child(plate)
 	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 18)
-	column.add_child(row)
-	_team_labels.append(_label("", 24))
-	_score = _label("0 : 0", 34)
-	_team_labels.append(_label("", 24))
+	row.add_theme_constant_override("separation", 12)
+	plate.add_child(row)
 	for team in 2:
+		var mark := ColorRect.new()
+		mark.custom_minimum_size = Vector2(9.0, 46.0)
+		_team_marks.append(mark)
+		_team_labels.append(_label("", 26))
 		var cards := HBoxContainer.new()
 		cards.add_theme_constant_override("separation", 3)
 		_red_cards.append(cards)
-	row.add_child(_red_cards[0])
-	row.add_child(_team_labels[0])
-	row.add_child(_score)
-	row.add_child(_team_labels[1])
-	row.add_child(_red_cards[1])
-	_clock = _label("", 16, Color(0.82, 0.84, 0.86))
-	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(_clock)
+	_score = _label("0 : 0", 34)
+	for part: Control in [_team_marks[0], _team_labels[0], _red_cards[0], _score,
+			_red_cards[1], _team_labels[1], _team_marks[1]]:
+		row.add_child(part)
+	var beside := _box(14.0, 0.0)
+	line.add_child(beside)
+	_clock = _label("", 20, UiTheme.DUST)
+	beside.add_child(_clock)
 
 
 func _build_messages(root: Control) -> void:
@@ -205,9 +223,9 @@ func _build_messages(root: Control) -> void:
 	column.anchor_top = 0.24
 	column.anchor_bottom = 0.24
 	column.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_title = _label("", 72, Color.WHITE, 12)
-	_detail = _label("", 28, Color(1.0, 0.95, 0.7), 8)
-	_hint = _label("", 22, Color(0.85, 1.0, 0.85), 6)
+	_title = _label("", 84, UiTheme.CHALK, true)
+	_detail = _label("", 28, UiTheme.CHALK, true)
+	_hint = _label("", 22, UiTheme.DUST, true)
 	for label: Label in [_title, _detail, _hint]:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		column.add_child(label)
@@ -215,10 +233,11 @@ func _build_messages(root: Control) -> void:
 
 func _build_help(root: Control) -> void:
 	var panel := _panel(root, Vector2(0.5, 1.0))
-	panel.offset_bottom = -12.0
+	panel.offset_bottom = -EDGE
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_help_text = _label("", 14, Color(0.9, 0.92, 0.94))
+	_help_text = _label("", 15, UiTheme.DUST)
+	_help_text.add_theme_font_override("font", UiTheme.body_font())
 	_help_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	panel.add_child(_help_text)
 	_help = panel
@@ -306,12 +325,12 @@ func _build_column(root: Control, team: int) -> void:
 	column.anchor_right = float(team)
 	column.anchor_top = 1.0
 	column.anchor_bottom = 1.0
-	column.offset_bottom = -12.0
+	column.offset_bottom = -EDGE
 	column.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	if team == 0:
-		column.offset_left = 12.0
+		column.offset_left = EDGE
 	else:
-		column.offset_right = -12.0
+		column.offset_right = -EDGE
 		column.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_columns.append(column)
 
@@ -322,9 +341,9 @@ func _build_player_panel(person: int) -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 5)
 	var title := _label(_titles[person] if _titles[person] != ""
-			else ControlScheme.slot_name(_slots[person]), 15, _colours[person])
-	_stamina.append(_bar(Color(0.35, 0.8, 0.4)))
-	_power.append(_bar(Color(1.0, 0.65, 0.15)))
+			else ControlScheme.slot_name(_slots[person]), 19, _colours[person])
+	_stamina.append(_bar(UiTheme.COURT))
+	_power.append(_bar(UiTheme.EMBER))
 	if _teams.count(_teams[person]) > 2:
 		# Three or four people in a team get a line each, the stamina above
 		# the power, so that their panels do not cover the pitch.
@@ -356,55 +375,46 @@ func _panel(root: Control, anchor: Vector2) -> PanelContainer:
 	return panel
 
 
-## A dark box that grows with its content.
-func _box() -> PanelContainer:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.04, 0.05, 0.07, 0.72)
-	style.set_corner_radius_all(8)
-	style.content_margin_left = 14.0
-	style.content_margin_right = 14.0
-	style.content_margin_top = 8.0
-	style.content_margin_bottom = 8.0
+## A dark box that grows with its content, with so much room around it.
+func _box(across := 14.0, down := 7.0) -> PanelContainer:
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", style)
+	panel.add_theme_stylebox_override("panel",
+			UiTheme.padded(UiTheme.plate(Color(UiTheme.TAR, PLATE_DARKNESS)), across, down))
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return panel
 
 
-func _label(text: String, size: int, colour := Color.WHITE, outline := 0) -> Label:
+## Words; those that stand on the match without a plate get a soft shadow.
+func _label(text: String, size: int, colour := UiTheme.CHALK, bare := false) -> Label:
 	var label := Label.new()
 	label.text = text
+	label.add_theme_font_override("font", UiTheme.heading_font())
 	label.add_theme_font_size_override("font_size", size)
 	label.add_theme_color_override("font_color", colour)
-	if outline > 0:
-		label.add_theme_constant_override("outline_size", outline)
-		label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.85))
+	if bare:
+		label.add_theme_color_override("font_shadow_color", Color(UiTheme.TAR, 0.7))
+		label.add_theme_constant_override("shadow_outline_size", ceili(size * 0.2))
+		label.add_theme_constant_override("shadow_offset_y", 2)
 	return label
 
 
 func _bar(colour: Color) -> ProgressBar:
-	var background := StyleBoxFlat.new()
-	background.bg_color = Color(1.0, 1.0, 1.0, 0.14)
-	background.set_corner_radius_all(4)
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = colour
-	fill.set_corner_radius_all(4)
 	var bar := ProgressBar.new()
 	bar.min_value = 0.0
 	bar.max_value = 1.0
 	bar.step = 0.001
 	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(150.0, 10.0)
+	bar.custom_minimum_size = Vector2(150.0, 7.0)
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	bar.add_theme_stylebox_override("background", background)
-	bar.add_theme_stylebox_override("fill", fill)
+	bar.add_theme_stylebox_override("background", UiTheme.plate(Color(UiTheme.CHALK, 0.16), 2))
+	bar.add_theme_stylebox_override("fill", UiTheme.plate(colour, 2))
 	return bar
 
 
 func _captioned(caption: String, bar: ProgressBar) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
-	var label := _label(caption, 13, Color(0.82, 0.84, 0.86))
+	var label := _label(caption, 15, UiTheme.DUST)
 	label.custom_minimum_size = Vector2(58.0, 0.0)
 	row.add_child(label)
 	row.add_child(bar)

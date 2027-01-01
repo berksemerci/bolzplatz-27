@@ -64,4 +64,4 @@ func _draw() -> void:
 	var lit := has_focus() or get_draw_mode() != DRAW_NORMAL
 	_texts.modulate = TeamRow.ON_LIGHT if lit else Color.WHITE
 	if picked and not lit:
-		draw_rect(Rect2(Vector2.ZERO, size).grow(-1.5), UiTheme.SIGNAL, false, 3.0)
+		draw_rect(Rect2(Vector2.ZERO, size).grow(-1.5), UiTheme.accent, false, 3.0)

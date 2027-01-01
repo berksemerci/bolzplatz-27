@@ -194,6 +194,21 @@ func opening_news() -> Array[String]:
 	return []
 
 
+## The five of the person's team on the ground they are at home at, for the live
+## page of the hub; null if nobody has a team.
+func home_scene() -> StageShot:
+	var own := season.team(season.own_id)
+	if own == null:
+		return null
+	var ground := Ui.grounds().find(own.ground)
+	return StageShot.line_up(own, ground if ground != null else Ui.grounds().default_ground())
+
+
+## What the person can spend, in a word, or "" where there is no money.
+func purse() -> String:
+	return ""
+
+
 ## A line for the hub to show below the table, or "".
 func note() -> String:
 	return ""

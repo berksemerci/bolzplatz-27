@@ -45,20 +45,17 @@ var _leave: Button
 func _init() -> void:
 	super()
 	heading = "Network match"
+	shade = UiBackdrop.Shade.SIDE
 
 
 func build() -> void:
-	var above := Ui.spring()
-	above.size_flags_stretch_ratio = 0.3
-	body.add_child(above)
 	var form := Ui.column(8)
 	form.custom_minimum_size.x = 560.0
-	form.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	form.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	form.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	form.alignment = BoxContainer.ALIGNMENT_CENTER
 	body.add_child(form)
-	var below := Ui.spring()
-	below.size_flags_stretch_ratio = 0.7
-	body.add_child(below)
-	var about := Ui.paragraph(ABOUT if network else NO_NETWORK, UiTheme.DIM)
+	var about := Ui.paragraph(ABOUT if network else NO_NETWORK)
 	about.custom_minimum_size.x = 560.0
 	form.add_child(about)
 	port = _field("Port", str(Ui.settings.value("network", "port")), "27270", 5)
@@ -66,7 +63,7 @@ func build() -> void:
 			str(Ui.settings.value("network", "address")).left(LONGEST_ADDRESS),
 			"192.168.1.20", LONGEST_ADDRESS)
 	var rows: Array[UiRow] = [
-		UiRow.new("Port", port), UiRow.new("Address of the host, to join", address)]
+		UiRow.new("Port", port), UiRow.new("Address to join", address)]
 	for row in rows:
 		form.add_child(row)
 	message = Ui.paragraph("", UiTheme.STRONG)
@@ -77,7 +74,7 @@ func build() -> void:
 	_leave = add_footer_button("Back", back)
 	host_button = add_footer_button("Host a match", host, UiTheme.PRIMARY, true)
 	join_button = add_footer_button("Join a match", join, UiTheme.PRIMARY, true)
-	hint.text = "Gamepad: A writes   ·   Escape or B: back"
+	hint.text = "A: write   ·   Escape or B: back"
 	for row in rows:
 		(row.control as LineEdit).editable = network
 		row.set_enabled(network)
@@ -86,21 +83,16 @@ func build() -> void:
 	var fields: Array[Control] = [port, address]
 	var column: Array[Control] = [port, address, join_button]
 	Ui.link_column(column)
-	var buttons: Array[Control] = [_leave, host_button, join_button]
-	Ui.link_row(buttons)
+	var buttons := link_footer(address, port)
 	for button in buttons:
 		Ui.link(button, SIDE_TOP, address)
 		Ui.link(button, SIDE_BOTTOM, port)
-	_leave.focus_next = _leave.get_path_to(host_button)
-	_leave.focus_previous = _leave.get_path_to(address)
-	host_button.focus_next = host_button.get_path_to(join_button)
-	host_button.focus_previous = host_button.get_path_to(_leave)
-	join_button.focus_next = join_button.get_path_to(port)
-	join_button.focus_previous = join_button.get_path_to(host_button)
-	port.focus_previous = port.get_path_to(join_button)
-	address.focus_next = address.get_path_to(_leave)
 	Ui.close_sides(fields)
 	Ui.close_sides(buttons)
+
+
+func scene_behind() -> StageShot:
+	return Ui.opening_shot() if Ui.host != null else null
 
 
 func first_focus() -> Control:

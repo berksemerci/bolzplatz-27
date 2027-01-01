@@ -2,7 +2,8 @@
 class_name TeamCard
 extends PanelContainer
 ## A team before a match: its name, what it will wear, how good it is and the
-## five who start.
+## five who start. A slim one stands below the captain in the live scene, who
+## wears the kit, and leaves out the kit and the five.
 
 const ROLE_NAMES: Array[String] = ["GK", "DF", "DF", "FW", "FW"]
 
@@ -16,15 +17,18 @@ var bar := RatingBar.new(96.0, 14.0)
 ## For each of the five: his number, his name, his position and his rating.
 var lines: Array[Array] = []
 
+var _before_rating := ""
 
-func _init() -> void:
-	theme_type_variation = UiTheme.CARD
+
+func _init(slim := false) -> void:
+	theme_type_variation = UiTheme.SIGN if slim else UiTheme.CARD
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var column := Ui.column(4)
 	add_child(column)
 	tag = Ui.label("", UiTheme.CAPTION)
 	column.add_child(tag)
-	title = FitLabel.new("", 24)
+	title = FitLabel.new("", 34 if slim else 24, HORIZONTAL_ALIGNMENT_CENTER if slim
+			else HORIZONTAL_ALIGNMENT_LEFT)
 	column.add_child(title)
 	home = Ui.label("", UiTheme.SMALL)
 	column.add_child(home)
@@ -37,15 +41,26 @@ func _init() -> void:
 	figures.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	figures.alignment = BoxContainer.ALIGNMENT_END
 	looks.add_child(figures)
-	figures.add_child(Ui.label(Ui.caps("Overall"), UiTheme.CAPTION))
-	rating = Ui.label("", UiTheme.TITLE)
+	rating = Ui.label("", UiTheme.STRONG if slim else UiTheme.TITLE)
+	if not slim:
+		figures.add_child(Ui.label("Overall", UiTheme.CAPTION))
 	figures.add_child(rating)
+	_before_rating = "Overall " if slim else ""
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	figures.add_child(bar)
-	column.add_child(HSeparator.new())
+	if slim:
+		for label: Label in [tag, rating]:
+			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	home.visible = not slim
+	kit.visible = not slim
+	keeper_kit.visible = not slim
+	var five := Ui.column(4)
+	five.visible = not slim
+	column.add_child(five)
+	five.add_child(HSeparator.new())
 	for i in MatchSim.TEAM_SIZE:
 		var line := Ui.row(8)
-		column.add_child(line)
+		five.add_child(line)
 		var number := Ui.label("", UiTheme.SMALL)
 		number.custom_minimum_size.x = 22.0
 		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -65,12 +80,12 @@ func _init() -> void:
 ## Shows a team in the kit it will wear (see MatchSetup.kits). `label` says
 ## which side it is and who plays it.
 func show_team(team: TeamData, colours: Dictionary, label: String) -> void:
-	tag.text = Ui.caps(label)
+	tag.text = label
 	title.text = team.name
 	home.text = Ui.grounds().home_of(team).name
 	kit.show_kit(colours)
 	keeper_kit.show_kit(colours, true)
-	rating.text = str(roundi(team.rating() * 100.0))
+	rating.text = _before_rating + str(roundi(team.rating() * 100.0))
 	bar.rating = team.rating()
 	var five := team.line_up()
 	for i in lines.size():

@@ -167,6 +167,8 @@ whether the ground is finished or not.
   the frame rate.
 - **The letters are too small.** Settings, "Display": the interface can be up
   to 125 % of its size.
+- **The menus are slow.** Settings, "Display": switch off "Live scene behind
+  the menus". What is behind them is a picture then.
 - **A gamepad does nothing.** Settings, "Controls": see whether it is listed
   and which player has it. If your only one loses its connection during a
   match, the game pauses by itself.

@@ -27,7 +27,7 @@ func build() -> void:
 	var column := Ui.column(10)
 	column.custom_minimum_size.x = 460.0
 	card.add_child(column)
-	column.add_child(Ui.label(Ui.caps(title), UiTheme.HEADING))
+	column.add_child(Ui.label(title, UiTheme.HEADING))
 	column.add_child(HSeparator.new())
 	column.add_child(Ui.paragraph(text))
 	button = Ui.button("Back to the menu", close, UiTheme.PRIMARY)

@@ -41,7 +41,7 @@ func _draw() -> void:
 			HORIZONTAL_ALIGNMENT_LEFT, VALUE_WIDTH, UiTheme.SIZE_BODY, UiTheme.CHALK)
 	var small := UiTheme.SIZE_SMALL
 	draw_string(strong, Vector2((size.x - NAME_WIDTH) * 0.5, middle
-			+ (strong.get_ascent(small) - strong.get_descent(small)) * 0.5), caption.to_upper(),
+			+ (strong.get_ascent(small) - strong.get_descent(small)) * 0.5), caption,
 			HORIZONTAL_ALIGNMENT_CENTER, NAME_WIDTH, small, UiTheme.DUST)
 	var room := (size.x - NAME_WIDTH) * 0.5 - VALUE_WIDTH - 14.0
 	if room <= 0.0:

@@ -738,8 +738,8 @@ func test_the_quick_match_asks_for_the_sides_that_were_picked() -> void:
 	check(sim.people_count(0) == 3 and sim.people_count(1) == 1 and _seating_problem(sim) == "",
 			"and so is the match")
 	check(screen.who.text() == "Sides: three against one", "the line says so: %s" % screen.who.text())
-	check(screen.cards[0].tag.text == Ui.caps("Home  ·  players 1, 3 and 4")
-			and screen.cards[1].tag.text == Ui.caps("Away  ·  player 2"),
+	check(screen.cards[0].tag.text == "Home  ·  players 1, 3 and 4"
+			and screen.cards[1].tag.text == "Away  ·  player 2",
 			"and so do the cards: %s, %s" % [screen.cards[0].tag.text, screen.cards[1].tag.text])
 	check(not Ui.focusable(screen).has(screen.level), "with people in both teams no computer plays")
 	screen.sides.assign([1, 1, 1, 1])

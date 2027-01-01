@@ -57,7 +57,7 @@ func _init(shown: CareerPlayer = null, team_name := "", faint := false) -> void:
 ## The line above a list of these rows.
 static func headings(caption: String, with_team := false, room_after := 0.0) -> HBoxContainer:
 	var line := Ui.row(GAP)
-	var first := Ui.label(Ui.caps(caption), UiTheme.CAPTION)
+	var first := Ui.label(caption, UiTheme.CAPTION)
 	first.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	first.clip_text = true
 	line.add_child(first)
@@ -82,7 +82,7 @@ func _draw() -> void:
 	var lit := has_focus() or get_draw_mode() != DRAW_NORMAL
 	_texts.modulate = TeamRow.ON_LIGHT if lit else Color.WHITE
 	if current and not lit:
-		draw_rect(Rect2(0.0, 0.0, 6.0, size.y), UiTheme.SIGNAL)
+		draw_rect(Rect2(0.0, 0.0, 6.0, size.y), UiTheme.accent)
 
 
 func _label(text: String, kind: StringName, width: float,

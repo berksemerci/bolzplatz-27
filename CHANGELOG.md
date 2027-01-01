@@ -69,6 +69,8 @@ code nor data.
 - A main menu, a quick match, a pause menu, the result with its figures,
   settings for display, sound and controls, and the credits with all
   licences. All of it works with the keyboard, a gamepad or the mouse alone.
+- Menus in front of a live scene: the grounds of the game with the players who
+  are about to play there, in the colours of your team during a career.
 - Everything people save is written so that a good copy is there at every
   moment. A file that cannot be read is named and kept.
 
@@ -82,7 +84,7 @@ code nor data.
 - A scoreboard at the ground that shows how the match stands.
 - Every sound is made in code as well: ball, players, whistle, the people
   around the pitch, the town.
-- A logo and an icon.
+- A logo and an icon, and two typefaces drawn for the game.
 
 ### Packages
 

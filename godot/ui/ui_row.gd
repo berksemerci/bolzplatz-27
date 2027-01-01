@@ -50,5 +50,5 @@ func _show_state() -> void:
 	else:
 		theme_type_variation = UiTheme.ROW_FOCUS if lit else UiTheme.ROW
 	caption.theme_type_variation = &"" if is_enabled() else UiTheme.DIM
-	caption.modulate = UiTheme.SIGNAL if lit else Color.WHITE
+	caption.modulate = UiTheme.accent if lit else Color.WHITE
 	caption.self_modulate.a = 1.0 if is_enabled() else 0.6

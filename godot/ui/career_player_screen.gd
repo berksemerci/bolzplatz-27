@@ -84,7 +84,7 @@ func build() -> void:
 	lines.add_child(figures)
 	var left := Ui.column(0)
 	figures.add_child(left)
-	left.add_child(Ui.label(Ui.caps("Overall"), UiTheme.CAPTION))
+	left.add_child(Ui.label("Overall", UiTheme.CAPTION))
 	var points := Ui.row(10)
 	left.add_child(points)
 	overall = Ui.label("", UiTheme.TITLE)
@@ -93,7 +93,7 @@ func build() -> void:
 	points.add_child(overall_change)
 	var right := Ui.column(0)
 	figures.add_child(right)
-	right.add_child(Ui.label(Ui.caps("Worth"), UiTheme.CAPTION))
+	right.add_child(Ui.label("Worth", UiTheme.CAPTION))
 	worth = Ui.label("", UiTheme.TITLE)
 	right.add_child(worth)
 	worth_note = Ui.paragraph("", UiTheme.SMALL)
@@ -240,7 +240,7 @@ func _record_lines(one: CareerPlayer) -> Array[Dictionary]:
 func _add_heading(list: Control, called: String, about_change: String) -> Label:
 	var line := Ui.row(12)
 	list.add_child(line)
-	var caption := Ui.label(Ui.caps(called), UiTheme.CAPTION)
+	var caption := Ui.label(called, UiTheme.CAPTION)
 	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_child(caption)
 	line.add_child(Ui.label(about_change, UiTheme.SMALL))

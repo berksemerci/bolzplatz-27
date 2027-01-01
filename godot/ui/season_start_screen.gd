@@ -313,7 +313,7 @@ func _build_saved_view() -> void:
 	holder.add_child(plate)
 	var lines := Ui.column(6)
 	plate.add_child(lines)
-	lines.add_child(Ui.label(Ui.caps("Saved season"), UiTheme.CAPTION))
+	lines.add_child(Ui.label("Saved season", UiTheme.CAPTION))
 	var top := Ui.row(12)
 	lines.add_child(top)
 	var kit := KitView.new(36.0)
@@ -338,7 +338,7 @@ func _build_saved_view() -> void:
 	var standings := Ui.column(6)
 	slab.add_child(standings)
 	var shown := maxi(saved.division_of(saved.own_id), 0)
-	standings.add_child(Ui.label(Ui.caps(saved.divisions[shown].name), UiTheme.CAPTION))
+	standings.add_child(Ui.label(saved.divisions[shown].name, UiTheme.CAPTION))
 	var table := LeagueTableView.new()
 	table.show_league(saved.divisions[shown], saved.own_id, Season.going_up(shown),
 			Season.going_down(shown))
@@ -443,27 +443,19 @@ func _show_card(team: TeamData) -> void:
 ## Left and right, up and down walk over the board. From its right edge the
 ## way leads to the lines of the form, from its last row to the buttons.
 func _link_focus() -> void:
-	var buttons: Array[Control] = [leave]
-	if fresh.visible:
-		buttons.append(fresh)
-	buttons.append(go)
-	Ui.link_row(buttons, true)
-	for i in buttons.size():
-		var button := buttons[i]
-		button.focus_next = button.get_path_to(buttons[(i + 1) % buttons.size()])
-		button.focus_previous = button.get_path_to(buttons[(i + buttons.size() - 1)
-				% buttons.size()])
+	for button in link_footer():
 		button.set_focus_neighbor(SIDE_TOP, ^".")
 		button.set_focus_neighbor(SIDE_BOTTOM, ^".")
 	if not is_setting_up() or board.tiles.is_empty():
 		return
 	var last_row := board.last_row()
 	for tile in last_row:
-		Ui.link(tile, SIDE_BOTTOM, leave)
+		Ui.link(tile, SIDE_BOTTOM, go)
 	var edge := board.right_edge()
 	for i in edge.size():
 		Ui.link(edge[i], SIDE_RIGHT, half if i < edge.size() - 1 else level)
-	Ui.link(leave, SIDE_TOP, last_row[0])
+	for button: Control in [fresh, leave]:
+		Ui.link(button, SIDE_TOP, last_row[0])
 	var form: Array[Control] = [half, level, go]
 	Ui.link_column(form, false)
 	Ui.link(half, SIDE_TOP, half)
@@ -473,11 +465,7 @@ func _link_focus() -> void:
 	var last_tile := board.tiles[-1]
 	last_tile.focus_next = last_tile.get_path_to(half)
 	half.focus_previous = half.get_path_to(last_tile)
-	level.focus_next = level.get_path_to(leave)
-	leave.focus_previous = leave.get_path_to(level)
-	go.focus_previous = go.get_path_to(buttons[-2])
-	go.focus_next = go.get_path_to(board.tiles[0])
-	board.tiles[0].focus_previous = board.tiles[0].get_path_to(go)
+	link_footer(level, board.tiles[0])
 
 
 ## A length of time as minutes and seconds: "2:30".

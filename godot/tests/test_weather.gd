@@ -160,8 +160,8 @@ func test_weather_and_time_are_said_in_words() -> void:
 	hub.session = SeasonSession.new(_season())
 	hub.ensure_built()
 	var setup := hub.session.make_setup()
-	check(hub.next_weather.text == Weather.describe(setup.weather, setup.time_of_day),
-			"the hub says it (%s)" % hub.next_weather.text)
+	check(hub.next_about.text.contains(Weather.in_words(setup.weather, setup.time_of_day)),
+			"the hub says it (%s)" % hub.next_about.text)
 	hub.free()
 	var calendar := SeasonCalendar.new()
 	calendar.show_season(_season())

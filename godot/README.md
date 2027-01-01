@@ -722,14 +722,17 @@ the thirty-two teams, how long a half lasts and how well the computer plays.
 The teams are shown by division, and yours starts in the one it is good enough
 for. If
 a season is saved, it offers to continue it or to start a new one in its
-place. From there the season is played from one screen with four sheets:
+place. From there the season is played from one screen with five sheets, whose
+names stand beside that of your team:
 
-- **Overview.** What comes next, with both kits and whether it is at home or
-  away, and the buttons to play it. Beside it the table of your division,
-  with your team and the places that go up and down marked (the other
-  divisions are a press or two away), and the news of the last matchday.
+- **Overview.** Your five at their ground, and below them whom they play next,
+  where, when, in what weather and how good the two teams are, with the
+  buttons to play it. Beside that the top of the table and your place in it.
 - **Matchday.** The results of the matchday that was played last and the
   fixtures of the next one.
+- **League.** The table of your division, with your team and the places that
+  go up and down marked (the other divisions are a press or two away), and the
+  news of the last matchday.
 - **Cup.** The Town Cup as a tree, with the way of your team through it.
 - **Calendar.** The nineteen matchdays of the season and how yours went.
 
@@ -1058,7 +1061,8 @@ weakest of them are left out, here and in a season, and both screens name
 them.
 
 A career is played from the same screen as a season, with the target of the
-season below the table and three sheets more:
+season below the table, its money at the end of the line with the names of the
+sheets, and three sheets more:
 
 - **Squad.** The five who start and the three on the bench: position, age,
   rating, matches and goals of the season and of the career, and how each
@@ -1134,35 +1138,57 @@ a line for every property of a ground and shows the place beside them as the
 match draws it, from a camera that circles slowly, at any time of day;
 "Random" makes another place in one press.
 
+**Behind the menus** there is a live scene: a ground of the game, as the match
+draws it, with players on it. The main menu shows somebody running at one of
+the grounds, another one each time the game is started, the quick match the two
+captains where they will meet, and the overview of a season or a career the
+five who start, at home. A screen says what it would like to see with a
+`StageShot` (`ui/stage_shot.gd`) in `scene_behind()`; the `MenuStage`
+(`ui/menu_stage.gd`), of which `UiHost` has one for the whole run, builds it and
+keeps what is there already. `UiBackdrop` draws the picture and lays a shade
+over it: dark on one side or below, where the screen writes, or out of focus
+and dark all over on the pages full of tables and lists. During a match there
+is no scene. "Live scene behind the menus" in the settings turns it into a
+picture that stands still, for machines that have enough to do.
+
 The screens are built in code and live in `ui/`. They all look the way
 `ui/ui_theme.gd` says: it holds the few colours of the game by name and
 builds the theme (buttons, labels, panels, sliders, tabs and so on) from
 them. The `UiHost` singleton lays that theme over the engine's own at the
-start, so a control made anywhere in the game has it without asking. The
-font is the one built into the engine. The logo and the icon are SVG files in
-`art/`.
+start, so a control made anywhere in the game has it without asking. One
+colour, the accent, is kept for what has the focus; in a season, a career and a
+cup it comes from the shirts of the person's team. The two typefaces were drawn
+for the game and are in [`art/fonts/`](art/fonts/README.md); a letter they do not
+have comes from the font built into the engine. The logo and the icon are SVG
+files in `art/`.
 
 To add an entry to the main menu, add one line to `entries` in
-`ui/main_menu.gd`: the text of the button and either the path of the scene
-it leads to or a method to call.
+`ui/main_menu.gd`: the text of the button, either the path of the scene it
+leads to or a method to call, and a line that says what is behind it. The
+smaller words along the bottom are `small_entries`.
 
 ```gdscript
 var entries: Array[Array] = [
-	["Quick match", Ui.QUICK_MATCH],
-	["Career", Ui.CAREER],
+	["Career", Ui.CAREER, "From an empty lot to a full ground, as far as you get"],
+	["Quick match", Ui.QUICK_MATCH, "Any two teams on any ground, for up to four people"],
 	...
 ```
 
-A new screen extends `UiScreen`, which gives it the background, the heading,
+A new screen extends `UiScreen`, which gives it the scene behind it, the heading,
 the row of buttons at the bottom, the way back with Escape or B, and the
-focus. `Ui.go(scene)` changes to another screen and `Ui.play_match(setup)`
-starts a match and comes back with its result.
+focus. The small print beside the buttons is an ordinary sentence such as
+"Enter or A: choose   ·   Escape or B: back"; `HintLine` draws it as keys, those
+of the keyboard or of the gamepad, whichever was used last. A page that needs
+more room than the window has is drawn a little smaller, so nothing is cut off
+with the interface at its largest. `Ui.go(scene)` changes to another screen and
+`Ui.play_match(setup)` starts a match and comes back with its result.
 
 The settings are kept in `settings.cfg` in the game's user data by
 `Ui.settings` (`ui/game_settings.gd`). Whoever needs a new setting declares
 it there, and `SettingsScreen.set_tab("Sound", fill)` fills a tab of the
 settings screen with lines for it. The "Display" tab holds full screen,
-v-sync, the frame rate limit and the size of the interface; the "Sound" tab
+v-sync, the frame rate limit, the size of the interface and the live scene
+behind the menus; the "Sound" tab
 a volume for everything and one for each kind of sound. The "Controls" tab
 (`ui/controls_tab.gd`) is filled in the same way, but what it shows and
 changes is kept by the controls (`Ui.controls`, the game's `ControlScheme`)
@@ -1444,7 +1470,7 @@ match. `--lag=6` holds every packet back for six frames each way, and with
 | `competition/` | Leagues, cups, a season of both, and quick results for matches nobody plays |
 | `career/` | One team over many seasons: ages, development, newcomers, swaps, targets, and saved careers |
 | `ui/` | The interface around the match: theme, menus, quick match and the sides of up to four people, season, cup, teams, grounds, pause, result, settings, credits |
-| `art/` | The logo and the icon, as SVG |
+| `art/` | The logo and the icon, as SVG, the typefaces, the textures and the models |
 | `match/` | The match scene: drawing, camera, heads-up display, reading the controls, the colours of the people who play |
 | `match/scenery/` | What stands around a ground: one script for each kind of surroundings, and the landmarks |
 | `match/shaders/` | Shaders for the turf, wire, ground, scenery and soft shadows |
@@ -1623,5 +1649,6 @@ Everything else that was made for the game is licensed under CC BY-SA 4.0 —
 see [LICENSE-ASSETS.md](../LICENSE-ASSETS.md). Folders of assets list their
 files in a `README.md`.
 
-`tests/test_licences.gd` checks both, and that no fonts, archives, built
-libraries or add-ons have found their way into the project.
+`tests/test_licences.gd` checks both, and that no fonts but the two of the
+game, no archives, built libraries or add-ons have found their way into the
+project.

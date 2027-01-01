@@ -2,8 +2,9 @@
 class_name CareerSession
 extends SeasonSession
 ## A career as somebody plays it through the screens. To the hub it is a
-## season like any other, with three sheets more, the squad, the club and the ground, and
-## with a summer in place of the next season. Every change is saved at once.
+## season like any other, with three sheets more, the squad, the club and the
+## ground, and with a summer in place of the next season. Every change is saved
+## at once.
 ##
 ## `career.season` is another season after every summer; `season` follows it.
 
@@ -85,6 +86,16 @@ func left_to_career(with_defaults := true) -> String:
 		return "No newcomer joins your team, and every offer of a swap is turned down."
 	return "%s join%s your team for %s, and every offer of a swap is turned down." % [
 			" and ".join(come), "s" if come.size() == 1 else "", " and ".join(go)]
+
+
+## At home is what the person has built.
+func home_scene() -> StageShot:
+	var own := career.own_team()
+	return StageShot.line_up(own, career.home_ground()) if own != null else null
+
+
+func purse() -> String:
+	return CareerText.money(career.money) if career.own_team() != null else ""
 
 
 func extra_sheets() -> Array[HubSheet]:

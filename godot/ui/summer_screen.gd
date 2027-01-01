@@ -120,11 +120,13 @@ func refresh() -> void:
 ## Up and down go from the page to the buttons along the bottom and round
 ## again. The pages call this when what can have the focus has changed.
 func link_focus() -> void:
-	var buttons: Array[Control] = [leave, finish, next]
 	var chain := sheet.chain()
 	chain.append(next)
 	Ui.link_column(chain)
-	Ui.link_row(buttons, true)
+	if chain.size() > 1:
+		link_footer(chain[-2], chain[0])
+	else:
+		link_footer()
 	for button: Control in [leave, finish]:
 		Ui.link(button, SIDE_TOP, chain[-2] if chain.size() > 1 else button)
 		Ui.link(button, SIDE_BOTTOM, chain[0] if chain.size() > 1 else button)
@@ -132,14 +134,6 @@ func link_focus() -> void:
 		next.set_focus_neighbor(SIDE_TOP, ^".")
 		next.set_focus_neighbor(SIDE_BOTTOM, ^".")
 	sheet.link(next)
-	leave.focus_next = leave.get_path_to(finish)
-	finish.focus_previous = finish.get_path_to(leave)
-	finish.focus_next = finish.get_path_to(next)
-	next.focus_previous = next.get_path_to(finish)
-	next.focus_next = next.get_path_to(chain[0] if chain.size() > 1 else leave)
-	leave.focus_previous = leave.get_path_to(chain[-2] if chain.size() > 1 else next)
-	if chain.size() > 1:
-		chain[-2].focus_next = chain[-2].get_path_to(leave)
 
 
 func _finish() -> void:

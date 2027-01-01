@@ -138,16 +138,12 @@ func build() -> void:
 	var chain: Array[Control] = _controls.duplicate()
 	chain.append(ready_button)
 	Ui.link_column(chain)
-	var buttons: Array[Control] = [_leave, ready_button]
-	Ui.link_row(buttons)
+	var buttons := link_footer()
 	if not _controls.is_empty():
+		link_footer(_controls[-1], _controls[0])
 		for button in buttons:
 			Ui.link(button, SIDE_TOP, _controls[-1])
 			Ui.link(button, SIDE_BOTTOM, _controls[0])
-		_leave.focus_previous = _leave.get_path_to(_controls[-1])
-		_controls[-1].focus_next = _controls[-1].get_path_to(_leave)
-	_leave.focus_next = _leave.get_path_to(ready_button)
-	ready_button.focus_previous = ready_button.get_path_to(_leave)
 	Ui.close_sides(_controls)
 	Ui.close_sides(buttons)
 	if session.hosting:

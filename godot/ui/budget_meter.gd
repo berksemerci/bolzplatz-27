@@ -24,7 +24,7 @@ func _init() -> void:
 		var block := Ui.column(1)
 		add_child(block)
 		_blocks.append(block)
-		var caption := Ui.label(Ui.caps(title), UiTheme.CAPTION)
+		var caption := Ui.label(title, UiTheme.CAPTION)
 		block.add_child(caption)
 		captions.append(caption)
 		var line := Ui.row(8)
@@ -37,8 +37,8 @@ func _init() -> void:
 		figure.custom_minimum_size.x = 92.0
 		line.add_child(figure)
 		figures.append(figure)
-	note = Ui.label(Ui.caps(UNLIMITED), UiTheme.CAPTION)
-	note.add_theme_color_override(&"font_color", UiTheme.SIGNAL)
+	note = Ui.label(UNLIMITED, UiTheme.CAPTION)
+	note.add_theme_color_override(&"font_color", UiTheme.accent)
 	note.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	note.visible = false
 	add_child(note)
