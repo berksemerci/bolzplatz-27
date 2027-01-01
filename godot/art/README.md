@@ -1,9 +1,11 @@
 # Artwork
 
-The artwork of Bolzplatz 27 Community Edition. Everything in this folder was
-drawn new for this project, by hand as SVG, and is licensed under
+The artwork of Bolzplatz 27 Community Edition. The pictures listed here were
+drawn new for this project, by hand as SVG, and are licensed under
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The letters
-and figures are plain shapes; no font is needed to show them.
+and figures in them are plain shapes; no font is needed to show them. The
+folders beside them say in their own `README.md` what is in them; the two
+typefaces of the game are in [`fonts/`](fonts/README.md).
 
 | File | What it is |
 | --- | --- |

@@ -12,9 +12,14 @@ const CODE := ["gd", "gdshader", "gdshaderinc"]
 ## Files that are assets: each has to be named in the README.md of its folder
 ## or of a folder above it.
 const ASSETS := ["svg", "png", "jpg", "jpeg", "webp", "bmp", "tga", "exr", "hdr", "wav", "ogg",
-	"mp3", "glb", "gltf", "obj", "fbx", "dae", "blend", "mesh", "res", "material"]
-## Files that have no place in the project: fonts and anything built elsewhere.
-const FORBIDDEN := ["ttf", "otf", "woff", "woff2", "fnt", "jar", "class", "dll", "so", "dylib",
+	"mp3", "glb", "gltf", "obj", "fbx", "dae", "blend", "mesh", "res", "material",
+	"ttf"]
+## Where the two typefaces drawn for this game are, each with the scripts that
+## write it. A font anywhere else, or one without them, is somebody else's.
+const FONTS := ["res://art/fonts/bolzplatz_heading.ttf", "res://art/fonts/bolzplatz_text.ttf"]
+## Files that have no place in the project: other fonts and anything built
+## elsewhere.
+const FORBIDDEN := ["otf", "ttc", "woff", "woff2", "fnt", "jar", "class", "dll", "so", "dylib",
 	"exe", "a", "lib", "zip", "7z", "rar", "pck", "apk", "gdextension", "gdnlib"]
 ## Folders that are not part of what is published.
 const SKIPPED := [".godot", ".git"]
@@ -77,6 +82,8 @@ func test_nothing_from_elsewhere_is_in_the_project() -> void:
 	for path in files:
 		check(not FORBIDDEN.has(path.get_extension().to_lower()),
 				"%s is not a font, an archive or a built library" % path)
+		check(path.get_extension().to_lower() != "ttf" or FONTS.has(path),
+				"%s is one of the two typefaces of the game" % path)
 	check(not DirAccess.dir_exists_absolute("res://addons"), "there are no add-ons")
 	check(files.size() > 40, "the project's files were found (%d)" % files.size())
 
