@@ -11,9 +11,4 @@ const APRON := Color(0.6, 0.58, 0.54)
 
 
 func build(view: StadiumView) -> void:
-	var half := view.cage + Vector2(0.1, 0.1)
-	view.painted_ground = Rect2(-half, half * 2.0)
-	view.island_floor = StadiumView.Floor.HARD
-	view.island_colour = APRON
-	view.streets = [false, false, false, false]
-	view.add_models(CanalModels.new())
+	put_up(view, CanalModels.new(), APRON)

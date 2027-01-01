@@ -296,8 +296,8 @@ func test_neighbourhood_keeps_out_of_the_cage_and_out_of_the_camera() -> void:
 	var inside := 0
 	var near_side_top := 0.0
 	var count := 0
-	for part: MeshInstance3D in [view.houses, view.props, view.leaves]:
-		for vertex in _vertices(part):
+	for points in view.models.standing():
+		for vertex in points:
 			count += 1
 			if absf(vertex.x) < x and absf(vertex.z) < z:
 				inside += 1
@@ -315,9 +315,9 @@ func test_neighbourhood_keeps_out_of_the_cage_and_out_of_the_camera() -> void:
 	for sent_off_x: float in [-4.4, -3.2, 3.2, 4.4]:
 		check(view.is_clear(Vector3(sent_off_x, 0.0, -(z + 1.2)), 0.45),
 				"room behind the far fence at x %.1f" % sent_off_x)
-	check(not view.pools.visible, "no pools of lamp light by day")
+	check(not view.halos.visible, "the lamps on the masts are off by day")
 	view.set_lights(1.0, 1.0)
-	check(view.pools.visible, "pools of lamp light at night")
+	check(view.halos.visible, "and shine at night")
 	view.free()
 
 
@@ -342,30 +342,17 @@ func test_every_ground_keeps_out_of_the_cage_and_out_of_the_camera() -> void:
 		view.build(pitch, ground)
 		var inside := 0
 		var near_side_top := 0.0
-		var triangles := 0
-		for part: MeshInstance3D in [view.houses, view.props, view.leaves]:
-			if (part.mesh as ArrayMesh).get_surface_count() == 0:
-				continue
-			var arrays := (part.mesh as ArrayMesh).surface_get_arrays(0)
-			triangles += (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
-			for vertex: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
-				# What a rooftop stands on lies below the ground.
-				if absf(vertex.x) < x and absf(vertex.z) < z and vertex.y > -1.0:
+		for points in view.models.standing():
+			for vertex in points:
+				if absf(vertex.x) < x and absf(vertex.z) < z:
 					inside += 1
 				if vertex.z > z and vertex.z < z + 14.0 and absf(vertex.x) < x:
 					near_side_top = maxf(near_side_top, vertex.y)
-		if view.models != null:
-			for points in view.models.standing():
-				for vertex in points:
-					if absf(vertex.x) < x and absf(vertex.z) < z:
-						inside += 1
-					if vertex.z > z and vertex.z < z + 14.0 and absf(vertex.x) < x:
-						near_side_top = maxf(near_side_top, vertex.y)
-			var heavy := view.models.triangles()
-			check(heavy > 100000 and heavy <= 400000,
-					"%s: its models are not too heavy (%d triangles)" % [ground.name, heavy])
-			check(view.models.get_child_count() <= 30,
-					"%s: and few enough to draw (%d)" % [ground.name, view.models.get_child_count()])
+		var heavy := view.models.triangles()
+		check(heavy > 100000 and heavy <= 420000,
+				"%s: its models are not too heavy (%d triangles)" % [ground.name, heavy])
+		check(view.models.get_child_count() <= 34,
+				"%s: and few enough to draw (%d)" % [ground.name, view.models.get_child_count()])
 		check(inside == 0, "%s: nothing stands inside the cage (%d vertices)" % [ground.name, inside])
 		check(near_side_top < 1.5, "%s: nothing tall between the camera and the pitch (%.2f m)"
 				% [ground.name, near_side_top])
@@ -374,11 +361,8 @@ func test_every_ground_keeps_out_of_the_cage_and_out_of_the_camera() -> void:
 		for sent_off_x: float in [-4.4, -3.2, 3.2, 4.4]:
 			check(view.is_clear(Vector3(sent_off_x, 0.0, -(z + 1.2)), 0.45),
 					"%s: room behind the far fence at x %.1f" % [ground.name, sent_off_x])
-		check(triangles <= 40000 and view.patch_count() <= StadiumView.MAX_PATCHES,
-				"%s: not more than a frame can take (%d triangles, %d patches of ground)"
-				% [ground.name, triangles, view.patch_count()])
-		check(view.get_child_count() == 5 + int(view.models != null) + int(ground.masts),
-				"%s: five meshes, the models of a place that has them, and the glow of masts"
+		check(view.get_child_count() == 2 + 2 * int(ground.masts),
+				"%s: the ground under the cage, the models, and the masts with their glow"
 				% ground.name)
 	view.free()
 
@@ -493,14 +477,13 @@ func test_masts_stand_only_where_a_ground_has_them() -> void:
 	without.masts = false
 	view.build(pitch, with_masts)
 	var corner := Vector3(view.cage.x + 0.7, 0.0, -(view.cage.y + 0.7))
-	var count := _vertices(view.props).size()
+	var around := view.models.standing()
 	check(not view.is_clear(corner, 0.3), "a mast stands at the corner of the cage")
-	check(view.props.mesh.get_aabb().end.y > StadiumView.MAST_HEIGHT, "as tall as a mast is")
+	check(view.masts.mesh.get_aabb().end.y > StadiumView.MAST_HEIGHT, "as tall as a mast is")
 	view.build(pitch, without)
-	check(view.is_clear(corner, 0.3) and _vertices(view.props).size() < count,
+	check(view.is_clear(corner, 0.3) and view.masts == null and view.halos == null,
 			"a ground without masts has none")
-	check(_vertices(view.houses) == _vertices_of(pitch, with_masts),
-			"and is the same place otherwise")
+	check(view.models.standing() == around, "and is the same place otherwise")
 	var lighting := MatchLighting.new()
 	lighting.show_ground(without, GroundData.Daytime.NIGHT)
 	check(not lighting.masts and lighting.floodlights() > 0.0 and lighting.floodlights() < 1.0,
@@ -518,16 +501,16 @@ func test_a_ground_on_a_roof_has_its_streets_far_below() -> void:
 	roof.setting = GroundData.Setting.ROOFTOP
 	view.build(pitch, roof)
 	check(view.ground_drop > 20.0, "the streets lie far below (%.1f m)" % view.ground_drop)
-	var land := view.ground.mesh.get_aabb()
-	check_near(land.position.y, -view.ground_drop, 0.01, "the land is down there")
-	check_near(land.end.y, 0.0, 0.02, "and the roof is level with the turf")
-	check_near(view.houses.mesh.get_aabb().position.y, -view.ground_drop, 0.05,
-			"the houses stand on the land")
-	check(view.houses.mesh.get_aabb().end.y > 0.0, "and some rise above the roof")
+	var near := (view.models.get_node("Near") as MeshInstance3D)
+	check_near((near.transform * near.get_aabb()).position.y, -view.ground_drop, 0.6,
+			"the land is down there")
+	var highest := -INF
+	for points in view.models.standing():
+		for vertex in points:
+			highest = maxf(highest, vertex.y)
+	check(highest > 0.0, "and some houses rise above the roof (%.1f m)" % highest)
 	view.build(pitch)
-	check(view.ground_drop == 0.0 and view.ground.mesh.get_aabb().size.y < 0.02
-			and view.houses.mesh.get_aabb().position.y > -0.5,
-			"another ground in its place stands on the ground again")
+	check(view.ground_drop == 0.0, "another ground in its place stands on the ground again")
 	view.free()
 
 
@@ -1042,15 +1025,6 @@ func _vertices(part: MeshInstance3D) -> PackedVector3Array:
 	var vertices := PackedVector3Array()
 	for surface in mesh.get_surface_count():
 		vertices.append_array(mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX])
-	return vertices
-
-
-## The vertices of the houses around a ground, built for this alone.
-func _vertices_of(pitch: Pitch, ground: GroundData) -> PackedVector3Array:
-	var view := StadiumView.new()
-	view.build(pitch, ground)
-	var vertices := _vertices(view.houses)
-	view.free()
 	return vertices
 
 

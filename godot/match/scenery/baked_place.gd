@@ -4,8 +4,8 @@ extends Node3D
 ## Surroundings that were made in Blender, with their light baked: what all
 ## such places share. Everything that stands still comes as a few large
 ## meshes; what a ground may have more or less of is placed in the game, each
-## kind drawn in one go. HarbourModels, CanalModels, TerracesModels and
-## LotModels say what stands where.
+## kind drawn in one go. There is one script for each place (HarbourModels,
+## CanalModels and so on) that says what stands where.
 ##
 ## The materials, the twigs of the trees and some things every town has, such
 ## as cars, lie in the folder of the harbour and serve all places.
@@ -14,6 +14,7 @@ const SHARED := "res://art/models/harbour/"
 const BAKED_SHADER := "res://match/shaders/baked.gdshader"
 const COPIES_SHADER := "res://match/shaders/baked_copies.gdshader"
 const LEAVES_SHADER := "res://match/shaders/leaves.gdshader"
+const PAVING_SHADER := "res://match/shaders/quay.gdshader"
 const TUFTS_SHADER := "res://match/shaders/tufts.gdshader"
 const WATER_SHADER := "res://match/shaders/water.gdshader"
 const SKY_SHADER := "res://match/shaders/mirrored_sky.gdshader"
@@ -33,6 +34,8 @@ var flat := PackedStringArray()
 
 var _view: StadiumView
 var _materials: Array[ShaderMaterial] = []
+## What casts shadows by day.
+var _shading: Array[GeometryInstance3D] = []
 var _baked: Array[ShaderMaterial] = []
 var _sky_materials: Array[ShaderMaterial] = []
 var _paints := PackedColorArray()
@@ -56,6 +59,71 @@ func build(view: StadiumView) -> void:
 ## For the places: draw the paints of this ground and put everything up.
 func _build() -> void:
 	pass
+
+
+## Draws the paints of this ground: its own, the colours of two kinds of
+## houses, which fade by `fade` towards the `air` so that they stay behind the
+## players, and three for whatever else is painted.
+func _choose_paints(fade: float, air: Color, others: Array = [Color(0.86, 0.82, 0.72),
+		Color(0.3, 0.42, 0.46), Color(0.62, 0.3, 0.24)]) -> void:
+	var fronts := _view.plaster()
+	var first := _view.rng.randi_range(0, fronts.size() - 1)
+	var second := (first + _view.rng.randi_range(1, fronts.size() - 1)) % fronts.size()
+	_paints = PackedColorArray([_view.place.accent, (fronts[first] as Color).lerp(air, fade),
+			(fronts[second] as Color).lerp(air, fade), others[0], others[1], others[2]])
+
+
+## Puts up what stands still at this place, the meshes of `file` in its
+## folder: "Paving" is the ground, whose wear.webp covers `wear_place` (x, z,
+## width, depth); what ends with "Walls" is made of the materials of the
+## ground, everything else of those of things. Those among `reflected` are
+## seen in the water at `level`. Returns the material of the things.
+func _put_up(file: String, wear_place: Vector4, reflected := PackedStringArray(),
+		level := 0.0) -> ShaderMaterial:
+	var things := _material(BAKED_SHADER, "things")
+	var walls := _material(BAKED_SHADER, "ground")
+	var ground := _material(PAVING_SHADER, "ground")
+	ground.set_shader_parameter("wear", load(folder + "wear.webp"))
+	ground.set_shader_parameter("wear_place", wear_place)
+	for part: Array in _meshes(folder + file):
+		var material := things
+		if part[0] == "Paving":
+			material = ground
+		elif String(part[0]).ends_with("Walls"):
+			material = walls
+		_show(part[0], part[1], material)
+		if reflected.has(part[0]):
+			_mirror(part[0], part[1], material, level)
+	flat.append("Paving")
+	return things
+
+
+## Takes the meshes of more files, besides the trees, cars and benches every
+## place has, for _copies to draw.
+func _fetch_extras(files := PackedStringArray()) -> void:
+	for file: String in PackedStringArray([SHARED + "extras.glb", LotModels.FOLDER
+			+ "extras.glb"]) + files:
+		for part: Array in _meshes(file):
+			_extras[part[0]] = part[1]
+
+
+## What a ground can have more or less of, at the sites a place has for it:
+## `trees` (x, z), `cars` and `benches` (x, z, turn in degrees), and trees
+## further away that are always there (x, z, height). The road lies at `road`.
+func _place_usual(copies: ShaderMaterial, trees: Array[Vector2], far_trees: Array[Vector3],
+		cars: Array[Vector3], benches: Array[Vector3], road := -0.1) -> void:
+	var place := _view.place
+	var firs := place.tree_kind == GroundData.Trees.FIRS
+	_grow("Fir" if firs else "Tree", _some_trees(_view.some(place.trees, trees)), copies)
+	_grow("Fir" if firs else "FarTree", _tall_trees(far_trees, 7.4 if firs else 8.0), copies, "Far")
+	_park(_view.some(place.cars, cars), copies, road, _view.cage.x + 5.0)
+	_put_benches(_view.some(place.benches, benches), copies)
+
+
+## The landmark of this ground, if it has one, with its foot at `at`. It may
+## be as wide as `room` metres along x and z.
+func _raise_landmark(at: Vector3, room := 18.0) -> void:
+	Landmarks.build(_view, at, room)
 
 
 ## Trees of a kind, their crowns in the colours of the ground's trees or all
@@ -123,10 +191,11 @@ func _put_benches(sites: Array, copies: ShaderMaterial) -> void:
 	_copies("Bench", benches, copies)
 
 
-## Tufts of grass, weeds and flowers where the ground has them. The file
-## `sites` says for each: x and z in centimetres, a turn in degrees, a size in
-## percent, and a tone; and where the ground has its light on the light map.
-func _sow(sites: String) -> void:
+## Tufts of grass, weeds and flowers, or what else a place grows, where the
+## ground has them. The file `sites` says for each: x and z in centimetres, a
+## turn in degrees, a size in percent, a tone and, where not all of them stand
+## on the ground, how high; and where the ground has its light on the light map.
+func _sow(sites: String, kinds := TUFTS) -> void:
 	var found: Dictionary = (load(sites) as JSON).data
 	var material := ShaderMaterial.new()
 	material.shader = load(TUFTS_SHADER)
@@ -136,18 +205,28 @@ func _sow(sites: String) -> void:
 	material.set_shader_parameter("light_v", Vector3(light[3], light[4], light[5]))
 	_materials.append(material)
 	_baked.append(material)
-	for kind in TUFTS:
+	for kind in kinds:
 		var places: Array[Transform3D] = []
 		var tones: Array[Color] = []
-		for tuft: Array in found[kind]:
-			places.append(_upright(tuft[0] * 0.01, tuft[1] * 0.01, deg_to_rad(tuft[2]),
-					tuft[3] * 0.01))
-			var tone: float = tuft[4] * 0.01
-			tones.append(Color(0.84 + 0.16 * tone, 0.92 + 0.08 * tone, 0.8 + 0.1 * tone))
+		for tuft: Array in found.get(kind, []):
+			var place := _upright(tuft[0] * 0.01, tuft[1] * 0.01, deg_to_rad(tuft[2]),
+					tuft[3] * 0.01)
+			if tuft.size() > 5:
+				place.origin.y = tuft[5] * 0.01
+			places.append(place)
+			tones.append(_tone(kind, tuft[4] * 0.01))
+		if places.is_empty():
+			continue
+		flat.append(kind)
 		_copies(kind, places, material, tones)
 		(get_node(kind) as MultiMeshInstance3D).cast_shadow = \
 				GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		flat.append(kind)
+
+
+## The colour over that of a tuft of a kind: no two are of the same green.
+## `tone` is from 0 to 1.
+func _tone(_kind: String, tone: float) -> Color:
+	return Color(0.84 + 0.16 * tone, 0.92 + 0.08 * tone, 0.8 + 0.1 * tone)
 
 
 ## Shows a mesh a second time, upside down under the water at `level`, where
@@ -232,6 +311,8 @@ func _copies(part: String, places: Array[Transform3D], material: Material,
 			else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	add_child(node)
 	_places[node] = places
+	if prefix == "" and not flat.has(part):
+		_shading.append(node)
 
 
 ## As StadiumView.set_weather.
@@ -253,6 +334,11 @@ func set_lights(lamps: float, flood: float) -> void:
 			material.set_shader_parameter("air_colour", air.fog_light_color)
 			material.set_shader_parameter("air_density", air.fog_density)
 	_show_light()
+	# At night all of it would be drawn once more for every floodlight, for
+	# shadows nobody sees behind it. The lamps of the place are baked.
+	for thing in _shading:
+		thing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if time == 2 \
+				else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	var above := MatchLighting.SKIES if _weather == Weather.Kind.CLEAR else MatchLighting.CLOUDS
 	for material in _sky_materials:
 		material.set_shader_parameter("sky", above[time])

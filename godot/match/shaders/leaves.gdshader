@@ -22,6 +22,9 @@ uniform float flood = 0.0;
 uniform vec2 flood_reach = vec2(40.0, 28.0);
 uniform vec3 shade_colour = vec3(0.93, 1.0, 1.12);
 uniform float night_strength = 0.0;
+// How much more of the light of the night reaches what grows low and dense,
+// whose twigs hide each other from the sky.
+uniform float night_share = 1.0;
 
 varying vec3 place;
 varying vec3 leaf_paint;
@@ -67,15 +70,18 @@ void fragment() {
 	NORMAL = normalize(looks);
 	vec2 away = place.xz / flood_reach;
 	float spill = flood * 0.18 * exp(-dot(away, away) * 2.2);
-	vec3 glow = leaf * (vec3(0.05, 0.075, 0.13) * night_strength * open.x
+	// Once they are white they need less of it.
+	vec3 glow = leaf * (vec3(0.4, 0.56, 0.86) * night_strength * night_share
+			* mix(1.0, 0.4, snow) * open.x
 			+ spill * open.x * vec3(2.4, 2.8, 3.2));
 	EMISSION = through_air(glow, leaf * open.y * step(night_strength, 0.01), lost);
 }
 
 void light() {
-	if (!(LIGHT_IS_DIRECTIONAL && SPECULAR_AMOUNT < 0.01)) {
-		// The lamps of a pitch hardly reach the trees around it.
-		vec3 power = LIGHT_COLOR * FULL_POWER / PI * (LIGHT_IS_DIRECTIONAL ? 1.0 : 0.03);
+	// The lamps of a pitch hardly reach the trees around it: what they spill is
+	// in the glow above.
+	if (LIGHT_IS_DIRECTIONAL && SPECULAR_AMOUNT >= 0.01) {
+		vec3 power = LIGHT_COLOR * FULL_POWER / PI;
 		float meets = dot(NORMAL, LIGHT);
 		// Light goes round a crown and through its leaves.
 		float round_it = clamp((meets + 0.35) / 1.35, 0.0, 1.0);

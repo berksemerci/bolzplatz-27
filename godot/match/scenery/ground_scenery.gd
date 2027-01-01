@@ -1,10 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 class_name GroundScenery
 extends RefCounted
-## Lays out what stands around the cage for one kind of surroundings (a
-## GroundData.Setting). A scenery draws into the builders of the StadiumView
-## it is given, paints its ground through it and uses its trees, lamps,
-## benches and houses; the view turns all of it into a few meshes.
+## Says which models stand around the cage for one kind of surroundings (a
+## GroundData.Setting) and what the ground under the cage looks like.
 ##
 ## What a scenery has to keep to:
 ## - Nothing stands inside the cage (x within `view.cage.x`, z within
@@ -21,6 +19,15 @@ extends RefCounted
 ## - The floodlight masts at the corners of the cage are the view's.
 
 
-## Builds the surroundings of `view.place` into `view`.
+## Puts up the surroundings of `view.place` in `view`.
 func build(_view: StadiumView) -> void:
 	pass
+
+
+## Leaves only what lies under the cage to the shader of the ground, in the
+## colour `apron`, and puts `models` up.
+static func put_up(view: StadiumView, models: BakedPlace, apron: Color) -> void:
+	var half := view.cage + Vector2(0.1, 0.1)
+	view.painted_ground = Rect2(-half, half * 2.0)
+	view.ground_colour = apron
+	view.add_models(models)

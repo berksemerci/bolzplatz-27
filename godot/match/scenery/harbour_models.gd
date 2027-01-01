@@ -7,11 +7,12 @@ extends BakedPlace
 ## may have more or less of is placed here, each kind drawn in one go.
 
 const FOLDER := "res://art/models/harbour/"
-const QUAY_SHADER := "res://match/shaders/quay.gdshader"
 ## The height of the water and the two quays, as in blender/harbour/plan.py.
 const WATER := -0.95
 const FAR_EDGE := -80.0
 const EDGE := -21.14
+## What the map of the ground's wear covers: x, z, width, depth.
+const WEAR := Vector4(-64.0, -22.0, 128.0, 48.0)
 ## The meshes that stand in the water and are seen in it.
 const REFLECTED: PackedStringArray = ["Boats", "Shore", "ShoreWalls"]
 
@@ -48,48 +49,17 @@ const BOAT_PAINT: Array[Array] = [
 	[Color(0.26, 0.34, 0.46), Color(0.9, 0.88, 0.84), Color(0.72, 0.55, 0.24)],
 	[Color(0.62, 0.3, 0.24), Color(0.84, 0.85, 0.82), Color(0.3, 0.42, 0.46)]]
 
+
 func _build() -> void:
 	folder = FOLDER
-	flat = ["Paving"]
-	var view := _view
-	var fronts := view.plaster()
-	var first := view.rng.randi_range(0, fronts.size() - 1)
-	var second := (first + view.rng.randi_range(1, fronts.size() - 1)) % fronts.size()
-	var boats: Array = BOAT_PAINT[view.rng.randi_range(0, BOAT_PAINT.size() - 1)]
-	_paints = PackedColorArray([view.place.accent, fronts[first], fronts[second],
-			boats[0], boats[1], boats[2]])
-	var things := _material(BAKED_SHADER, "things")
-	var ground := _material(QUAY_SHADER, "ground")
-	ground.set_shader_parameter("wear", load(FOLDER + "wear.webp"))
-	var walls := _material(BAKED_SHADER, "ground")
-	for part: Array in _meshes(FOLDER + "harbour.glb"):
-		var mesh: Mesh = part[1]
-		var material := things
-		if part[0] == "Paving":
-			material = ground
-		elif String(part[0]).ends_with("Walls"):
-			material = walls
-		_show(part[0], mesh, material)
-		if REFLECTED.has(part[0]):
-			_mirror(part[0], mesh, material, WATER)
-	for part: Array in _meshes(FOLDER + "extras.glb"):
-		_extras[part[0]] = part[1]
+	_choose_paints(0.0, Color.WHITE, BOAT_PAINT[_view.rng.randi_range(0, BOAT_PAINT.size() - 1)])
+	var things := _put_up("harbour.glb", WEAR, REFLECTED, WATER)
+	_fetch_extras()
 	_pour(FAR_EDGE, EDGE, WATER)
-	_place_extras(things)
-
-
-## What a ground can have more or less of: trees, cars, benches, a landmark.
-func _place_extras(things: ShaderMaterial) -> void:
-	var copies := _material(COPIES_SHADER, "things")
-	var place := _view.place
-	var firs := place.tree_kind == GroundData.Trees.FIRS
-	_grow("Fir" if firs else "Tree", _some_trees(_view.some(place.trees, TREES)), copies)
-	_grow("Fir" if firs else "FarTree", _tall_trees(FAR_TREES, 7.4 if firs else 8.0), copies, "Far")
-	_park(_view.some(place.cars, CARS), copies, -0.12, _view.cage.x + 5.0)
-	_put_benches(_view.some(place.benches, BENCHES), copies)
-	if place.landmark == GroundData.Landmark.CRANE:
+	_place_usual(_material(COPIES_SHADER, "things"), TREES, FAR_TREES, CARS, BENCHES, -0.12)
+	if _view.place.landmark == GroundData.Landmark.CRANE:
 		var crane := _show("Crane", _extras["Crane"], things)
 		crane.position = CRANE
-		crane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		_shading.append(crane)
 	else:
-		Landmarks.build(_view, LANDMARK, 17.0)
+		_raise_landmark(LANDMARK, 17.0)

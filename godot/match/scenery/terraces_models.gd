@@ -7,7 +7,6 @@ extends BakedPlace
 ## stands on the plot in the far row: a mill, another landmark or an old tree.
 
 const FOLDER := "res://art/models/terraces/"
-const PAVING_SHADER := "res://match/shaders/quay.gdshader"
 ## What the map of the ground covers and where the plot has its middle, as in
 ## blender/terraces/lanes.py.
 const WEAR := Vector4(-64.0, -49.0, 128.0, 80.0)
@@ -56,54 +55,24 @@ var _sails: MultiMesh
 
 func _build() -> void:
 	folder = FOLDER
-	flat = ["Paving"]
-	var view := _view
-	var fronts := view.plaster()
-	var first := view.rng.randi_range(0, fronts.size() - 1)
-	var second := (first + view.rng.randi_range(1, fronts.size() - 1)) % fronts.size()
-	var air := Color(0.82, 0.8, 0.76)
-	_paints = PackedColorArray([view.place.accent, (fronts[first] as Color).lerp(air, FADE),
-			(fronts[second] as Color).lerp(air, FADE), Color(0.86, 0.82, 0.72),
-			Color(0.3, 0.42, 0.46), Color(0.62, 0.3, 0.24)])
-	var things := _material(BAKED_SHADER, "things")
-	var walls := _material(BAKED_SHADER, "ground")
-	var ground := _material(PAVING_SHADER, "ground")
-	ground.set_shader_parameter("wear", load(FOLDER + "wear.webp"))
-	ground.set_shader_parameter("wear_place", WEAR)
-	for part: Array in _meshes(FOLDER + "terraces.glb"):
-		var material := things
-		if part[0] == "Paving":
-			material = ground
-		elif String(part[0]).ends_with("Walls"):
-			material = walls
-		_show(part[0], part[1], material)
-	for file: String in [SHARED + "extras.glb", LotModels.FOLDER + "extras.glb",
-			FOLDER + "mill.glb"]:
-		for part: Array in _meshes(file):
-			_extras[part[0]] = part[1]
-	_place_extras()
-	_sow(FOLDER + "places.json")
-
-
-## What a ground can have more or less of: trees, cars, benches, a landmark.
-func _place_extras() -> void:
+	_choose_paints(FADE, Color(0.82, 0.8, 0.76))
+	_put_up("terraces.glb", WEAR)
+	_fetch_extras([FOLDER + "mill.glb"])
 	var copies := _material(COPIES_SHADER, "things")
-	var place := _view.place
-	var firs := place.tree_kind == GroundData.Trees.FIRS
 	var far_trees := FAR_TREES.duplicate()
-	var benches: Array = _view.some(place.benches, BENCHES)
-	match place.landmark:
+	match _view.place.landmark:
 		GroundData.Landmark.NONE:
 			far_trees.append(Vector3(PLOT.x, PLOT.y, 9.6))
-			benches.append_array(ROUND_THE_TREE)
+			var benches: Array[Transform3D] = []
+			for site in ROUND_THE_TREE:
+				benches.append(_upright(site.x, site.y, deg_to_rad(site.z)))
+			_copies("Bench", benches, copies, [], "Plot")
 		GroundData.Landmark.WINDMILL:
 			_raise_mill(copies)
 		_:
-			Landmarks.build(_view, Vector3(PLOT.x, 0.0, PLOT.y), 12.0)
-	_grow("Fir" if firs else "Tree", _some_trees(_view.some(place.trees, TREES)), copies)
-	_grow("Fir" if firs else "FarTree", _tall_trees(far_trees, 7.4 if firs else 8.0), copies, "Far")
-	_park(_view.some(place.cars, CARS), copies, -0.1, _view.cage.x + 5.0)
-	_put_benches(benches, copies)
+			_raise_landmark(Vector3(PLOT.x, 0.0, PLOT.y), 12.0)
+	_place_usual(copies, TREES, far_trees, CARS, BENCHES)
+	_sow(FOLDER + "places.json")
 
 
 func _raise_mill(copies: ShaderMaterial) -> void:

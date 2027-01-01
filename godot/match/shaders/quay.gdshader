@@ -58,11 +58,13 @@ void fragment() {
 	seen = mix(seen, vec3(0.055, 0.075, 0.022) * (0.6 + 2.2 * colour.g), green * 0.85);
 	roughness = mix(roughness, 0.96, max(sand, green));
 	seen *= mix(vec3(0.42, 0.4, 0.38), vec3(1.0), worn.a);
-	// Rain fills the old puddles, and many more between the stones.
-	float rained = wetness * (0.34 + 0.3 * weather_noise(place.xz * 0.37)
+	// Rain fills the old puddles, and many more between the stones, but not
+	// under a roof.
+	float falls = wetness > 0.0 ? wetness * smoothstep(0.1, 0.4, under_sky()) : 0.0;
+	float rained = falls * (0.34 + 0.3 * weather_noise(place.xz * 0.37)
 			+ 0.12 * weather_noise(place.xz * 1.3)) * step(-0.3, place.y);
 	float damp = smoothstep(0.1, 0.45, max(worn.r, rained));
-	float under_water = smoothstep(0.42, 0.62, max(worn.r * (1.0 + 0.5 * wetness), rained)
+	float under_water = smoothstep(0.42, 0.62, max(worn.r * (1.0 + 0.5 * falls), rained)
 			+ low * 0.18);
 	seen *= mix(1.0, 0.5, damp);
 	roughness = mix(roughness, 0.38, damp * 0.8);
@@ -70,7 +72,7 @@ void fragment() {
 	slopes = mix(slopes, vec2(0.5), under_water * 0.94);
 
 	vec3 normal = bend(flat_normal, VERTEX, UV, slopes);
-	if (under_water * wetness > 0.0) {
+	if (under_water * falls > 0.0) {
 		vec2 ring = rings(place.xz, length(fwidth(place.xz)), TIME) * under_water;
 		normal = normalize(normal + (VIEW_MATRIX * vec4(ring.x, 0.0, ring.y, 0.0)).xyz);
 	}
