@@ -181,7 +181,7 @@ func _build_caption() -> void:
 	card.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var lines := Ui.column(2)
 	card.add_child(lines)
-	lines.add_child(Ui.label(Ui.caps(CAPTION), UiTheme.CAPTION))
+	lines.add_child(Ui.label(CAPTION, UiTheme.CAPTION))
 	_text = Ui.label("", UiTheme.HEADING)
 	lines.add_child(_text)
 	lines.add_child(Ui.label(HINT, UiTheme.SMALL))

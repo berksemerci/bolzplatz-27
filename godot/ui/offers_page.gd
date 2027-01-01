@@ -41,7 +41,7 @@ func _init(of: SummerScreen = null) -> void:
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left.size_flags_stretch_ratio = 0.8
 	halves.add_child(left)
-	left.add_child(Ui.label(Ui.caps("Offers"), UiTheme.CAPTION))
+	left.add_child(Ui.label("Offers", UiTheme.CAPTION))
 	_nothing = Ui.paragraph("", UiTheme.HEADING)
 	left.add_child(_nothing)
 	_list = Ui.column(4)

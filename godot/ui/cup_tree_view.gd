@@ -135,7 +135,7 @@ func _draw() -> void:
 	var folded := is_folded()
 	var heading_size := UiTheme.SIZE_SMALL - 2
 	for r in rounds.size():
-		heading_size = UiDraw.fitted_size(strong, round_names[r].to_upper(), box_of(r, 0).size.x,
+		heading_size = UiDraw.fitted_size(strong, round_names[r], box_of(r, 0).size.x,
 				heading_size, 8)
 	for r in rounds.size():
 		var ties: Array = rounds[r]
@@ -153,7 +153,7 @@ func _draw() -> void:
 			headings.append(box_of(r, ties.size() - 1))
 		for box: Rect2 in headings:
 			UiDraw.text(self, strong, Rect2(box.position.x, 0.0, box.size.x, HEADING_HEIGHT - 4.0),
-					round_names[r].to_upper(), heading_size, UiTheme.DUST,
+					round_names[r], heading_size, UiTheme.DUST,
 					HORIZONTAL_ALIGNMENT_CENTER, 8)
 		for i in ties.size():
 			var tie: Dictionary = ties[i]
@@ -190,11 +190,11 @@ func _draw_tie(tie: Dictionary, box: Rect2, letters: int, name_width: float,
 	var plain := UiTheme.body_font()
 	UiDraw.plate(self, box, Color(UiTheme.KERB, 0.95))
 	if tie["chosen"]:
-		UiDraw.plate(self, box.grow(1.0), UiTheme.SIGNAL, 6.0, 3.0)
+		UiDraw.plate(self, box.grow(1.0), UiTheme.accent, 3.0)
 	elif tie["own"]:
-		UiDraw.plate(self, box, UiTheme.CHALK, 6.0, 2.0)
+		UiDraw.plate(self, box, UiTheme.CHALK, 2.0)
 	else:
-		UiDraw.plate(self, box, Color(UiTheme.FENCE, 0.6), 6.0, 1.0)
+		UiDraw.plate(self, box, Color(UiTheme.FENCE, 0.6), 1.0)
 	var winner: int = tie["winner"]
 	var half := box.size.y * 0.5
 	var names: PackedStringArray = tie["short_names"] if short else tie["names"]

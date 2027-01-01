@@ -84,7 +84,7 @@ func _draw() -> void:
 		var one := players[side]
 		var box := Rect2(0.0 if side == 0 else half + 8.0, 0.0, half - 8.0, 20.0)
 		var align := HORIZONTAL_ALIGNMENT_LEFT if side == 0 else HORIZONTAL_ALIGNMENT_RIGHT
-		UiDraw.text(self, strong, box, Ui.caps(tags[side]), UiTheme.SIZE_SMALL - 2, UiTheme.DUST,
+		UiDraw.text(self, strong, box, tags[side], UiTheme.SIZE_SMALL - 2, UiTheme.DUST,
 				align)
 		if one == null:
 			continue

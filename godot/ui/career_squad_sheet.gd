@@ -9,7 +9,7 @@ extends HubSheet
 
 const FIVE := "The five who start"
 const BENCH := "The bench"
-const SHEET_HINT := "Enter or A: about him   ·   X or the arrows: change places"
+const SHEET_HINT := "Enter or A: about him   ·   X: change places"
 const SHORT_HINT := "Enter or A: about him   ·   X: change"
 const PICK_HINT := "Who changes places with %s?"
 const LEGEND := "Season and career: matches · goals. Summer: how he changed last summer."
@@ -85,7 +85,7 @@ func refresh() -> void:
 	Ui.set_enabled(best, team != null)
 	if team == null:
 		return
-	strength.text = Ui.caps("Who plays where  ·  overall %s" % CareerText.points(team.rating()))
+	strength.text = "Who plays where  ·  overall %s" % CareerText.points(team.rating())
 	view.show_five(members, KitPalette.kit_of(team))
 	_say_best(members, session.career.best_five_rating() - team.rating())
 

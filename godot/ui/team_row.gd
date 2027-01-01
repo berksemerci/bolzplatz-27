@@ -65,7 +65,7 @@ func show_team(shown: TeamData, note := "") -> void:
 	team = shown
 	kit.show_kit(KitPalette.kit_of(shown))
 	title.text = shown.name
-	tag.text = Ui.caps(note)
+	tag.text = note
 	tag.visible = note != ""
 	short.text = shown.short_name
 	figure.text = str(roundi(shown.rating() * 100.0))
@@ -76,4 +76,4 @@ func _draw() -> void:
 	var lit := has_focus() or get_draw_mode() != DRAW_NORMAL
 	_texts.modulate = ON_LIGHT if lit else Color.WHITE
 	if current and not lit:
-		draw_rect(Rect2(0.0, 0.0, 6.0, size.y), UiTheme.SIGNAL)
+		draw_rect(Rect2(0.0, 0.0, 6.0, size.y), UiTheme.accent)

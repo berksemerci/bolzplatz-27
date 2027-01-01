@@ -116,6 +116,6 @@ func _draw() -> void:
 		return
 	# The picked one is larger, with an edge that shows on any colour.
 	var picked := swatch_rect(index)
-	draw_rect(picked.grow(4.0), UiTheme.SIGNAL if lit else UiTheme.CHALK)
+	draw_rect(picked.grow(4.0), UiTheme.accent if lit else UiTheme.CHALK)
 	draw_rect(picked.grow(2.0), UiTheme.TAR)
 	draw_rect(picked.grow(1.0), Color(_shown[index], dim))

@@ -5,8 +5,8 @@ extends SeasonEndScreen
 ## top of it whether the team did what was asked of it, and who scored its
 ## goals. From here the summer begins, or is left to the career as a whole.
 
-## Where the line about the target begins, beside the sign.
-const BESIDE_SIGN := 306.0
+## The room between the name of the screen and the line about the target.
+const BESIDE_NAME := 28.0
 const NO_GOALS := "Nobody of your team scored this season."
 
 ## Settles the whole summer at once.
@@ -22,10 +22,7 @@ func build() -> void:
 	hint.text = "Escape or B: back"
 	next.text = "On to the summer"
 	finish = add_footer_button("Finish the summer", finish_summer)
-	var buttons: Array[Control] = [leave, finish, next]
-	Ui.link_column(buttons)
-	Ui.link_row(buttons, true)
-	for button in buttons:
+	for button in link_footer():
 		button.set_focus_neighbor(SIDE_TOP, ^".")
 		button.set_focus_neighbor(SIDE_BOTTOM, ^".")
 	Ui.set_enabled(finish, next.focus_mode == Control.FOCUS_ALL)
@@ -35,14 +32,20 @@ func build() -> void:
 	var line := Ui.row(16)
 	EditorParts.put_beside_sign(_sign_holder, line)
 	line.anchor_left = 0.0
-	line.offset_left = BESIDE_SIGN
+	# The name of the screen is smaller in a low window, and the line follows it.
+	_put_beside_name(line)
+	_sign.minimum_size_changed.connect(_put_beside_name.bind(line))
 	var met: bool = report["met"]
-	var mark := Ui.label(Ui.caps("Target met" if met else "Target missed"), UiTheme.HEADING)
+	var mark := Ui.label("Target met" if met else "Target missed", UiTheme.HEADING)
 	mark.add_theme_color_override(&"font_color", CareerText.UP if met else CareerText.DOWN)
 	line.add_child(mark)
 	verdict = Ui.paragraph(report["verdict"], UiTheme.SMALL)
 	verdict.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.add_child(verdict)
+
+
+func _put_beside_name(line: Control) -> void:
+	line.offset_left = _sign.get_combined_minimum_size().x + BESIDE_NAME
 
 
 ## On to the first step of the summer. This screen is left together with the
@@ -72,7 +75,7 @@ func _fill_past(past_lines: Control) -> void:
 	if report.is_empty():
 		super(past_lines)
 		return
-	past_lines.add_child(Ui.label(Ui.caps("Your top scorers this season"), UiTheme.CAPTION))
+	past_lines.add_child(Ui.label("Your top scorers this season", UiTheme.CAPTION))
 	scorers = FactsTable.new()
 	past_lines.add_child(scorers)
 	var lines: Array[Dictionary] = []

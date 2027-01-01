@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 extends CanvasLayer
 ## Lives for the whole run under the name "UiHost". It gives every screen the
-## theme, reads the settings and keeps the window as they say, fades from one
-## screen to the next, and makes every button answer to the mouse and to the
-## focus in the same way.
+## theme and the live scene behind it, reads the settings and keeps the window as
+## they say, fades from one screen to the next, and makes every button answer to
+## the mouse and to the focus in the same way.
 
 const OUT_SECONDS := 0.12
 const IN_SECONDS := 0.2
@@ -16,6 +16,8 @@ const SOUNDS := {
 
 ## While true, a control that gets the focus does so without sound or jump.
 var quiet := false
+## The scene behind the menus.
+var stage := MenuStage.new()
 
 var _cover := ColorRect.new()
 var _changing := false
@@ -46,6 +48,7 @@ func _ready() -> void:
 	_cover.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_cover)
+	add_child(stage)
 	_take_controls()
 	Ui.settings.load_file()
 	apply_display()
@@ -58,6 +61,19 @@ func _input(event: InputEvent) -> void:
 	var motion := event as InputEventMouseMotion
 	if motion != null and not motion.relative.is_zero_approx():
 		_mouse_moved_at = Time.get_ticks_msec()
+	_note_what_is_in_use(event)
+
+
+## The hints name the keys of what was used last.
+func _note_what_is_in_use(event: InputEvent) -> void:
+	var on_pad := HintLine.pad_in_use
+	if event is InputEventKey or event is InputEventMouseButton:
+		on_pad = false
+	elif event is InputEventJoypadButton:
+		on_pad = true
+	if on_pad != HintLine.pad_in_use:
+		HintLine.pad_in_use = on_pad
+		get_tree().call_group(HintLine.GROUP, &"queue_redraw")
 
 
 ## Changes to the scene at this path behind a short fade.
@@ -69,7 +85,9 @@ func go(scene: String) -> void:
 func play_match(setup: MatchSetup, return_scene: String) -> void:
 	var game := Ui.game()
 	if game != null:
-		change(func() -> void: game.play(setup, return_scene))
+		change(func() -> void:
+			stage.close()
+			game.play(setup, return_scene))
 
 
 ## Covers the screen, calls `swap`, and uncovers what is there then. A second
@@ -93,6 +111,13 @@ func change(swap: Callable) -> void:
 	_changing = false
 
 
+## Gives whatever has the focus another colour: the one of a team in its career,
+## and the game's own everywhere else.
+func take_accent(colour: Color) -> void:
+	if UiTheme.take_accent(colour):
+		_spread_theme()
+
+
 ## Lays the theme of the interface over the one the engine comes with, so
 ## that every control gets it wherever it stands: a theme on the window
 ## would not reach what hangs below a CanvasLayer, as the pause menu does.
@@ -107,6 +132,7 @@ func apply_display() -> void:
 	var settings := Ui.settings
 	Engine.max_fps = settings.value("display", "max_fps")
 	get_tree().root.content_scale_factor = settings.value("display", "ui_scale")
+	stage.live = settings.value("display", "live_menus")
 	if DisplayServer.get_name() == "headless":
 		return
 	var fullscreen: bool = settings.value("display", "fullscreen")
@@ -201,12 +227,6 @@ func _on_focus_entered(control: Control) -> void:
 	if quiet:
 		return
 	Ui.play(&"move")
-	var size := control.size.max(Vector2.ONE)
-	control.pivot_offset = size * 0.5
-	var jump := control.create_tween()
-	jump.tween_property(control, ^"scale", Vector2.ONE, 0.14) \
-			.from(Vector2.ONE + Vector2(10.0, 6.0) / size) \
-			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 func _squeeze(control: Control, down: bool) -> void:
@@ -214,4 +234,4 @@ func _squeeze(control: Control, down: bool) -> void:
 	control.pivot_offset = size * 0.5
 	var press := control.create_tween()
 	press.tween_property(control, ^"scale",
-			Vector2.ONE - Vector2(6.0, 4.0) / size if down else Vector2.ONE, 0.06)
+			Vector2.ONE - Vector2(5.0, 3.0) / size if down else Vector2.ONE, 0.06)

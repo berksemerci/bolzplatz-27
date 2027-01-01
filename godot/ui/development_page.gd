@@ -45,7 +45,7 @@ func link(_below: Control) -> void:
 
 
 func hint() -> String:
-	return "Enter or A on a player: more about him"
+	return "Enter or A: more about him"
 
 
 func open_player(place: int) -> CareerPlayerScreen:

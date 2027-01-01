@@ -417,7 +417,7 @@ func _build() -> void:
 	add_child(_reset_player_row)
 	column.append(reset_player)
 
-	var everybody := Ui.label(Ui.caps("For all players"), UiTheme.CAPTION)
+	var everybody := Ui.label("For all players", UiTheme.CAPTION)
 	var inset := MarginContainer.new()
 	inset.add_theme_constant_override(&"margin_left", 18)
 	inset.add_theme_constant_override(&"margin_top", 10)
@@ -462,7 +462,7 @@ func _pair(text: String, left: Control, right: Control) -> PanelContainer:
 
 func _light(row: PanelContainer, caption: Label, lit: bool) -> void:
 	row.theme_type_variation = UiTheme.ROW_FOCUS if lit else UiTheme.ROW
-	caption.modulate = UiTheme.SIGNAL if lit else Color.WHITE
+	caption.modulate = UiTheme.accent if lit else Color.WHITE
 
 
 ## Brings the whole line of the control that got the focus into view. The
@@ -891,7 +891,7 @@ func _say(text: String) -> void:
 		return
 	_borrow_hint(text, UiTheme.CHALK)
 	if is_inside_tree():
-		_hint.modulate = UiTheme.SIGNAL
+		_hint.modulate = UiTheme.accent
 		create_tween().tween_property(_hint, ^"modulate", Color.WHITE, 0.8)
 		_message_timer.start(MESSAGE_SECONDS)
 

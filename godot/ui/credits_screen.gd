@@ -30,7 +30,7 @@ func build() -> void:
 	_write_licences(texts[1])
 	_write_engine(texts[2])
 	leave = add_footer_button("Back", back)
-	hint.text = "Up and down: read on   ·   Left and right on the tabs: other page   ·   " \
+	hint.text = "Up and down: read on   ·   Left and right: other page   ·   " \
 			+ "Escape or B: back"
 	tabs.get_tab_bar().focus_mode = Control.FOCUS_ALL
 	tabs.tab_changed.connect(_link_focus.unbind(1))

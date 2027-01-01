@@ -210,15 +210,15 @@ func refresh() -> void:
 	line.visible = not picking
 	match what:
 		Step.WINNER:
-			caption.text = Ui.caps("The cup is over")
+			caption.text = "The cup is over"
 			line.text = "%s have won the %s" % [cup.team_name(cup.winner_id()), cup.name]
 		Step.OWN_TIE:
 			var tie := session.own_tie()
-			caption.text = Ui.caps("%s  ·  your tie" % cup.round_name(session.round_index()))
+			caption.text = "%s  ·  your tie" % cup.round_name(session.round_index())
 			line.text = "%s  v  %s" % [cup.team_name(tie.home), cup.team_name(tie.away)]
 		Step.PICKED_TIE:
-			caption.text = Ui.caps("%s  ·  %s" % [cup.round_name(session.round_index()),
-					"1 tie to play" if open.size() == 1 else "%d ties to play" % open.size()])
+			caption.text = "%s  ·  %s" % [cup.round_name(session.round_index()),
+					"1 tie to play" if open.size() == 1 else "%d ties to play" % open.size()]
 	play.text = STEP_NAMES[what]
 	for button: Button in [whole_round, quick]:
 		button.visible = what != Step.WINNER and (button == quick or picking)
@@ -237,18 +237,8 @@ func _show_tree() -> void:
 
 ## Up and down go from the tie that is picked to the buttons and back.
 func _link_focus() -> void:
-	var buttons: Array[Control] = [leave]
-	for button: Button in [whole_round, quick]:
-		if button.visible:
-			buttons.append(button)
-	buttons.append(play)
-	Ui.link_row(buttons, true)
 	var picking := ties.focus_mode == Control.FOCUS_ALL
-	for i in buttons.size():
-		var button := buttons[i]
-		button.focus_next = button.get_path_to(buttons[(i + 1) % buttons.size()])
-		button.focus_previous = button.get_path_to(buttons[(i + buttons.size() - 1)
-				% buttons.size()])
+	for button in link_footer(ties, ties) if picking else link_footer():
 		Ui.link(button, SIDE_TOP, ties if picking else button)
 		Ui.link(button, SIDE_BOTTOM, ties if picking else button)
 	if picking:
@@ -256,7 +246,3 @@ func _link_focus() -> void:
 		Ui.link(ties, SIDE_BOTTOM, play)
 		Ui.link(ties, SIDE_LEFT, ties)
 		Ui.link(ties, SIDE_RIGHT, ties)
-		ties.focus_next = ties.get_path_to(leave)
-		ties.focus_previous = ties.get_path_to(play)
-		play.focus_next = play.get_path_to(ties)
-		leave.focus_previous = leave.get_path_to(ties)

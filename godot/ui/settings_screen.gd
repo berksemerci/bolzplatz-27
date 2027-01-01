@@ -115,6 +115,7 @@ static func fill_display(page: SettingsPage) -> void:
 			GameSettings.FPS_CAPS, FPS_NAMES)
 	page.add_choice("Size of the interface", "display", "ui_scale",
 			GameSettings.UI_SCALES, SCALE_NAMES)
+	page.add_toggle("Live scene behind the menus", "display", "live_menus")
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -152,12 +153,7 @@ func _link_focus() -> void:
 	chain.append_array(pages[tabs.current_tab].controls)
 	chain.append(leave)
 	Ui.link_column(chain)
-	var buttons: Array[Control] = [leave, defaults]
-	Ui.link_row(buttons, true)
+	link_footer(chain[chain.size() - 2], bar)
 	Ui.link(defaults, SIDE_TOP, chain[chain.size() - 2])
 	Ui.link(defaults, SIDE_BOTTOM, bar)
-	leave.focus_next = leave.get_path_to(defaults)
-	defaults.focus_previous = defaults.get_path_to(leave)
-	defaults.focus_next = defaults.get_path_to(bar)
-	bar.focus_previous = bar.get_path_to(defaults)
 	Ui.close_sides(pages[tabs.current_tab].controls)

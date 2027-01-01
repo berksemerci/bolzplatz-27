@@ -316,7 +316,7 @@ func _show_details() -> void:
 	elif not current.target.is_empty():
 		saved_lines.insert(saved_lines.size() - 1,
 				"Target: %s" % CareerText.lower(current.target["text"]))
-	_details.add_child(Ui.label(Ui.caps(current.name), UiTheme.CAPTION))
+	_details.add_child(Ui.label(current.name, UiTheme.CAPTION))
 	var top := Ui.row(12)
 	_details.add_child(top)
 	var kit := KitView.new(36.0)
@@ -416,33 +416,19 @@ func _link_focus() -> void:
 		Ui.link(name_field, SIDE_LEFT, edge[0] if not edge.is_empty() else name_field)
 		Ui.close_sides(form)
 		if not board.tiles.is_empty():
+			link_footer(level, board.tiles[0])
 			var last_tile := board.tiles[-1]
 			last_tile.focus_next = last_tile.get_path_to(name_field)
 			name_field.focus_previous = name_field.get_path_to(last_tile)
-		level.focus_next = level.get_path_to(leave)
-		go.focus_previous = go.get_path_to(leave)
 		return
 	var chain: Array[Control] = []
 	chain.append_array(rows)
 	chain.append(go if go.focus_mode == Control.FOCUS_ALL else leave)
 	Ui.link_column(chain)
-	var buttons: Array[Control] = [leave, delete_button, fresh]
-	if go.focus_mode == Control.FOCUS_ALL:
-		buttons.append(go)
-	Ui.link_row(buttons, true)
-	for i in buttons.size():
-		var button := buttons[i]
+	var buttons := link_footer() if rows.is_empty() else link_footer(rows[-1], rows[0])
+	for button in buttons:
 		Ui.link(button, SIDE_TOP, chain[-2] if chain.size() > 1 else button)
 		Ui.link(button, SIDE_BOTTOM, chain[0] if chain.size() > 1 else button)
-		button.focus_next = button.get_path_to(buttons[(i + 1) % buttons.size()])
-		button.focus_previous = button.get_path_to(buttons[(i + buttons.size() - 1)
-				% buttons.size()])
-	if rows.is_empty():
-		return
-	rows[-1].focus_next = rows[-1].get_path_to(leave)
-	leave.focus_previous = leave.get_path_to(rows[-1])
-	buttons[-1].focus_next = buttons[-1].get_path_to(rows[0])
-	rows[0].focus_previous = rows[0].get_path_to(buttons[-1])
 	for row in rows:
 		Ui.link(row, SIDE_LEFT, row)
-		Ui.link(row, SIDE_RIGHT, buttons[-1])
+		Ui.link(row, SIDE_RIGHT, chain[-1])

@@ -83,7 +83,7 @@ func _add_matches(season: Season, competition: Competition, round_index: int) ->
 func _draw() -> void:
 	var strong := UiTheme.heading_font()
 	var plain := UiTheme.body_font()
-	UiDraw.text(self, strong, Rect2(0.0, 0.0, size.x, TITLE_HEIGHT - 6.0), title.to_upper(),
+	UiDraw.text(self, strong, Rect2(0.0, 0.0, size.x, TITLE_HEIGHT - 6.0), title,
 			UiTheme.SIZE_SMALL + 1, UiTheme.CHALK)
 	draw_rect(Rect2(0.0, TITLE_HEIGHT - 5.0, size.x, 2.0), Color(UiTheme.CHALK, 0.22))
 	if lines.is_empty():
@@ -110,7 +110,7 @@ func _draw() -> void:
 		var top := TITLE_HEIGHT + line_height * i
 		if line.has("heading"):
 			UiDraw.text(self, strong, Rect2(0.0, top + 2.0, size.x, line_height - 2.0),
-					str(line["heading"]).to_upper(), UiTheme.SIZE_SMALL - 2, UiTheme.DUST,
+					str(line["heading"]), UiTheme.SIZE_SMALL - 2, UiTheme.DUST,
 					HORIZONTAL_ALIGNMENT_CENTER)
 			continue
 		var own: bool = line["own"]

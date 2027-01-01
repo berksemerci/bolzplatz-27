@@ -67,18 +67,8 @@ static func chip(canvas: CanvasItem, box: Rect2, colour: Color) -> void:
 	canvas.draw_rect(box, edge, false, 1.0)
 
 
-## A plate with two corners cut off, as the theme has them, filled or as an
-## outline.
-static func plate(canvas: CanvasItem, box: Rect2, colour: Color, cut := 6.0,
-		outline := 0.0) -> void:
-	var c := minf(cut, minf(box.size.x, box.size.y) * 0.5)
-	var points := PackedVector2Array([
-			box.position + Vector2(c, 0.0), box.position + Vector2(box.size.x, 0.0),
-			box.position + Vector2(box.size.x, box.size.y - c),
-			box.position + Vector2(box.size.x - c, box.size.y),
-			box.position + Vector2(0.0, box.size.y), box.position + Vector2(0.0, c)])
-	if outline <= 0.0:
-		canvas.draw_colored_polygon(points, colour)
-		return
-	points.append(points[0])
-	canvas.draw_polyline(points, colour, outline, true)
+## A plate as the theme has them, filled or as an outline.
+static func plate(canvas: CanvasItem, box: Rect2, colour: Color, outline := 0.0) -> void:
+	var drawn := UiTheme.plate(colour) if outline <= 0.0 \
+			else UiTheme.plate(Color.TRANSPARENT, UiTheme.CUT, ceili(outline), colour)
+	canvas.draw_style_box(drawn, box)

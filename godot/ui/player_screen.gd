@@ -294,7 +294,7 @@ func _show() -> void:
 	var starts := TeamDraft.starts(place)
 	var own_kind := TeamDraft.kind_of(player.role)
 	which.index = place
-	where.text = Ui.caps("Starts" if starts else "On the bench")
+	where.text = "Starts" if starts else "On the bench"
 	if name_field.text != player.name:
 		name_field.text = player.name
 	var one_kind := PackedStringArray([TeamDraft.KIND_NAMES[own_kind]])
@@ -355,14 +355,8 @@ func _link_focus() -> void:
 	Ui.link(name_dice, SIDE_BOTTOM, number)
 	name_dice.focus_next = name_dice.get_path_to(number)
 	name_dice.focus_previous = name_dice.get_path_to(name_field)
-	var buttons: Array[Control] = [leave, random]
-	Ui.link_row(buttons, true)
-	for button in buttons:
+	for button in link_footer(sliders[-1], which):
 		Ui.link(button, SIDE_TOP, sliders[-1])
 		Ui.link(button, SIDE_BOTTOM, which)
-	leave.focus_next = leave.get_path_to(random)
-	random.focus_previous = random.get_path_to(leave)
-	random.focus_next = random.get_path_to(which)
-	which.focus_previous = which.get_path_to(random)
 	chain.append(name_dice)
 	Ui.close_sides(chain)

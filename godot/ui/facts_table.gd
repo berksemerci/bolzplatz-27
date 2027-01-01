@@ -51,7 +51,7 @@ func _draw() -> void:
 	var cells: Array[PackedStringArray] = []
 	var small := UiTheme.SIZE_SMALL - 2
 	for c in columns.size():
-		small = UiDraw.fitted_size(strong, Ui.caps(columns[c][0]), columns[c][1] * unit, small)
+		small = UiDraw.fitted_size(strong, columns[c][0], columns[c][1] * unit, small)
 		var texts := PackedStringArray()
 		for shown in lines:
 			texts.append(shown["cells"][c])
@@ -67,7 +67,7 @@ func _draw() -> void:
 	for c in columns.size():
 		var width: float = columns[c][1] * unit
 		var align: HorizontalAlignment = columns[c][2]
-		UiDraw.text(self, strong, Rect2(x, 0.0, width, line_height), Ui.caps(columns[c][0]),
+		UiDraw.text(self, strong, Rect2(x, 0.0, width, line_height), columns[c][0],
 				small, UiTheme.DUST, align)
 		for i in lines.size():
 			var colours: Dictionary = lines[i].get("colours", {})

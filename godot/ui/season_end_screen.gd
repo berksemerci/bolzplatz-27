@@ -40,13 +40,7 @@ func build() -> void:
 	var summary := season.summary() if season != null else {}
 	leave = add_footer_button("Back", back)
 	next = add_footer_button("Next season", go_on, UiTheme.PRIMARY, true)
-	var buttons: Array[Control] = [leave, next]
-	Ui.link_row(buttons, true)
-	leave.focus_next = leave.get_path_to(next)
-	leave.focus_previous = leave.get_path_to(next)
-	next.focus_next = next.get_path_to(leave)
-	next.focus_previous = next.get_path_to(leave)
-	Ui.close_sides(buttons)
+	Ui.close_sides(link_footer())
 	if summary.is_empty():
 		body.add_child(Ui.paragraph("The season is not over yet.", UiTheme.DIM))
 		Ui.set_enabled(next, false)
@@ -112,7 +106,7 @@ func _fill_moves(moves: Control) -> void:
 	var heading_line := Ui.row(10)
 	_move_lines.add_child(heading_line)
 	for title: String in ["Going up", "Going down"]:
-		var caption := Ui.label(Ui.caps(title), UiTheme.CAPTION)
+		var caption := Ui.label(title, UiTheme.CAPTION)
 		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		heading_line.add_child(caption)
 	for division in up_names.size():
@@ -131,7 +125,7 @@ func _fill_moves(moves: Control) -> void:
 
 ## The large panel beside the teams that go up and down: the seasons so far.
 func _fill_past(past_lines: Control) -> void:
-	past_lines.add_child(Ui.label(Ui.caps("Seasons so far"), UiTheme.CAPTION))
+	past_lines.add_child(Ui.label("Seasons so far", UiTheme.CAPTION))
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.add_theme_constant_override(&"h_separation", 18)
@@ -139,7 +133,7 @@ func _fill_past(past_lines: Control) -> void:
 	past_lines.add_child(grid)
 	var titles: PackedStringArray = ["", "Champions", "Cup winners", "Your team"]
 	for title in titles:
-		grid.add_child(Ui.label(Ui.caps(title), UiTheme.SMALL))
+		grid.add_child(Ui.label(title, UiTheme.SMALL))
 	for line in history_lines:
 		for column in line.size():
 			var cell := Ui.label(line[column], UiTheme.SMALL)
@@ -225,7 +219,7 @@ func _add_card(row: Control, caption: String, team: TeamData, title: String,
 	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	texts.alignment = BoxContainer.ALIGNMENT_CENTER
 	line.add_child(texts)
-	var heading_label := Ui.label(Ui.caps(caption), UiTheme.CAPTION)
+	var heading_label := Ui.label(caption, UiTheme.CAPTION)
 	heading_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	texts.add_child(heading_label)
 	texts.add_child(FitLabel.new(title, 24))

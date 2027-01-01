@@ -241,8 +241,7 @@ func _link_focus() -> void:
 	chain.assign(entries)
 	chain.append(leave)
 	Ui.link_column(chain)
-	var buttons: Array[Control] = [leave, create]
-	Ui.link_row(buttons)
+	link_footer(entries.back(), edit)
 	Ui.link(create, SIDE_TOP, entries.back())
 	Ui.link(create, SIDE_BOTTOM, entries[0])
 	var actions: Array[Control] = [edit, copy, delete]
@@ -253,10 +252,8 @@ func _link_focus() -> void:
 	for entry in entries:
 		Ui.link(entry, SIDE_RIGHT, edit)
 		Ui.link(entry, SIDE_LEFT, entry)
-	var order: Array[Control] = [leave, create, edit, copy, delete]
-	for i in order.size() - 1:
-		order[i].focus_next = order[i].get_path_to(order[i + 1])
-		order[i + 1].focus_previous = order[i + 1].get_path_to(order[i])
+	for i in actions.size() - 1:
+		actions[i].focus_next = actions[i].get_path_to(actions[i + 1])
+		actions[i + 1].focus_previous = actions[i + 1].get_path_to(actions[i])
 	delete.focus_next = delete.get_path_to(entries[0])
-	leave.focus_previous = leave.get_path_to(entries.back())
 	entries[0].focus_previous = entries[0].get_path_to(delete)

@@ -534,7 +534,7 @@ func test_a_new_season_is_set_up_and_saved() -> void:
 	check(screen.board.tiles.size() == 32 and screen.board.captions.size() == 4,
 			"all thirty-two teams, in their four divisions")
 	for i in screen.board.captions.size():
-		check(screen.board.captions[i].text == Season.DIVISION_NAMES[i].to_upper(),
+		check(screen.board.captions[i].text == Season.DIVISION_NAMES[i],
 				"which are named (%s)" % screen.board.captions[i].text)
 	check(screen.first_focus() == screen.board.tiles[0] and screen.chosen_team() != null,
 			"the focus starts on the team that is picked")
@@ -544,7 +544,7 @@ func test_a_new_season_is_set_up_and_saved() -> void:
 	check(screen.chosen_team() == tile.team and screen.board.picked().size() == 1,
 			"pressing a team picks it and lets go of the other")
 	check(screen.card.title.text == tile.team.name
-			and screen.card.tag.text == "YOUR TEAM  ·  FIRST DIVISION",
+			and screen.card.tag.text == "Your team  ·  First Division",
 			"the card shows it and where it starts (%s)" % screen.card.tag.text)
 	screen.half.step(-1)
 	check(screen.level.index == QuickMatchScreen.NORMAL_LEVEL, "the computer starts out normal")
@@ -690,23 +690,20 @@ func test_the_hub_shows_the_next_match() -> void:
 		check(hub.step() == SeasonHubScreen.Step.PLAY and hub.play.text == "Play match"
 				and hub.quick.visible, "matchday %d: it can be played, or given a quick result"
 				% day)
-		check(hub.next_title.text == season.next_title(), "matchday %d: it says what it is (%s)"
-				% [day, hub.next_title.text])
-		check(hub.next_caption.text == "SEASON 1  ·  MATCHDAY %d OF 19" % (day + 1),
-				"matchday %d: and where in the season (%s)" % [day, hub.next_caption.text])
-		var sides: Array[String] = [fixture.home, fixture.away]
-		for side in 2:
-			var name_label: FitLabel = hub.next_sides[side][2]
-			var below: Label = hub.next_sides[side][3]
-			check(name_label.text == season.team_name(sides[side]),
-					"matchday %d: the %s team is %s" % [day, "home" if side == 0 else "away",
-					name_label.text])
-			check(below.text.begins_with("Home" if side == 0 else "Away")
-					and below.text.contains("your team") == (sides[side] == OWN),
-					"matchday %d: and it says who plays it (%s)" % [day, below.text])
-		check(season.is_cup_day(day) == hub.next_title.text.begins_with(season.cup.name),
+		check(hub.next_caption.text == "Season 1  ·  %s" % season.next_title(),
+				"matchday %d: it says what it is and in which season (%s)" % [day,
+				hub.next_caption.text])
+		check(season.is_cup_day(day) == season.next_title().begins_with(season.cup.name),
 				"matchday %d: league or cup" % day)
-		check(hub.strip.days.size() == 19 and hub.strip.days[day]["next"]
+		var at_home := fixture.home == OWN
+		check(hub.next_name.text == season.team_name(fixture.opponent_of(OWN)),
+				"matchday %d: the opponent is %s" % [day, hub.next_name.text])
+		var setup := session.make_setup()
+		check(hub.next_about.text.begins_with("At home" if at_home else "Away at ")
+				and hub.next_about.text.contains(Weather.in_words(setup.weather,
+				setup.time_of_day)), "matchday %d: and it says where and when (%s)" % [day,
+				hub.next_about.text])
+		check(hub.calendar.days.size() == 19 and hub.calendar.days[day]["next"]
 				and hub.calendar.days[day]["opponent"] == season.team_name(
 				fixture.opponent_of(OWN)), "matchday %d: the calendar points at it" % day)
 		var own_lines := 0
@@ -735,9 +732,9 @@ func test_the_hub_goes_on_without_a_match_of_ones_own() -> void:
 	var hub := _hub(found)
 	check(hub.step() == SeasonHubScreen.Step.GO_ON and hub.play.text == "Go on"
 			and not hub.quick.visible, "on a matchday without a match, the button goes on")
-	check(hub.next_note.visible and hub.next_note.text.contains("out of the Town Cup")
-			and not (hub.next_sides[0][0] as Control).visible,
-			"and the hub says why (%s)" % hub.next_note.text)
+	check(hub.next_name.text == "No match today"
+			and hub.next_about.text.contains("out of the Town Cup"),
+			"and the hub says why (%s)" % hub.next_about.text)
 	_check_walkable(hub, "the hub on a matchday without a match")
 	hub.go_on()
 	check(found.season.day == 6 and found.last_result == null, "going on plays the matchday")
@@ -846,7 +843,8 @@ func test_a_quick_result_moves_the_season_on_and_saves_it() -> void:
 		check(line["score"] != "", "%s v %s has a result" % [line["home"], line["away"]])
 	check(hub.news.plain.strip_edges() == "\n".join(session.season.news)
 			and not session.season.news.is_empty(), "and the news of the matchday")
-	check(hub.next_caption.text == "SEASON 1  ·  MATCHDAY 2 OF 19", "the next match is up")
+	check(hub.next_caption.text == "Season 1  ·  %s" % session.season.next_title(),
+			"the next match is up")
 	var read := store.load_season(TeamDatabase.new())
 	check(read != null and read.day == 1 and _text(read) == _text(session.season),
 			"and the season is saved")
@@ -1025,7 +1023,7 @@ func test_the_end_of_a_season_leads_to_the_next() -> void:
 	var hub := _hub(session)
 	check(hub.step() == SeasonHubScreen.Step.REVIEW and hub.play.text == "End of season"
 			and not hub.quick.visible, "a season that is over leads to its end")
-	check(hub.next_title.text == "The season is over" and hub.next_note.visible,
+	check(hub.next_name.text == "The season is over" and hub.next_about.text != "",
 			"and the hub says so")
 	hub.go_on()
 	var end := hub.above() as SeasonEndScreen
@@ -1071,7 +1069,7 @@ func test_the_end_of_a_season_leads_to_the_next() -> void:
 			"with the divisions as they are after going up and down")
 	check(hub.step() != SeasonHubScreen.Step.REVIEW
 			and hub.sheet() == SeasonHubScreen.Sheet.OVERVIEW
-			and hub.next_caption.text == "SEASON 2  ·  MATCHDAY 1 OF 19",
+			and hub.next_caption.text == "Season 2  ·  %s" % session.season.next_title(),
 			"and the hub shows the new season (%s)" % hub.next_caption.text)
 	check(hub.news.plain.contains("Season 2 begins")
 			and hub.news.plain.contains(end.champion_text),
@@ -1309,14 +1307,14 @@ func test_a_tie_of_a_cup_is_played_on_the_pitch() -> void:
 	check(screen.cards[0].title.text == session.cup.team_name(tie.home)
 			and screen.cards[1].title.text == session.cup.team_name(tie.away),
 			"it shows the two teams")
-	check(screen.side() == 0 and screen.cards[0].tag.text == "HOME  ·  YOU"
-			and screen.cards[1].tag.text == "AWAY  ·  COMPUTER", "the home team is offered first")
+	check(screen.side() == 0 and screen.cards[0].tag.text == "Home  ·  you"
+			and screen.cards[1].tag.text == "Away  ·  computer", "the home team is offered first")
 	screen.who.step(1)
-	check(screen.side() == 1 and screen.cards[1].tag.text == "AWAY  ·  YOU",
+	check(screen.side() == 1 and screen.cards[1].tag.text == "Away  ·  you",
 			"or the away team")
 	screen.who.step(1)
-	check(screen.side() == -1 and screen.cards[0].tag.text == "HOME  ·  COMPUTER"
-			and screen.cards[1].tag.text == "AWAY  ·  COMPUTER", "or nobody: just watching")
+	check(screen.side() == -1 and screen.cards[0].tag.text == "Home  ·  computer"
+			and screen.cards[1].tag.text == "Away  ·  computer", "or nobody: just watching")
 	Ui.wanted_scene = ""
 	screen.start()
 	var watched := session.pending

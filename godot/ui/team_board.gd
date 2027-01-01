@@ -28,7 +28,7 @@ func _init(teams: Array[TeamData] = [], groups: PackedStringArray = [], group_si
 	for i in teams.size():
 		if not groups.is_empty() and i % group_size == 0:
 			@warning_ignore("integer_division")
-			var caption := Ui.label(Ui.caps(groups[mini(i / group_size, groups.size() - 1)]),
+			var caption := Ui.label(groups[mini(i / group_size, groups.size() - 1)],
 					UiTheme.CAPTION)
 			add_child(caption)
 			captions.append(caption)

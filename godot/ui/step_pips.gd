@@ -33,6 +33,6 @@ func _draw() -> void:
 		if i < built:
 			colour = UiTheme.CHALK
 		elif i < picked:
-			colour = UiTheme.SIGNAL
+			colour = UiTheme.accent
 		draw_colored_polygon([Vector2(left + SLANT, 0.0), Vector2(left + SLANT + BLOCK, 0.0),
 				Vector2(left + BLOCK, size.y), Vector2(left, size.y)], colour)

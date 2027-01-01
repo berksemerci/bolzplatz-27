@@ -240,37 +240,24 @@ func _link_focus() -> void:
 		chain.append(begin)
 	Ui.link_column(chain)
 	Ui.close_sides(form)
-	var buttons: Array[Control] = [leave, random]
-	if resume.visible:
-		buttons.append(resume)
-	if can_begin:
-		buttons.append(begin)
-	Ui.link_row(buttons, true)
 	var on_board := board.tiles[0].focus_mode == Control.FOCUS_ALL
 	var last_row := board.last_row()
+	var buttons := link_footer(level, board.tiles[0] if on_board else teams)
 	for i in buttons.size():
 		var button := buttons[i]
-		button.focus_next = button.get_path_to(buttons[(i + 1) % buttons.size()])
-		button.focus_previous = button.get_path_to(buttons[(i + buttons.size() - 1)
-				% buttons.size()])
 		if button != begin:
 			Ui.link(button, SIDE_TOP, last_row[mini(i, last_row.size() - 1)] if on_board
 					else level)
 			Ui.link(button, SIDE_BOTTOM, button)
 	if not can_begin:
-		Ui.link(level, SIDE_BOTTOM, buttons[-1])
-		Ui.link(teams, SIDE_TOP, buttons[-1])
-	level.focus_next = level.get_path_to(leave)
-	leave.focus_previous = leave.get_path_to(level)
-	buttons[-1].focus_next = buttons[-1].get_path_to(board.tiles[0] if on_board else teams)
-	teams.focus_previous = teams.get_path_to(buttons[-1])
+		Ui.link(level, SIDE_BOTTOM, random)
+		Ui.link(teams, SIDE_TOP, random)
 	if not on_board:
 		return
 	var edge := board.right_edge()
 	for i in edge.size():
 		Ui.link(edge[i], SIDE_RIGHT, form[mini(i, form.size() - 1)])
 	for tile in last_row:
-		Ui.link(tile, SIDE_BOTTOM, leave)
-	board.tiles[0].focus_previous = board.tiles[0].get_path_to(buttons[-1])
+		Ui.link(tile, SIDE_BOTTOM, begin if can_begin else random)
 	board.tiles[-1].focus_next = board.tiles[-1].get_path_to(teams)
 	teams.focus_previous = teams.get_path_to(board.tiles[-1])

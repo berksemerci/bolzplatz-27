@@ -154,7 +154,7 @@ func _draw_list() -> void:
 		var band := Rect2(left, top + 1.0, column, line_height - 2.0)
 		if day["next"]:
 			UiDraw.plate(self, band, Color(UiTheme.CHALK, 0.16))
-			UiDraw.plate(self, band, UiTheme.CHALK, 6.0, 2.0)
+			UiDraw.plate(self, band, UiTheme.CHALK, 2.0)
 		elif i % 2 == 0:
 			UiDraw.plate(self, band, Color(UiTheme.KERB, 0.55))
 		var ink := UiTheme.CHALK if day["played"] or day["next"] else UiTheme.DUST
@@ -183,7 +183,7 @@ func _draw_list() -> void:
 		var score_left := left + column - score_width - 6.0
 		if day["outcome"] != "":
 			var badge := Rect2(left + column - 26.0, top + (line_height - 20.0) * 0.5, 20.0, 20.0)
-			UiDraw.plate(self, badge, OUTCOME_COLOURS[day["outcome"]], 4.0)
+			UiDraw.plate(self, badge, OUTCOME_COLOURS[day["outcome"]])
 			UiDraw.text(self, strong, badge, day["outcome"], 12, UiTheme.TAR,
 					HORIZONTAL_ALIGNMENT_CENTER)
 			UiDraw.text(self, strong, Rect2(score_left, top, score_width - 26.0, line_height),

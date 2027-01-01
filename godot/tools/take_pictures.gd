@@ -16,7 +16,7 @@ extends SceneTree
 const QUALITY := 0.88
 const SEED := 27
 ## Where the squad stands among the sheets of a career.
-const SQUAD_SHEET := 4
+const SQUAD_SHEET := 5
 ## The matches: which teams, by their id, where, when (a GroundData.Daytime),
 ## the seed, and after how many seconds of play the picture is taken.
 const MATCHES := {

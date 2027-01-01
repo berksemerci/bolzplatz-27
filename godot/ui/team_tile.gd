@@ -6,6 +6,8 @@ extends BaseButton
 ## its team has been picked. A low tile has the figure beside the name
 ## instead of below it.
 
+## A name has to be smaller than this on one line before it takes two.
+const LEAST_LETTERS := 13
 ## A tile lower than this puts everything side by side, and one of a large
 ## board may be as low as LEAST.
 const LOW := 58.0
@@ -54,24 +56,27 @@ func _draw() -> void:
 	if team == null:
 		return
 	var box := Rect2(Vector2.ZERO, size)
-	var lit := has_focus() or (is_hovered() and not disabled)
+	var hovered := is_hovered() and not disabled
+	var lit := has_focus() or hovered
 	var ink := UiTheme.CHALK
 	if lit:
-		UiDraw.plate(self, box.grow(2.0), UiTheme.SIGNAL, 8.0)
+		UiDraw.plate(self, box.grow(2.0) if has_focus() else box,
+				UiTheme.accent if has_focus() else UiTheme.DUST)
 		ink = UiTheme.TAR
 	elif button_pressed:
-		UiDraw.plate(self, box, UiTheme.KERB.lightened(0.12), 8.0)
-		UiDraw.plate(self, box, UiTheme.CHALK, 8.0, 2.5)
+		UiDraw.plate(self, box, UiTheme.KERB.lightened(0.12))
+		UiDraw.plate(self, box, UiTheme.CHALK, 2.5)
 	else:
-		UiDraw.plate(self, box, Color(UiTheme.KERB, 0.7), 8.0)
-		UiDraw.plate(self, box, Color(UiTheme.FENCE, 0.35), 8.0, 1.0)
+		UiDraw.plate(self, box, Color(UiTheme.KERB, 0.7))
+		UiDraw.plate(self, box, Color(UiTheme.FENCE, 0.35), 1.0)
 	var strong := UiTheme.heading_font()
 	var left := 8.0 + _kit.size.x + 7.0
 	var width := size.x - left - 7.0
 	if size.y < LOW:
 		_draw_low(strong, left, width, ink)
 		return
-	var letters := clampi(roundi(size.y * 0.2), 11, 17)
+	var letters := clampi(roundi(size.y * 0.3), LEAST_LETTERS, 16)
+	letters = UiDraw.fitted_size(strong, team.name, width, letters, LEAST_LETTERS)
 	var name_lines := _two_lines(strong, team.name, width, letters)
 	letters = UiDraw.common_size(strong, name_lines, width, letters)
 	var line_height := strong.get_height(letters) + 1.0
@@ -86,7 +91,7 @@ func _draw() -> void:
 	if button_pressed and tag != "":
 		var taken := UiDraw.width_of(strong, figure, UiTheme.SIZE_SMALL) + 6.0
 		foot = Rect2(foot.position.x + taken, foot.position.y, foot.size.x - taken, foot.size.y)
-		UiDraw.text(self, strong, foot, tag.to_upper(), UiTheme.SIZE_SMALL - 3,
+		UiDraw.text(self, strong, foot, tag, UiTheme.SIZE_SMALL - 3,
 				UiTheme.TAR if lit else UiTheme.CHALK, HORIZONTAL_ALIGNMENT_RIGHT)
 
 
@@ -96,10 +101,11 @@ func _draw_low(strong: Font, left: float, width: float, ink: Color) -> void:
 	var figure := _figure()
 	var side := 0.0
 	if tagged:
-		side = UiDraw.width_of(strong, tag.to_upper(), 10) + 5.0
+		side = UiDraw.width_of(strong, tag, 10) + 5.0
 	if figure != "":
 		side = maxf(side, UiDraw.width_of(strong, figure, UiTheme.SIZE_SMALL) + 5.0)
-	var letters := clampi(roundi(size.y * 0.3), 11, 15)
+	var letters := clampi(roundi(size.y * 0.42), LEAST_LETTERS, 16)
+	letters = UiDraw.fitted_size(strong, team.name, width - side, letters, LEAST_LETTERS)
 	var name_lines := _two_lines(strong, team.name, width - side, letters)
 	letters = UiDraw.common_size(strong, name_lines, width - side, letters)
 	var line_height := minf(strong.get_height(letters), (size.y - 4.0) / name_lines.size())
@@ -115,7 +121,7 @@ func _draw_low(strong: Font, left: float, width: float, ink: Color) -> void:
 				HORIZONTAL_ALIGNMENT_RIGHT)
 		column.position.y += column.size.y
 	if tagged:
-		UiDraw.text(self, strong, column, tag.to_upper(), 10, ink, HORIZONTAL_ALIGNMENT_RIGHT)
+		UiDraw.text(self, strong, column, tag, 10, ink, HORIZONTAL_ALIGNMENT_RIGHT)
 
 
 func _figure() -> String:

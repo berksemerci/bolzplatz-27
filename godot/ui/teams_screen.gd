@@ -188,7 +188,7 @@ func _fill() -> void:
 	var of_the_game: Array[TeamData] = []
 	for team in database.teams:
 		(own if is_own(team) else of_the_game).append(team)
-	_list.add_child(Ui.label(Ui.caps("Your teams"), UiTheme.CAPTION))
+	_list.add_child(Ui.label("Your teams", UiTheme.CAPTION))
 	if own.is_empty():
 		_list.add_child(Ui.paragraph("None yet. Make a new one, or copy a team of the game.",
 				UiTheme.SMALL))
@@ -203,7 +203,7 @@ func _fill() -> void:
 		_add_row(team, note)
 	refused = EditorParts.refused_note(database.refused)
 	_list.add_child(refused)
-	var caption := Ui.label(Ui.caps("Teams of the game"), UiTheme.CAPTION)
+	var caption := Ui.label("Teams of the game", UiTheme.CAPTION)
 	caption.custom_minimum_size.y = 30.0
 	caption.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	_list.add_child(caption)
@@ -267,20 +267,11 @@ func _on_delete_answered(index: int, id: String) -> void:
 func _link_focus() -> void:
 	var chain: Array[Control] = []
 	chain.append_array(rows)
-	chain.append(leave)
+	chain.append(new_button)
 	Ui.link_column(chain)
-	var buttons: Array[Control] = [leave, open_button, copy_button, delete_button, new_button]
-	Ui.link_row(buttons, true)
-	var first: Control = chain[0]
-	for i in buttons.size():
-		var button := buttons[i]
+	for button in link_footer() if rows.is_empty() else link_footer(rows[-1], rows[0]):
 		Ui.link(button, SIDE_TOP, chain[-2] if chain.size() > 1 else button)
-		Ui.link(button, SIDE_BOTTOM, first)
-		button.focus_next = button.get_path_to(buttons[i + 1] if i + 1 < buttons.size()
-				else first)
-		if i > 0:
-			button.focus_previous = button.get_path_to(buttons[i - 1])
-	first.focus_previous = first.get_path_to(new_button)
+		Ui.link(button, SIDE_BOTTOM, chain[0])
 	for row in rows:
 		Ui.link(row, SIDE_RIGHT, open_button)
 		Ui.link(row, SIDE_LEFT, row)

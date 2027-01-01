@@ -37,9 +37,15 @@ func _init() -> void:
 ## Shows the table of a league as it stands. The first `up` places are marked
 ## as going up, the last `down` as going down.
 func show_league(league: League, own_id := "", up := 0, down := 0) -> void:
-	lines.clear()
+	lines = lines_of(league, own_id, up, down)
 	goes_up = up
 	goes_down = down
+	queue_redraw()
+
+
+## What the lines say about a league, see `lines`.
+static func lines_of(league: League, own_id := "", up := 0, down := 0) -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
 	var table: Array[League.Row] = []
 	if league != null:
 		table = league.table()
@@ -51,14 +57,14 @@ func show_league(league: League, own_id := "", up := 0, down := 0) -> void:
 		elif row.position > table.size() - down:
 			moves = -1
 		var difference := row.goal_difference()
-		lines.append({"place": row.position, "team_id": row.team_id,
+		found.append({"place": row.position, "team_id": row.team_id,
 				"name": team.name if team != null else row.team_id,
 				"shirt": team.shirt if team != null else UiTheme.FENCE,
 				"figures": PackedStringArray([str(row.played), str(row.won), str(row.drawn),
 						str(row.lost), "%d:%d" % [row.goals_for, row.goals_against],
 						"%+d" % difference if difference != 0 else "0", str(row.points())]),
 				"own": own_id != "" and row.team_id == own_id, "moves": moves})
-	queue_redraw()
+	return found
 
 
 func _draw() -> void:
@@ -86,7 +92,7 @@ func _draw() -> void:
 		UiDraw.text(self, strong, Rect2(x, 0.0, widths[i], line_height), HEADINGS[i],
 				UiTheme.SIZE_SMALL - 1, UiTheme.DUST, HORIZONTAL_ALIGNMENT_CENTER)
 		x += widths[i]
-	UiDraw.text(self, strong, Rect2(name_left, 0.0, name_width, line_height), "TEAM",
+	UiDraw.text(self, strong, Rect2(name_left, 0.0, name_width, line_height), "Team",
 			UiTheme.SIZE_SMALL - 1, UiTheme.DUST)
 	for i in lines.size():
 		var line := lines[i]

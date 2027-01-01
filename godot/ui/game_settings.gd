@@ -39,6 +39,8 @@ func _init() -> void:
 	declare_choice("display", "vsync", true, [false, true])
 	declare_choice("display", "max_fps", 0, FPS_CAPS)
 	declare_choice("display", "ui_scale", 1.0, UI_SCALES)
+	# Whether the scene behind the menus moves, or is a picture of it.
+	declare_choice("display", "live_menus", true, [false, true])
 	for volume in VOLUMES:
 		declare("sound", volume, 1.0, 0.0, 1.0)
 	# Where the last network match was joined, to offer it again.

@@ -269,7 +269,7 @@ func _add_caption(text: String) -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 4.0
 	_form.add_child(gap)
-	_caption = Ui.label(Ui.caps(text), UiTheme.CAPTION)
+	_caption = Ui.label(text, UiTheme.CAPTION)
 	_form.add_child(_caption)
 
 
@@ -424,15 +424,8 @@ func _link_focus() -> void:
 	chain.append_array(_chain)
 	chain.append(save)
 	Ui.link_column(chain)
-	var buttons: Array[Control] = [leave, random, delete, save]
-	Ui.link_row(buttons)
 	var last: Control = _chain.back()
-	for button in buttons:
+	for button in link_footer(last, _chain[0]):
 		Ui.link(button, SIDE_TOP, last)
 		Ui.link(button, SIDE_BOTTOM, _chain[0])
-	for i in buttons.size() - 1:
-		buttons[i].focus_next = buttons[i].get_path_to(buttons[i + 1])
-		buttons[i + 1].focus_previous = buttons[i + 1].get_path_to(buttons[i])
-	last.focus_next = last.get_path_to(leave)
-	leave.focus_previous = leave.get_path_to(last)
 	Ui.close_sides(_chain)

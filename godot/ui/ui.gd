@@ -57,6 +57,7 @@ static var _left_sim: MatchSim
 static var _casual_setup: MatchSetup
 ## Where the match that was started last comes back to.
 static var _return_scene := RESULT
+static var _opening: StageShot
 static var _spare_teams: TeamDatabase
 static var _spare_grounds: GroundDatabase
 
@@ -171,6 +172,24 @@ static func game() -> Node:
 	return host.get_node_or_null(^"/root/Game")
 
 
+## The live scene behind the screens, or null where there is none, as in the
+## tests.
+static func stage() -> MenuStage:
+	return host.get(&"stage") if host != null and host.is_inside_tree() else null
+
+
+## What the menus open with: two teams of the game at the ground of one of them.
+## It is another one every time the game is started.
+static func opening_shot() -> StageShot:
+	if _opening == null:
+		var built_in := TeamDatabase.built_in_teams()
+		var home := built_in[randi() % built_in.size()]
+		var ground := grounds().find(home.ground)
+		var away := built_in[(built_in.find(home) + 1) % built_in.size()]
+		_opening = StageShot.run(home, away, ground if ground != null else GroundData.new())
+	return _opening
+
+
 ## The teams there are to play with.
 static func teams() -> TeamDatabase:
 	var running := game()
@@ -206,13 +225,6 @@ static func focus(control: Control) -> void:
 	control.grab_focus()
 	if host != null:
 		host.quiet = false
-
-
-## Capital letters, the same on every machine. (A label that is asked to
-## show its text in capitals follows the language of the system, and in
-## some languages the capital of "i" is not "I".)
-static func caps(text: String) -> String:
-	return text.to_upper()
 
 
 static func label(text: String, kind := &"") -> Label:

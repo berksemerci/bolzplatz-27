@@ -51,7 +51,7 @@ func _init(shown: CareerSession = null) -> void:
 	_left.add_child(card)
 	_target = Ui.column(2)
 	card.add_child(_target)
-	_target.add_child(Ui.label(Ui.caps("Target of the season"), UiTheme.CAPTION))
+	_target.add_child(Ui.label("Target of the season", UiTheme.CAPTION))
 	target_title = FitLabel.new("", 24)
 	_target.add_child(target_title)
 	standing = Ui.label("", UiTheme.STRONG)
@@ -65,12 +65,11 @@ func _init(shown: CareerSession = null) -> void:
 	_left.add_child(slab)
 	_won = Ui.column(3)
 	slab.add_child(_won)
-	_won.add_child(Ui.label(Ui.caps("Honours"), UiTheme.CAPTION))
+	_won.add_child(Ui.label("Honours", UiTheme.CAPTION))
 	for i in Season.DIVISION_NAMES.size() + 4:
 		_add_honour(_won)
 	_form = Ui.column(4)
-	_left.add_child(_form)
-	_form_caption = Ui.label(Ui.caps("Your matches on the pitch"), UiTheme.CAPTION)
+	_form_caption = Ui.label("Your matches on the pitch", UiTheme.CAPTION)
 	_form.add_child(_form_caption)
 	half = UiChooser.new(QuickMatchScreen.HALF_NAMES, 0, 176.0)
 	level = UiChooser.new(QuickMatchScreen.LEVEL_NAMES, 0, 176.0)
@@ -82,8 +81,12 @@ func _init(shown: CareerSession = null) -> void:
 		_form.add_child(UiRow.new("Half length" if chooser == half else "Computer", chooser))
 	var lists := PanelContainer.new()
 	lists.theme_type_variation = UiTheme.SLAB
-	lists.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	halves.add_child(lists)
+	lists.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var right := Ui.column(10)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	halves.add_child(right)
+	right.add_child(lists)
+	right.add_child(_form)
 	var list := Ui.column(6)
 	lists.add_child(list)
 	which = UiChooser.new(PackedStringArray([SCORERS, APPEARANCES]), 0, 300.0)

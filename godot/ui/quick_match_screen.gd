@@ -64,6 +64,7 @@ var _rows: Array[UiRow] = []
 func _init() -> void:
 	super()
 	heading = "Quick match"
+	shade = UiBackdrop.Shade.SIDE
 
 
 func build() -> void:
@@ -93,18 +94,13 @@ func build() -> void:
 	half.around = false
 	decider = UiChooser.new(DECIDER_NAMES, remembered.get("decider", 0), 210.0)
 
-	# A little above the middle of the room there is, whatever its height.
-	var above := Ui.spring()
-	above.size_flags_stretch_ratio = 0.35
-	body.add_child(above)
 	var halves := Ui.row(28)
+	halves.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(halves)
-	var below := Ui.spring()
-	below.size_flags_stretch_ratio = 0.65
-	body.add_child(below)
 	_form = Ui.column(8)
 	_form.custom_minimum_size.x = 372.0
 	_form.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_form.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_form.size_flags_stretch_ratio = 0.72
 	halves.add_child(_form)
 	_rows = [
@@ -119,10 +115,10 @@ func build() -> void:
 		_form.add_child(line)
 	var pair := Ui.row(14)
 	pair.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pair.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	pair.size_flags_vertical = Control.SIZE_SHRINK_END
 	halves.add_child(pair)
 	for team in 2:
-		cards.append(TeamCard.new())
+		cards.append(TeamCard.new(true))
 		pair.add_child(cards[team])
 
 	var leave := add_footer_button("Back", back)
@@ -138,17 +134,7 @@ func build() -> void:
 	var chain: Array[Control] = [home, away, ground, daytime, who, level, half, decider,
 			kick_off]
 	Ui.link_column(chain)
-	var buttons: Array[Control] = [leave, random, kick_off]
-	Ui.link_row(buttons)
-	for button in buttons:
-		Ui.link(button, SIDE_TOP, decider)
-		Ui.link(button, SIDE_BOTTOM, home)
-	leave.focus_next = leave.get_path_to(random)
-	random.focus_next = random.get_path_to(kick_off)
-	random.focus_previous = random.get_path_to(leave)
-	leave.focus_previous = leave.get_path_to(decider)
-	kick_off.focus_previous = kick_off.get_path_to(random)
-	decider.focus_next = decider.get_path_to(leave)
+	_link_buttons()
 	Ui.close_sides(choosers)
 	_build_sides()
 	_refresh()
@@ -156,6 +142,15 @@ func build() -> void:
 
 func first_focus() -> Control:
 	return kick_off
+
+
+## The captains where the match will be. Of a ground that is drawn nobody
+## knows yet which one it is.
+func scene_behind() -> StageShot:
+	var setup := make_setup()
+	if _ground_key() == RANDOM_GROUND:
+		setup.ground = null
+	return StageShot.duel(setup, setup.place(grounds), setup.time_of_day)
 
 
 ## Where room is short, the lines move closer together.
@@ -270,6 +265,7 @@ func _refresh() -> void:
 			"ground": _ground_key(), "time": daytime.index, "who": who.index,
 			"level": level.index, "half": half.index, "decider": decider.index,
 			"sides": sides.duplicate()}
+	update_scene()
 
 
 ## Adds what it takes to pick a side for each of up to four people: the
@@ -284,15 +280,13 @@ func _build_sides() -> void:
 			sides[index] = clampi(int(kept[index]), -1, 1)
 	scheme.devices_changed.connect(_refresh)
 	pick_sides = add_footer_button("Pick sides", open_sides)
-	for side: Side in [SIDE_TOP, SIDE_BOTTOM]:
-		Ui.link(pick_sides, side, random.get_node(random.get_focus_neighbor(side)))
-	var before := random
-	for button: Button in [pick_sides, kick_off]:
-		Ui.link(before, SIDE_RIGHT, button)
-		Ui.link(button, SIDE_LEFT, before)
-		before.focus_next = before.get_path_to(button)
-		button.focus_previous = button.get_path_to(before)
-		before = button
+	_link_buttons()
+
+
+func _link_buttons() -> void:
+	for button in link_footer(decider, home):
+		Ui.link(button, SIDE_TOP, decider)
+		Ui.link(button, SIDE_BOTTOM, home)
 
 
 func _team_index(id: String, fallback: int) -> int:

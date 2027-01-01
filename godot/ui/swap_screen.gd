@@ -43,7 +43,7 @@ func _init(of: CareerSession = null) -> void:
 
 func build() -> void:
 	var career := session.career
-	hint.text = "Enter or A on a player: ask for him"
+	hint.text = "Enter or A: ask for him"
 	add_child(PadRepeat.new())
 	_mouse = MouseWatch.new()
 	add_child(_mouse)
@@ -220,15 +220,6 @@ func _link_focus() -> void:
 	for row in rows:
 		Ui.link(row, SIDE_LEFT, row)
 		Ui.link(row, SIDE_RIGHT, last)
-	var buttons: Array[Control] = [leave]
-	if last == ask:
-		buttons.append(ask)
-	Ui.link_row(buttons, true)
-	for button in buttons:
+	for button in link_footer(chain[-2], mine):
 		Ui.link(button, SIDE_TOP, chain[-2])
 		Ui.link(button, SIDE_BOTTOM, mine)
-	if last == ask:
-		chain[-2].focus_next = chain[-2].get_path_to(leave)
-		leave.focus_previous = leave.get_path_to(chain[-2])
-		leave.focus_next = leave.get_path_to(ask)
-		ask.focus_previous = ask.get_path_to(leave)

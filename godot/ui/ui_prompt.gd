@@ -81,7 +81,7 @@ func _gui_input(event: InputEvent) -> void:
 ## focus stays where it is.
 func open(heading: String, sentence: String, small_print := "",
 		offered: Array[Control] = [], focused: Control = null) -> void:
-	title.text = Ui.caps(heading)
+	title.text = heading
 	say(sentence, small_print)
 	for old in choices:
 		_list.remove_child(old)

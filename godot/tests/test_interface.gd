@@ -297,24 +297,25 @@ func test_the_keyboard_passes_over_what_is_switched_off() -> void:
 func test_the_main_menu_is_built_from_its_list() -> void:
 	var menu := MainMenu.new()
 	var expected: Array[String] = []
-	for entry in menu.entries:
+	for entry in menu.entries + menu.small_entries:
 		expected.append(entry[0])
-	menu.entries.insert(1, ["Somewhere", "res://ui/somewhere.tscn"])
+	menu.entries.insert(1, ["Somewhere", "res://ui/somewhere.tscn", "Nobody has been there"])
 	expected.insert(1, "Somewhere")
 	menu.ensure_built()
 	var names: Array[String] = []
 	for control in Ui.focusable(menu):
 		names.append((control as Button).text)
-	check(names == expected and names[0] == "Quick match" and names[-1] == "Quit",
+	check(names == expected and names[0] == "Career" and names[-1] == "Quit",
 			"one line more in the list is one entry more (%s)" % [names])
-	check(menu.first_focus() == menu.entry_button("Quick match"), "the focus starts at the top")
+	check(menu.first_focus() == menu.entry_button("Career"), "the focus starts at the top")
 	check(_stranded(menu).is_empty(), "the new entry can be reached")
-	var rows := ceili(names.size() / 2.0)
-	var top := menu.entry_button(names[0])
-	var beside := menu.entry_button(names[rows])
-	check(top.get_node(top.focus_neighbor_right) == beside
-			and beside.get_node(beside.focus_neighbor_left) == top,
-			"a long menu has two columns, and right and left lead across")
+	var last := menu.entry_button("Network match")
+	var teams := menu.entry_button("Teams")
+	check(last.get_node(last.focus_neighbor_bottom) == teams
+			and teams.get_node(teams.focus_neighbor_top) == last,
+			"down from the last large word are the small ones, and up leads back")
+	check(teams.get_node(teams.focus_neighbor_right) == menu.entry_button("Grounds"),
+			"which stand side by side")
 	Ui.wanted_scene = ""
 	menu.entry_button("Somewhere").pressed.emit()
 	check(Ui.wanted_scene == "res://ui/somewhere.tscn", "an entry with a scene leads there")
@@ -958,7 +959,7 @@ func test_the_settings_screen_changes_the_settings() -> void:
 			"there is a tab for the display, one for sound and one for the controls")
 	check(screen.tabs.get_tab_count() == names.size(), "each of them is shown")
 	var display := screen.pages[0]
-	check(display.controls.size() == 4, "the display tab has four settings")
+	check(display.controls.size() == 5, "the display tab has five settings")
 	(display.controls[0] as CheckButton).button_pressed = true
 	check(settings.value("display", "fullscreen") == true, "the first switch is full screen")
 	(display.controls[1] as CheckButton).button_pressed = false
@@ -967,6 +968,9 @@ func test_the_settings_screen_changes_the_settings() -> void:
 	check(settings.value("display", "max_fps") == 60, "the frame rate goes up in steps")
 	(display.controls[3] as UiChooser).step(1)
 	check(is_equal_approx(settings.value("display", "ui_scale"), 1.1), "and so does the size")
+	(display.controls[4] as CheckButton).button_pressed = false
+	check(settings.value("display", "live_menus") == false,
+			"the last is the live scene behind the menus")
 	settings.set_value("display", "max_fps", 240)
 	check((display.controls[2] as UiChooser).text() == "240",
 			"a setting changed elsewhere shows in its control")
@@ -1144,19 +1148,19 @@ func test_the_colours_can_be_read() -> void:
 	check(_contrast(UiTheme.CHALK, UiTheme.KERB) >= 7.0, "chalk on a button")
 	check(_contrast(UiTheme.DUST, UiTheme.ASPHALT) >= 4.5, "small print on asphalt")
 	check(_contrast(UiTheme.DUST, UiTheme.KERB) >= 4.5, "small print on a card")
-	check(_contrast(UiTheme.TAR, UiTheme.SIGNAL) >= 7.0, "the text of whatever has the focus")
-	check(_contrast(UiTheme.SIGNAL, UiTheme.ASPHALT) >= 7.0, "the focus against the ground")
-	check(_contrast(UiTheme.SIGNAL, UiTheme.KERB) >= 4.5, "the focus against what has none")
+	check(_contrast(UiTheme.TAR, UiTheme.accent) >= 7.0, "the text of whatever has the focus")
+	check(_contrast(UiTheme.accent, UiTheme.ASPHALT) >= 7.0, "the focus against the ground")
+	check(_contrast(UiTheme.accent, UiTheme.KERB) >= 4.5, "the focus against what has none")
 	check(_contrast(UiTheme.TAR, UiTheme.CHALK) >= 7.0, "the main button")
 	var theme := UiTheme.build()
 	var lit := theme.get_stylebox(&"focus", &"Button") as StyleBoxFlat
 	var plain := theme.get_stylebox(&"normal", &"Button") as StyleBoxFlat
-	check(lit != null and lit.draw_center and lit.bg_color == UiTheme.SIGNAL,
+	check(lit != null and lit.draw_center and lit.bg_color == UiTheme.accent,
 			"a button with the focus is filled with the loud colour")
 	check(lit.bg_color != plain.bg_color and theme.get_color(&"font_focus_color", &"Button")
 			!= theme.get_color(&"font_color", &"Button"), "and its text changes with it")
 	var row := theme.get_stylebox(&"panel", UiTheme.ROW_FOCUS) as StyleBoxFlat
-	check(row.border_color == UiTheme.SIGNAL and row.border_width_left >= 6,
+	check(row.border_color == UiTheme.accent and row.border_width_left >= 6,
 			"a line of a form with the focus is framed in it")
 
 
