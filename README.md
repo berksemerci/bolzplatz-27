@@ -20,7 +20,7 @@ endorsed by Xenoage Software.
 
 ## The game
 
-Five against five in a cage: small pitch, no offside, kick-ins instead of
+Six against six in a cage: small pitch, no offside, kick-ins instead of
 throw-ins, a referee who does not see everything.
 
 - **Matches** against the computer at five levels, with up to four people on
@@ -29,6 +29,8 @@ throw-ins, a referee who does not see everything.
   on bare earth with rubbish bins for goals. Win, and the money builds the
   place up step by step: posts and nets, turf, a fence, stands, floodlights.
 - **Season and cup** with thirty-two invented teams.
+- **Three formations**: a midfielder between defence and attack, a third
+  defender, or a third forward.
 - **Your own teams and grounds**: an editor for teams, their kits and players,
   and one for the place they play at.
 - **Keyboard, gamepad and mouse** throughout; every key can be changed.

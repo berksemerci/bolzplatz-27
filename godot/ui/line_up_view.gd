@@ -1,22 +1,27 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 class_name LineUpView
 extends Control
-## Draws the five who start on a small pitch, seen from above and attacking
+## Draws the six who start on a small pitch, seen from above and attacking
 ## upwards: each at his place with his shirt, his number and his name, and
 ## below it how good he is there. A player who is out of his position has his
 ## rating in red.
 
-## Where the five stand, in the order of PlayerSim.Role, as shares of the
-## pitch from its top left corner.
-const PLACES: Array[Vector2] = [
-	Vector2(0.5, 0.815), Vector2(0.24, 0.58), Vector2(0.76, 0.58),
-	Vector2(0.28, 0.22), Vector2(0.72, 0.22)]
+## Where the six stand in every formation, by slot, as shares of the pitch from
+## its top left corner.
+const PLACES: Array[Array] = [
+	[Vector2(0.5, 0.79), Vector2(0.24, 0.6), Vector2(0.76, 0.6),
+	Vector2(0.5, 0.395), Vector2(0.26, 0.18), Vector2(0.74, 0.18)],
+	[Vector2(0.5, 0.79), Vector2(0.22, 0.47), Vector2(0.78, 0.47),
+	Vector2(0.5, 0.54), Vector2(0.28, 0.19), Vector2(0.72, 0.19)],
+	[Vector2(0.5, 0.79), Vector2(0.26, 0.56), Vector2(0.74, 0.56),
+	Vector2(0.5, 0.165), Vector2(0.22, 0.27), Vector2(0.78, 0.27)]]
 ## A pitch is no wider than this share of its length.
 const SHAPE := 0.86
 
-## The five, each with "name", "number", "rating" (at the place he has),
+## The six, each with "name", "number", "rating" (at the place he has),
 ## "in_place" (true if it is his own position) and "keeper".
-var five: Array[Dictionary] = []
+var six: Array[Dictionary] = []
+var formation := Formation.Kind.TWO_ONE_TWO
 ## The place that is marked, or -1.
 var marked := -1:
 	set(value):
@@ -32,15 +37,17 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-## Shows the first five of a squad in the kit of their team, as
-## KitPalette.kit_of() gives it.
-func show_five(squad: Array[CareerPlayer], colours: Dictionary) -> void:
+## Shows the first six of a squad in a formation and in the kit of their
+## team, as KitPalette.kit_of() gives it.
+func show_six(squad: Array[CareerPlayer], colours: Dictionary,
+		kind := Formation.Kind.TWO_ONE_TWO) -> void:
 	kit = colours
-	five.clear()
-	for place in mini(squad.size(), PLACES.size()):
+	formation = kind
+	six.clear()
+	for place in mini(squad.size(), MatchSim.TEAM_SIZE):
 		var member := squad[place]
-		var role := place as PlayerSim.Role
-		five.append({"name": _short_name(member.data.name), "number": member.data.number,
+		var role := Formation.role_at(formation, place)
+		six.append({"name": _short_name(member.data.name), "number": member.data.number,
 				"rating": member.data.rating_as(role),
 				"in_place": CareerPlayer.group_of(role) == member.group(),
 				"keeper": place == PlayerSim.Role.KEEPER})
@@ -55,12 +62,12 @@ func _draw() -> void:
 	var shirt_height := clampf(size.y * 0.115, 26.0, 46.0)
 	var letters := 15 if size.y > 330.0 else 13
 	var names := PackedStringArray()
-	for one in five:
+	for one in six:
 		names.append(one["name"])
 	letters = UiDraw.common_size(strong, names, pitch.size.x * 0.46, letters)
-	for place in five.size():
-		var one := five[place]
-		var at := pitch.position + PLACES[place] * pitch.size
+	for place in six.size():
+		var one := six[place]
+		var at := pitch.position + (PLACES[formation][place] as Vector2) * pitch.size
 		var colour: Color = kit.get("keeper_shirt" if one["keeper"] else "shirt", UiTheme.DUST)
 		if place == marked:
 			UiDraw.plate(self, Rect2(at.x - pitch.size.x * 0.23, at.y - shirt_height * 0.62,

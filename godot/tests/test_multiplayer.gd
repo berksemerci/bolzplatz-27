@@ -20,9 +20,9 @@ const ROUNDING := 1e-4
 ## meant to alter how a match plays has to record them anew: the test prints
 ## what it got.
 const RECORDED := {
-	"nobody": ["72bb49e84e50eaea", "84bb5eed70e7a421", "3d8244d5325fabea"],
-	"one": ["c72660886762990d", "014b5bdfe9335bb7", "2155c75b0e960f1f"],
-	"one each": ["3499ec99d6a8b56b", "023f2894921a2f29", "0fc25989fe4c012b"],
+	"nobody": ["9f4196aad09b36a1", "b6d38a8dc2163d2d", "05c00b905aebbe50"],
+	"one": ["b229b6afd213723c", "40bed9ab5d41bea6", "a7feba94b75417b6"],
+	"one each": ["b50057356be565a2", "139861cb32f13ff6", "9d086d5cb64de3af"],
 }
 
 const GAMEPAD_GUID := "03000000c82d00000161000000010000"
@@ -151,13 +151,14 @@ func _still_match() -> MatchSim:
 	sim.phase = MatchSim.Phase.IN_PLAY
 	sim.restart_ready = false
 	var places: Array[Vector3] = [Vector3(-19.0, 0.0, 0.0), Vector3(-10.0, 0.0, -4.0),
-			Vector3(-10.0, 0.0, 4.0), Vector3(-2.0, 0.0, -5.0), Vector3(-2.0, 0.0, 5.0)]
+			Vector3(-10.0, 0.0, 4.0), Vector3(-13.0, 0.0, 0.0),
+			Vector3(-2.0, 0.0, -5.0), Vector3(-2.0, 0.0, 5.0)]
 	for p in sim.players:
 		p.auto_move = false
 		p.frozen = true
 		p.velocity = Vector3.ZERO
 		p.heading = Vector3.RIGHT
-		p.position = places[p.role] if p.team == 0 else Vector3(14.0 + p.role, 0.0, 9.0)
+		p.position = places[p.slot] if p.team == 0 else Vector3(14.0 + p.slot, 0.0, 9.0)
 	sim.ball.place(Vector3(8.0, 0.0, -8.0))
 	return sim
 
@@ -238,18 +239,18 @@ func test_people_of_one_team_sit_on_different_players() -> void:
 	check(sim.human_player[0] == sim.restart_taker and sim.person_player(0, 0) == sim.restart_taker,
 			"the first person of the team that kicks off takes the kick-off")
 	sim.set_person(0, 1, true)
-	check(sim.person_player(0, 1) == 4, "the second gets the other forward")
+	check(sim.person_player(0, 1) == 5, "the second gets the other forward")
 	check(sim.human_team[0] and sim.has_person(0, 1) and not sim.has_person(0, 2)
 			and sim.people_count(0) == 2, "two people play for the team")
 	sim.set_person(0, 2, true)
 	sim.set_person(0, 3, true)
-	check(_steered(sim, 0) == [3, 4, 2, 1], "four people steer the four outfield players")
-	check(sim.seat_of(0) < 0 and sim.seat_of(2) == 2, "and nobody the goalkeeper")
+	check(_steered(sim, 0) == [4, 5, 3, 2], "four people steer all but one of the outfield players")
+	check(sim.seat_of(0) < 0 and sim.seat_of(3) == 2, "and nobody the goalkeeper")
 	check(_seating_problem(sim) == "", "all is in order: %s" % _seating_problem(sim))
 	check(sim.people_count(1) == 0 and sim.first_person_to_ball(1) < 0,
 			"the other team is still the computer's")
 	sim.set_person(1, 2, true)
-	check(not sim.human_team[1] and sim.human_player[1] < 0 and sim.person_player(1, 2) == 8,
+	check(not sim.human_team[1] and sim.human_player[1] < 0 and sim.person_player(1, 2) == 10,
 			"a team can have a second person without a first")
 
 
@@ -257,12 +258,12 @@ func test_a_pass_to_a_team_mates_player_stays_with_him() -> void:
 	var sim := _still_match()
 	sim.set_human(0, true)
 	sim.set_person(0, 1, true)
-	check(_steered(sim, 0) == [3, 4, -1, -1], "two people steer the two forwards")
-	_pass(sim, 3, 4)
-	check(sim.pass_receiver == 4 and sim.passes[0] == 1, "one passes to the other's player")
-	check(_steered(sim, 0) == [3, 4, -1, -1], "and both keep the player they had")
-	_pass(sim, 4, 3)
-	check(_steered(sim, 0) == [3, 4, -1, -1], "also the other way round")
+	check(_steered(sim, 0) == [4, 5, -1, -1], "two people steer the two forwards")
+	_pass(sim, 4, 5)
+	check(sim.pass_receiver == 5 and sim.passes[0] == 1, "one passes to the other's player")
+	check(_steered(sim, 0) == [4, 5, -1, -1], "and both keep the player they had")
+	_pass(sim, 5, 4)
+	check(_steered(sim, 0) == [4, 5, -1, -1], "also the other way round")
 
 
 func test_a_pass_to_a_free_player_goes_to_the_person_who_passed() -> void:
@@ -270,14 +271,14 @@ func test_a_pass_to_a_free_player_goes_to_the_person_who_passed() -> void:
 	sim.set_human(0, true)
 	sim.set_person(0, 1, true)
 	sim.players[1].request_action(PlayerCommand.Action.SHOOT, 0.5, Vector3.ZERO, -1)
-	_pass(sim, 3, 1)
+	_pass(sim, 4, 1)
 	check(sim.pass_receiver == 1, "the first person passes to a player nobody steers")
-	check(_steered(sim, 0) == [1, 4, -1, -1], "and steers him from then on; the other stays")
+	check(_steered(sim, 0) == [1, 5, -1, -1], "and steers him from then on; the other stays")
 	check(sim.players[1].pending_action == PlayerCommand.Action.NONE,
 			"what the computer had asked of that player is dropped")
-	check(sim.seat_of(3) < 0, "the player he left is the computer's")
-	_pass(sim, 4, 3)
-	check(_steered(sim, 0) == [1, 3, -1, -1], "the second person follows his own pass as well")
+	check(sim.seat_of(4) < 0, "the player he left is the computer's")
+	_pass(sim, 5, 4)
+	check(_steered(sim, 0) == [1, 4, -1, -1], "the second person follows his own pass as well")
 
 
 func test_a_free_player_on_the_ball_goes_to_the_nearest_person() -> void:
@@ -287,12 +288,12 @@ func test_a_free_player_on_the_ball_goes_to_the_nearest_person() -> void:
 	_ball_to(sim, 2)
 	sim.tick()
 	check(sim.controller == 2, "a player nobody steers has the ball at his feet")
-	check(_steered(sim, 0) == [3, 2, -1, -1],
+	check(_steered(sim, 0) == [4, 2, -1, -1],
 			"he goes to the person whose player stood nearest: %s" % [_steered(sim, 0)])
 	# The computer passes from one free player to another: the receiver is
 	# 8 m from the second person's player and 10 m from the first one's.
-	_pass(sim, 1, 4)
-	check(sim.pass_receiver == 4 and _steered(sim, 0) == [3, 4, -1, -1],
+	_pass(sim, 1, 5)
+	check(sim.pass_receiver == 5 and _steered(sim, 0) == [4, 5, -1, -1],
 			"a pass between two free players goes to the nearest person too: %s" % [
 			_steered(sim, 0)])
 	# The goalkeeper throws the ball out to a free player.
@@ -301,7 +302,7 @@ func test_a_free_player_on_the_ball_goes_to_the_nearest_person() -> void:
 	sim.players[0].request_action(PlayerCommand.Action.PASS, 0.3, Vector3.ZERO, 1)
 	sim.tick()
 	check(sim.held_by < 0 and sim.pass_receiver == 1, "the goalkeeper throws the ball out")
-	check(_steered(sim, 0) == [1, 4, -1, -1], "and the nearest person gets the receiver: %s" % [
+	check(_steered(sim, 0) == [1, 5, -1, -1], "and the nearest person gets the receiver: %s" % [
 			_steered(sim, 0)])
 	check(_seating_problem(sim) == "", "all is in order: %s" % _seating_problem(sim))
 
@@ -313,20 +314,29 @@ func test_switching_never_takes_a_team_mates_player() -> void:
 	# The ball lies next to the second person's player.
 	sim.ball.place(Vector3(-3.5, 0.0, 5.0))
 	sim.tick()
-	check(sim.intercept_times[4] < sim.intercept_times[2]
+	check(sim.intercept_times[5] < sim.intercept_times[2]
 			and sim.intercept_times[2] < sim.intercept_times[1],
 			"the second person's player is first to the ball, then two free players")
 	sim.switch_player(0)
-	check(_steered(sim, 0) == [2, 4, -1, -1],
+	check(_steered(sim, 0) == [2, 5, -1, -1],
 			"the first person gets the nearest free player, not his team-mate's: %s" % [
 			_steered(sim, 0)])
 	sim.switch_player(0, 1)
-	check(sim.person_player(0, 1) != 2 and sim.person_player(0, 1) != 4
+	check(sim.person_player(0, 1) != 2 and sim.person_player(0, 1) != 5
 			and sim.person_player(0, 0) == 2, "and the second person another free one")
 	sim.set_person(0, 2, true)
 	sim.set_person(0, 3, true)
+	var free := 1
+	while sim.seat_of(free) >= 0:
+		free += 1
+	sim.switch_player(0, 3)
+	check(sim.person_player(0, 3) == free, "with four people one player is free to switch to")
+	free = 1
+	while sim.seat_of(free) >= 0:
+		free += 1
+	sim._send_off(sim.players[free])
 	var before := _steered(sim, 0)
-	check(not before.has(-1), "with four people every outfield player has somebody")
+	check(not before.has(-1), "once he has gone every outfield player has somebody")
 	for seat in MatchSim.MAX_PEOPLE:
 		sim.switch_player(0, seat)
 	check(_steered(sim, 0) == before, "then the switch key changes nothing")
@@ -339,20 +349,20 @@ func test_a_restart_is_taken_by_whoever_steers_the_taker() -> void:
 	sim.set_human(0, true)
 	sim.set_person(0, 1, true)
 	sim._start_restart(MatchSim.Restart.KICK_IN, 0, Vector3(-2.0, 0.0, 10.0))
-	check(sim.restart_taker == 4 and _steered(sim, 0) == [3, 4, -1, -1],
+	check(sim.restart_taker == 5 and _steered(sim, 0) == [4, 5, -1, -1],
 			"a kick-in next to the second person's player is his, and nothing changes")
 	sim._start_restart(MatchSim.Restart.KICK_IN, 0, Vector3(-10.0, 0.0, -10.0))
 	check(sim.restart_taker == 1, "a kick-in next to a free player is that player's")
-	check(_steered(sim, 0) == [1, 4, -1, -1],
+	check(_steered(sim, 0) == [1, 5, -1, -1],
 			"and he goes to the person whose player stood nearest: %s" % [_steered(sim, 0)])
 	sim._start_restart(MatchSim.Restart.KICK_OFF, 0, Vector3.ZERO)
-	check(sim.restart_taker == 3 and _steered(sim, 0) == [3, 4, -1, -1],
+	check(sim.restart_taker == 4 and _steered(sim, 0) == [4, 5, -1, -1],
 			"so does a kick-off: %s" % [_steered(sim, 0)])
 	sim._start_restart(MatchSim.Restart.GOAL_KICK, 0, Vector3(-17.0, 0.0, 0.0))
-	check(sim.restart_taker == 0 and _steered(sim, 0) == [3, 4, -1, -1],
+	check(sim.restart_taker == 0 and _steered(sim, 0) == [4, 5, -1, -1],
 			"a goal kick is the goalkeeper's, whom nobody steers")
 	sim._start_restart(MatchSim.Restart.KICK_IN, 1, Vector3(2.0, 0.0, 10.0))
-	check(_steered(sim, 0) == [3, 4, -1, -1] and _steered(sim, 1) == [-1, -1, -1, -1],
+	check(_steered(sim, 0) == [4, 5, -1, -1] and _steered(sim, 1) == [-1, -1, -1, -1],
 			"and a restart of the computer's team is nobody's")
 
 
@@ -360,18 +370,19 @@ func test_a_person_whose_player_is_sent_off_gets_a_free_one_or_sits_out() -> voi
 	var sim := _still_match()
 	sim.set_human(0, true)
 	sim.set_person(0, 1, true)
-	sim._send_off(sim.players[4])
+	sim._send_off(sim.players[5])
 	var second := sim.person_player(0, 1)
-	check(second == 1 or second == 2, "the person whose player went off gets a free one (%d)"
+	check(second >= 1 and second <= 3, "the person whose player went off gets a free one (%d)"
 			% second)
-	check(sim.person_player(0, 0) == 3, "and his team-mate keeps his own")
+	check(sim.person_player(0, 0) == 4, "and his team-mate keeps his own")
 	sim.set_person(0, 2, true)
-	check(_steered(sim, 0).count(-1) == 1 and _seating_problem(sim) == "",
-			"three people steer the three outfield players who are left")
+	sim.set_person(0, 3, true)
+	check(not _steered(sim, 0).has(-1) and _seating_problem(sim) == "",
+			"four people steer the four outfield players who are left")
 	sim._send_off(sim.players[sim.person_player(0, 2)])
 	check(sim.person_player(0, 2) < 0 and sim.has_person(0, 2),
 			"with no free player left, the person whose player goes off sits out")
-	check(sim.person_player(0, 0) == 3 and sim.person_player(0, 1) == second,
+	check(sim.person_player(0, 0) == 4 and sim.person_player(0, 1) == second,
 			"the others keep their players")
 	check(_seating_problem(sim) == "", "all is in order: %s" % _seating_problem(sim))
 	sim.set_person(0, 1, false)
@@ -384,17 +395,18 @@ func test_leaving_and_joining_leaves_the_others_alone() -> void:
 	for team in 2:
 		sim.set_human(team, true)
 		sim.set_person(team, 1, true)
-	check(_steered(sim, 0) == [3, 4, -1, -1] and _steered(sim, 1) == [8, 9, -1, -1],
+	check(_steered(sim, 0) == [4, 5, -1, -1] and _steered(sim, 1) == [10, 11, -1, -1],
 			"two against two")
 	sim.set_human(1, false)
 	check(not sim.human_team[1] and sim.human_player[1] < 0, "the first person of a team leaves")
-	check(sim.person_player(1, 1) == 9 and sim.people_count(1) == 1 and _steered(sim, 0)
-			== [3, 4, -1, -1], "and everybody else plays on with the player he had")
+	check(sim.person_player(1, 1) == 11 and sim.people_count(1) == 1 and _steered(sim, 0)
+			== [4, 5, -1, -1], "and everybody else plays on with the player he had")
 	sim.switch_player(1, 1)
-	check(sim.person_player(1, 1) != 9, "the one who stayed can switch to the player set free")
+	check(sim.person_player(1, 1) != 11, "the one who stayed can switch to the player set free")
 	sim.set_human(1, true)
 	check(sim.human_team[1] and sim.human_player[1] != sim.person_player(1, 1)
-			and sim.human_player[1] > 5, "who comes back gets a player nobody steers")
+			and sim.human_player[1] > MatchSim.TEAM_SIZE,
+			"who comes back gets a player nobody steers")
 	check(_seating_problem(sim) == "", "all is in order: %s" % _seating_problem(sim))
 
 
@@ -413,20 +425,21 @@ func test_the_computer_plays_the_players_nobody_steers() -> void:
 		var steered := sim.seat_of(p.id) >= 0
 		check((p.command.move == mark) == steered, "player %d %s" % [p.id,
 				"is left to his person" if steered else "is told what to do by the computer"])
-	check(sim.seat_of(3) == 0 and sim.seat_of(4) == 1 and sim.seat_of(1) < 0,
+	check(sim.seat_of(4) == 0 and sim.seat_of(5) == 1 and sim.seat_of(1) < 0,
 			"the two forwards are the people's")
 	# Two people close to the ball: the computer sends nobody else after it.
-	sim.players[3].position = Vector3(2.0, 0.0, 2.0)
-	sim.players[4].position = Vector3(9.0, 0.0, 2.0)
+	sim.players[4].position = Vector3(2.0, 0.0, 2.0)
+	sim.players[5].position = Vector3(9.0, 0.0, 2.0)
 	sim.players[1].position = Vector3(-6.0, 0.0, 2.0)
 	sim.players[2].position = Vector3(-8.0, 0.0, 2.0)
+	sim.players[3].position = Vector3(-10.0, 0.0, 2.0)
 	sim._prediction_dirty = true
 	sim._update_prediction()
-	check(sim.first_person_to_ball(0) == 3, "the person nearest to the ball is the one who counts")
+	check(sim.first_person_to_ball(0) == 4, "the person nearest to the ball is the one who counts")
 	check(sim.brains[0]._pick_chaser(sim, sim.first_person_to_ball(0)) < 0,
 			"a ball a person reaches first is left to him")
-	sim.players[3].position = Vector3(-15.0, 0.0, -8.0)
-	sim.players[4].position = Vector3(-16.0, 0.0, 8.0)
+	sim.players[4].position = Vector3(-15.0, 0.0, -8.0)
+	sim.players[5].position = Vector3(-16.0, 0.0, 8.0)
 	sim._prediction_dirty = true
 	sim._update_prediction()
 	check(sim.brains[0]._pick_chaser(sim, sim.first_person_to_ball(0)) == 1,
@@ -458,12 +471,8 @@ func test_four_people_play_a_whole_match_in_any_split() -> void:
 				problems])
 		check(sim.people_count(0) == people[0] and sim.people_count(1) == people[1],
 				"%s: everybody is still there at the end" % [people])
-		if people.has(4) and people.has(0):
-			check(changes[0] == 0, "%s: with a person for every player nobody ever changes" % [
-					people])
-		else:
-			check(changes[0] > 20, "%s: players change hands during the match (%d times)" % [
-					people, changes[0]])
+		check(changes[0] > 20, "%s: players change hands during the match (%d times)" % [
+				people, changes[0]])
 		print("    %s people: %d : %d, passes %s, players changed hands %d times" % [people,
 				sim.score[0], sim.score[1], sim.passes, changes[0]])
 
@@ -579,7 +588,7 @@ func test_a_setup_with_three_and_four_people_makes_the_match_it_says() -> void:
 	check(setup.is_human(0) and setup.is_human(1), "both teams are played by people")
 	var sim := setup.create_sim()
 	check(sim.people_count(0) == 3 and sim.people_count(1) == 1, "three against one")
-	check(_steered(sim, 0) == [3, 4, 2, -1] and _steered(sim, 1) == [8, -1, -1, -1],
+	check(_steered(sim, 0) == [4, 5, 3, -1] and _steered(sim, 1) == [10, -1, -1, -1],
 			"by seat, in the order of the setup: %s %s" % [_steered(sim, 0), _steered(sim, 1)])
 	check(_seating_problem(sim) == "", "all is in order: %s" % _seating_problem(sim))
 

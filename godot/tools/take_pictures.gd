@@ -130,7 +130,7 @@ func _show_career() -> void:
 			career.finish_summer()
 		else:
 			career.play_matchday(career.quick_result())
-	career.pick_best_five()
+	career.pick_best_six()
 	CareerSession.new(career).open()
 	await _frames(20)
 	(current_scene as SeasonHubScreen).show_sheet(SQUAD_SHEET)

@@ -16,6 +16,8 @@ const NAME := "Canalside for ever"
 const STEPS: Array[Career.Stage] = [
 	Career.Stage.SUMMARY, Career.Stage.DEVELOPMENT, Career.Stage.RETIREMENTS,
 	Career.Stage.NEWCOMERS, Career.Stage.OFFERS]
+## The place of a forward who starts.
+const FORWARD := 4
 
 
 func _clean_up() -> void:
@@ -619,7 +621,8 @@ func test_the_squad_shows_who_can_do_what() -> void:
 	var hub := _hub(session, SQUAD)
 	var sheet := hub.extras[0] as CareerSquadSheet
 	var members := career.squad()
-	check(sheet.rows.size() == 8 and members.size() == 8, "there are eight players")
+	check(sheet.rows.size() == TeamDatabase.SQUAD_SIZE and members.size() == sheet.rows.size(),
+			"there are nine players")
 	for place in members.size():
 		var member := members[place]
 		var row := sheet.rows[place]
@@ -633,7 +636,8 @@ func test_the_squad_shows_who_can_do_what() -> void:
 				"place %d: what he has played and how he changed" % place)
 		check((row.tag.text == "new") == (member.joined == career.season.number),
 				"place %d: whether he is new" % place)
-	check(sheet.view.five.size() == 5 and sheet.view.five[0]["keeper"], "five stand on the pitch")
+	check(sheet.view.six.size() == MatchSim.TEAM_SIZE and sheet.view.six[0]["keeper"],
+			"six stand on the pitch")
 	sheet.open_player(3)
 	var page := hub.above() as CareerPlayerScreen
 	check(page != null, "a player has a page")
@@ -646,16 +650,18 @@ func test_the_squad_shows_who_can_do_what() -> void:
 	hub.free()
 
 
-func test_the_squad_says_what_the_best_five_would_change() -> void:
+func test_the_squad_says_what_the_best_six_would_change() -> void:
 	var career := _career()
-	career.pick_best_five()
+	# Two forwards play in this one, so the third is on the bench.
+	career.set_formation(Formation.Kind.TWO_ONE_TWO)
+	career.pick_best_six()
 	var hub := _hub(_session(career), SQUAD)
 	var sheet := hub.extras[0] as CareerSquadSheet
 	check(sheet.best_note.text == CareerSquadSheet.BEST_ALREADY,
-			"with the best five on the pitch there is nothing to do")
+			"with the best six on the pitch there is nothing to do")
 	var best := career.squad()
 	var defender := best[1].group() == CareerPlayer.Group.DEFENDER
-	var spare := 5
+	var spare := MatchSim.TEAM_SIZE
 	while spare < best.size() and best[spare].group() != CareerPlayer.Group.DEFENDER:
 		spare += 1
 	check(defender and spare < best.size(), "a defender is on the bench")
@@ -665,11 +671,12 @@ func test_the_squad_says_what_the_best_five_would_change() -> void:
 	hub.refresh()
 	check(lost > 0.0 and sheet.best_note.text == CareerSquadSheet.BEST_BETTER % (lost * 100.0),
 			"with another defender it says by how much (%s)" % sheet.best_note.text)
-	check(career.squad()[1] == best[spare], "and leaves the five as they are")
+	check(career.squad()[1] == best[spare], "and leaves the six as they are")
 	sheet.pick_best()
 	check(sheet.best_note.text == CareerSquadSheet.BEST_ALREADY
-			and career.squad().slice(0, 5) == best.slice(0, 5), "until it is asked to")
-	career.change_places(1, 3)
+			and career.squad().slice(0, MatchSim.TEAM_SIZE) == best.slice(0, MatchSim.TEAM_SIZE),
+			"until it is asked to")
+	career.change_places(1, FORWARD)
 	hub.refresh()
 	check(sheet.best_note.text == CareerSquadSheet.BEST_IN_PLACE,
 			"a defender and a forward in each other's place are a reason too")
@@ -679,8 +686,8 @@ func test_the_squad_says_what_the_best_five_would_change() -> void:
 		if member.group() == CareerPlayer.Group.FORWARD:
 			for rating in PlayerAttributes.NAMES:
 				member.data.attributes.set(rating, 0.9)
-	var order := Development.best_order(career.squad())
-	var spare_forward := 5
+	var order := Development.best_order(career.squad(), career.own_team().formation)
+	var spare_forward := MatchSim.TEAM_SIZE
 	while order[spare_forward].group() != CareerPlayer.Group.FORWARD:
 		spare_forward += 1
 	career.set_order(order)
@@ -742,44 +749,49 @@ func test_the_last_season_is_announced() -> void:
 func test_two_players_change_places() -> void:
 	var store := _store()
 	var career := _career()
+	# Two forwards play in this one, so the third is on the bench.
+	career.set_formation(Formation.Kind.TWO_ONE_TWO)
 	_play_to(career, 2)
 	var session := _session(career, store)
 	var hub := _hub(session, SQUAD)
 	var sheet := hub.extras[0] as CareerSquadSheet
 	var before := career.squad()
-	sheet.pick(3)
-	check(sheet.picked() == 3 and sheet.rows[3].picked
-			and hub.hint.text.contains(before[3].data.name), "a player is picked")
-	check(sheet.cancel() and sheet.picked() == -1 and not sheet.rows[3].picked
+	sheet.pick(FORWARD)
+	check(sheet.picked() == FORWARD and sheet.rows[FORWARD].picked
+			and hub.hint.text.contains(before[FORWARD].data.name), "a player is picked")
+	check(sheet.cancel() and sheet.picked() == -1 and not sheet.rows[FORWARD].picked
 			and not sheet.cancel(), "Escape lets go of him, and then leaves")
-	sheet.pick(3)
-	sheet.pick(3)
+	sheet.pick(FORWARD)
+	sheet.pick(FORWARD)
 	check(sheet.picked() == -1 and career.squad() == before, "picked twice, he stays")
-	var bench := 7
-	sheet.pick(3)
+	var bench := TeamDatabase.SQUAD_SIZE - 1
+	sheet.pick(FORWARD)
 	sheet.pick(bench)
 	var after := career.squad()
-	check(after[3] == before[bench] and after[bench] == before[3] and sheet.picked() == -1
-			and sheet.rows[3].title.text == before[bench].data.name
-			and sheet.view.five[3]["number"] == before[bench].data.number,
+	check(after[FORWARD] == before[bench] and after[bench] == before[FORWARD]
+			and sheet.picked() == -1
+			and sheet.rows[FORWARD].title.text == before[bench].data.name
+			and sheet.view.six[FORWARD]["number"] == before[bench].data.number,
 			"two players change places, in the list and on the pitch")
 	var saved := store.load_career(NAME)
 	check(saved != null and _names(saved.squad()) == _names(after), "and it is saved")
-	check(after[1].group() != after[3].group(), "a defender and a forward")
+	check(after[1].group() == CareerPlayer.Group.DEFENDER
+			and after[FORWARD].group() == CareerPlayer.Group.FORWARD, "a defender and a forward")
 	sheet.pick(1)
-	sheet.pick(3)
-	check(sheet.rows[1].tag.text == "as DF" and sheet.rows[3].tag.text == "as FW"
-			and not sheet.view.five[1]["in_place"], "who is out of his position is marked")
+	sheet.pick(FORWARD)
+	check(sheet.rows[1].tag.text == "as DF" and sheet.rows[FORWARD].tag.text == "as FW"
+			and not sheet.view.six[1]["in_place"], "who is out of his position is marked")
 	sheet.pick(0)
-	sheet.pick(4)
+	sheet.pick(FORWARD + 1)
 	check(career.squad()[0].data.is_keeper() and sheet.warning.visible
 			and sheet.warning.text == CareerSquadSheet.NEEDS_KEEPER,
 			"nobody but a goalkeeper gets into the goal")
 	sheet.pick_best()
 	var best := career.squad()
-	check(best == Development.best_order(best) and not sheet.warning.visible
+	check(best == Development.best_order(best, career.own_team().formation)
+			and not sheet.warning.visible
 			and _names(store.load_career(NAME).squad()) == _names(best),
-			"the best five are lined up at once, and saved")
+			"the best six are lined up at once, and saved")
 	var fixture := career.season.next_fixture()
 	hub.play_quick()
 	check(fixture != null and career.squad()[0].season_matches > 0,
@@ -970,6 +982,125 @@ func test_a_season_and_its_summer_are_played_through_the_screens() -> void:
 	_clean_up()
 
 
+func test_the_squad_stands_in_its_formation() -> void:
+	var store := _store()
+	var career := _career()
+	career.pick_best_six()
+	var hub := _hub(_session(career, store), SQUAD)
+	var sheet := hub.extras[0] as CareerSquadSheet
+	check(Ui.reachable(sheet.rows[0]).has(sheet.formation), "the formation can be got to")
+	for i in Formation.NAMES.size():
+		sheet.pick(2)
+		sheet.formation.step(1)
+		var kind := career.own_team().formation
+		var what := Formation.NAMES[kind]
+		check(sheet.formation.index == kind and sheet.formation.text() == what
+				and sheet.formation_note.text == Formation.ABOUT[kind] and sheet.picked() == -1,
+				"%s is taken, and a few words say what it is" % what)
+		var members := career.squad()
+		check(sheet.view.formation == kind and sheet.view.six.size() == MatchSim.TEAM_SIZE,
+				"%s: the small pitch shows it" % what)
+		for place in MatchSim.TEAM_SIZE:
+			var member := members[place]
+			check(sheet.view.six[place]["number"] == member.data.number
+					and sheet.view.six[place]["in_place"] and sheet.rows[place].member == member
+					and sheet.rows[place].tag.text == "",
+					"%s: %s is at home in place %d" % [what, member.data.name, place])
+		check(sheet.strength.text.ends_with(CareerText.points(career.own_team().rating())),
+				"%s: the overall is that of the six" % what)
+		var saved := store.load_career(NAME)
+		check(saved != null and saved.own_team().formation == kind
+				and _names(saved.squad()) == _names(members), "%s: it is saved" % what)
+
+		# Two of the bench are the best of all now, so the best six are others.
+		for member in members.slice(MatchSim.TEAM_SIZE + 1):
+			for rating in PlayerAttributes.NAMES:
+				member.data.attributes.set(rating, 0.9 + 0.01 * i)
+		hub.refresh()
+		check(career.best_six_rating() <= career.own_team().rating()
+				or sheet.best_note.text.contains("points better"),
+				"%s: what the best six would change is said for it" % what)
+		sheet.pick_best()
+		members = career.squad()
+		check(members == Development.best_order(members, kind)
+				and sheet.best_note.text == CareerSquadSheet.BEST_ALREADY,
+				"%s: the best six are the best for it" % what)
+		var counts: Array[int] = [0, 0, 0, 0]
+		for member in members.slice(0, MatchSim.TEAM_SIZE):
+			counts[member.group()] += 1
+		check(counts == Development.playing(kind), "%s: with so many of each kind: %s" % [
+				what, counts])
+	hub.free()
+	_clean_up()
+
+
+func test_nobody_stands_on_another_on_the_small_pitch() -> void:
+	check(LineUpView.PLACES.size() == Formation.NAMES.size(), "every formation is drawn")
+	for kind in LineUpView.PLACES.size():
+		var places: Array = LineUpView.PLACES[kind]
+		var what := Formation.NAMES[kind]
+		check(places.size() == MatchSim.TEAM_SIZE, "%s has six places" % what)
+		for a in places.size():
+			var place: Vector2 = places[a]
+			check(Rect2(0.15, 0.1, 0.7, 0.75).has_point(place), "%s: %d is on it" % [what, a])
+			for b in a:
+				var other: Vector2 = places[b]
+				var apart := (place - other).abs()
+				check(apart.x > 0.2 or apart.y > 0.2, "%s: %d and %d are apart" % [what, b, a])
+			check(a == 0 or place.y < places[0].y, "%s: %d is in front of the keeper" % [what, a])
+			# They attack upwards: who stands further left there does so here.
+			var spot: Vector2 = Formation.DEFEND[kind][a]
+			check(signf(roundf((place.x - 0.5) * 100.0)) == signf(spot.y),
+					"%s: %d is on his side" % [what, a])
+			for b in range(1, a):
+				if Formation.is_forward(Formation.role_at(kind, a)) \
+						and not Formation.is_forward(Formation.role_at(kind, b)):
+					check(place.y < (places[b] as Vector2).y,
+							"%s: %d is in front of %d" % [what, a, b])
+
+
+func test_the_overview_changes_the_formation_of_a_career() -> void:
+	var store := _store()
+	var career := _career()
+	_play_to(career, 2)
+	var session := _session(career, store)
+	var hub := _hub(session)
+	check(Ui.reachable(hub.first_focus()).has(hub.formation)
+			and hub.formation.index == career.own_team().formation,
+			"when a match is due, the overview has the formation")
+	for i in Formation.NAMES.size():
+		hub.formation.step(1)
+		var team := career.own_team()
+		var what := Formation.NAMES[hub.formation.index]
+		var setup := session.make_setup()
+		var side := 0 if setup.teams[0].id == OWN else 1
+		check(team.formation == hub.formation.index
+				and setup.teams[side].formation == team.formation
+				and setup.teams[side].line_up() == team.line_up(),
+				"%s: the next match is played in it" % what)
+		check(hub.scene_behind().people.all(func(one: Array) -> bool:
+				return team.line_up().has(one[1])), "%s: who plays is to be seen" % what)
+		var saved := store.load_career(NAME)
+		check(saved != null and saved.own_team().formation == team.formation
+				and _names(saved.squad()) == _names(career.squad()), "%s: it is saved" % what)
+		hub.show_sheet(SQUAD)
+		var sheet := hub.extras[0] as CareerSquadSheet
+		check(sheet.formation.index == team.formation
+				and sheet.view.formation == team.formation, "%s: the squad has it as well" % what)
+		check(not Ui.reachable(hub.first_focus()).has(hub.formation),
+				"%s: and its own line for it" % what)
+		hub.show_sheet(0)
+	(hub.extras[0] as CareerSquadSheet).take_formation(Formation.Kind.THREE_TWO)
+	check(hub.formation.index == Formation.Kind.THREE_TWO,
+			"what is chosen with the squad is on the overview")
+	hub.free()
+	_play_to(career)
+	hub = _hub(_session(career))
+	check(not Ui.focusable(hub).has(hub.formation), "when the season is over there is no such line")
+	hub.free()
+	_clean_up()
+
+
 func test_a_match_from_the_pitch_counts_for_the_career() -> void:
 	var store := _store()
 	var session := _session(_career(), store)
@@ -977,7 +1108,7 @@ func test_a_match_from_the_pitch_counts_for_the_career() -> void:
 	session.half_seconds = 10.0
 	var own_goals := 0
 	var played := 0
-	var starters := career.squad().slice(0, 5)
+	var starters := career.squad().slice(0, MatchSim.TEAM_SIZE)
 	for i in 3:
 		var setup := session.make_setup()
 		check(setup != null and setup.half_seconds == 10.0, "there is a match to play")
@@ -1012,7 +1143,7 @@ func test_a_match_from_the_pitch_counts_for_the_career() -> void:
 		counted += member.season_goals
 	check(counted == own_goals, "and the goals are counted for who scored them (%d of %d)" % [
 			counted, own_goals])
-	for member in career.squad().slice(5):
+	for member in career.squad().slice(MatchSim.TEAM_SIZE):
 		check(member.season_matches == 0, "%s was on the bench" % member.data.name)
 	var hub := _hub(session, SQUAD)
 	check((hub.extras[0] as CareerSquadSheet).rows[0].season.text
@@ -1231,7 +1362,9 @@ func test_a_newcomer_takes_the_place_that_is_chosen() -> void:
 	var store := _store()
 	var career := _summer_with(Career.Stage.NEWCOMERS, func(one: Career) -> bool:
 		var plan := one.suggested_signings()
-		return plan.size() == 1 and not plan[0][0].data.is_keeper())
+		return plan.size() == 1 and not plan[0][0].data.is_keeper() \
+				and one.squad().any(func(member: CareerPlayer) -> bool:
+					return member != plan[0][1] and member.group() == plan[0][0].group()))
 	check(career != null, "in some summer the career would take one newcomer")
 	if career == null:
 		return
@@ -1267,7 +1400,7 @@ func test_a_newcomer_takes_the_place_that_is_chosen() -> void:
 	check(_text(store.load_career(NAME)) == _text(career), "which is saved at once")
 	page.choose(career.newcomers()[0])
 	screen.go_on()
-	check(career.due() == Career.Stage.OFFERS and career.squad().size() == 8,
+	check(career.due() == Career.Stage.OFFERS and career.squad().size() == TeamDatabase.SQUAD_SIZE,
 			"and the summer goes on")
 	screen.free()
 	_clean_up()

@@ -211,9 +211,9 @@ func _status(one: CareerPlayer, team: TeamData) -> String:
 	var text := "On the bench"
 	if place < MatchSim.TEAM_SIZE:
 		text = "Starts"
-		if CareerPlayer.group_of(place as PlayerSim.Role) != one.group():
+		if CareerPlayer.group_of(team.role_at(place)) != one.group():
 			text = "Starts as a %s" % TeamDraft.KIND_NAMES[TeamDraft.kind_of(
-					place as PlayerSim.Role)].to_lower()
+					team.role_at(place))].to_lower()
 	if team.id != career.own_id:
 		text = "%s for %s" % [text, team.name]
 	elif one.joined > 1:

@@ -141,7 +141,7 @@ func test_a_level_leaves_the_players_as_they_are() -> void:
 
 # --- on the ball ----------------------------------------------------------------
 
-## Team 0's forward (player 3), steered by the AI at `level`, has just got
+## Team 0's forward (player 4), steered by the AI at `level`, has just got
 ## the ball in midfield. An opponent stays `opponent` metres beside him all
 ## the time and a team-mate stays `mate` away from him: (12, 0, -4) is free
 ## ahead of him, (-6, 0, -6) free behind him. Returns after how many seconds
@@ -150,13 +150,13 @@ func test_a_level_leaves_the_players_as_they_are() -> void:
 func _on_the_ball(level: TeamBrain.Level, opponent: float, mate: Vector3) -> Dictionary:
 	var sim := MatchSim.new(1)
 	sim.brains[0].set_level(level)
-	_open_play(sim, [3])
-	var p := sim.players[3]
+	_open_play(sim, [4])
+	var p := sim.players[4]
 	_give_ball(sim, p, Vector3(-4.0, 0.0, 0.0))
 	var start := p.position.x
 	for i in 2 * MatchSim.TICK_RATE:
-		sim.players[8].position = p.position + Vector3(0.0, 0.0, opponent)
-		sim.players[4].position = p.position + mate
+		sim.players[10].position = p.position + Vector3(0.0, 0.0, opponent)
+		sim.players[5].position = p.position + mate
 		sim.tick()
 		if _kick_by(sim, p.id) == &"pass":
 			return {"passed": (i + 1) * MatchSim.DT, "ran": p.position.x - start}
@@ -187,8 +187,8 @@ func test_a_low_level_dwells_on_the_ball_until_he_has_made_up_his_mind() -> void
 	for level in LEVELS:
 		var sim := MatchSim.new(1)
 		sim.brains[0].set_level(level)
-		_open_play(sim, [3])
-		var p := sim.players[3]
+		_open_play(sim, [4])
+		var p := sim.players[4]
 		_give_ball(sim, p, Vector3(-4.0, 0.0, 0.0))
 		p.velocity = Vector3(4.0, 0.0, 0.0)
 		sim.ball.velocity = Vector3(4.0, 0.0, 0.0)
@@ -221,21 +221,21 @@ func test_the_higher_the_level_the_nearer_he_lets_an_opponent_come() -> void:
 			"with an opponent 1.8 m away an expert passes back as well")
 
 
-## Team 0's forward (player 3), steered by the AI at `level`, is closed down
+## Team 0's forward (player 4), steered by the AI at `level`, is closed down
 ## and has one team-mate, 12 m ahead of him. An opponent stands `off` metres
 ## beside the line of that pass, `along` metres along it. Returns true if he
 ## plays the pass within 1.2 seconds.
 func _passes_past(level: TeamBrain.Level, along: float, off: float) -> bool:
 	var sim := MatchSim.new(1)
 	sim.brains[0].set_level(level)
-	_open_play(sim, [3])
-	var p := sim.players[3]
+	_open_play(sim, [4])
+	var p := sim.players[4]
 	_give_ball(sim, p, Vector3(-4.0, 0.0, 0.0))
 	for i in roundi(1.2 * MatchSim.TICK_RATE):
 		# All three stay where they are as he sees them.
-		sim.players[4].position = p.position + Vector3(12.0, 0.0, 0.0)
-		sim.players[8].position = p.position + Vector3(-1.2, 0.0, 0.5)
-		sim.players[9].position = p.position + Vector3(along, 0.0, off)
+		sim.players[5].position = p.position + Vector3(12.0, 0.0, 0.0)
+		sim.players[10].position = p.position + Vector3(-1.2, 0.0, 0.5)
+		sim.players[11].position = p.position + Vector3(along, 0.0, off)
 		sim.tick()
 		if _kick_by(sim, p.id) == &"pass":
 			return true
@@ -261,7 +261,7 @@ func test_a_high_level_reads_the_lane_of_a_pass_and_a_low_one_does_not() -> void
 				"level %d: nobody passes through an opponent" % level)
 
 
-## Team 0's forward (player 3), steered by the AI at `level`, has just got
+## Team 0's forward (player 4), steered by the AI at `level`, has just got
 ## the ball `distance` metres in front of the goal, a little to one side, and
 ## the goalkeeper stands in the middle of it. The shots from further out that
 ## he only fancies now and then are left out. Returns after how many seconds
@@ -271,11 +271,11 @@ func _in_front_of_goal(level: TeamBrain.Level, distance: float) -> Dictionary:
 	var sim := MatchSim.new(1)
 	sim.brains[0].set_level(level)
 	sim.brains[0].long_shot_rate = 0.0
-	_open_play(sim, [3])
-	var p := sim.players[3]
+	_open_play(sim, [4])
+	var p := sim.players[4]
 	var goal := Vector3(sim.pitch.half_length, 0.0, 0.0)
 	_give_ball(sim, p, goal + Vector3(-distance, 0.0, 0.5))
-	sim.players[5].position = goal + Vector3(-0.6, 0.0, 0.0)
+	sim.players[6].position = goal + Vector3(-0.6, 0.0, 0.0)
 	for i in 3 * MatchSim.TICK_RATE:
 		var ball := sim.ball.position
 		var from := MatchSim.flat_distance(p.position, goal)
@@ -319,20 +319,20 @@ func test_a_low_level_shoots_from_further_out() -> void:
 # --- without the ball -----------------------------------------------------------
 
 ## Team 1, the AI at `level`, defends the goal at positive x against team 0's
-## forward (player 3), who does what the test tells him and has the ball at
+## forward (player 4), who does what the test tells him and has the ball at
 ## `at`. The goalkeeper is on his line, the two defenders and the two
 ## forwards stand at `places`.
 func _defence(level: TeamBrain.Level, at: Vector3, places: Array[Vector3]) -> MatchSim:
 	var sim := MatchSim.new(1)
 	sim.brains[1].set_level(level)
-	_open_play(sim, [3, 5, 6, 7, 8, 9])
+	_open_play(sim, [4, 6, 7, 8, 10, 11])
 	sim.set_human(0, true)
-	sim.human_player[0] = 3
-	_give_ball(sim, sim.players[3], at)
-	sim.players[5].position = Vector3(sim.pitch.half_length - 1.0, 0.0, 0.0)
+	sim.human_player[0] = 4
+	_give_ball(sim, sim.players[4], at)
+	sim.players[6].position = Vector3(sim.pitch.half_length - 1.0, 0.0, 0.0)
 	for i in places.size():
-		sim.players[6 + i].position = places[i]
-	for i in range(5, 10):
+		sim.players[[7, 8, 10, 11][i]].position = places[i]
+	for i in range(6, 12):
 		sim.players[i].heading = Vector3.LEFT
 	return sim
 
@@ -340,7 +340,7 @@ func _defence(level: TeamBrain.Level, at: Vector3, places: Array[Vector3]) -> Ma
 ## How far the nearest outfield player of team 1 is from `point`.
 func _nearest_defender(sim: MatchSim, point: Vector3) -> float:
 	var nearest := INF
-	for i in range(6, 10):
+	for i in range(7, 12):
 		nearest = minf(nearest, MatchSim.flat_distance(sim.players[i].position, point))
 	return nearest
 
@@ -353,7 +353,7 @@ func test_a_low_level_gives_the_man_on_the_ball_time() -> void:
 	for level in LEVELS:
 		var sim := _defence(level, Vector3(2.0, 0.0, 1.0), [Vector3(11.0, 0.0, 4.0),
 				Vector3(11.0, 0.0, -4.0), Vector3(-6.0, 0.0, 5.0), Vector3(-6.0, 0.0, -5.0)])
-		var carrier := sim.players[3]
+		var carrier := sim.players[4]
 		var goal := Vector3(sim.pitch.half_length, 0.0, 0.0)
 		for i in MatchSim.TICK_RATE:
 			carrier.command.clear()
@@ -377,8 +377,8 @@ func _second_defender(level: TeamBrain.Level) -> Dictionary:
 			Vector3(16.5, 0.0, -0.5), Vector3(-1.0, 0.0, 5.0), Vector3(-1.0, 0.0, -5.0)])
 	var ball := MatchSim.flat(sim.ball.position)
 	var goal := Vector3(sim.pitch.half_length, 0.0, 0.0)
-	var first := sim.players[6]
-	var second := sim.players[7]
+	var first := sim.players[7]
+	var second := sim.players[8]
 	for i in 3 * MatchSim.TICK_RATE:
 		sim.tick()
 		if MatchSim.flat_distance(first.position, ball) < 1.5:
@@ -420,11 +420,11 @@ func test_an_expert_marks_the_man_who_could_be_passed_to() -> void:
 	for level in LEVELS:
 		var sim := _defence(level, at, [Vector3(11.0, 0.0, -4.0), Vector3(11.0, 0.0, 4.0),
 				Vector3(4.0, 0.0, -5.0), Vector3(4.0, 0.0, 5.0)])
-		sim.players[4].position = free
+		sim.players[5].position = free
 		for i in 2 * MatchSim.TICK_RATE:
 			sim.tick()
 			# He keeps the ball, whatever they try.
-			_give_ball(sim, sim.players[3], at)
+			_give_ball(sim, sim.players[4], at)
 		var gap := _nearest_defender(sim, free)
 		if level == TeamBrain.Level.EXPERT:
 			check(gap < 2.0, "an expert has gone to the free man (%.2f m from him)" % gap)
@@ -438,7 +438,7 @@ func test_the_higher_the_level_the_sooner_the_goalkeeper_reacts() -> void:
 	for level in LEVELS:
 		var sim := MatchSim.new(1)
 		sim.brains[1].set_level(level)
-		times.append(sim.brains[1]._keeper_reaction(sim, sim.players[5]))
+		times.append(sim.brains[1]._keeper_reaction(sim, sim.players[6]))
 	for level in range(1, LEVELS.size()):
 		check(times[level] < times[level - 1] - 0.03,
 				"level %d reacts sooner than level %d (%s)" % [level, level - 1, times])

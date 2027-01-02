@@ -4,7 +4,9 @@ extends RefCounted
 ## One player: movement with limited acceleration, facing, stamina, and the
 ## timers that decide when he may touch the ball.
 
-enum Role { KEEPER, DEFENDER_LEFT, DEFENDER_RIGHT, FORWARD_LEFT, FORWARD_RIGHT }
+## The positions. Saved teams hold them as numbers, so a new one goes to the end.
+enum Role { KEEPER, DEFENDER_LEFT, DEFENDER_RIGHT, FORWARD_LEFT, FORWARD_RIGHT, MIDFIELDER,
+	DEFENDER_MIDDLE, FORWARD_MIDDLE }
 
 const BODY_RADIUS := 0.3
 const HEIGHT := 1.8
@@ -43,6 +45,9 @@ const HARD_FALL_SECONDS := 0.6
 
 var id := 0
 var team := 0
+## His place among the six of his team, and the position that goes with it in
+## the formation the team plays.
+var slot := 0
 var role := Role.KEEPER
 var attributes := PlayerAttributes.new()
 var position := Vector3.ZERO

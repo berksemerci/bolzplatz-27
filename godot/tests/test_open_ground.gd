@@ -187,18 +187,21 @@ func test_every_floor_is_truer_than_the_one_before() -> void:
 
 func test_a_whole_match_on_the_lot() -> void:
 	var teams := TeamDatabase.new()
-	var setup := MatchSetup.new(teams.teams[2], teams.teams[5])
-	setup.ground = GroundDatabase.new().find("the-empty-lot")
-	setup.seed_value = 15
-	setup.half_seconds = 40.0
-	var sim := setup.create_sim()
+	# So short a match has one shot or nine: three of them say more than one.
+	var matches := 3
 	var shots := 0
-	for i in 60 * 200:
-		sim.tick()
-		for event in sim.events:
-			if event["type"] == &"shot":
-				shots += 1
-		if sim.phase == MatchSim.Phase.FULL_TIME:
-			break
-	check(sim.phase == MatchSim.Phase.FULL_TIME, "the match comes to its end")
-	check(shots > 2, "and there were shots at the bins (%d)" % shots)
+	for i in matches:
+		var setup := MatchSetup.new(teams.teams[2], teams.teams[5])
+		setup.ground = GroundDatabase.new().find("the-empty-lot")
+		setup.seed_value = 15 + i
+		setup.half_seconds = 40.0
+		var sim := setup.create_sim()
+		for tick in 60 * 200:
+			sim.tick()
+			for event in sim.events:
+				if event["type"] == &"shot":
+					shots += 1
+			if sim.phase == MatchSim.Phase.FULL_TIME:
+				break
+		check(sim.phase == MatchSim.Phase.FULL_TIME, "match %d comes to its end" % i)
+	check(shots > 2 * matches, "and there were shots at the bins (%d)" % shots)

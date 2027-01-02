@@ -12,7 +12,7 @@ extends RefCounted
 const UNKNOWN := -1
 
 ## The kinds of position a squad needs.
-enum Group { KEEPER, DEFENDER, FORWARD }
+enum Group { KEEPER, DEFENDER, MIDFIELDER, FORWARD }
 
 ## A key no other player of the career has, whatever he is called. Goals and
 ## matches are counted by it, so two players of the same name stay apart.
@@ -71,12 +71,11 @@ func group() -> Group:
 
 
 static func group_of(role: PlayerSim.Role) -> Group:
-	match role:
-		PlayerSim.Role.KEEPER:
-			return Group.KEEPER
-		PlayerSim.Role.DEFENDER_LEFT, PlayerSim.Role.DEFENDER_RIGHT:
-			return Group.DEFENDER
-	return Group.FORWARD
+	if role == PlayerSim.Role.KEEPER:
+		return Group.KEEPER
+	if role == PlayerSim.Role.MIDFIELDER:
+		return Group.MIDFIELDER
+	return Group.DEFENDER if Formation.is_defender(role) else Group.FORWARD
 
 
 ## What he is worth to a team: his rating, and more for the years he has

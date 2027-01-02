@@ -339,13 +339,13 @@ func _build_world() -> void:
 	set_time_of_day(_time_of_day)
 	_prepare_faces()
 	for team in 2:
-		var five := setup.teams[team].line_up()
-		for role in MatchSim.TEAM_SIZE:
+		var six := setup.teams[team].line_up()
+		for slot in MatchSim.TEAM_SIZE:
 			var view := PlayerView.new()
-			var keeper := role == PlayerSim.Role.KEEPER
-			var look := five[role].look if role < five.size() else team * 7 + role
-			var number := five[role].number if role < five.size() else role + 1
-			var age := five[role].age if role < five.size() else PlayerData.USUAL_AGE
+			var keeper := slot == 0
+			var look := six[slot].look if slot < six.size() else team * 7 + slot
+			var number := six[slot].number if slot < six.size() else slot + 1
+			var age := six[slot].age if slot < six.size() else PlayerData.USUAL_AGE
 			if keeper:
 				view.setup(kits[team]["keeper_shirt"], kits[team]["keeper_shorts"], look, number,
 						true, PlayerView.AS_SHIRT, age)
@@ -641,9 +641,9 @@ func _add_person(prefix: String, team: int, seat: int) -> void:
 
 ## The name of a player, or nothing if his team does not say.
 func _player_name(id: int) -> String:
-	var five := setup.teams[id / MatchSim.TEAM_SIZE].line_up()
-	var role := id % MatchSim.TEAM_SIZE
-	return five[role].name if role < five.size() else ""
+	var six := setup.teams[id / MatchSim.TEAM_SIZE].line_up()
+	var slot := id % MatchSim.TEAM_SIZE
+	return six[slot].name if slot < six.size() else ""
 
 
 func _on_event(event: Dictionary) -> void:

@@ -5,11 +5,12 @@ extends RefCounted
 ## on, every change the editor can make to it, and the checks it has to pass
 ## before it is saved. Nothing reaches the teams of the game before `save`.
 ##
-## The draft keeps the squad at eight. The first five places are the
-## goalkeeper, two defenders and two forwards who start, in the order the
+## The draft keeps the squad at nine. The first six places are the goalkeeper,
+## two defenders, the fifth man and two forwards who start, in the order the
 ## match wants them (see TeamData.line_up); the other three are the bench.
 ## A position belongs to its place: two players who swap places swap
-## positions, so the five who start are always in that order.
+## positions, so the six who start are always in that order. What the fifth man
+## plays depends on the formation.
 ##
 ## Ratings are counted in whole points from 0 to 100. Unless the team is
 ## `unlimited`, no change leads out of the budget (see TeamBudget).
@@ -17,9 +18,10 @@ extends RefCounted
 ## Sent after every change.
 signal changed
 
-## The three kinds of position, as they are named and chosen.
-const KIND_NAMES: PackedStringArray = ["Goalkeeper", "Defender", "Forward"]
-const KIND_SHORT: PackedStringArray = ["GK", "DF", "FW"]
+## The four kinds of position, as they are named and chosen.
+const KIND_NAMES: PackedStringArray = [
+	"Goalkeeper", "Defender", "Midfielder", "Forward"]
+const KIND_SHORT: PackedStringArray = ["GK", "DF", "MF", "FW"]
 ## The six colours of a team, in the order of `colour` and `set_colour`.
 const COLOURS: Array[StringName] = [
 	&"shirt", &"shorts", &"socks", &"second_shirt", &"second_shorts", &"second_socks"]
@@ -27,7 +29,7 @@ const COLOUR_NAMES: PackedStringArray = ["Shirt", "Shorts", "Socks", "Shirt", "S
 ## Where a problem lies, for `problem_at`.
 const AT_NAME := "name"
 const AT_SHORT_NAME := "short_name"
-const AT_FIVE := "five"
+const AT_SIX := "six"
 const AT_BENCH := "bench"
 ## Ratings of a team without a limit go from here to there.
 const FREE_LOWEST := 1
@@ -139,6 +141,15 @@ func set_ground(ground: GroundData) -> void:
 	changed.emit()
 
 
+## Makes the team play in another formation. The fifth man changes places with
+## somebody on the bench who is at home in the position that is wanted now; if
+## there is nobody, he plays there himself from now on.
+func set_formation(kind: Formation.Kind) -> void:
+	team.take_formation(kind)
+	_give_positions()
+	changed.emit()
+
+
 ## Draws another name for the team.
 func roll_name() -> void:
 	set_name(_free_team_name())
@@ -173,23 +184,21 @@ func set_unlimited(on: bool) -> void:
 	changed.emit()
 
 
-## The points left for the five who start, or for the bench.
+## The points left for the six who start, or for the bench.
 func left(bench := false) -> float:
 	return TeamBudget.left(team, bench)
 
 
 # --- the squad ------------------------------------------------------------------
 
-## True for a place among the five who start.
+## True for a place among the six who start.
 static func starts(place: int) -> bool:
 	return place < MatchSim.TEAM_SIZE
 
 
-## Which of the three kinds of position a role is.
+## Which of the four kinds of position a role is.
 static func kind_of(role: int) -> int:
-	if role == PlayerSim.Role.KEEPER:
-		return 0
-	return 1 if role <= PlayerSim.Role.DEFENDER_RIGHT else 2
+	return int(CareerPlayer.group_of(role as PlayerSim.Role))
 
 
 func player(place: int) -> PlayerData:
@@ -230,8 +239,8 @@ func set_number(place: int, number: int) -> bool:
 	return true
 
 
-## Makes a player on the bench a goalkeeper, a defender or a forward. Those
-## who start have the position of their place.
+## Makes a player on the bench a goalkeeper, a defender, a midfielder or a
+## forward. Those who start have the position of their place.
 func set_kind(place: int, kind: int) -> bool:
 	if starts(place) or kind < 0 or kind >= TeamBudget.KINDS.size():
 		return false
@@ -343,9 +352,9 @@ func problems() -> Array[Array]:
 		for bench: bool in [false, true]:
 			var over := -left(bench)
 			if over > 0.0005:
-				found.append([AT_BENCH if bench else AT_FIVE,
+				found.append([AT_BENCH if bench else AT_SIX,
 						"%s %s more than the budget allows." % [
-						"The bench costs" if bench else "The five who start cost",
+						"The bench costs" if bench else "The six who start cost",
 						TeamBudget.points(over)]])
 	return found
 
@@ -396,8 +405,8 @@ func _written() -> String:
 	return JSON.stringify(team.to_dict())
 
 
-## Brings a team into the shape the editor works with: eight players, the
-## five who start in the positions of their places, ratings in whole points.
+## Brings a team into the shape the editor works with: nine players, the
+## six who start in the positions of their places, ratings in whole points.
 func _tidy() -> void:
 	team.players.resize(mini(team.players.size(), TeamDatabase.SQUAD_SIZE))
 	while team.players.size() < TeamDatabase.SQUAD_SIZE:
@@ -409,10 +418,18 @@ func _tidy() -> void:
 		_draw_player(place, NEW_SUBSTITUTE)
 	for place in team.players.size():
 		var one := team.players[place]
-		if starts(place):
-			one.role = place as PlayerSim.Role
 		for rating in PlayerAttributes.NAMES:
 			one.attributes.set(rating, roundi(one.attributes.get(rating) * 100.0) / 100.0)
+	_give_positions()
+
+
+## Gives those who start the positions of their places.
+func _give_positions() -> void:
+	for place in MatchSim.TEAM_SIZE:
+		var one := team.players[place]
+		var wanted := team.role_at(place)
+		if place != Formation.FIFTH or not Formation.are_alike(one.role, wanted):
+			one.role = Formation.home_role(wanted)
 
 
 ## A name for the team that no other team has.

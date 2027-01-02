@@ -14,7 +14,8 @@ const LATER_RATINGS := {&"strength": &"stamina", &"jumping": &"acceleration",
 
 var name := ""
 var number := 1
-## The position he is at home in.
+## The position he is at home in: one of the first six. Somebody in the middle
+## of three defenders is at home on a side.
 var role := PlayerSim.Role.KEEPER
 var attributes := PlayerAttributes.new()
 ## Picks his face, his skin and his hair: see PlayerLook.
@@ -36,10 +37,16 @@ func rating_as(position: PlayerSim.Role) -> float:
 		PlayerSim.Role.KEEPER:
 			return a.handling * 0.54 + a.acceleration * 0.135 + a.passing * 0.135 \
 					+ a.control * 0.09 + a.jumping * 0.1
-		PlayerSim.Role.DEFENDER_LEFT, PlayerSim.Role.DEFENDER_RIGHT:
+		PlayerSim.Role.DEFENDER_LEFT, PlayerSim.Role.DEFENDER_RIGHT, \
+		PlayerSim.Role.DEFENDER_MIDDLE:
 			return a.pace * 0.176 + a.acceleration * 0.132 + a.control * 0.176 \
 					+ a.passing * 0.22 + a.stamina * 0.132 + a.shooting * 0.044 \
 					+ a.strength * 0.06 + a.jumping * 0.03 + a.heading * 0.03
+		PlayerSim.Role.MIDFIELDER:
+			# He does half of what a defender does and half of what a forward does,
+			# so he never costs more than the better of the two would.
+			return (rating_as(PlayerSim.Role.DEFENDER_LEFT)
+					+ rating_as(PlayerSim.Role.FORWARD_LEFT)) * 0.5
 		_:
 			return a.pace * 0.176 + a.acceleration * 0.132 + a.control * 0.176 \
 					+ a.passing * 0.088 + a.stamina * 0.088 + a.shooting * 0.22 \
@@ -61,7 +68,7 @@ static func from_dict(values: Dictionary) -> PlayerData:
 	player.name = SavedValues.text(values, "name")
 	player.number = clampi(SavedValues.whole(values, "number", 1), 1, 99)
 	player.role = clampi(SavedValues.whole(values, "role"), 0,
-			MatchSim.TEAM_SIZE - 1) as PlayerSim.Role
+			PlayerSim.Role.MIDFIELDER) as PlayerSim.Role
 	player.look = SavedValues.whole(values, "look")
 	var saved := SavedValues.object(values, "attributes")
 	var ratings := {}

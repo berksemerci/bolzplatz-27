@@ -44,17 +44,11 @@ func build() -> void:
 	for team in 2:
 		cards.append(TeamCard.new(true))
 		pair.add_child(cards[team])
+		cards[team].formation.changed.connect(_on_formation_changed.bind(team))
 	leave = add_footer_button("Back", back)
 	kick_off = add_footer_button("Kick off", start, UiTheme.PRIMARY, true)
 	hint.text = "Left and right: change   ·   Escape or B: back"
 	who.changed.connect(_refresh.unbind(1))
-	var chain: Array[Control] = [who, kick_off]
-	Ui.link_column(chain)
-	link_footer(who, who)
-	Ui.link(leave, SIDE_TOP, who)
-	Ui.link(leave, SIDE_BOTTOM, who)
-	var only: Array[Control] = [who]
-	Ui.close_sides(only)
 	_refresh()
 
 
@@ -88,3 +82,25 @@ func _refresh() -> void:
 	for team in 2:
 		cards[team].show_team(setup.teams[team], kits[team], "%s  ·  %s" % [
 				"Home" if team == 0 else "Away", "you" if setup.is_human(team) else "computer"])
+		Ui.set_enabled(cards[team].formation, team == side())
+	_link_focus()
+
+
+## The team the person plays takes another formation for the rest of the cup.
+func _on_formation_changed(kind: int, team: int) -> void:
+	session.cup.take_formation(tie.home if team == 0 else tie.away, kind as Formation.Kind)
+	_refresh()
+
+
+## Up and down go through the choice of the team and its formation.
+func _link_focus() -> void:
+	var choosers: Array[Control] = [who]
+	if side() >= 0:
+		choosers.append(cards[side()].formation)
+	var chain := choosers.duplicate()
+	chain.append(kick_off)
+	Ui.link_column(chain)
+	link_footer(choosers[-1], who)
+	Ui.link(leave, SIDE_TOP, choosers[-1])
+	Ui.link(leave, SIDE_BOTTOM, who)
+	Ui.close_sides(choosers)

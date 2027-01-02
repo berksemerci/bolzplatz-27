@@ -7,16 +7,29 @@ extends TestCase
 func test_a_team_stands_in_line_with_its_keeper_at_the_end() -> void:
 	for team in TeamDatabase.built_in_teams():
 		var shot := StageShot.line_up(team, GroundData.new())
-		check(shot.act == StageShot.Act.LINE_UP and shot.people.size() == 5,
-				"%s are five" % team.name)
+		check(shot.act == StageShot.Act.LINE_UP and shot.people.size() == MatchSim.TEAM_SIZE,
+				"%s are six" % team.name)
 		var seen := {}
 		for one in shot.people:
 			seen[(one[1] as PlayerData).name] = true
 			check(team.line_up().has(one[1]), "%s: %s plays" % [team.name,
 					(one[1] as PlayerData).name])
-		check(seen.size() == 5, "%s: nobody is there twice" % team.name)
-		check(shot.people[4][2] and not shot.people[0][2]
-				and shot.people[4][1] == team.line_up()[0], "%s: the keeper is last" % team.name)
+		check(seen.size() == MatchSim.TEAM_SIZE, "%s: nobody is there twice" % team.name)
+		check(shot.people[-1][2] and not shot.people[0][2]
+				and shot.people[-1][1] == team.line_up()[0], "%s: the keeper is last" % team.name)
+		check(MenuStage.LINE.size() == shot.people.size(), "and there is a place for each")
+
+
+func test_the_line_is_that_of_the_formation() -> void:
+	for team in TeamDatabase.built_in_teams():
+		for kind: Formation.Kind in Formation.Kind.values():
+			var playing := team.in_formation(kind)
+			var shot := StageShot.line_up(playing, GroundData.new())
+			check(shot.people.all(func(one: Array) -> bool: return playing.line_up().has(one[1])),
+					"%s: who plays in %s stands there" % [team.name, Formation.NAMES[kind]])
+			check(kind == team.formation or playing.line_up() == team.line_up()
+					or not shot.has_cast_of(StageShot.line_up(team, GroundData.new())),
+					"%s: and another fifth man is another cast" % team.name)
 
 
 func test_two_teams_do_not_look_alike() -> void:
@@ -68,7 +81,7 @@ func test_the_screens_say_what_is_behind_them() -> void:
 	shot = hub.scene_behind()
 	check(shot.act == StageShot.Act.LINE_UP
 			and shot.ground.surface == GroundData.PitchSurface.EARTH,
-			"a career shows its five on the lot it begins on")
+			"a career shows its six on the lot it begins on")
 	check(shot.people.any(func(one: Array) -> bool:
 			return (one[1] as PlayerData).name == career.squad()[0].data.name),
 			"and they are those of the career")

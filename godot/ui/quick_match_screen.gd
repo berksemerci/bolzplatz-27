@@ -120,19 +120,23 @@ func build() -> void:
 	for team in 2:
 		cards.append(TeamCard.new(true))
 		pair.add_child(cards[team])
+		cards[team].formation.changed.connect(_refresh.unbind(1))
+	for team in 2:
+		cards[team].formation.index = formation_from(remembered, team, _team_of(team))
 
 	var leave := add_footer_button("Back", back)
 	random = add_footer_button("Random teams", pick_random_teams)
 	kick_off = add_footer_button("Kick off", start, UiTheme.PRIMARY, true)
 	hint.text = "Escape or B: back"
 
-	home.changed.connect(_on_team_changed.bind(home, away))
-	away.changed.connect(_on_team_changed.bind(away, home))
+	home.changed.connect(_on_team_changed.bind(0))
+	away.changed.connect(_on_team_changed.bind(1))
 	for chooser: UiChooser in [ground, daytime, who, level, half, decider]:
 		chooser.changed.connect(_refresh.unbind(1))
-	var choosers: Array[Control] = [home, away, ground, daytime, who, level, half, decider]
-	var chain: Array[Control] = [home, away, ground, daytime, who, level, half, decider,
-			kick_off]
+	var choosers: Array[Control] = [home, away, ground, daytime, who, level, half, decider,
+			cards[0].formation, cards[1].formation]
+	var chain: Array[Control] = choosers.duplicate()
+	chain.append(kick_off)
 	Ui.link_column(chain)
 	_link_buttons()
 	Ui.close_sides(choosers)
@@ -170,7 +174,7 @@ func back() -> void:
 ## The match as the controls say it is to be played. A ground that is to be
 ## drawn is drawn here, anew every time.
 func make_setup() -> MatchSetup:
-	var setup := MatchSetup.new(database.teams[home.index], database.teams[away.index])
+	var setup := MatchSetup.new(_in_formation(0), _in_formation(1))
 	match who.index:
 		Who.ONE:
 			setup.controls = ["p1", ""]
@@ -224,15 +228,50 @@ func pick_random_teams() -> void:
 		return
 	home.index = randi() % count
 	away.index = (home.index + 1 + randi() % (count - 1)) % count
+	_take_usual_formation(0)
+	_take_usual_formation(1)
 	Ui.play(&"change")
 	_refresh()
 
 
-## A team cannot play itself: the other side moves on to the next team.
-func _on_team_changed(_index: int, moved: UiChooser, other: UiChooser) -> void:
+## Another team plays in the formation it is used to. A team cannot play itself:
+## the other side moves on to the next team.
+func _on_team_changed(_index: int, side: int) -> void:
+	var moved := home if side == 0 else away
+	var other := away if side == 0 else home
+	_take_usual_formation(side)
 	if moved.index == other.index:
 		other.index = (other.index + 1) % database.teams.size()
+		_take_usual_formation(1 - side)
 	_refresh()
+
+
+## The team a side of the match is set to; the home team is 0.
+func _team_of(side: int) -> TeamData:
+	return database.teams[(home if side == 0 else away).index]
+
+
+## That team in the formation its card says.
+func _in_formation(side: int) -> TeamData:
+	return _team_of(side).in_formation(cards[side].formation.index as Formation.Kind)
+
+
+func _take_usual_formation(side: int) -> void:
+	cards[side].formation.index = _team_of(side).formation
+
+
+## What to remember of the formation that was picked for a team: the one it
+## usually plays in is left open, because that can be changed in the editor.
+static func formation_to_keep(team: TeamData, picked: UiChooser) -> int:
+	return picked.index if picked.index != team.formation else -1
+
+
+## The formation a side starts with: the one remembered of it, if it still has
+## the same team, or the one the team usually plays in.
+static func formation_from(kept: Dictionary, side: int, team: TeamData) -> int:
+	var key := "home" if side == 0 else "away"
+	var wanted: int = kept.get(key + "_formation", -1)
+	return wanted if wanted >= 0 and kept.get(key) == team.id else int(team.formation)
 
 
 ## Shows the two teams as the match will have them, names the home team's
@@ -264,6 +303,8 @@ func _refresh() -> void:
 	remembered = {"home": setup.teams[0].id, "away": setup.teams[1].id,
 			"ground": _ground_key(), "time": daytime.index, "who": who.index,
 			"level": level.index, "half": half.index, "decider": decider.index,
+			"home_formation": formation_to_keep(_team_of(0), cards[0].formation),
+			"away_formation": formation_to_keep(_team_of(1), cards[1].formation),
 			"sides": sides.duplicate()}
 	update_scene()
 
@@ -284,8 +325,9 @@ func _build_sides() -> void:
 
 
 func _link_buttons() -> void:
-	for button in link_footer(decider, home):
-		Ui.link(button, SIDE_TOP, decider)
+	var last := cards[1].formation
+	for button in link_footer(last, home):
+		Ui.link(button, SIDE_TOP, last)
 		Ui.link(button, SIDE_BOTTOM, home)
 
 

@@ -8,7 +8,7 @@ extends RefCounted
 ## Neither team is at an advantage for being at home: the simulation gives
 ## none either.
 ##
-## The constants were fitted on 30 December 2026 to 840 real matches, the
+## The constants were fitted on 1 January 2027 to 840 real matches, the
 ## computer against itself over 2 x 150 s: 120 for each of seven gaps in
 ## rating, played by tools/quick_match_report.gd between the teams of the
 ## game and, for the two widest gaps, copies of them moved apart. What the
@@ -17,29 +17,31 @@ extends RefCounted
 ##
 ##          real matches                      quick results
 ##   gap    goals        won drawn lost spread   goals        won drawn lost spread
-##   0.00   1.52 : 1.62  33 %  33 %  34 %  1.57   1.59 : 1.54  39 %  25 %  36 %  1.66
-##   0.05   1.82 : 1.27  49 %  27 %  24 %  1.58   1.75 : 1.37  47 %  24 %  29 %  1.67
-##   0.10   1.99 : 1.18  55 %  23 %  22 %  1.66   1.96 : 1.21  56 %  22 %  22 %  1.67
-##   0.15   2.22 : 1.07  66 %  19 %  15 %  1.62   2.21 : 1.04  65 %  20 %  15 %  1.69
-##   0.20   2.17 : 0.95  64 %  26 %  10 %  1.53   2.42 : 0.91  72 %  17 %  11 %  1.69
-##   0.30   3.15 : 0.70  91 %   5 %   4 %  1.84   2.91 : 0.68  85 %  10 %   5 %  1.72
-##   0.40   3.34 : 0.46  94 %   5 %   1 %  1.62   3.44 : 0.48  93 %   6 %   2 %  1.77
+##   0.00   1.29 : 1.21  39 %  28 %  33 %  1.52   1.30 : 1.26  37 %  27 %  35 %  1.54
+##   0.05   1.50 : 1.17  45 %  25 %  30 %  1.53   1.44 : 1.12  45 %  27 %  29 %  1.53
+##   0.10   1.73 : 0.98  57 %  24 %  19 %  1.49   1.63 : 0.98  53 %  25 %  22 %  1.53
+##   0.15   1.67 : 0.93  52 %  27 %  22 %  1.46   1.85 : 0.84  62 %  22 %  16 %  1.56
+##   0.20   2.06 : 0.68  68 %  25 %   7 %  1.56   2.06 : 0.74  70 %  19 %  11 %  1.58
+##   0.30   2.54 : 0.63  87 %   8 %   5 %  1.57   2.51 : 0.55  82 %  12 %   5 %  1.62
+##   0.40   3.08 : 0.34  96 %   4 %   0 %  1.47   3.05 : 0.40  91 %   7 %   2 %  1.69
 ##
 ## "Spread" is the standard deviation of the goal difference. The mean of
 ## 120 matches is known to about 0.15 goals and a share to about 4 points.
 ##
-## In these matches a team had 10.1 shots, 91 passes and 2.8 fouls against
-## an equal one, 26 % of the fouls were shown a yellow card and 2.1 % a red
-## one, forwards scored 98 % of the goals, and 0.4 % were own goals. A forward
-## won the ball 12 times, a defender 4 times.
+## In these matches a team had 8.9 shots, 98 passes and 2.9 fouls against
+## an equal one, 24 % of the fouls were shown a yellow card and 1.7 % a red
+## one, forwards scored 92 % of the goals and midfielders 7 %, and 0.4 % were
+## own goals. A forward won the ball 10 times, a midfielder 11 and a defender 2
+## times. What these come to differs between the formations; here they are
+## taken together, as the teams of the game play them.
 
 ## Goals a team scores on average against one that is as good as itself.
-const GOALS_LEVEL := 1.56
+const GOALS_LEVEL := 1.28
 ## How the goals of a team grow with its lead in rating and shrink with its
 ## deficit, and how much fewer both teams score the wider the gap is: the
 ## goals are GOALS_LEVEL * exp(GOALS_SLOPE * lead - GOALS_BEND * lead * lead).
-const GOALS_SLOPE := 2.44
-const GOALS_BEND := 1.17
+const GOALS_SLOPE := 2.54
+const GOALS_BEND := 0.93
 ## The chances a team gets in a match. Each one is a goal with the same
 ## probability, which makes the goals scatter a little less than pure chance
 ## would, as they do in the simulation.
@@ -49,33 +51,33 @@ const MAX_GAP := 0.45
 ## Shots of a team against one that is as good, and how fast they grow
 ## compared to its goals: a team that scores twice as much does not shoot
 ## twice as often.
-const SHOTS_LEVEL := 10.1
+const SHOTS_LEVEL := 8.9
 const SHOTS_POWER := 0.5
 ## Passes of a team, whoever it plays, and how far they scatter from match to
 ## match.
-const PASSES_LEVEL := 91.0
-const PASSES_SPREAD := 15.0
+const PASSES_LEVEL := 98.5
+const PASSES_SPREAD := 22.0
 ## Share of the ball a team gains for every point of rating it is ahead, and
 ## how far the share scatters from match to match.
-const POSSESSION_SLOPE := 0.2
-const POSSESSION_SPREAD := 0.054
+const POSSESSION_SLOPE := 0.17
+const POSSESSION_SPREAD := 0.08
 ## Fouls of a team against one that is as good, how they change with its
 ## lead in rating (the weaker team fouls more), and the share of the fouls
 ## that are shown a yellow or a red card.
-const FOULS_LEVEL := 2.76
-const FOULS_SLOPE := -0.24
-const YELLOW_SHARE := 0.26
-const RED_SHARE := 0.023
-## How often a player of each role wins the ball off the other team, and how
+const FOULS_LEVEL := 2.93
+const FOULS_SLOPE := -0.3
+const YELLOW_SHARE := 0.24
+const RED_SHARE := 0.017
+## How often a player of each PlayerSim.Role wins the ball off the other team, and how
 ## that changes with the lead of his team in rating: the forwards go after it
 ## first, and the defenders of a better team have less to do.
-const BALLS_WON: Array[float] = [0.1, 4.4, 4.4, 11.6, 11.6]
-const BALLS_WON_SLOPES: Array[float] = [0.0, -0.3, -0.3, 0.4, 0.4]
+const BALLS_WON: Array[float] = [0.1, 1.7, 1.7, 9.5, 9.5, 10.9, 3.5, 14.7]
+const BALLS_WON_SLOPES: Array[float] = [0.0, -0.45, -0.45, 0.25, 0.25, 0.15, -0.2, 0.4]
 ## Share of the goals that a player puts into his own net.
-const OWN_GOAL_SHARE := 0.006
+const OWN_GOAL_SHARE := 0.004
 ## How likely a player of each role is to score a goal of his team, before
 ## his shooting counts: forwards score nearly all of them, goalkeepers none.
-const SCORER_WEIGHTS: Array[float] = [0.0, 0.026, 0.026, 1.0, 1.0]
+const SCORER_WEIGHTS: Array[float] = [0.0, 0.002, 0.002, 1.0, 1.0, 0.36, 0.055, 0.85]
 ## Chance that a penalty in a shoot-out is scored: what the simulation gives
 ## for a penalty in a match.
 const PENALTY_SCORED := 0.74
@@ -114,10 +116,10 @@ static func play(home: TeamData, away: TeamData, rng: RandomNumberGenerator) -> 
 				result.red_cards[team] += 1
 			elif card < RED_SHARE + YELLOW_SHARE:
 				result.yellow_cards[team] += 1
-		for player in teams[team].line_up():
+		for slot in teams[team].line_up().size():
+			var role := teams[team].role_at(slot)
 			result.balls_won[team].append(_poisson(rng,
-					BALLS_WON[int(player.role)]
-					* exp(BALLS_WON_SLOPES[int(player.role)] * lead)))
+					BALLS_WON[role] * exp(BALLS_WON_SLOPES[role] * lead)))
 		# No match is abandoned that nobody has seen.
 		result.red_cards[team] = mini(result.red_cards[team], MatchSim.FORFEIT_SENT_OFF - 1)
 	result.possession[0] = clampf(
@@ -202,29 +204,29 @@ static func _add_goals(result: MatchResult, teams: Array[TeamData],
 				"own_goal": own_goal})
 
 
-## The name of one of the five who play: nearly always a forward, and of
+## The name of one of the six who play: nearly always a forward, and of
 ## two forwards the better shot a little more often. An own goal can be
 ## anybody's.
 static func _scorer(team: TeamData, own_goal: bool, rng: RandomNumberGenerator) -> String:
-	var five := team.line_up()
-	if five.is_empty():
+	var six := team.line_up()
+	if six.is_empty():
 		return ""
 	var weights: Array[float] = []
 	var sum := 0.0
-	for player in five:
+	for slot in six.size():
 		var weight := 1.0
 		if not own_goal:
-			weight = SCORER_WEIGHTS[int(player.role)] * player.attributes.shooting
+			weight = SCORER_WEIGHTS[team.role_at(slot)] * six[slot].attributes.shooting
 		weights.append(weight)
 		sum += weight
 	if sum <= 0.0:
-		return five[rng.randi_range(0, five.size() - 1)].name
+		return six[rng.randi_range(0, six.size() - 1)].name
 	var pick := rng.randf() * sum
-	for i in five.size():
+	for i in six.size():
 		pick -= weights[i]
 		if pick < 0.0:
-			return five[i].name
-	return five[-1].name
+			return six[i].name
+	return six[-1].name
 
 
 ## A whole number that is `mean` on average, drawn the way rare things

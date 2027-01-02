@@ -17,12 +17,12 @@ extends SceneTree
 ##   --own      one team of every career is somebody's own, a different one
 ##              each time, and starts at the bottom: it gets quick results
 ##              too, takes the newcomers the career suggests, declines all
-##              swaps and lines up its best five every summer
+##              swaps and lines up its best six every summer
 ##   --better=N the same, but it plays its matches as if every rating of its
 ##              players were N higher: somebody who plays better than the
 ##              computer. 0.15 wins 62 % of the matches against equals
 ##   --swaps    the same, but it also asks for one swap every summer: the one
-##              that makes its best five strongest at once
+##              that makes its best six strongest at once
 ##
 ## Without them nobody has a team and all of them manage themselves. Two runs
 ## with the same arguments print the same report.
@@ -80,7 +80,7 @@ var single_ratings_at_a_limit := 0
 var top_scorer_goals := 0
 var top_scorer_count := 0
 ## Ages and ratings of everybody at the start of every season: [sum of
-## ratings, players] by age, for the five who start and for the bench.
+## ratings, players] by age, for the six who start and for the bench.
 var by_age_playing := {}
 var by_age_bench := {}
 ## How many players of each age there were, by season and division, and of how
@@ -89,7 +89,7 @@ var ages_in := {}
 var veterans_in := {}
 ## The form of everybody who started a good part of the matches, a list for
 ## each kind of position, and how many players went to another team.
-var forms: Array[Array] = [[], [], []]
+var forms: Array[Array] = [[], [], [], []]
 var changed_teams := 0
 var age_sum_playing := 0
 var age_sum_bench := 0
@@ -243,7 +243,7 @@ func _walk_through_summer(career: Career) -> void:
 		_ask_for_the_best(career)
 	career.advance()
 	if with_own:
-		career.pick_best_five()
+		career.pick_best_six()
 	for entrant in career.teams:
 		for member in career.squad(entrant.id):
 			if member.joined != career.season.number:
@@ -495,7 +495,7 @@ func _correlation(a: Array[float], b: Array[float]) -> float:
 
 func _print_players() -> void:
 	print("\nPLAYERS")
-	print("mean age: the five who start %.1f, the bench %.1f" % [
+	print("mean age: the six who start %.1f, the bench %.1f" % [
 			float(age_sum_playing) / maxi(players_playing, 1),
 			float(age_sum_bench) / maxi(players_bench, 1)])
 	var team_summers := float(summers * TeamDatabase.BUILT_IN.size())
@@ -677,7 +677,7 @@ func _print_own() -> void:
 			behind[place.x].append(run.ratings[season][run.own] - _mean(others))
 		ends.append(run.own_places[-1].x)
 		ranks_end.append(_rank(run.ratings[seasons - 1], run.own))
-	print("\nTHE TEAM OF ONE'S OWN (left to the career, with its best five every summer, "
+	print("\nTHE TEAM OF ONE'S OWN (left to the career, with its best six every summer, "
 			+ "%splaying %+.2f better than rated)" % ["one swap, " if with_swaps else "", better])
 	print("%-20s %8s %8s %26s %14s" % ["", "seasons", "reached", "in season (middle half)",
 			"rated there"])

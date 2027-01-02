@@ -6,16 +6,16 @@ extends RefCounted
 ##
 ## A player costs his rating in points, from 0 to 100, in the position that
 ## suits him best: a striker costs what a striker costs, wherever he is put.
-## The five who start may cost `FIVE` points between them and the three on the
-## bench `BENCH`. That is what the best team of the game costs, rounded up,
-## so a team within the budget is at most as good as that one. No single
+## The six who start may cost `SIX` points between them and the three on the
+## bench `BENCH`. That is a little more than the best team of the game costs,
+## so a team within the budget is at most a point better than that one. No single
 ## rating may lie outside `LOWEST` to `HIGHEST`, the range the players of the
 ## game are made in.
 ##
 ## A team with `unlimited` set does not keep to any of this, and says so.
 
-## Points for the five who start: an overall rating of 74.
-const FIVE := 370
+## Points for the six who start: an overall rating of 74.
+const SIX := 444
 ## Points for a bench of three.
 const BENCH := 215
 ## The lowest and the highest a single rating can be.
@@ -23,7 +23,8 @@ const LOWEST := 0.2
 const HIGHEST := 0.95
 ## One position of each kind.
 const KINDS: Array[int] = [
-	PlayerSim.Role.KEEPER, PlayerSim.Role.DEFENDER_LEFT, PlayerSim.Role.FORWARD_LEFT]
+	PlayerSim.Role.KEEPER, PlayerSim.Role.DEFENDER_LEFT, PlayerSim.Role.MIDFIELDER,
+	PlayerSim.Role.FORWARD_LEFT]
 
 
 ## What a player costs, in points.
@@ -34,14 +35,14 @@ static func price(player: PlayerData) -> float:
 	return best * 100.0
 
 
-## The points a team may spend on the five who start, or on its bench.
+## The points a team may spend on the six who start, or on its bench.
 static func allowed(team: TeamData, bench := false) -> float:
 	if not bench:
-		return float(FIVE)
+		return float(SIX)
 	return BENCH * team.bench().size() / float(TeamDatabase.SQUAD_SIZE - MatchSim.TEAM_SIZE)
 
 
-## The points a team has spent on the five who start, or on its bench.
+## The points a team has spent on the six who start, or on its bench.
 static func spent(team: TeamData, bench := false) -> float:
 	var sum := 0.0
 	for player in (team.bench() if bench else team.line_up()):
@@ -72,7 +73,7 @@ static func problem(team: TeamData) -> String:
 					player.name, roundi(LOWEST * 100.0), roundi(HIGHEST * 100.0)]
 	var over := -left(team)
 	if over > 0.0005:
-		return "The five who start cost %s more than the budget allows." % points(over)
+		return "The six who start cost %s more than the budget allows." % points(over)
 	over = -left(team, true)
 	if over > 0.0005:
 		return "The bench costs %s more than the budget allows." % points(over)

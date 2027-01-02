@@ -12,17 +12,17 @@ const MATCHES := 4000
 ## gap in rating, then for the stronger team the share of matches it won,
 ## drew and lost, its goals per match and the goals against it.
 const REAL: Array[Array] = [
-	[0.00, 0.33, 0.33, 0.34, 1.52, 1.62],
-	[0.05, 0.49, 0.27, 0.24, 1.82, 1.27],
-	[0.10, 0.55, 0.23, 0.22, 1.99, 1.18],
-	[0.15, 0.66, 0.19, 0.15, 2.22, 1.07],
-	[0.20, 0.64, 0.26, 0.10, 2.17, 0.95],
-	[0.30, 0.91, 0.05, 0.04, 3.15, 0.70],
-	[0.40, 0.94, 0.05, 0.01, 3.34, 0.46],
+	[0.00, 0.39, 0.28, 0.33, 1.29, 1.21],
+	[0.05, 0.45, 0.25, 0.30, 1.50, 1.17],
+	[0.10, 0.57, 0.24, 0.19, 1.73, 0.98],
+	[0.15, 0.52, 0.27, 0.22, 1.67, 0.93],
+	[0.20, 0.68, 0.25, 0.07, 2.06, 0.68],
+	[0.30, 0.87, 0.08, 0.05, 2.54, 0.63],
+	[0.40, 0.96, 0.04, 0.00, 3.08, 0.34],
 ]
 ## How far quick results may be from the real ones. The real figures
 ## themselves are only known to about 0.04 and 0.15: they are means of 120
-## matches. Measured: 0.10 and 0.26 at most.
+## matches. Measured: 0.10 and 0.18 at most.
 const SHARE_TOLERANCE := 0.11
 const GOALS_TOLERANCE := 0.35
 
@@ -123,23 +123,55 @@ func test_a_quick_result_is_a_whole_result() -> void:
 func test_who_wins_the_ball_is_counted_as_in_a_match() -> void:
 	var teams := _ranked()
 	var rng := _rng(2)
-	var won: Array[PackedFloat32Array] = [PackedFloat32Array([0.0, 0.0, 0.0, 0.0, 0.0]),
-			PackedFloat32Array([0.0, 0.0, 0.0, 0.0, 0.0])]
+	var won: Array[PackedFloat32Array] = [PackedFloat32Array(), PackedFloat32Array()]
+	for team in 2:
+		won[team].resize(MatchSim.TEAM_SIZE)
 	var whole := true
 	for m in 1000:
 		var result := QuickMatch.play(teams[m % 4], teams[28 + m % 4], rng)
-		if result.length != 1.0 or result.balls_won[0].size() != 5 \
-				or result.balls_won[1].size() != 5:
+		if result.length != 1.0 or result.balls_won[0].size() != MatchSim.TEAM_SIZE \
+				or result.balls_won[1].size() != MatchSim.TEAM_SIZE:
 			whole = false
 			continue
 		for team in 2:
-			for i in 5:
+			for i in MatchSim.TEAM_SIZE:
 				won[team][i] += result.balls_won[team][i] / 1000.0
-	check(whole, "every one of the ten has a figure, for a match of the usual length")
-	check(won[0][0] < 0.5 and won[0][3] > won[0][1] * 2.0 and won[1][4] > won[1][2] * 2.0,
+	check(whole, "every one of the twelve has a figure, for a match of the usual length")
+	check(won[0][0] < 0.5 and won[0][4] > won[0][1] * 2.0 and won[1][5] > won[1][2] * 2.0,
 			"goalkeepers hardly ever win the ball, and forwards most often")
-	check(won[0][3] > won[1][3] and won[0][1] < won[1][1],
+	check(won[0][4] > won[1][4] and won[0][1] < won[1][1],
 			"the forwards of a better team win more, and its defenders have less to do")
+
+
+func test_the_position_in_the_formation_counts_and_not_the_one_at_home() -> void:
+	# Six without a bench: whatever the formation, the same six play.
+	var team := Report.shifted(_ranked()[7], 0.0).in_formation(Formation.Kind.TWO_ONE_TWO)
+	team.players.resize(MatchSim.TEAM_SIZE)
+	var fifth := team.players[Formation.FIFTH]
+	var goals_of_fifth: Array[int] = []
+	for kind: Formation.Kind in Formation.Kind.values():
+		var side := team.in_formation(kind)
+		check(side.players == team.players, "%s is played by the same six" % Formation.NAMES[kind])
+		var rng := _rng(3)
+		var won := PackedFloat32Array()
+		won.resize(MatchSim.TEAM_SIZE)
+		goals_of_fifth.append(0)
+		for m in MATCHES:
+			var result := QuickMatch.play(side, team, rng)
+			for slot in MatchSim.TEAM_SIZE:
+				won[slot] += float(result.balls_won[0][slot]) / MATCHES
+			for goal in result.goals:
+				if goal["team"] == 0 and not goal["own_goal"] and goal["scorer"] == fifth.name:
+					goals_of_fifth[kind] += 1
+		for slot in MatchSim.TEAM_SIZE:
+			var usual := QuickMatch.BALLS_WON[Formation.role_at(kind, slot)]
+			check_near(won[slot], usual, 0.2, "%s: place %d wins the balls that go with it" % [
+					Formation.NAMES[kind], slot])
+	print("    goals of the fifth man in 2-1-2, 3-2 and 2-3: %s" % [goals_of_fifth])
+	check(goals_of_fifth[Formation.Kind.THREE_TWO] < goals_of_fifth[Formation.Kind.TWO_ONE_TWO]
+			and goals_of_fifth[Formation.Kind.TWO_ONE_TWO]
+			< goals_of_fifth[Formation.Kind.TWO_THREE], "the further in front he plays, the more "
+			+ "goals the same man scores (%s)" % [goals_of_fifth])
 
 
 func test_a_quick_result_follows_from_the_random_generator() -> void:
@@ -213,11 +245,11 @@ func test_quick_results_follow_the_real_matches() -> void:
 
 func test_goals_are_scored_by_those_who_shoot() -> void:
 	var teams := TeamDatabase.built_in_teams()
-	var marksman := Report.shifted(teams[4], 0.0)
-	marksman.players[3].attributes.shooting = 0.95
-	marksman.players[4].attributes.shooting = 0.25
+	var marksman := Report.shifted(teams[4], 0.0).in_formation(Formation.Kind.TWO_ONE_TWO)
+	marksman.players[4].attributes.shooting = 0.95
+	marksman.players[5].attributes.shooting = 0.25
 	var rng := _rng(4)
-	var by_role := [0, 0, 0, 0, 0]
+	var by_slot := [0, 0, 0, 0, 0, 0]
 	var own_goals := 0
 	var all_goals := 0
 	for m in MATCHES:
@@ -227,17 +259,20 @@ func test_goals_are_scored_by_those_who_shoot() -> void:
 			if goal["own_goal"]:
 				own_goals += 1
 			elif goal["team"] == 0:
-				for role in 5:
-					if marksman.players[role].name == goal["scorer"]:
-						by_role[role] += 1
-	print("    goals by role: %s, own goals %d of %d" % [by_role, own_goals, all_goals])
-	check(by_role[3] + by_role[4] > 3 * (by_role[1] + by_role[2]),
-			"forwards score far more often than defenders (%s)" % [by_role])
-	check(by_role[0] < by_role[1] and by_role[0] < by_role[2],
-			"the goalkeeper scores least often (%s)" % [by_role])
-	check(by_role[3] > 1.3 * by_role[4],
+				for slot in MatchSim.TEAM_SIZE:
+					if marksman.players[slot].name == goal["scorer"]:
+						by_slot[slot] += 1
+	print("    goals by place: %s, own goals %d of %d" % [by_slot, own_goals, all_goals])
+	check(by_slot[4] + by_slot[5] > 3 * (by_slot[1] + by_slot[2]),
+			"forwards score far more often than defenders (%s)" % [by_slot])
+	check(by_slot[0] < by_slot[1] and by_slot[0] < by_slot[2],
+			"the goalkeeper scores least often (%s)" % [by_slot])
+	check(by_slot[3] > by_slot[1] and by_slot[3] > by_slot[2] and by_slot[3] < by_slot[4],
+			"the midfielder more often than a defender, but not like a good forward (%s)"
+			% [by_slot])
+	check(by_slot[4] > 1.3 * by_slot[5],
 			"the forward with the better shot scores more often (%d against %d)" % [
-			by_role[3], by_role[4]])
+			by_slot[4], by_slot[5]])
 	check(own_goals > 0 and own_goals < 0.08 * all_goals,
 			"own goals happen, but rarely (%d of %d)" % [own_goals, all_goals])
 

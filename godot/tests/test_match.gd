@@ -19,7 +19,7 @@ func _quiet_match(active: Array[int]) -> MatchSim:
 		p.frozen = not active.has(p.id)
 		if p.frozen:
 			var corner := 1.0 if p.team == 0 else -1.0
-			p.position = Vector3(corner * (21.0 + p.id % 5 * 0.4), 0.0, 12.0)
+			p.position = Vector3(corner * (21.0 + p.id % MatchSim.TEAM_SIZE * 0.4), 0.0, 12.0)
 	return sim
 
 
@@ -41,6 +41,36 @@ func test_match_starts_with_a_kick_off() -> void:
 	_run(sim, 6.0)
 	check(sim.phase == MatchSim.Phase.IN_PLAY, "the AI has kicked off after six seconds")
 	check(sim.passes[0] >= 1, "the kick-off was a pass")
+
+
+## In the first half a minute of play, how far up the pitch the fifth man of
+## team 0 is on average from the middle between its defenders and its forwards.
+func _fifth_man(kind: Formation.Kind) -> float:
+	var sum := 0.0
+	var ticks := 0
+	for seed_value in [3, 4]:
+		var sim := MatchSim.new(seed_value)
+		sim.set_formation(0, kind)
+		for i in 30 * MatchSim.TICK_RATE:
+			sim.tick()
+			if sim.phase != MatchSim.Phase.IN_PLAY:
+				continue
+			var middle := (sim.players[1].position + sim.players[2].position
+					+ sim.players[4].position + sim.players[5].position) / 4.0
+			sum += (sim.players[Formation.FIFTH].position - middle).x * sim.attack_dir[0]
+			ticks += 1
+	return sum / maxi(ticks, 1)
+
+
+func test_the_formation_says_where_the_fifth_man_plays() -> void:
+	var midfielder := _fifth_man(Formation.Kind.TWO_ONE_TWO)
+	var defender := _fifth_man(Formation.Kind.THREE_TWO)
+	var forward := _fifth_man(Formation.Kind.TWO_THREE)
+	print("    the fifth man plays %.1f m from the middle," % midfielder
+			+ " as a defender %.1f m, as a forward %.1f m" % [defender, forward])
+	check(absf(midfielder) < 2.5, "a midfielder plays between defence and attack")
+	check(defender < midfielder - 1.5, "a third defender well behind him")
+	check(forward > midfielder + 1.5, "and a third forward well in front of him")
 
 
 func test_goal_counts_and_the_other_team_kicks_off() -> void:
@@ -98,8 +128,8 @@ func test_ball_over_the_goal_line_gives_corner_or_goal_kick() -> void:
 
 
 func test_dribbling_keeps_the_ball_close() -> void:
-	var sim := _quiet_match([3])
-	var p := sim.players[3]
+	var sim := _quiet_match([4])
+	var p := sim.players[4]
 	_give_ball(sim, p, Vector3(-15.0, 0.0, 0.0), Vector3.RIGHT)
 	var furthest := 0.0
 	p.command.move = Vector3(1.0, 0.0, 0.0)
@@ -125,8 +155,8 @@ func test_dribbling_keeps_the_ball_close() -> void:
 
 
 func test_sprinting_with_the_ball_is_possible_but_looser() -> void:
-	var sim := _quiet_match([3])
-	var p := sim.players[3]
+	var sim := _quiet_match([4])
+	var p := sim.players[4]
 	_give_ball(sim, p, Vector3(-18.0, 0.0, 0.0), Vector3.RIGHT)
 	p.command.move = Vector3(1.0, 0.0, 0.0)
 	p.command.sprint = true
@@ -139,9 +169,9 @@ func test_sprinting_with_the_ball_is_possible_but_looser() -> void:
 
 
 func test_pass_reaches_the_team_mate() -> void:
-	var sim := _quiet_match([3])
-	var p := sim.players[3]
-	var mate := sim.players[4]
+	var sim := _quiet_match([4])
+	var p := sim.players[4]
+	var mate := sim.players[5]
 	mate.position = Vector3(6.0, 0.0, 4.0)
 	_give_ball(sim, p, Vector3(-6.0, 0.0, 0.0), Vector3.RIGHT)
 	p.command.aim = (mate.position - p.position).normalized()
@@ -164,8 +194,8 @@ func test_pass_reaches_the_team_mate() -> void:
 
 
 func test_shot_at_an_empty_goal_scores() -> void:
-	var sim := _quiet_match([3])
-	var p := sim.players[3]
+	var sim := _quiet_match([4])
+	var p := sim.players[4]
 	_give_ball(sim, p, Vector3(8.0, 0.0, 1.0), Vector3.RIGHT)
 	p.command.aim = Vector3.RIGHT
 	p.command.action = PlayerCommand.Action.SHOOT
@@ -176,7 +206,7 @@ func test_shot_at_an_empty_goal_scores() -> void:
 
 
 func test_keeper_stops_a_shot_straight_at_him() -> void:
-	var sim := _quiet_match([5])
+	var sim := _quiet_match([6])
 	var keeper := sim.keeper_of(1)
 	keeper.position = Vector3(19.4, 0.0, 0.0)
 	sim.last_touch_team = 0
@@ -233,9 +263,9 @@ func test_same_seed_gives_the_same_match() -> void:
 
 
 func test_defender_challenges_the_player_on_the_ball() -> void:
-	var sim := _quiet_match([3, 8])
-	var carrier := sim.players[3]
-	var defender := sim.players[8]
+	var sim := _quiet_match([4, 10])
+	var carrier := sim.players[4]
+	var defender := sim.players[10]
 	_give_ball(sim, carrier, Vector3(-4.0, 0.0, 0.0), Vector3.RIGHT)
 	carrier.command.move = Vector3(1.0, 0.0, 0.0)
 	defender.position = Vector3(6.0, 0.0, 0.0)

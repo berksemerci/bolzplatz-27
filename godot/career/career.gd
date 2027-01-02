@@ -24,7 +24,7 @@ extends RefCounted
 ##
 ## Results may be handed to the career or straight to its season. The career
 ## reads what has been played off the fixtures whenever it is asked
-## anything, and counts for every match the five who start for a team at
+## anything, and counts for every match the six who start for a team at
 ## that moment. So change the line-up of the person's team through the
 ## career, which looks at the fixtures first.
 
@@ -38,8 +38,10 @@ enum Stage {
 	OFFERS,       ## Other teams offer swaps, and one can be asked for.
 }
 
-## A career of version 1 had two divisions.
-const SAVE_VERSION := 2
+## A career of version 1 had two divisions. In one of version 2 five played for
+## a team; it goes on, and every team gets a sixth, see _let_in_the_sixth().
+const SAVE_VERSION := 3
+const FIVE_A_SIDE_VERSION := 2
 const TEAM_COUNT := Season.TEAM_COUNT
 ## Youngsters who would like to join the person's team every summer.
 const NEWCOMERS := 2
@@ -223,7 +225,7 @@ func team_of(member: CareerPlayer) -> TeamData:
 
 
 ## The squad of a team, the person's if no id is given, in the order in
-## which it plays: the first five start. Each entry has the player with his
+## which it plays: the first six start. Each entry has the player with his
 ## ratings, his age, his matches and goals, and how he changed last summer.
 func squad(team_id := "") -> Array[CareerPlayer]:
 	_catch_up()
@@ -331,7 +333,7 @@ func quick_result() -> MatchResult:
 
 
 ## Lets two players of the person's team change places in its squad: one of
-## the five with one on the bench, or two of the five with each other.
+## the six with one on the bench, or two of the six with each other.
 ## Places are counted from 0, as in squad(). Returns false, and changes
 ## nothing, if the first player would no longer be a goalkeeper.
 func change_places(first: int, second: int) -> bool:
@@ -360,20 +362,31 @@ func set_order(order: Array[CareerPlayer]) -> bool:
 
 ## Puts the squad of the person's team into the order in which it plays
 ## best: see Development.best_order().
-func pick_best_five() -> void:
+func pick_best_six() -> void:
 	var members := squad()
 	if not members.is_empty():
-		_put_in_order(own_team(), Development.best_order(members))
+		_put_in_order(own_team(), Development.best_order(members, own_team().formation))
 
 
-## How good the best five of the person's team are, from 0 to 1, whoever is
+## Makes the person's team play in another formation. Who starts stays as it
+## is but for the fifth man, see TeamData.take_formation().
+func set_formation(kind: Formation.Kind) -> void:
+	_catch_up()
+	if own_team() != null:
+		own_team().take_formation(kind)
+
+
+## How good the best six of the person's team are, from 0 to 1, whoever is
 ## lined up right now.
-func best_five_rating() -> float:
-	var five := Development.best_order(_squad(own_team())).slice(0, MatchSim.TEAM_SIZE)
+func best_six_rating() -> float:
+	if own_team() == null:
+		return 0.0
+	var six := Development.best_order(_squad(own_team()), own_team().formation).slice(0,
+			MatchSim.TEAM_SIZE)
 	var sum := 0.0
-	for member in five:
+	for member in six:
 		sum += member.rating()
-	return sum / maxi(five.size(), 1)
+	return sum / maxi(six.size(), 1)
 
 
 ## Finishes the step of the summer that is due and goes on to the next one,
@@ -479,7 +492,7 @@ func signing_problem(newcomer: CareerPlayer, instead_of: CareerPlayer) -> String
 
 
 ## A newcomer takes the place of a player of the person's team, who is let go.
-## The newcomer gets his number. If he takes the place of one of the five, the
+## The newcomer gets his number. If he takes the place of one of the six, the
 ## best of the bench in that position starts instead of him, should there be a
 ## better one. Returns false, and changes nothing, if signing_problem() names
 ## a problem.
@@ -649,9 +662,11 @@ func to_dict() -> Dictionary:
 
 ## The career as it was saved, or null if `values` is not a saved career:
 ## it is of another version, it does not have TEAM_COUNT teams that can play
-## with eight players each, or its season is not one of those teams.
+## with nine players each, or its season is not one of those teams.
 static func from_dict(values: Dictionary) -> Career:
-	if SavedValues.whole(values, "version") != SAVE_VERSION:
+	var version := SavedValues.whole(values, "version")
+	var of_five := version == FIVE_A_SIDE_VERSION
+	if version != SAVE_VERSION and not of_five:
 		return null
 	var career := Career.new()
 	career.name = SavedValues.text(values, "name")
@@ -667,11 +682,14 @@ static func from_dict(values: Dictionary) -> Career:
 		career.income.append(_income_entry(entry))
 	var keys := {}
 	for entry in SavedValues.objects(values, "teams"):
-		var entrant := TeamData.from_dict(SavedValues.object(entry, "team"))
+		var saved_team := SavedValues.object(entry, "team")
+		if of_five:
+			saved_team["formation"] = Formation.NAMES[Formation.Kind.TWO_ONE_TWO]
+		var entrant := TeamData.from_dict(saved_team)
 		var people := SavedValues.objects(entry, "people")
+		var size := TeamDatabase.SQUAD_SIZE - (1 if of_five else 0)
 		if entrant.problem() != "" or career.team(entrant.id) != null \
-				or entrant.players.size() != TeamDatabase.SQUAD_SIZE \
-				or people.size() != TeamDatabase.SQUAD_SIZE:
+				or entrant.players.size() != size or people.size() != size:
 			return null
 		entrant.built_in = SavedValues.flag(entry, "built_in", true)
 		for i in people.size():
@@ -730,8 +748,26 @@ static func from_dict(values: Dictionary) -> Career:
 	career._last_id = SavedValues.whole(values, "last_id")
 	for key: int in keys:
 		career._last_id = maxi(career._last_id, key)
+	if of_five:
+		career._let_in_the_sixth()
 	career._tell_apart()
 	return career
+
+
+## Since a career of an earlier version was saved, a team has grown from five to
+## six. Everybody gets a midfielder of 18 from the own youth, whatever else a
+## squad may be short of, and the teams of the computer take the formation they
+## are known for. His name and his face are new to the career, as those of any
+## youngster are.
+func _let_in_the_sixth() -> void:
+	var names := _names_taken()
+	for entrant in teams:
+		var youngster := _bring_up(entrant, PlayerSim.Role.MIDFIELDER, names)
+		youngster.joined = season.number + (0 if stage == Stage.SEASON else 1)
+		_unseen.append(youngster)
+		entrant.players.insert(Formation.FIFTH, entrant.players.pop_back())
+		if entrant.id != own_id:
+			entrant.take_formation(TeamDatabase.usual_formation(entrant.id))
 
 
 ## The squad of a team in the order in which it plays.
@@ -754,7 +790,7 @@ func _next_id() -> int:
 	return _last_id
 
 
-## A copy of a team that belongs to the career, with at most eight players of
+## A copy of a team that belongs to the career, with at most nine players of
 ## whom no two have the same name.
 func _adopt(source: TeamData) -> TeamData:
 	var entrant := TeamData.from_dict(source.to_dict())
@@ -784,7 +820,7 @@ func _hand_out_ages(entrant: TeamData) -> void:
 	if entrant.id != own_id:
 		var level := entrant.rating()
 		Development.suit_to_ages(members)
-		_put_in_order(entrant, Development.best_order(members))
+		_put_in_order(entrant, Development.best_order(members, entrant.formation))
 		Development.set_level(entrant, level)
 	for member in members:
 		member.potential = Development.starting_potential(member.data, member.age, rng)
@@ -796,13 +832,20 @@ func _fill_up(entrant: TeamData) -> void:
 	for player in entrant.players:
 		names[player.name] = true
 	while entrant.players.size() < TeamDatabase.SQUAD_SIZE:
-		var member := Development.newcomer(rng, _missing_role(entrant), rng.randfn(
-				entrant.rating() + Development.START_GAP * 0.5, Development.PROMISE_SPREAD))
-		member.id = _next_id()
-		member.data.name = _told_apart(member.data.name, names)
-		member.data.number = _free_number(entrant)
-		entrant.players.append(member.data)
-		_people[member.data] = member
+		_bring_up(entrant, _missing_role(entrant), names)
+
+
+## Somebody of 18 from the team's own youth gets the last place of a squad. He
+## has a name that is not one of these, and a number that is free.
+func _bring_up(entrant: TeamData, role: PlayerSim.Role, names: Dictionary) -> CareerPlayer:
+	var member := Development.newcomer(rng, role, rng.randfn(
+			entrant.rating() + Development.START_GAP * 0.5, Development.PROMISE_SPREAD))
+	member.id = _next_id()
+	member.data.name = _told_apart(member.data.name, names)
+	member.data.number = _free_number(entrant)
+	entrant.players.append(member.data)
+	_people[member.data] = member
+	return member
 
 
 ## The name, or the name with a number after it if somebody has it already.
@@ -820,8 +863,8 @@ func _told_apart(wanted: String, taken: Dictionary) -> String:
 
 ## The position a squad that is not full needs most.
 func _missing_role(entrant: TeamData) -> PlayerSim.Role:
-	var by_role: Array[int] = [0, 0, 0, 0, 0]
-	var by_kind: Array[int] = [0, 0, 0]
+	var by_role: Array[int] = [0, 0, 0, 0, 0, 0]
+	var by_kind: Array[int] = [0, 0, 0, 0]
 	for player in entrant.players:
 		by_role[int(player.role)] += 1
 		by_kind[CareerPlayer.group_of(player.role)] += 1
@@ -873,7 +916,7 @@ func _catch_up() -> void:
 			_own_tallied = true
 
 
-## Counts a match for the five who start for each of its teams, and its
+## Counts a match for the six who start for each of its teams, and its
 ## goals for those who scored them. A goal is its scorer's by his name
 ## within his squad, where no two have the same; own goals are nobody's.
 func _tally(fixture: Fixture) -> void:
@@ -882,9 +925,9 @@ func _tally(fixture: Fixture) -> void:
 	var sides: Array[TeamData] = [team(fixture.home), team(fixture.away)]
 	for at in 2:
 		var side := sides[at]
-		var five := side.line_up()
-		for i in five.size():
-			var member := _people[five[i]]
+		var six := side.line_up()
+		for i in six.size():
+			var member := _people[six[i]]
 			member.matches += 1
 			member.season_matches += 1
 			_count_defending(member, fixture.result, at, i)
@@ -905,7 +948,7 @@ func _tally(fixture: Fixture) -> void:
 		_take_pay(fixture)
 
 
-## Counts for one of the five of a team, by his place among them, how long a
+## Counts for one of the six of a team, by his place among them, how long a
 ## match was, what his team let in and how often he won the ball. What is not
 ## known of one match is not known of the season.
 func _count_defending(member: CareerPlayer, result: MatchResult, side: int, place: int) -> void:
@@ -989,13 +1032,13 @@ static func _scored_more(a: Dictionary, b: Dictionary) -> bool:
 
 ## What is expected of the person's team in the season that starts: the
 ## better it is rated among the teams of its division, the more. It is rated
-## by the best five it has and not by the five who are lined up right now,
+## by the best six it has and not by the six who are lined up right now,
 ## which can be changed before the first match.
 func _expectation() -> Dictionary:
 	var division := season.division_of(own_id)
 	if division < 0:
 		return {}
-	var own := best_five_rating()
+	var own := best_six_rating()
 	var rank := 1
 	for other in season.divisions[division].teams:
 		if other.id != own_id and other.rating() > own:
@@ -1178,12 +1221,13 @@ func _bring_newcomers() -> void:
 	_let_go(levels, taken)
 	for entrant in teams:
 		if entrant.id != own_id:
-			_put_in_order(entrant, Development.best_order(_squad(entrant)))
+			_put_in_order(entrant, Development.best_order(_squad(entrant), entrant.formation))
 	_newcomers.clear()
 	if own_team() != null:
 		for i in NEWCOMERS:
 			_newcomers.append(_youngster(own_team(),
-					rng.randi_range(0, MatchSim.TEAM_SIZE - 1) as PlayerSim.Role, levels, taken))
+					rng.randi_range(0, PlayerSim.Role.MIDFIELDER) as PlayerSim.Role, levels,
+					taken))
 	_tell_apart()
 	stage = Stage.NEWCOMERS
 
@@ -1279,31 +1323,39 @@ func _let_go(levels: Array[float], taken: Dictionary) -> void:
 ## Who of these newcomers takes whose place in a squad: each entry is a
 ## newcomer and the member who leaves. The newcomers choose in the order of
 ## their worth, and each takes the place of the member of his kind who is worth
-## least among those who are not the best of the squad, if he is worth more.
+## least among those who are not the best of the squad, if he is worth more. If
+## everybody of his kind plays, he also has to be the better man today.
 func _plan(members: Array[CareerPlayer], arrivals: Array[CareerPlayer]) -> Array[Array]:
 	var plan: Array[Array] = []
 	var after := members.duplicate()
 	var ranked := arrivals.duplicate()
 	ranked.sort_custom(Development.is_worth_more)
 	for newcomer in ranked:
-		var spare := _least_needed(after, newcomer.group())
-		if spare != null and newcomer.value() > spare.value():
+		var spare := _least_needed(after, newcomer.group(), own_team().formation)
+		if spare == null or newcomer.value() <= spare.value():
+			continue
+		var of_kind := after.filter(func(member: CareerPlayer) -> bool:
+			return member.group() == spare.group())
+		if of_kind.size() > Development.playing(own_team().formation)[spare.group()] \
+				or Development.is_better(newcomer, spare):
 			plan.append([newcomer, spare])
 			after[after.find(spare)] = newcomer
 	return plan
 
 
 ## The member of this kind of position a squad can do without most easily:
-## the one worth least among those who are not good enough to play. Null if
-## the squad has no more of that kind than play.
-func _least_needed(members: Array[CareerPlayer], kind: CareerPlayer.Group) -> CareerPlayer:
+## the one worth least among those who are not good enough to play, or the
+## weakest if they all play. Null if the squad has nobody of that kind.
+func _least_needed(members: Array[CareerPlayer], kind: CareerPlayer.Group,
+		formation: Formation.Kind) -> CareerPlayer:
 	var of_kind: Array[CareerPlayer] = []
 	for member in members:
 		if member.group() == kind:
 			of_kind.append(member)
 	of_kind.sort_custom(Development.is_better)
 	var spare: CareerPlayer = null
-	for member in of_kind.slice(Development.PLAYING[kind]):
+	var playing := mini(Development.playing(formation)[kind], of_kind.size() - 1)
+	for member in of_kind.slice(maxi(playing, 0)):
 		if spare == null or Development.is_worth_more(spare, member):
 			spare = member
 	return spare
@@ -1323,13 +1375,13 @@ func _replace(entrant: TeamData, old: CareerPlayer, newcomer: CareerPlayer) -> v
 
 
 ## Keeps the line-up of the person's team sound after somebody new has
-## taken a place in it. If the place is one of the five and somebody on the
+## taken a place in it. If the place is one of the six and somebody on the
 ## bench is better in that position, the two change places. And the first of
 ## the squad is a goalkeeper, as long as it has one.
 func _settle_in(entrant: TeamData, place: int) -> void:
 	var members := _squad(entrant)
 	if place < MatchSim.TEAM_SIZE:
-		var kind := CareerPlayer.group_of(place as PlayerSim.Role)
+		var kind := CareerPlayer.group_of(entrant.role_at(place))
 		var best: CareerPlayer = null
 		for member in members.slice(MatchSim.TEAM_SIZE):
 			if member.group() == kind and (best == null or Development.is_better(member, best)):
@@ -1445,7 +1497,7 @@ func _exchange(here: TeamData, mine: CareerPlayer, there: TeamData,
 	theirs.joined = season.number + 1
 
 
-## The last step: the teams of the computer line up their best five, two
+## The last step: the teams of the computer line up their best six, two
 ## teams of every division go up and two go down, and the next season starts
 ## with a new target for the person's team.
 func _start_next_season() -> void:
@@ -1453,7 +1505,7 @@ func _start_next_season() -> void:
 	_newcomers.clear()
 	for entrant in teams:
 		if entrant.id != own_id:
-			_put_in_order(entrant, Development.best_order(_squad(entrant)))
+			_put_in_order(entrant, Development.best_order(_squad(entrant), entrant.formation))
 		for member in _squad(entrant):
 			member.start_season()
 	season = season.next_season()

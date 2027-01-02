@@ -6,9 +6,10 @@ extends RefCounted
 ##
 ## A part of it is the season of his team, by its place in the table. On top
 ## comes his own: goals for a forward, the goals his team let in and the balls
-## he won for a defender, and the goals let in for a goalkeeper. Each is
-## compared with those who play the same position in the same division, so
-## that a good season is worth the same in every one of them.
+## he won for a defender, his goals and the balls he won for a midfielder, and
+## the goals let in for a goalkeeper. Each is compared with those who play the
+## same position in the same division, so that a good season is worth the same in
+## every one of them.
 
 ## What the first place in a division adds and the last one takes away; the
 ## places between them lie evenly between the two.
@@ -22,36 +23,40 @@ const HIGHEST := 1.4
 ## How far from the average, as a share of it, a figure has to be to count in
 ## full: forwards lie further apart than teams do in the goals they let in.
 const GOALS_REACH := 0.75
+## Midfielders score now and then, so it takes more to stand out.
+const FEW_GOALS_REACH := 1.0
 const CONCEDED_REACH := 0.4
 const WON_REACH := 0.4
 ## From here on a season is called a good one, and down from here a poor one.
 const CALLED_GOOD := 1.1
 const CALLED_POOR := 0.9
 
-## The averages of a division, for a match of the usual length: the goals of a
-## forward, the goals a team lets in, and the balls a defender wins.
-var goals := 0.0
+## The averages of a division, for a match of the usual length: the goals and
+## the balls won of a player of each kind, and the goals a team lets in.
+var goals: Array[float] = [0.0, 0.0, 0.0, 0.0]
+var balls_won: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var conceded := 0.0
-var balls_won := 0.0
 
 
 ## Takes the averages from everybody who plays in a division.
 func _init(members: Array[CareerPlayer] = []) -> void:
-	var sums: Array[float] = [0.0, 0.0, 0.0]
-	var lengths: Array[float] = [0.0, 0.0, 0.0]
+	var played: Array[float] = [0.0, 0.0, 0.0, 0.0]
+	var counted: Array[float] = [0.0, 0.0, 0.0, 0.0]
+	var behind := 0.0
 	for member in members:
-		if member.group() == CareerPlayer.Group.FORWARD:
-			sums[0] += member.season_goals
-			lengths[0] += member.season_length
-		elif member.season_conceded >= 0:
-			sums[1] += member.season_conceded
-			lengths[1] += member.season_length
-		if member.group() == CareerPlayer.Group.DEFENDER and member.season_balls_won >= 0:
-			sums[2] += member.season_balls_won
-			lengths[2] += member.season_length
-	goals = sums[0] / maxf(lengths[0], 1.0)
-	conceded = sums[1] / maxf(lengths[1], 1.0)
-	balls_won = sums[2] / maxf(lengths[2], 1.0)
+		var kind := member.group()
+		goals[kind] += member.season_goals
+		played[kind] += member.season_length
+		if member.season_balls_won >= 0:
+			balls_won[kind] += member.season_balls_won
+			counted[kind] += member.season_length
+		if kind != CareerPlayer.Group.FORWARD and member.season_conceded >= 0:
+			conceded += member.season_conceded
+			behind += member.season_length
+	for kind in goals.size():
+		goals[kind] /= maxf(played[kind], 1.0)
+		balls_won[kind] /= maxf(counted[kind], 1.0)
+	conceded /= maxf(behind, 1.0)
 
 
 ## The season of a player whose team came in at this place, and who started
@@ -75,13 +80,16 @@ static func team_score(place: int) -> float:
 func own_score(member: CareerPlayer) -> float:
 	if member.season_length <= 0.0:
 		return 0.0
-	match member.group():
+	var kind := member.group()
+	var won := _score(member.season_balls_won, balls_won[kind], member, WON_REACH)
+	match kind:
 		CareerPlayer.Group.FORWARD:
-			return _score(member.season_goals, goals, member, GOALS_REACH)
+			return _score(member.season_goals, goals[kind], member, GOALS_REACH)
+		CareerPlayer.Group.MIDFIELDER:
+			return (_score(member.season_goals, goals[kind], member, FEW_GOALS_REACH) + won) * 0.5
 		CareerPlayer.Group.KEEPER:
 			return -_score(member.season_conceded, conceded, member, CONCEDED_REACH)
-	return (_score(member.season_balls_won, balls_won, member, WON_REACH)
-			- _score(member.season_conceded, conceded, member, CONCEDED_REACH)) * 0.5
+	return (won - _score(member.season_conceded, conceded, member, CONCEDED_REACH)) * 0.5
 
 
 ## How far a figure lies from the average for matches as long as his.

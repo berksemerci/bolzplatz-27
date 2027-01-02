@@ -2,8 +2,8 @@
 class_name NetLobbyScreen
 extends UiScreen
 ## Where two machines agree on a match before they play it. The host picks
-## the teams, the ground, how long a half is and who plays on which side; the other
-## machine shows what he picks. When both have said that they are ready, the
+## the teams and how they line up, the ground, how long a half is and who plays on
+## which side; the other machine shows what he picks. When both have said that they are ready, the
 ## match starts on both.
 ##
 ## The screen lies over the one that opened the connection, and is left for
@@ -11,8 +11,8 @@ extends UiScreen
 ## why.
 
 const LINES: PackedStringArray = [
-	"Home team", "Away team", "Ground", "You play", "Other side", "Computer",
-	"Half length", "If it is level"]
+	"Home team", "Home formation", "Away team", "Away formation", "Ground", "You play",
+	"Other side", "Computer", "Half length", "If it is level"]
 const SIDE_NAMES: PackedStringArray = ["The home team", "The away team"]
 const OTHER_NAMES: PackedStringArray = ["Against you", "With you"]
 const NO_COMPUTER := "Does not play"
@@ -22,6 +22,8 @@ const FORWARD := "Somebody outside your network needs the address of your router
 		+ "instead, and the router has to forward that port (UDP) to this machine."
 ## The slot whose controls the person at this machine plays with.
 const SLOT := "p1"
+## The least room for what is picked in a line.
+const WIDTH := 220.0
 ## The most addresses of this machine that are listed.
 const MOST_ADDRESSES := 3
 
@@ -38,11 +40,14 @@ var database: TeamDatabase
 var grounds: GroundDatabase
 ## Why the screen was left, in words; empty if the person here left it.
 var ending := ""
-## The controls of the host: the two teams, the ground, the side of the person at this
-## machine, whether the other one plays against him, how well the computer
-## plays, how long a half is, and what happens if the match ends level.
+## The controls of the host: the two teams and the formation of each, the
+## ground, the side of the person at this machine, whether the other one plays
+## against him, how well the computer plays, how long a half is, and what
+## happens if the match ends level.
 var home: UiChooser
+var home_formation: UiChooser
 var away: UiChooser
+var away_formation: UiChooser
 var ground: UiChooser
 var side: UiChooser
 var other: UiChooser
@@ -103,7 +108,7 @@ func build() -> void:
 			field = _controls[line]
 		else:
 			values.append(Ui.label("", UiTheme.STRONG))
-			values[line].custom_minimum_size.x = 250.0
+			values[line].custom_minimum_size.x = WIDTH
 			values[line].horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			values[line].text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			field = values[line]
@@ -183,14 +188,15 @@ func first_focus() -> Control:
 	return home if session.hosting else _leave
 
 
-## Where room is short, the lines move closer together.
+## Ten lines are more than other forms have, so they are a little lower. Where
+## room is short, they move closer together.
 func fit() -> void:
 	var roomy := is_roomy()
-	_form.add_theme_constant_override(&"separation", 8 if roomy else 4)
+	_form.add_theme_constant_override(&"separation", 5 if roomy else 2)
 	for row in _rows:
-		row.custom_minimum_size.y = 50.0 if roomy else 42.0
+		row.custom_minimum_size.y = 44.0 if roomy else 36.0
 		if row.control is UiChooser:
-			row.control.custom_minimum_size.y = UiChooser.HEIGHT if roomy else 34.0
+			row.control.custom_minimum_size.y = 34.0 if roomy else 28.0
 
 
 ## Leaves the other side and the screen.
@@ -212,8 +218,9 @@ func toggle_ready() -> void:
 ## The match as the controls of the host say it is to be played.
 func make_offer() -> NetOffer:
 	var offer := NetOffer.new()
-	offer.teams.append(database.teams[home.index])
-	offer.teams.append(database.teams[away.index])
+	for team in 2:
+		offer.teams.append(_team_of(team).in_formation(
+				_formation_of(team).index as Formation.Kind))
 	offer.ground = grounds.home_of(offer.teams[0]) if ground.index == 0 \
 			else grounds.grounds[ground.index - 1]
 	offer.seed_value = _seed
@@ -245,7 +252,8 @@ static func describe(offer: NetOffer, machine: int) -> PackedStringArray:
 	if known >= 0:
 		length = QuickMatchScreen.HALF_NAMES[known]
 	return PackedStringArray([
-		offer.teams[0].name, offer.teams[1].name,
+		offer.teams[0].name, Formation.NAMES[offer.teams[0].formation],
+		offer.teams[1].name, Formation.NAMES[offer.teams[1].formation],
 		offer.ground.name if offer.ground != null else "", SIDE_NAMES[mine],
 		OTHER_NAMES[1 if theirs == mine else 0], computer, length,
 		QuickMatchScreen.DECIDER_NAMES[1 if offer.needs_winner else 0]])
@@ -268,27 +276,34 @@ func _build_choosers() -> Array[Control]:
 	var names := PackedStringArray()
 	for team in database.teams:
 		names.append(team.name)
-	home = UiChooser.new(names, _team_index(remembered.get("home", ""), 0), 250.0)
-	away = UiChooser.new(names, _team_index(remembered.get("away", ""), 1), 250.0)
+	home = UiChooser.new(names, _team_index(remembered.get("home", ""), 0), WIDTH)
+	away = UiChooser.new(names, _team_index(remembered.get("away", ""), 1), WIDTH)
 	if away.index == home.index:
 		away.index = (home.index + 1) % maxi(names.size(), 1)
+	home_formation = UiChooser.new(Formation.NAMES, 0, WIDTH)
+	away_formation = UiChooser.new(Formation.NAMES, 0, WIDTH)
+	for team in 2:
+		_formation_of(team).index = QuickMatchScreen.formation_from(remembered, team,
+				_team_of(team))
 	var places := PackedStringArray(["Home"])
 	for place in grounds.grounds:
 		places.append(place.name)
-	ground = UiChooser.new(places, _ground_index(remembered.get("ground", "")), 250.0)
-	side = UiChooser.new(SIDE_NAMES, remembered.get("side", 0), 250.0)
-	other = UiChooser.new(OTHER_NAMES, remembered.get("other", 0), 250.0)
+	ground = UiChooser.new(places, _ground_index(remembered.get("ground", "")), WIDTH)
+	side = UiChooser.new(SIDE_NAMES, remembered.get("side", 0), WIDTH)
+	other = UiChooser.new(OTHER_NAMES, remembered.get("other", 0), WIDTH)
 	level = UiChooser.new(QuickMatchScreen.LEVEL_NAMES,
-			remembered.get("level", QuickMatchScreen.NORMAL_LEVEL), 250.0)
+			remembered.get("level", QuickMatchScreen.NORMAL_LEVEL), WIDTH)
 	level.around = false
-	half = UiChooser.new(QuickMatchScreen.HALF_NAMES, remembered.get("half", 1), 250.0)
+	half = UiChooser.new(QuickMatchScreen.HALF_NAMES, remembered.get("half", 1), WIDTH)
 	half.around = false
-	decider = UiChooser.new(QuickMatchScreen.DECIDER_NAMES, remembered.get("decider", 0), 250.0)
-	home.changed.connect(_on_team_changed.bind(home, away))
-	away.changed.connect(_on_team_changed.bind(away, home))
-	for chooser: UiChooser in [ground, side, other, level, half, decider]:
+	decider = UiChooser.new(QuickMatchScreen.DECIDER_NAMES, remembered.get("decider", 0), WIDTH)
+	home.changed.connect(_on_team_changed.bind(0))
+	away.changed.connect(_on_team_changed.bind(1))
+	for chooser: UiChooser in [home_formation, away_formation, ground, side, other, level,
+			half, decider]:
 		chooser.changed.connect(_propose.unbind(1))
-	return [home, away, ground, side, other, level, half, decider]
+	return [home, home_formation, away, away_formation, ground, side, other, level, half,
+			decider]
 
 
 func _team_index(id: String, fallback: int) -> int:
@@ -304,9 +319,23 @@ func _ground_index(id: String) -> int:
 	return grounds.grounds.find(grounds.find(id)) + 1
 
 
-func _on_team_changed(_index: int, moved: UiChooser, unmoved: UiChooser) -> void:
-	if moved.index == unmoved.index:
+## The team a side of the match is set to; the home team is 0.
+func _team_of(team: int) -> TeamData:
+	return database.teams[(home if team == 0 else away).index]
+
+
+func _formation_of(team: int) -> UiChooser:
+	return home_formation if team == 0 else away_formation
+
+
+## Another team plays in the formation it is used to. A team cannot play itself:
+## the other side moves on to the next team.
+func _on_team_changed(_index: int, team: int) -> void:
+	_formation_of(team).index = _team_of(team).formation
+	if home.index == away.index:
+		var unmoved := away if team == 0 else home
 		unmoved.index = (unmoved.index + 1) % database.teams.size()
+		_formation_of(1 - team).index = _team_of(1 - team).formation
 	_propose()
 
 
@@ -321,7 +350,9 @@ func _propose() -> void:
 	if _problem == "" and not session.propose(offer):
 		_problem = "This match cannot be sent to the other side."
 	remembered = {
-		"home": database.teams[home.index].id, "away": database.teams[away.index].id,
+		"home": _team_of(0).id, "away": _team_of(1).id,
+		"home_formation": QuickMatchScreen.formation_to_keep(_team_of(0), home_formation),
+		"away_formation": QuickMatchScreen.formation_to_keep(_team_of(1), away_formation),
 		"ground": offer.ground.id if ground.index > 0 else "",
 		"side": side.index, "other": other.index, "level": level.index, "half": half.index,
 		"decider": decider.index}

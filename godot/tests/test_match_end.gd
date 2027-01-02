@@ -40,16 +40,16 @@ func _late_match(active: Array[int], seconds_left := 0.05) -> MatchSim:
 		p.frozen = not active.has(p.id)
 		if p.frozen:
 			var corner := 1.0 if p.team == 0 else -1.0
-			p.position = Vector3(corner * (21.0 + p.id % 5 * 0.4), 0.0, 12.0)
+			p.position = Vector3(corner * (21.0 + p.id % MatchSim.TEAM_SIZE * 0.4), 0.0, 12.0)
 	sim.set_human(0, true)
 	sim.set_human(1, true)
 	return sim
 
 
-## Lets player 3 of the home team, who stands 12 m in front of the goal, kick.
+## Lets player 4 of the home team, who stands 12 m in front of the goal, kick.
 func _kick(sim: MatchSim, action: PlayerCommand.Action, aim := Vector3.RIGHT) -> void:
-	var p := sim.players[3]
-	sim.human_player[0] = 3
+	var p := sim.players[4]
+	sim.human_player[0] = 4
 	p.position = Vector3(8.0, 0.0, 1.0)
 	p.heading = aim
 	p.velocity = Vector3.ZERO
@@ -148,7 +148,7 @@ func test_a_penalty_is_decided_before_the_half_ends() -> void:
 
 
 func test_a_shot_on_its_way_is_awaited() -> void:
-	var sim := _late_match([3])
+	var sim := _late_match([4])
 	_kick(sim, PlayerCommand.Action.SHOOT)
 	check(sim.shots[0] == 1 and sim.phase == MatchSim.Phase.IN_PLAY, "a shot with the last kick")
 	_until_phase_changes(sim)
@@ -159,7 +159,7 @@ func test_a_shot_on_its_way_is_awaited() -> void:
 	check(sim.phase == MatchSim.Phase.HALF_TIME, "and then it is half-time, without a kick-off")
 
 	# The same with the last kick of a match that needs a winner.
-	sim = _late_match([3])
+	sim = _late_match([4])
 	sim.half = 2
 	sim.needs_winner = true
 	_kick(sim, PlayerCommand.Action.SHOOT)
@@ -170,7 +170,7 @@ func test_a_shot_on_its_way_is_awaited() -> void:
 
 
 func test_the_half_ends_as_soon_as_the_last_shot_is_decided() -> void:
-	var sim := _late_match([3])
+	var sim := _late_match([4])
 	_kick(sim, PlayerCommand.Action.SHOOT, Vector3(1.0, 0.0, 0.28).normalized())
 	check(sim.shots[0] == 1, "a shot at the post or past it")
 	sim.ball.velocity.z += 4.0
@@ -184,7 +184,7 @@ func test_the_half_ends_as_soon_as_the_last_shot_is_decided() -> void:
 	check(sim.phase == MatchSim.Phase.HALF_TIME and types.has(&"half_time")
 			and not types.has(&"out"), "and that is the end: no goal kick follows")
 
-	sim = _late_match([3])
+	sim = _late_match([4])
 	_kick(sim, PlayerCommand.Action.SHOOT)
 	while sim.clock < sim.half_seconds:
 		sim.tick()
@@ -192,7 +192,7 @@ func test_the_half_ends_as_soon_as_the_last_shot_is_decided() -> void:
 	sim.tick()
 	check(sim.phase == MatchSim.Phase.HALF_TIME, "a shot that is sent back is over")
 
-	sim = _late_match([3])
+	sim = _late_match([4])
 	_kick(sim, PlayerCommand.Action.SHOOT)
 	var frames := 0
 	while sim.phase == MatchSim.Phase.IN_PLAY and frames < 600:
@@ -206,22 +206,22 @@ func test_the_half_ends_as_soon_as_the_last_shot_is_decided() -> void:
 
 
 func test_nothing_else_keeps_a_half_from_ending() -> void:
-	var sim := _late_match([3, 4])
-	sim.players[4].position = Vector3(16.0, 0.0, 1.0)
+	var sim := _late_match([4, 5])
+	sim.players[5].position = Vector3(16.0, 0.0, 1.0)
 	_kick(sim, PlayerCommand.Action.PASS)
 	check(sim.passes[0] == 1, "a pass with the last kick")
 	check(_until_phase_changes(sim) < 0.1 and sim.phase == MatchSim.Phase.HALF_TIME,
 			"is not waited for")
-	sim = _late_match([3])
+	sim = _late_match([4])
 	_kick(sim, PlayerCommand.Action.SHOOT, Vector3.LEFT)
 	check(sim.shots[0] == 0 and _until_phase_changes(sim) < 0.1
 			and sim.phase == MatchSim.Phase.HALF_TIME, "nor is a ball hit up the pitch")
 	# A shot a defender has brought under control and lost again is no shot.
-	sim = _late_match([3], 1.0)
+	sim = _late_match([4], 1.0)
 	_kick(sim, PlayerCommand.Action.SHOOT)
 	sim.tick()
 	check(sim._shot_on_its_way(), "a shot is on its way")
-	sim._register_touch(sim.players[8], true)
+	sim._register_touch(sim.players[10], true)
 	sim.controller = -1
 	check(not sim._shot_on_its_way() and sim.ball.velocity.x > 5.0,
 			"nor a shot somebody has played since")
@@ -229,12 +229,12 @@ func test_nothing_else_keeps_a_half_from_ending() -> void:
 
 func test_only_a_penalty_is_given_once_the_time_is_up() -> void:
 	for in_the_box: bool in [false, true]:
-		var sim := _late_match([3])
+		var sim := _late_match([4])
 		_kick(sim, PlayerCommand.Action.SHOOT)
 		while sim.clock < sim.half_seconds:
 			sim.tick()
 		check(sim.phase == MatchSim.Phase.IN_PLAY, "the shot is still on its way")
-		sim._stop_for_foul(8, Vector3(18.0 if in_the_box else 5.0, 0.0, 1.0), false)
+		sim._stop_for_foul(10, Vector3(18.0 if in_the_box else 5.0, 0.0, 1.0), false)
 		if not in_the_box:
 			check(sim.phase == MatchSim.Phase.HALF_TIME, "a free kick is not taken any more")
 			continue
@@ -424,7 +424,7 @@ func _give_up(kind: String, score: Array, counted: Array) -> void:
 	around.sim.score[1 - side] = score[1]
 	for goal: int in score[0] + score[1]:
 		around.sim.goals.append({"minute": goal + 1, "team": side if goal < score[0] else 1 - side,
-				"player": 3 if (side if goal < score[0] else 1 - side) == 0 else 8,
+				"player": 4 if (side if goal < score[0] else 1 - side) == 0 else 10,
 				"own_goal": false})
 	var layer := PauseLayer.new(setup)
 	around.add_child(layer)

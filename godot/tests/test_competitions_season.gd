@@ -425,6 +425,94 @@ func test_a_season_whose_team_is_gone_can_be_played_on() -> void:
 	check(copy.next_season().team(OWN) != null, "and the one after it started")
 
 
+func test_a_team_takes_another_formation_for_the_season() -> void:
+	var teams := TeamDatabase.built_in_teams()
+	var original: TeamData = teams.filter(func(team: TeamData) -> bool: return team.id == OWN)[0]
+	var before := JSON.stringify(original.to_dict())
+	var order := original.players.duplicate()
+	var season := Season.create(teams, OWN, 3)
+	check(season.team(OWN) == original and original.formation == Formation.Kind.TWO_THREE,
+			"a season starts with the teams as they are")
+	season.take_formation(OWN, Formation.Kind.THREE_TWO)
+	var own := season.team(OWN)
+	check(own.formation == Formation.Kind.THREE_TWO
+			and season.cup.team(OWN).formation == Formation.Kind.THREE_TWO
+			and CareerPlayer.group_of(own.players[Formation.FIFTH].role)
+			== CareerPlayer.Group.DEFENDER, "the team plays 3-2 in its division and in the cup")
+	check(JSON.stringify(original.to_dict()) == before and original.players == order
+			and own != original, "the team it came from is as it was, for other matches")
+	var others := true
+	for team in teams:
+		if team != original and (season.team(team.id) != team or season.cup.team(team.id) != team):
+			others = false
+	check(others and season.divisions[season.division_of(OWN)].teams.size() == Season.DIVISION_SIZE,
+			"and nobody else has changed")
+	season.take_formation("nobody", Formation.Kind.THREE_TWO)
+	var own_rng := _rng(4)
+	var days := {}
+	while days.size() < 2:
+		var setup := season.next_setup()
+		if setup != null:
+			var side := 0 if setup.teams[0].id == OWN else 1
+			check(setup.create_sim().formations[side] == Formation.Kind.THREE_TWO,
+					"%s is played in it" % setup.title)
+			days[season.is_cup_day(season.day)] = true
+		_play_on(season, own_rng, season.day + 1)
+	var store := SeasonStore.new("user://test_season_formation.json")
+	check(store.save(season) == OK, "the season is saved")
+	var read := store.load_season(TeamDatabase.new())
+	check(read != null and read.team(OWN).formation == Formation.Kind.THREE_TWO
+			and read.cup.team(OWN).formation == Formation.Kind.THREE_TWO,
+			"and the formation with it")
+	store.delete()
+	season.take_formation(OWN, Formation.Kind.TWO_THREE)
+	check(season.team(OWN).line_up() == original.line_up()
+			and season.cup.team(OWN).line_up() == original.line_up(),
+			"back in the usual one the usual six play")
+	season.take_formation(OWN, Formation.Kind.TWO_ONE_TWO)
+	_play_on(season, own_rng)
+	var next := season.next_season()
+	check(next.team(OWN).formation == Formation.Kind.TWO_ONE_TWO
+			and next.cup.team(OWN).formation == Formation.Kind.TWO_ONE_TWO,
+			"and the next season goes on with the one that was chosen last")
+
+
+## The file of a season holds its teams. When five played they had eight players
+## and no formation.
+func test_a_season_of_five_goes_on_with_six() -> void:
+	var season := _season(9)
+	_play_on(season, _rng(2), 6)
+	var path := "user://test_season_of_five.json"
+	var store := SeasonStore.new(path)
+	check(store.save(season) == OK, "a season is saved")
+	var values: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	for entry: Dictionary in values["teams"]:
+		var team := TeamData.from_dict(entry["team"]).in_formation(Formation.Kind.TWO_ONE_TWO)
+		entry["team"] = JSON.parse_string(JSON.stringify(team.to_dict()))
+		entry["team"]["players"].remove_at(Formation.FIFTH)
+		entry["team"].erase("formation")
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(JSON.stringify(values))
+	file.close()
+	var read := store.load_season(TeamDatabase.new())
+	check(read != null and read.day == season.day and read.own_id == OWN,
+			"one from before is read, and stands where it stood")
+	if read == null:
+		return
+	var nine := true
+	for league in read.divisions:
+		for team in league.teams:
+			if team.players.size() != 9 or team.problem() != "" or read.cup.team(team.id) != team \
+					or team.players[Formation.FIFTH].role != PlayerSim.Role.MIDFIELDER:
+				nine = false
+	check(nine, "every team has been given a midfielder")
+	check(JSON.stringify(store.load_season(TeamDatabase.new()).team(OWN).to_dict())
+			== JSON.stringify(read.team(OWN).to_dict()), "the same one every time")
+	_play_on(read, _rng(2))
+	check(read.is_over() and read.next_season() != null, "and it is played to its end")
+	store.delete()
+
+
 func test_what_is_not_a_season_is_not_read_as_one() -> void:
 	var database := TeamDatabase.new()
 	var saved := _season(2).to_dict()

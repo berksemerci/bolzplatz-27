@@ -5,7 +5,7 @@ top. The notes of a release on GitHub are the section of its version.
 
 ## 0.1.0 — not released yet
 
-The first version of the new game: five-a-side street football in a cage,
+The first version of the new game: six-a-side street football in a cage,
 written from scratch on Godot 4. Nothing of the 2006 game is in it, neither
 code nor data.
 
@@ -31,6 +31,8 @@ code nor data.
   up, dives to the ball, joy and disappointment.
 - Players built like people, in shirts and shorts that fall like cloth, and
   each with a face of his own: no two look alike.
+- Six in a team, a goalkeeper and five in front of him, and three formations to
+  pick from before a match: 2-1-2, 3-2 and 2-3.
 - A computer opponent that plays as a team, at five levels, and plays both
   teams if nobody takes part.
 - Up to four people on one machine, together or against each other, on the
@@ -41,7 +43,8 @@ code nor data.
 
 ### Around the match
 
-- Thirty-two invented teams with eight players each, their own kits and ratings.
+- Thirty-two invented teams with nine players each, their own kits, ratings and
+  formations.
 - A season of four divisions and a cup, with a calendar, tables, scorers and
   quick results for the matches nobody plays, and a cup of its own for four,
   eight or sixteen teams.

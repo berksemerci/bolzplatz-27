@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 class_name CareerSquadSheet
 extends HubSheet
-## The squad of the person's team in a career: the five who start and the
+## The squad of the person's team in a career: the six who start and the
 ## bench, each with his age, his rating, what he has played and scored, and
 ## how he changed last summer. Two players change places here, or the best
-## five are lined up in one go; the small pitch shows who plays where. Enter
+## six are lined up in one go; the small pitch shows who plays where. Enter
 ## on a player opens the page about him.
 
-const FIVE := "The five who start"
+const SIX := "The six who start"
 const BENCH := "The bench"
 const SHEET_HINT := "Enter or A: about him   ·   X: change places"
 const SHORT_HINT := "Enter or A: about him   ·   X: change"
 const PICK_HINT := "Who changes places with %s?"
 const LEGEND := "Season and career: matches · goals. Summer: how he changed last summer."
-## What there is to say about "Best five": by how many points it would raise
+## What there is to say about "Best six": by how many points it would raise
 ## the overall, that it would only move people to where they belong, what that
 ## costs, or that there is nothing to do.
-const BEST_BETTER := "%.1f points better than these five."
+const BEST_BETTER := "%.1f points better than these six."
 const BEST_IN_PLACE := "Everybody in his own position."
 const BEST_LOWER := "Everybody in his own position, %.1f points less."
 const BEST_ALREADY := "The best already play."
@@ -27,10 +27,13 @@ var session: CareerSession
 var rows: Array[CareerSquadRow] = []
 ## The button beside each row that picks the player to change places.
 var swaps: Array[Button] = []
+## The formation the team plays in, from now on.
+var formation: UiChooser
+var formation_note: Label
 var view: LineUpView
 var strength: Label
 var best: Button
-## Says what "Best five" would change.
+## Says what "Best six" would change.
 var best_note: Label
 ## Says what cannot be done, in red.
 var warning: Label
@@ -51,7 +54,7 @@ func _init(shown: CareerSession = null) -> void:
 	halves.add_child(list)
 	for place in TeamDatabase.SQUAD_SIZE:
 		if place == 0 or place == MatchSim.TEAM_SIZE:
-			var line := CareerSquadRow.headings(FIVE if place == 0 else BENCH, SWAP_WIDTH + 6.0)
+			var line := CareerSquadRow.headings(SIX if place == 0 else BENCH, SWAP_WIDTH + 6.0)
 			list.add_child(line)
 			_headings.append(line)
 		_add_row(list, place)
@@ -63,9 +66,16 @@ func _init(shown: CareerSession = null) -> void:
 	halves.add_child(side)
 	strength = Ui.label("", UiTheme.CAPTION)
 	side.add_child(strength)
+	formation = UiChooser.new(Formation.NAMES, 0, 200.0)
+	formation.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	formation.changed.connect(take_formation)
+	side.add_child(formation)
+	formation_note = Ui.paragraph("", UiTheme.SMALL)
+	formation_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	side.add_child(formation_note)
 	view = LineUpView.new()
 	side.add_child(view)
-	best = Ui.button("Best five", pick_best)
+	best = Ui.button("Best six", pick_best)
 	side.add_child(best)
 	best_note = Ui.paragraph("", UiTheme.SMALL)
 	best_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -80,17 +90,25 @@ func refresh() -> void:
 		(rows[place].get_parent() as Control).visible = there
 		if there:
 			rows[place].show_member(members[place],
-					place if place < MatchSim.TEAM_SIZE else -1, session.season.number)
+					team.role_at(place) if place < MatchSim.TEAM_SIZE else -1,
+					session.season.number)
 			rows[place].picked = place == _picked
 	Ui.set_enabled(best, team != null)
+	Ui.set_enabled(formation, team != null)
 	if team == null:
 		return
+	formation.index = team.formation
+	formation_note.text = Formation.ABOUT[team.formation]
 	strength.text = "Who plays where  ·  overall %s" % CareerText.points(team.rating())
-	view.show_five(members, KitPalette.kit_of(team))
-	_say_best(members, session.career.best_five_rating() - team.rating())
+	view.show_six(members, KitPalette.kit_of(team), team.formation)
+	_say_best(members, session.career.best_six_rating() - team.rating())
 
 
+## Where room is short, the small pitch needs what there is, and the few words
+## on the formation make way for it.
 func fit(roomy: bool) -> void:
+	formation_note.visible = roomy
+	formation.custom_minimum_size.y = UiChooser.HEIGHT if roomy else 32.0
 	for row in rows:
 		row.custom_minimum_size.y = 42.0 if roomy else 31.0
 		row.show_bar(roomy)
@@ -121,7 +139,11 @@ func link(above: Control, below: Control) -> void:
 		swap.focus_previous = swap.get_path_to(row)
 	Ui.link(best, SIDE_LEFT, swaps[MatchSim.TEAM_SIZE - 1] if not shown.is_empty() else best)
 	Ui.link(best, SIDE_RIGHT, best)
-	Ui.link(best, SIDE_TOP, above)
+	Ui.link(best, SIDE_TOP, formation)
+	Ui.link(formation, SIDE_TOP, above)
+	Ui.link(formation, SIDE_BOTTOM, best)
+	formation.focus_next = formation.get_path_to(best)
+	formation.focus_previous = formation.get_path_to(above)
 	Ui.link(best, SIDE_BOTTOM, below)
 	best.focus_next = best.get_path_to(below)
 	best.focus_previous = best.get_path_to(shown[-1] if not shown.is_empty() else above)
@@ -164,12 +186,20 @@ func picked() -> int:
 	return _picked
 
 
-## Lines up the best five and puts the others on the bench.
+## Lines up the best six and puts the others on the bench.
 func pick_best() -> void:
 	_let_go()
-	session.career.pick_best_five()
+	session.career.pick_best_six()
 	Ui.play(&"change")
 	session.save()
+	hub.refresh()
+
+
+## Makes the team play in another formation. Somebody on the bench who is at
+## home in the position that is wanted now comes in.
+func take_formation(kind: int) -> void:
+	_let_go()
+	session.take_formation(kind as Formation.Kind)
 	hub.refresh()
 
 
@@ -219,11 +249,11 @@ func _mark(place: int) -> void:
 	view.marked = place if place < MatchSim.TEAM_SIZE else -1
 
 
-## Says what "Best five" would do for the overall, which would change by
-## `gain`. The five are never changed without being asked to.
+## Says what "Best six" would do for the overall, which would change by
+## `gain`. The six are never changed without being asked to.
 func _say_best(members: Array[CareerPlayer], gain: float) -> void:
 	var in_place := true
-	var order := Development.best_order(members)
+	var order := Development.best_order(members, session.career.own_team().formation)
 	for place in mini(MatchSim.TEAM_SIZE, members.size()):
 		in_place = in_place and members[place].group() == order[place].group()
 	var better := gain >= 0.0005

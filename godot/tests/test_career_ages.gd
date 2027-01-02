@@ -42,7 +42,8 @@ func test_at_the_start_the_ages_are_those_of_the_division() -> void:
 			var known := {}
 			for player: PlayerData in first[team.id].players:
 				known[player.name] = [player.look, player.number, player.role]
-			var as_ever: bool = team.name == first[team.id].name and known.size() == 8
+			var as_ever: bool = team.name == first[team.id].name \
+					and known.size() == TeamDatabase.SQUAD_SIZE
 			for member in career.squad(team.id):
 				seen[division][member.age] = true
 				if known.get(member.data.name) != [member.data.look, member.data.number,
@@ -95,8 +96,8 @@ func test_the_town_renews_itself() -> void:
 		for team in career.teams:
 			var division := career.season.division_of(team.id)
 			var old := _too_old(career, team.id)
-			usual[division] += 8 - old
-			players[division] += 8
+			usual[division] += TeamDatabase.SQUAD_SIZE - old
+			players[division] += TeamDatabase.SQUAD_SIZE
 			teams += 1
 			overaged += 1 if old > Development.MOST_VETERANS else 0
 			for member in career.squad(team.id):
@@ -109,13 +110,14 @@ func test_the_town_renews_itself() -> void:
 				Season.DIVISION_NAMES[division], roundi(share * 100.0)])
 	check(overaged <= teams * 0.08, "hardly any team has more than three who are older (%d of %d)"
 			% [overaged, teams])
-	check_between(ages / (teams * 8), 21.5, 25.5, "the town is neither young nor old on average")
+	check_between(ages / (teams * TeamDatabase.SQUAD_SIZE), 21.5, 25.5,
+			"the town is neither young nor old on average")
 	var means: Array[float] = []
 	for league in career.season.divisions:
 		var sum := 0.0
 		for team in league.teams:
 			for member in career.squad(team.id):
-				sum += member.age / 64.0
+				sum += float(member.age) / (Season.DIVISION_SIZE * TeamDatabase.SQUAD_SIZE)
 		means.append(sum)
 	check(means[0] > means[2] + 2.0 and means[1] > means[3] + 1.0,
 			"and the better the division, the older its players (%s)" % [means])
@@ -161,7 +163,7 @@ func test_nobody_leaves_the_persons_team_but_by_stopping() -> void:
 		for member in before:
 			check(after.has(member) or member.age == 35,
 					"%s, %d, stays unless he stops" % [member.data.name, member.age])
-		check(after.size() == 8, "and there are always eight")
+		check(after.size() == TeamDatabase.SQUAD_SIZE, "and there are always nine")
 
 
 func test_the_summer_is_the_same_every_time() -> void:
@@ -189,7 +191,7 @@ func test_older_players_of_an_earlier_version_stop_the_next_summer() -> void:
 	for member in read.squad():
 		names[member.data.name] = member.age
 	check(not names.has(old[0].data.name) and not names.has(old[1].data.name)
-			and names.size() == 8 and names.values().max() <= 35,
+			and names.size() == TeamDatabase.SQUAD_SIZE and names.values().max() <= 35,
 			"and after it they are gone, and youngsters have their places")
 
 
@@ -206,7 +208,7 @@ func test_a_summer_that_was_saved_half_way_by_an_earlier_version_goes_on() -> vo
 	var read := Career.from_dict(JSON.parse_string(JSON.stringify(career.to_dict())))
 	check(read != null and read.squad()[4].retiring, "a career of that summer can be read")
 	read.advance()
-	check(read.squad().size() == 8 and not read.squad().any(
+	check(read.squad().size() == TeamDatabase.SQUAD_SIZE and not read.squad().any(
 			func(member: CareerPlayer) -> bool: return member.retiring),
 			"and with the newcomers a youngster has his place")
 	check(read.finish_summer(false) and read.own_team().problem() == "", "then the summer goes on")

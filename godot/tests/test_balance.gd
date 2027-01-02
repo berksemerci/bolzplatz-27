@@ -55,12 +55,12 @@ func _give_ball(sim: MatchSim, p: PlayerSim, at: Vector3) -> void:
 	sim.ball.place(at + Vector3.RIGHT * 0.5)
 
 
-## Team 0's forward (player 3) shoots from `from`, and the test then sends
+## Team 0's forward (player 4) shoots from `from`, and the test then sends
 ## the ball through `target` at `speed`. Where a shot goes is partly chance:
 ## this way the match knows who struck the ball and when, and the test knows
 ## where it goes. Returns false if he did not get his shot away.
 func _strike(sim: MatchSim, from: Vector3, target: Vector3, speed: float) -> bool:
-	var forward := sim.players[3]
+	var forward := sim.players[4]
 	_steer(sim, forward)
 	_give_ball(sim, forward, from)
 	forward.command.action = PlayerCommand.Action.SHOOT
@@ -97,12 +97,12 @@ func _is_goal_of(seen: Dictionary, player: int, own_goal: bool) -> bool:
 func test_pressure_comes_from_the_nearest_opponent_on_his_feet() -> void:
 	var sim := MatchSim.new(11)
 	_open_play(sim, [])
-	var p := sim.players[3]
-	var opponent := sim.players[8]
+	var p := sim.players[4]
+	var opponent := sim.players[10]
 	var far := MatchSim.PRESSURE_DISTANCE
 	p.position = Vector3(5.0, 0.0, 0.0)
 	check_near(sim.pressure_on(p), 0.0, 1e-5, "nobody near: no pressure")
-	sim.players[4].position = p.position + Vector3(0.0, 0.0, 0.7)
+	sim.players[5].position = p.position + Vector3(0.0, 0.0, 0.7)
 	check_near(sim.pressure_on(p), 0.0, 1e-5, "a team-mate at his side does not hurry him")
 	opponent.position = p.position + Vector3(far + 0.3, 0.0, 0.0)
 	check_near(sim.pressure_on(p), 0.0, 1e-5, "nor does an opponent who is too far away")
@@ -124,9 +124,9 @@ func test_pressure_comes_from_the_nearest_opponent_on_his_feet() -> void:
 
 	opponent.position = p.position + Vector3(far - 0.2, 0.0, 0.0)
 	var from_one := sim.pressure_on(p)
-	sim.players[5].position = p.position + Vector3(-0.9, 0.0, 0.0)
+	sim.players[6].position = p.position + Vector3(-0.9, 0.0, 0.0)
 	check_near(sim.pressure_on(p), 1.0, 1e-5, "the nearest opponent counts, the goalkeeper too")
-	sim.players[5].position = p.position + Vector3(far + 2.0, 0.0, 0.0)
+	sim.players[6].position = p.position + Vector3(far + 2.0, 0.0, 0.0)
 	check_near(sim.pressure_on(p), from_one, 1e-5, "not how many there are")
 
 	opponent.position = p.position + Vector3(0.9, 0.0, 0.0)
@@ -141,7 +141,7 @@ func test_pressure_comes_from_the_nearest_opponent_on_his_feet() -> void:
 # --- shots ----------------------------------------------------------------------
 
 ## How far shots stray: the standard deviation, in metres along the goal
-## line, of SPREAD_SHOTS shots that player 3 takes from the same spot, 12 m
+## line, of SPREAD_SHOTS shots that player 4 takes from the same spot, 12 m
 ## in front of the middle of the goal, straight at it and with the same
 ## `power`. `shooting` is his attribute. If he is `marked`, an opponent
 ## stands right behind him.
@@ -150,13 +150,13 @@ func test_pressure_comes_from_the_nearest_opponent_on_his_feet() -> void:
 ## but what the test changed.
 func _shot_spread(power: float, shooting: float, marked: bool) -> float:
 	var sim := MatchSim.new(11)
-	_open_play(sim, [3])
-	var shooter := sim.players[3]
+	_open_play(sim, [4])
+	var shooter := sim.players[4]
 	_steer(sim, shooter)
 	shooter.attributes.shooting = shooting
 	var at := Vector3(sim.pitch.half_length - 12.0, 0.0, 0.0)
 	if marked:
-		sim.players[8].position = at + Vector3(-0.8, 0.0, 0.0)
+		sim.players[10].position = at + Vector3(-0.8, 0.0, 0.0)
 	var struck := 0
 	var sum := 0.0
 	var sum_of_squares := 0.0
@@ -228,7 +228,7 @@ func _goals_past_keeper(across: float, speed: float) -> int:
 	var goals := 0
 	for seed_value in range(1, SHOTS_AT_GOAL + 1):
 		var sim := MatchSim.new(seed_value)
-		_open_play(sim, [3, 5])
+		_open_play(sim, [4, 6])
 		var keeper := sim.keeper_of(1)
 		keeper.position = Vector3(sim.pitch.half_length - 1.0, 0.0, 0.0)
 		keeper.heading = Vector3.LEFT
@@ -272,7 +272,7 @@ func _shots_missed_by_keeper(beside: float) -> int:
 	var missed := 0
 	for seed_value in range(1, SHOTS_AT_GOAL + 1):
 		var sim := MatchSim.new(seed_value)
-		_open_play(sim, [3])
+		_open_play(sim, [4])
 		var keeper := sim.keeper_of(1)
 		keeper.position = Vector3(sim.pitch.half_length - 0.5, 0.0, beside)
 		keeper.heading = Vector3.LEFT
@@ -300,7 +300,7 @@ func test_goalkeeper_misses_more_often_the_further_he_has_to_stretch() -> void:
 			% [far, near])
 
 
-## SHOTS_AT_GOAL shots, one per seed, that player 3 takes with the same power
+## SHOTS_AT_GOAL shots, one per seed, that player 4 takes with the same power
 ## at the same corner of the goal from straight in front of it, `distance`
 ## metres out. Team 1's goalkeeper is steered by the AI. Returns how many
 ## went in.
@@ -308,8 +308,8 @@ func _goals_from(distance: float) -> int:
 	var goals := 0
 	for seed_value in range(1, SHOTS_AT_GOAL + 1):
 		var sim := MatchSim.new(seed_value)
-		_open_play(sim, [3, 5])
-		var shooter := sim.players[3]
+		_open_play(sim, [4, 6])
+		var shooter := sim.players[4]
 		_steer(sim, shooter)
 		var keeper := sim.keeper_of(1)
 		keeper.position = Vector3(sim.pitch.half_length - 1.0, 0.0, 0.0)
@@ -342,10 +342,10 @@ func test_shots_from_close_in_score_more_often() -> void:
 
 func test_goal_off_a_defender_belongs_to_the_shooter() -> void:
 	var sim := MatchSim.new(11)
-	_open_play(sim, [3])
+	_open_play(sim, [4])
 	# The defender stands half a metre in front of his line, and the shot
 	# clips his shoulder on its way past.
-	var defender := sim.players[6]
+	var defender := sim.players[7]
 	defender.position = Vector3(sim.pitch.half_length - 0.5, 0.0, 0.28)
 	defender.heading = Vector3.LEFT
 	var struck := _strike(sim, Vector3(12.0, 0.0, 0.0), Vector3(defender.position.x, 1.1, 0.0), 20.0)
@@ -354,7 +354,7 @@ func test_goal_off_a_defender_belongs_to_the_shooter() -> void:
 	check(seen.get(&"block", {}).get("player", -1) == defender.id, "the shot hits the defender")
 	check(sim.last_touch_team == 1, "who is the last to touch it")
 	check(seen.has(&"goal"), "and goes in off him")
-	check(_is_goal_of(seen, 3, false), "the goal is the forward's and no own goal")
+	check(_is_goal_of(seen, 4, false), "the goal is the forward's and no own goal")
 	check(sim.score == [1, 0], "and counts for his team")
 
 
@@ -364,7 +364,7 @@ func test_goal_off_the_goalkeeper_belongs_to_the_shooter() -> void:
 	var credited := 0
 	for seed_value in range(1, seeds + 1):
 		var sim := MatchSim.new(seed_value)
-		_open_play(sim, [3])
+		_open_play(sim, [4])
 		# The goalkeeper stands still on his line, and the shot passes him
 		# where he can only just reach it. If he gets a hand on it, it goes
 		# in all the same.
@@ -377,7 +377,7 @@ func test_goal_off_the_goalkeeper_belongs_to_the_shooter() -> void:
 		if not seen.has(&"parry") or not seen.has(&"goal"):
 			continue
 		off_keeper += 1
-		if _is_goal_of(seen, 3, false) and sim.score == [1, 0]:
+		if _is_goal_of(seen, 4, false) and sim.score == [1, 0]:
 			credited += 1
 	# Measured: 7 of 10. In the other 3 he did not get a hand on it.
 	check(off_keeper >= 3, "some shots go in off the goalkeeper's hands (%d of %d)"
@@ -389,8 +389,8 @@ func test_goal_off_the_goalkeeper_belongs_to_the_shooter() -> void:
 
 func test_ball_played_into_the_own_goal_is_an_own_goal() -> void:
 	var sim := MatchSim.new(11)
-	_open_play(sim, [3, 6])
-	var defender := sim.players[6]
+	_open_play(sim, [4, 7])
+	var defender := sim.players[7]
 	_steer(sim, defender)
 	# A forward has had a shot before, so that there is an attacker the goal
 	# could wrongly go to.
@@ -418,16 +418,16 @@ func _ai_forward_shoots(seed_value: int, distance: float, seconds: float) -> boo
 	# Whether he fancies a shot from far out depends on the tick in which he
 	# gets the ball, so that differs from match to match.
 	sim.tick_count = seed_value * 7
-	_open_play(sim, [3, 5])
+	_open_play(sim, [4, 6])
 	var keeper := sim.keeper_of(1)
 	keeper.position = Vector3(sim.pitch.half_length - 1.0, 0.0, 0.0)
 	keeper.heading = Vector3.LEFT
-	sim.players[4].position = Vector3(12.0, 0.0, -7.0)
-	_give_ball(sim, sim.players[3], Vector3(sim.pitch.half_length - distance, 0.0, 0.0))
+	sim.players[5].position = Vector3(12.0, 0.0, -7.0)
+	_give_ball(sim, sim.players[4], Vector3(sim.pitch.half_length - distance, 0.0, 0.0))
 	for i in roundi(seconds * MatchSim.TICK_RATE):
 		sim.tick()
 		for event in sim.events:
-			if event["type"] == &"shot" and event["player"] == 3:
+			if event["type"] == &"shot" and event["player"] == 4:
 				return true
 	return false
 
@@ -459,14 +459,14 @@ func test_ai_forward_shoots_at_once_from_close_in_only() -> void:
 ## a second after the kick ("before" and "after").
 func _loose_ball_at_goal(seed_value: int, mate_at := Vector3.ZERO) -> Dictionary:
 	var sim := MatchSim.new(seed_value)
-	_open_play(sim, [3, 6])
-	var defender := sim.players[6]
+	_open_play(sim, [4, 7])
+	var defender := sim.players[7]
 	var goal := Vector3(sim.pitch.half_length, 0.0, 0.0)
 	defender.position = goal + Vector3(-3.0, 0.0, 2.0)
 	defender.heading = Vector3.LEFT
-	sim.players[3].position = goal + Vector3(-9.5, 0.0, 0.0)
+	sim.players[4].position = goal + Vector3(-9.5, 0.0, 0.0)
 	if mate_at != Vector3.ZERO:
-		sim.players[8].position = mate_at
+		sim.players[10].position = mate_at
 	sim.ball.place(goal + Vector3(-5.0, 0.0, 0.5))
 	sim.ball.velocity = Vector3(1.5, 0.0, 0.0)
 	sim.ball.spin = Ball.rolling_spin(sim.ball.velocity)
@@ -508,7 +508,7 @@ func test_ai_defender_clears_a_loose_ball_in_front_of_his_goal() -> void:
 func test_ai_defender_clears_to_a_free_team_mate() -> void:
 	for seed_value in range(1, 4):
 		var result := _loose_ball_at_goal(seed_value, Vector3(9.0, 0.0, 7.0))
-		check(result["kick"] == &"pass" and result["receiver"] == 8,
+		check(result["kick"] == &"pass" and result["receiver"] == 10,
 				"seed %d: the defender passes to the free team-mate (%s to %d)"
 				% [seed_value, result["kick"], result["receiver"]])
 		check(not result["controlled"], "seed %d: first time, without a touch to control it"

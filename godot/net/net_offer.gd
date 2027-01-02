@@ -102,7 +102,7 @@ func people_at(machine: int) -> int:
 	return machines.count(machine)
 
 
-## The offer as the text that is sent. Of each team it names the five who
+## The offer as the text that is sent. Of each team it names the six who
 ## play: nobody else has a part in a match.
 func to_bytes() -> PackedByteArray:
 	var squads: Array[Dictionary] = []

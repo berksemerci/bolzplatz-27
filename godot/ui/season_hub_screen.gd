@@ -2,7 +2,7 @@
 class_name SeasonHubScreen
 extends UiScreen
 ## Where a season is played from, and where one always comes back to. The first
-## page is the live one: the person's five on their ground, whom they play next,
+## page is the live one: the person's six on their ground, whom they play next,
 ## the button to do it, and how they stand. The others are for reading: the
 ## matchday that was played and the one to come, the table with the news, the cup
 ## as a tree, and the calendar.
@@ -51,11 +51,14 @@ var calendar: SeasonCalendar
 var next_caption: Label
 var next_name: FitLabel
 var next_about: Label
+## The formation the person's team plays in, from the next match on.
+var formation: UiChooser
 var short_table: ShortTable
 ## What there is to spend, over the page on the right.
 var purse: Label
 
 var _news_caption: Label
+var _formation_line: Control
 ## The result that came in while the screen was being built, to be shown as
 ## soon as it is there.
 var _arrived: MatchResult
@@ -173,6 +176,12 @@ func go_on() -> void:
 			var review := session.review()
 			open(review)
 			review.closed.connect(_on_review_closed, CONNECT_ONE_SHOT)
+
+
+## Makes the person's team play in another formation from now on.
+func take_formation(kind: int) -> void:
+	session.take_formation(kind as Formation.Kind)
+	refresh()
 
 
 ## Gives the match of the person's team a quick result instead of playing it.
@@ -308,6 +317,13 @@ func _build_overview() -> void:
 	next.add_child(next_name)
 	next_about = Ui.paragraph("")
 	next.add_child(next_about)
+	_formation_line = Ui.row(10)
+	next.add_child(_formation_line)
+	_formation_line.add_child(Ui.label("Your formation", UiTheme.CAPTION))
+	formation = UiChooser.new(Formation.NAMES, 0, 190.0)
+	formation.custom_minimum_size.y = 34.0
+	formation.changed.connect(take_formation)
+	_formation_line.add_child(formation)
 	short_table = ShortTable.new()
 	short_table.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	short_table.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -371,6 +387,7 @@ func _build_matchday() -> void:
 func _refresh_next() -> void:
 	var season := session.season
 	var setup := session.make_setup()
+	_formation_line.visible = setup != null
 	next_caption.text = "Season %d" % season.number
 	if not season.is_over():
 		next_caption.text += "  ·  %s" % season.next_title()
@@ -379,6 +396,7 @@ func _refresh_next() -> void:
 		next_about.text = _no_match_text()
 		return
 	var own := 0 if setup.teams[0].id == season.own_id else 1
+	formation.index = setup.teams[own].formation
 	var ground := setup.place(Ui.grounds())
 	next_name.text = setup.teams[1 - own].name
 	next_about.text = "%s, %s. They are overall %d, you %d." % [
@@ -584,6 +602,10 @@ func _link_focus() -> void:
 		chain.append(division)
 	elif open_sheet != null:
 		chain.append_array(open_sheet.chain())
+	elif sheet() == Sheet.OVERVIEW and _formation_line.visible:
+		chain.append(formation)
+		Ui.link(formation, SIDE_LEFT, formation)
+		Ui.link(formation, SIDE_RIGHT, formation)
 	chain.append(play)
 	Ui.link_column(chain)
 	var above_buttons := chain[chain.size() - 2]

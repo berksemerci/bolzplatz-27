@@ -34,7 +34,7 @@ enum End { NONE, DONE, LEFT, LOST, NOBODY, REFUSED, VERSION, NONSENSE, DISAGREE,
 ## What the packets of this game begin with, after their kind.
 const MAGIC := 0x425A3237
 ## Counted up whenever the packets or the way they are used change.
-const PROTOCOL := 4
+const PROTOCOL := 5
 ## No packet is longer than this; a longer one is dropped unread.
 const MAX_PACKET := 16384
 ## The fewest and the most ticks a command is sent ahead.
